@@ -1,0 +1,12 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="hair_long">
+    <!-- Back Hair (Very Long) -->
+    <path d="M 130 170 C 100 300 120 400 150 420 C 200 440 200 440 250 420 C 280 400 300 300 270 170 Z" fill="#8B4513" />
+    <!-- Top Hair piece -->
+    <circle cx="200" cy="115" r="65" fill="#8B4513" />
+    <!-- Bangs -->
+    <path d="M 130 150 Q 200 100 270 150 Q 260 180 200 140 Q 140 180 130 150 Z" fill="#A0522D" />
+    <!-- Highlight -->
+    <path d="M 160 85 Q 200 75 240 85" fill="transparent" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity="0.4" />
+  </g>
+</svg>

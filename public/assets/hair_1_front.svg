@@ -1,0 +1,14 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <!-- Top piece (adjusted higher so it doesn't cover eyes at y=170) -->
+  <circle cx="200" cy="95" r="65" fill="#ffb6c1" />
+  
+  <!-- Bangs (curve bottoms out at y=155, above eyes) -->
+  <path d="M 135 140 Q 200 155 265 140 Q 250 120 200 120 Q 150 120 135 140 Z" fill="#ff9eb0" />
+  
+  <!-- Side locks (flows down the sides, outside the face) -->
+  <path d="M 135 130 Q 110 190 145 220 Q 145 170 145 130 Z" fill="#ffb6c1" />
+  <path d="M 265 130 Q 290 190 255 220 Q 255 170 255 130 Z" fill="#ffb6c1" />
+  
+  <!-- Highlight -->
+  <path d="M 170 65 Q 200 55 230 65" fill="transparent" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="0.5" />
+</svg>

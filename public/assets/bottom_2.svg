@@ -1,0 +1,14 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="bottom_skirt">
+    <!-- Skirt base -->
+    <path d="M 155 330 L 245 330 L 275 420 L 125 420 Z" fill="#9370DB" />
+    <!-- Pleats -->
+    <path d="M 170 330 L 150 420" stroke="#7a52cc" stroke-width="3" opacity="0.5" />
+    <path d="M 185 330 L 175 420" stroke="#7a52cc" stroke-width="3" opacity="0.5" />
+    <path d="M 200 330 L 200 420" stroke="#7a52cc" stroke-width="3" opacity="0.5" />
+    <path d="M 215 330 L 225 420" stroke="#7a52cc" stroke-width="3" opacity="0.5" />
+    <path d="M 230 330 L 250 420" stroke="#7a52cc" stroke-width="3" opacity="0.5" />
+    <!-- Belt -->
+    <rect x="150" y="325" width="100" height="12" rx="2" fill="#4b0082" />
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="acc_glasses">
+    <!-- Left Frame -->
+    <rect x="155" y="155" width="35" height="25" rx="5" fill="rgba(255,255,255,0.3)" stroke="#111" stroke-width="4" />
+    <!-- Right Frame -->
+    <rect x="210" y="155" width="35" height="25" rx="5" fill="rgba(255,255,255,0.3)" stroke="#111" stroke-width="4" />
+    <!-- Bridge -->
+    <path d="M 190 165 L 210 165" stroke="#111" stroke-width="4" />
+    <!-- Temples -->
+    <path d="M 155 165 L 135 160" stroke="#111" stroke-width="3" />
+    <path d="M 245 165 L 265 160" stroke="#111" stroke-width="3" />
+    <!-- Glare -->
+    <line x1="160" y1="175" x2="175" y2="160" stroke="#fff" stroke-width="2" opacity="0.8" />
+    <line x1="215" y1="175" x2="230" y2="160" stroke="#fff" stroke-width="2" opacity="0.8" />
+  </g>
+</svg>

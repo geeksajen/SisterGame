@@ -1,0 +1,31 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <!-- Body Base -->
+  <g id="body">
+    <!-- Legs -->
+    <rect x="170" y="380" width="20" height="120" rx="10" fill="#ffdcb1" />
+    <rect x="210" y="380" width="20" height="120" rx="10" fill="#ffdcb1" />
+    
+    <!-- Torso -->
+    <rect x="160" y="240" width="80" height="150" rx="30" fill="#ffdcb1" />
+    
+    <!-- Neck -->
+    <rect x="190" y="220" width="20" height="30" fill="#ffdcb1" />
+    
+    <!-- Head -->
+    <circle cx="200" cy="170" r="60" fill="#ffdcb1" />
+    
+    <!-- Arms -->
+    <rect x="135" y="250" width="25" height="110" rx="12" fill="#ffdcb1" transform="rotate(15 135 250)" />
+    <rect x="240" y="250" width="25" height="110" rx="12" fill="#ffdcb1" transform="rotate(-15 265 250)" />
+    
+    <!-- Face details -->
+    <!-- Eyes -->
+    <circle cx="175" cy="170" r="6" fill="#333" />
+    <circle cx="225" cy="170" r="6" fill="#333" />
+    <!-- Blush -->
+    <circle cx="160" cy="185" r="12" fill="#ffb6c1" opacity="0.6" />
+    <circle cx="240" cy="185" r="12" fill="#ffb6c1" opacity="0.6" />
+    <!-- Mouth -->
+    <path d="M 190 190 Q 200 200 210 190" fill="transparent" stroke="#333" stroke-width="3" stroke-linecap="round" />
+  </g>
+</svg>

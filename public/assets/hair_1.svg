@@ -1,0 +1,15 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="hair_short">
+    <!-- Back Hair -->
+    <path d="M 140 170 Q 140 240 150 250 Q 200 260 250 250 Q 260 240 260 170 Z" fill="#ffb6c1" />
+    <!-- Bangs -->
+    <path d="M 130 150 Q 200 90 270 150 Q 250 120 200 110 Q 150 120 130 150 Z" fill="#ff9eb0" />
+    <!-- Side locks -->
+    <path d="M 135 140 Q 120 190 145 220 Q 150 170 145 140 Z" fill="#ffb6c1" />
+    <path d="M 265 140 Q 280 190 255 220 Q 250 170 255 140 Z" fill="#ffb6c1" />
+    <!-- Top Hair piece -->
+    <circle cx="200" cy="115" r="65" fill="#ffb6c1" />
+    <!-- Highlight -->
+    <path d="M 170 80 Q 200 70 230 80" fill="transparent" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity="0.5" />
+  </g>
+</svg>

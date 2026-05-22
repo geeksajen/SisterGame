@@ -1,0 +1,14 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="top_sweater">
+    <!-- Oversized Sweater -->
+    <rect x="140" y="230" width="120" height="130" rx="15" fill="#FF69B4" />
+    <!-- Long Sleeves -->
+    <path d="M 140 240 Q 110 300 120 370 L 140 370 Q 130 300 150 260 Z" fill="#FF69B4" />
+    <path d="M 260 240 Q 290 300 280 370 L 260 370 Q 270 300 250 260 Z" fill="#FF69B4" />
+    <!-- Collar and Cuffs -->
+    <rect x="175" y="225" width="50" height="15" rx="5" fill="#ff1493" />
+    <rect x="115" y="360" width="25" height="15" rx="5" fill="#ff1493" transform="rotate(10 115 360)" />
+    <rect x="260" y="360" width="25" height="15" rx="5" fill="#ff1493" transform="rotate(-10 285 360)" />
+    <rect x="140" y="345" width="120" height="15" rx="5" fill="#ff1493" />
+  </g>
+</svg>

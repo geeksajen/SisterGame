@@ -1,0 +1,13 @@
+<svg width="400" height="600" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg">
+  <g id="top_tshirt">
+    <!-- Main shirt -->
+    <path d="M 160 235 L 240 235 L 255 250 L 255 330 L 145 330 L 145 250 Z" fill="#4682B4" />
+    <!-- Sleeves -->
+    <path d="M 160 235 L 120 280 L 135 295 L 150 260 Z" fill="#4682B4" />
+    <path d="M 240 235 L 280 280 L 265 295 L 250 260 Z" fill="#4682B4" />
+    <!-- Collar -->
+    <path d="M 180 235 Q 200 250 220 235" fill="transparent" stroke="#315f86" stroke-width="4" stroke-linecap="round" />
+    <!-- Graphic on shirt -->
+    <circle cx="200" cy="280" r="15" fill="#fff" opacity="0.8" />
+  </g>
+</svg>
