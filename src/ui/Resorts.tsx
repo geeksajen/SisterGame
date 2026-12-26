@@ -2,10 +2,7 @@ import type { Engine } from '../game/engine'
 import { RESORTS, type ResortId } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { number } from './format'
-
-/** 每座雪場的縮圖，由 npm run portraits 產生。 */
-const PORTRAITS = import.meta.glob<string>('../game/resorts/*.jpg', { eager: true, query: '?url', import: 'default' })
-const portraitOf = (id: ResortId) => PORTRAITS[`../game/resorts/${id}.jpg`]
+import { portraitOf } from './portraits'
 
 /** 雪場列表：選好要去哪一座，才開始載入。 */
 export function ResortList({ engine, save }: { engine: Engine; save: SaveData }) {

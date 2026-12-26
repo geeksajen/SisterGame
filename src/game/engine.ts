@@ -5,12 +5,13 @@ import { CarveRide } from './carve-ride'
 import { GateMode, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
 import { EVENTS } from './gates'
+import { LESSON } from './lesson'
 import { findOutfit } from './outfits'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
-import type { Start } from './resort'
+import type { Resort, Start } from './resort'
 import type { ResortId } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
@@ -24,8 +25,8 @@ import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import { Snowfall, SnowSpray } from './view/effects'
 
-/** resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
-export type Screen = 'menu' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
+/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
+export type Screen = 'menu' | 'road' | 'closet' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
 }
@@ -37,6 +38,8 @@ export interface RaceResult {
 }
 export interface GameState {
   screen: Screen
+  /** 首頁的雪山準備好了；還沒好時先用縮圖蓋著 */
+  scenic: boolean
   /** 一人玩時一筆，兩人比賽時依左右各一筆 */
   players: PlayerState[]
   /** 比賽倒數的秒數，0 為已出發；一人玩時為 null */
@@ -71,7 +74,9 @@ const INTRO_TIME = 1.25
 /** 準備雪場時，每一幀最多花幾毫秒：在載入畫面全力做，看列表時只趁空檔做一點 */
 const LOADING_BUDGET = 24
 const IDLE_BUDGET = 5
-/** 打開列表後先等幾秒再開始準備，列表才會立刻出現 */
+/** 首頁先用縮圖蓋著時，每一幀花幾毫秒準備；按鈕還要按得動 */
+const HOME_BUDGET = 14
+/** 打開列表或首頁後先等幾秒再開始準備，畫面才會立刻出現 */
 const IDLE_WAIT = 0.4
 
 /** 分段時間是不是最佳那一趟留下的。 */
@@ -93,7 +98,7 @@ export class Engine {
   /** 目前或上次去的雪場 */
   private resort: ResortMode | null = null
   private readonly shelf: ResortShelf
-  /** 列表已經打開幾秒 */
+  /** 列表或首頁已經打開幾秒 */
   private listed = 0
   /** 載入畫面已經出現 */
   private covered = false
@@ -127,7 +132,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, save }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -180,18 +185,11 @@ export class Engine {
   }
 
   // ---- 操作 ----
+  /** 在雪崩山路出發；滑完時再呼叫就是重來一趟。 */
   start = () => {
-    if (this.state.screen === 'playing') return
-    if (this.state.save.mode === 'resort') {
-      this.openResorts()
-      return
-    }
-    if (this.state.save.mode === 'gates') {
-      this.travel(EVENTS[0].resort, this.openBoards)
-      return
-    }
+    if (this.state.screen !== 'road' && this.state.screen !== 'over') return
     this.stage.audio.unlock()
-    if (this.state.screen !== 'menu') this.prepare()
+    if (this.state.screen === 'over') this.prepare()
     for (const r of this.riders) {
       r.release()
       r.startFromFront()
@@ -210,11 +208,81 @@ export class Engine {
     if (this.state.screen === 'paused') this.set({ screen: 'playing' })
   }
   toMenu = () => {
+    if (!this.away) this.bank()
+    this.gates?.dispose()
+    this.gates = null
+    this.stage.audio.ambience(0, 0, 0)
+    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null })
+    this.goHome()
+  }
+
+  // ---- 首頁 ----
+  /** 首頁是哪一座雪場：還沒教過的從教學那座開始，之後是上次去的。 */
+  get home() { return this.state.save.taught ? this.state.save.resort : LESSON.resort }
+  private goHome() {
+    this.listed = 0
+    this.set({ scenic: false })
+    this.stageHome()
+  }
+  /** 讓玩家站在要出發的地方當首頁的背景。雪場還沒準備好就什麼都不做，由 frame 接著準備。 */
+  private stageHome() {
+    const ready = this.shelf.take(this.home)
+    if (!ready) return
+    this.enter(ready)
+    const lesson = !this.state.save.taught, { starts } = ready.resort
+    this.depart(lesson ? starts.find((s) => s.id === LESSON.start)! : this.usual(ready.resort), true, lesson)
+    ready.wait(lesson)
+    this.advanceHome(ready, 0)
+    // 第一次畫會久一點，趁縮圖還蓋著時先畫好
+    this.draw()
+    this.set({ scenic: true })
+  }
+  private advanceHome(resort: ResortMode, dt: number) {
+    resort.idle(dt, this.time)
+    this.stage.spray.update(dt)
+  }
+  /** 從首頁直接滑出去；雪山還沒準備好就先顯示載入畫面。 */
+  go = () => {
+    if (this.state.screen !== 'menu') return
+    this.stage.audio.unlock()
+    const setOff = () => {
+      const resort = this.resort!
+      this.saveWith(resort.lesson ? { mode: 'resort' } : { mode: 'resort', start: this.freeRide!.start.id })
+      resort.setOff()
+      this.set({ screen: 'playing', ride: resort.snapshot() })
+    }
+    if (this.state.scenic) setOff()
+    else this.travel(this.home, () => { this.stageHome(); setOff() })
+  }
+  /** 會玩的人可以跳過教學；想再看一次也可以。 */
+  setTaught = (taught: boolean) => {
+    this.saveWith({ taught })
+    if (this.state.screen === 'menu') this.goHome()
+  }
+  /** 從首頁換一個起點。 */
+  openStarts = () => {
+    if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
+  }
+  /** 從首頁去競速練習。 */
+  practise = () => {
+    if (this.state.screen === 'menu') this.travel(EVENTS[0].resort, this.openBoards)
+  }
+  /** 雪崩山路的入口：選一個人送貨或兩個人比賽。 */
+  openRoad = () => {
+    if (this.state.save.mode !== 'duo') this.saveWith({ mode: 'solo' })
+    this.toRoad('road')
+  }
+  openCloset = () => this.toRoad('closet')
+  /** 回到山路的起點，面向鏡頭站著。 */
+  private toRoad(screen: 'road' | 'closet') {
     if (this.away) this.leaveResort()
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
     this.prepare()
-    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null })
+    this.set({ screen, result: null, raceResult: null, ride: null, gate: null, gateResult: null })
+    // 第一次畫會久一點，趁前一個畫面還在時先畫好
+    this.advance(0)
+    this.draw()
   }
 
   // ---- 真實雪場 ----
@@ -222,10 +290,6 @@ export class Engine {
   openResorts = () => {
     if (this.state.screen !== 'menu' && this.state.screen !== 'map') return
     this.stage.audio.unlock()
-    if (this.away) {
-      this.leaveResort()
-      this.prepare()
-    }
     this.listed = 0
     this.set({ screen: 'resorts', ride: null })
   }
@@ -250,6 +314,7 @@ export class Engine {
   private enter(ready: ResortMode) {
     const { audio, spray } = this.stage
     audio.ambience(0, 0, 0)
+    if (this.resort !== ready) this.resort?.hide()
     this.resort = ready
     ready.sky = this.state.save.sky
     this.dress()
@@ -265,18 +330,20 @@ export class Engine {
   }
   /** 顯示整座雪場，選從哪裡滑下去。雪場要先準備好。 */
   openMap = () => {
-    const { resort: id, start } = this.state.save
+    const { resort: id } = this.state.save
     const ready = this.shelf.take(id)
     if (this.state.screen === 'playing' || !ready) return
     this.enter(ready)
     ready.showMap()
-    const { resort } = ready
-    // 第一次先幫忙選一條長度適中、從半山腰以上出發的
-    const longest = Math.max(...resort.starts.map((s) => s.drop))
-    if (!resort.starts.some((s) => s.id === start)) this.chooseStart((resort.starts.filter((s) => s.drop > longest * 0.67).at(-1) ?? resort.starts[0]).id)
+    this.saveWith({ mode: 'resort', start: this.usual(ready.resort).id })
     this.set({ screen: 'map', ride: null })
     // 第一次畫會久一點，趁列表或載入畫面還在時先畫好，才不會露出前一個場景
     this.draw()
+  }
+  /** 上次選的起點；沒選過就挑一條長度適中、從半山腰以上出發的。 */
+  private usual({ starts }: Resort) {
+    const longest = Math.max(...starts.map((s) => s.drop))
+    return starts.find((s) => s.id === this.state.save.start) ?? starts.filter((s) => s.drop > longest * 0.67).at(-1) ?? starts[0]
   }
   chooseStart = (start: string) => this.saveWith({ start })
   /** 自由滑的操控，下次出發時生效。 */
@@ -286,12 +353,15 @@ export class Engine {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
     if (!this.resort || !start || this.state.screen === 'playing') return
     this.stage.spray.clear()
+    // 會自己選起點了，就不用再從教學開始
+    if (!this.state.save.taught) this.saveWith({ taught: true })
     this.depart(start, true)
     this.set({ screen: 'playing', ride: this.resort.snapshot() })
   }
-  /** fresh 代表從地圖出發，雪場裡換一批人；搭車上山接著滑則還是同一批。 */
-  private depart(start: Start, fresh: boolean) {
-    const { jumpMode, traces, times, farthest, crowd, handling } = this.state.save, board = handling === 'race' ? this.state.save.board : null
+  /** fresh 代表從地圖或首頁出發，雪場裡換一批人；搭車上山接著滑則還是同一批。教學時清場，並且用輕鬆操控。 */
+  private depart(start: Start, fresh: boolean, lesson = false) {
+    const { jumpMode, traces, times, farthest, handling } = this.state.save
+    const board = !lesson && handling === 'race' ? this.state.save.board : null, crowd = lesson ? 'empty' : this.state.save.crowd
     const key = recordKey(start.id, crowd !== 'empty', board), trace = traces[key]
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const rival: Rival | null = trace ? { trace, best: isBest(trace, times[key]) } : null
@@ -358,6 +428,7 @@ export class Engine {
     const { start, crowd } = this.freeRide!, id = recordKey(start.id, !!crowd, this.carver?.board.id)
     const result = this.resort!.settle(times[id])
     if (!result) return
+    if (this.resort!.lesson) this.saveWith({ taught: true })
     // 留最佳那一趟的分段時間；還沒有的話先留這一趟
     const keep = !result.isBest && traces[id] && isBest(traces[id], times[id])
     this.saveWith({ times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace } })
@@ -373,6 +444,7 @@ export class Engine {
       this.enter(ready)
     }
     this.lineUp(false)
+    this.saveWith({ mode: 'gates' })
     this.set({ screen: 'boards' })
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
     this.advance(0)
@@ -445,10 +517,13 @@ export class Engine {
   }
   setHud = (hud: HudStyle) => this.saveWith({ hud })
   /** 下次出發時生效，同一趟的成績才有得比。 */
-  setCrowd = (crowd: CrowdLevel) => this.saveWith({ crowd })
-  /** 在主畫面選擇玩法。 */
-  setMode = (mode: Mode) => {
-    if (this.state.screen !== 'menu' || mode === this.state.save.mode) return
+  setCrowd = (crowd: CrowdLevel) => {
+    this.saveWith({ crowd })
+    if (this.state.screen === 'menu' && this.state.scenic) this.stageHome()
+  }
+  /** 在雪崩山路選一個人或兩個人。 */
+  setMode = (mode: Extract<Mode, 'solo' | 'duo'>) => {
+    if (this.state.screen !== 'road' || mode === this.state.save.mode) return
     this.saveWith({ mode })
     this.prepare()
   }
@@ -515,19 +590,19 @@ export class Engine {
   }
 
   // ---- 輸入 ----
-  private get keys() { return this.race ? DUO_KEYS : SOLO_KEYS }
+  private get keys() { return this.race && !this.away ? DUO_KEYS : SOLO_KEYS }
   /** 目前場上受按鍵控制的玩家。 */
   private get skiers() { return this.gates ? [this.gates.rider] : this.away && this.resort ? [this.resort.rider] : this.riders }
 
   private keyDown = (e: KeyboardEvent) => {
     if (e.code === 'KeyM' && !e.repeat) {
-      if (this.away && !this.gates) this.toggleAtlas()
+      if (this.away && !this.gates && this.state.screen !== 'menu') this.toggleAtlas()
       else this.toggleMute()
     }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
       if (this.state.screen === 'playing') this.pause()
       else if (this.state.screen === 'atlas') this.toggleAtlas()
-      else if (this.state.screen === 'resorts' || this.state.screen === 'boards') this.toMenu()
+      else if (['resorts', 'boards', 'road', 'closet'].includes(this.state.screen)) this.toMenu()
       else this.resume()
     }
     // 競速滑到一半或滑完，都可以馬上重來
@@ -564,7 +639,13 @@ export class Engine {
       this.load()
       return
     }
-    if (this.state.screen === 'resorts' && (this.listed += raw) > IDLE_WAIT) this.shelf.work(this.state.save.resort, IDLE_BUDGET)
+    if (this.state.screen === 'resorts' || (this.state.screen === 'menu' && !this.state.scenic)) {
+      // 列表和縮圖蓋住整個視窗，這時不用畫，趁空檔先準備
+      const home = this.state.screen === 'menu'
+      this.listed += Math.min(raw, 0.05)
+      if (this.listed > IDLE_WAIT && this.shelf.work(home ? this.home : this.state.save.resort, home ? HOME_BUDGET : IDLE_BUDGET) === 1 && home) this.stageHome()
+      return
+    }
     if (this.state.screen === 'paused') this.step = 0
     else if (this.state.screen === 'atlas') {
       // 只有地圖會動，遊戲停在原地
@@ -624,6 +705,7 @@ export class Engine {
     const resort = this.resort!, { rider } = resort
     this.step = dt
     this.time += dt
+    if (this.state.screen === 'menu') this.advanceHome(resort, dt)
     if (this.state.screen !== 'playing') return
     const top = resort.advance(dt, this.time)
     this.recordRide()
@@ -695,13 +777,13 @@ export class Engine {
     if (riders.some((r) => r.seesAvalanche)) this.avalanche.update(-sim.avalanche, time, this.stage.spray)
     this.stage.spray.update(dt)
 
-    if (this.state.screen === 'menu' || this.state.screen === 'resorts') return
+    if (this.state.screen === 'road' || this.state.screen === 'closet') return
     const loudest = (of: (r: RoadRider) => number) => Math.max(...riders.map(of))
     if (sim.over) this.stage.audio.ambience(0, 0, Math.max(0, 1 - sim.overTime / 2.5))
     else this.stage.audio.ambience(moment.waiting ? 0 : loudest((r) => r.sim.speed), loudest((r) => r.carving), loudest((r) => r.danger))
   }
 
-  /** 一人時畫滿整個視窗；兩人比賽時左右各畫一次。選單永遠只畫一次。 */
+  /** 一人時畫滿整個視窗；兩人比賽時左右各畫一次。還沒出發時只畫一次。 */
   private draw() {
     const { renderer, riders, atmosphere } = this
     const { scene } = this.stage
@@ -714,7 +796,7 @@ export class Engine {
       else this.resort!.drawRide(renderer, scene, atmosphere, this.snowfall, this.time)
       return
     }
-    const split = riders.length > 1 && this.state.screen !== 'menu'
+    const split = riders.length > 1 && this.state.screen !== 'road' && this.state.screen !== 'closet'
     const half = Math.round(innerWidth / 2)
     riders.forEach((r, i) => {
       if (!split && i > 0) {

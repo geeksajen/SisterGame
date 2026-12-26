@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react'
+import type { LessonState, LessonStep } from '../game/lesson'
+import type { RideResult } from '../game/resort-mode'
+import type { JumpMode } from '../game/skater'
+import { clock } from './format'
+
+const TIPS: Record<LessonStep, (jump: JumpMode) => ReactNode> = {
+  turn: () => <>按住 <kbd>←</kbd> 和 <kbd>→</kbd> 轉彎</>,
+  brake: () => <>按住 <kbd>↓</kbd> 煞車</>,
+  jump: (jump) => (jump === 'instant' ? <>按 <kbd>空白鍵</kbd> 跳起來</> : <>按住 <kbd>空白鍵</kbd> 再放開，跳起來</>),
+  free: () => <>都學會了！想快一點就按 <kbd>↑</kbd></>,
+}
+
+/** 第一趟邊滑邊教的提示，下面的點是三招學會了幾招。 */
+export function LessonTip({ lesson: { step, at, praised }, jumpMode }: { lesson: LessonState; jumpMode: JumpMode }) {
+  const learned = at + (praised ? 1 : 0)
+  return (
+    <div className={`card lesson ${praised ? 'praised' : ''}`} role="status" key={`${step}${praised}`}>
+      <span>{praised ? '學會了！' : TIPS[step](jumpMode)}</span>
+      <i>{[0, 1, 2].map((n) => <em key={n} className={n < learned ? 'done' : ''} />)}</i>
+    </div>
+  )
+}
+
+/** 第一次坐纜車時，介紹接下來可以做什麼。 */
+export function Welcome({ result, hotel }: { result: RideResult; hotel?: string }) {
+  return (
+    <section className="panel-dark report welcome" aria-label="第一趟完成">
+      <header>
+        <div><span>第一趟完成！</span><b>{clock(result.time)}</b></div>
+        <p>你剛滑完{result.runs[0] ?? result.start}，<br />這是日本真實的滑道</p>
+      </header>
+      <ul>
+        <li><b>到山上會自動接著滑</b>路口看路牌和標竿，綠色初級、紅色中級、黑色高級</li>
+        <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>
+        {hotel && <li><b>山腳的橘色箭頭</b>是{hotel}，可以走進去</li>}
+        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>還有另一座雪場、競速練習和雪崩山路</li>
+      </ul>
+    </section>
+  )
+}

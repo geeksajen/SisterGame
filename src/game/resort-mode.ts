@@ -4,6 +4,7 @@ import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
+import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Level, Resort, Start } from './resort'
@@ -73,6 +74,8 @@ export class ResortMode {
   crowd: Crowd | null = null
   /** 山上的動物；不管人潮選哪一種都有 */
   wildlife: Wildlife | null = null
+  /** 第一趟的教學，到山上再出發就結束；沒有在教的時候為 null */
+  lesson: Lesson | null = null
   private lastResult: RideResult | null = null
   private cut = 0
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
@@ -145,7 +148,7 @@ export class ResortMode {
   begin(start: Start, board: BoardId | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
     this.view.visible = true
     this.view.mapped = false
-    this.ascent = this.lobby = this.lastResult = null
+    this.ascent = this.lobby = this.lesson = this.lastResult = null
     const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
@@ -156,6 +159,22 @@ export class ResortMode {
     sim.wildlife = this.wildlife
     this.rider.reset(sim, rival)
     this.jump()
+  }
+
+  /** 站在起點等著，當首頁的背景；setOff 之後直接從這裡出發。要先 begin。 */
+  wait(lesson: boolean) {
+    this.lesson = lesson ? new Lesson() : null
+    this.rider.wait()
+    // 出發時鏡頭是接著轉過去的，不用閃白
+    this.cut = 0
+  }
+  setOff() { this.rider.setOff() }
+  /** 等待出發時，其他人和動物照常活動。 */
+  idle(dt: number, time: number) {
+    const { rider, crowd, wildlife } = this
+    crowd?.update(dt, rider.sim)
+    wildlife?.update(dt, rider.sim, null, crowd?.near)
+    rider.animate(dt, time, lookOf(this.sky))
   }
 
   /** 把山借給競速練習：清場，也沒有動物。 */
@@ -213,7 +232,9 @@ export class ResortMode {
       return null
     }
     if (!ascent) {
-      rider.sim.update(dt, rider.readInput())
+      const input = rider.readInput()
+      rider.sim.update(dt, input)
+      if (!rider.sim.finished && this.lesson?.update(dt, input, rider.sim)) this.stage.audio.polite()
       rider.jumpTapped = false
       rider.handleEvents()
       rider.animate(dt, time, look)
@@ -257,10 +278,11 @@ export class ResortMode {
   get whereabouts() { return this.ascent?.car ?? this.rider.sim }
 
   snapshot(): RideState {
-    const { ascent } = this
-    const state = this.rider.snapshot()
+    const { ascent, rider } = this
+    const state = rider.snapshot()
     return {
       ...state, cut: this.cut, result: this.lastResult,
+      beginner: !!this.lesson, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
       lobby: this.lobby && { hotel: this.resort.hotel!.name, atDoor: this.lobby.atDoor },

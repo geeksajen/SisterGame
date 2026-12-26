@@ -8,15 +8,15 @@ import { Settings } from './Settings'
 
 const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面', gates: '回主畫面' }
 
-/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回。 */
-export function PausePanel({ engine, save, aside }: { engine: Engine; save: SaveData; aside: boolean }) {
+/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控。 */
+export function PausePanel({ engine, save, aside, beginner }: { engine: Engine; save: SaveData; aside: boolean; beginner: boolean }) {
   const [settings, setSettings] = useState(false)
   if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
   return (
     <div className="veil">
       <div className="panel pause" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={save.handling} />
+        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : save.handling} />
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>
@@ -50,7 +50,8 @@ export function ResultPanel({ engine, result, save }: { engine: Engine; result: 
         </dl>
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.start}>再滑一趟</button>
-          <button onClick={engine.toMenu}>回更衣室</button>
+          <button onClick={engine.openCloset}>更衣室</button>
+          <button onClick={engine.toMenu}>回主畫面</button>
         </div>
       </div>
     </div>

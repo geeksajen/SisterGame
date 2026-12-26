@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（苗場的旗門賽道）。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（苗場的旗門賽道）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發；其他玩法是首頁上的小按鈕。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -32,7 +32,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`carve`、`carve-ride`、`gates`、`gate-ride`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -86,14 +86,20 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `Engine`（`engine.ts`）在 React 之外，只有一個，負責主迴圈、輸入、存檔與畫面切換。React 用 `useSyncExternalStore` 訂閱 `getState()`，按鈕呼叫 `engine` 的方法，不自己保存遊戲狀態。
 
-- `Screen` 狀態：`menu`、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
+- `Screen` 狀態：`menu`（首頁）、`road`（雪崩山路入口，選 1 人或 2 人）、`closet`（更衣室）、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
-- 進雪場的流程：`openResorts` → `chooseResort` → `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
+- 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用縮圖蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
+- `road` 和 `closet` 的背景是雪崩山路（`toRoad` 會離開雪場）；`setMode` 只在 `road` 有用，`start` 只給山路用。
+- 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店大廳（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。家具寫在 `lobby.ts` 的 `FURNITURE`，碰撞和畫面共用，不要只加在畫面上。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
 - 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：每一幀做一小段，看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
 - 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。
+
+### 第一趟的教學
+
+`save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，清場而且用輕鬆操控，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 讓第一趟用簡潔畫面，纜車上顯示 `Welcome` 而不是成績單。
 
 ### 存檔
 
@@ -111,7 +117,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
 
-地圖資料來源的標示（`ResortMap.tsx` 的 `Credits` 與 README）是授權要求，不能拿掉；選起點和選雪板的畫面都要顯示。
+地圖資料來源的標示（`ResortMap.tsx` 的 `Credits` 與 README）是授權要求，不能拿掉；首頁、選起點和選雪板的畫面都要顯示。
 
 ## 測試守住的設計原則
 
@@ -129,6 +135,12 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 剛放開左右時不會被拉走，連續換邊才不會被干涉。
 - 人潮和輕鬆操控用同一套；知道雪板轉不急的假人（`carve-bot.ts` 的 `careful`）幾乎不會撞到人。
 - 過了終點線放著不管，會停在搭車的地方。
+
+第一趟的教學（`lesson.test.ts`）守住這些：
+
+- 教學的起點全程初級道，放著不動也會在一分鐘內滑到山腳，不會摔倒。
+- 沒照著做就一直提醒，不會自己跳過；兩種跳法照著提示按，都在山腳前學完。
+- 以前玩過的存檔不會被帶進教學。
 
 競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`）守住這些：
 

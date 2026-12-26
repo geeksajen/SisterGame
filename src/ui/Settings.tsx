@@ -14,7 +14,8 @@ const HUDS: { id: HudStyle; name: string; detail: string }[] = [
   { id: 'pro', name: '專業', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。' },
 ]
 
-export function Settings({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
+/** onTeach 是重新看教學；滑到一半時沒有這個選項。 */
+export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; save: SaveData; onClose: () => void; onTeach?: () => void }) {
   // Esc 只關閉設定；搶在引擎之前攔下，才不會順便解除暫停
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
@@ -29,7 +30,10 @@ export function Settings({ engine, save, onClose }: { engine: Engine; save: Save
   return (
     <div className="veil">
       <div className="panel settings" role="dialog" aria-label="設定">
-        <h2>設定</h2>
+        <header>
+          <h2>設定</h2>
+          {onTeach && <button onClick={onTeach}>重新看教學</button>}
+        </header>
         <fieldset>
           <legend>跳躍方式</legend>
           {JUMPS.map((j) => (

@@ -25,12 +25,8 @@ setTimeout(() => {
 const shoot = async (id) => {
   const { engine } = window
   const until = async (ok) => { while (!ok()) await new Promise((r) => setTimeout(r, 50)) }
-  if (engine.getState().screen === 'map') engine.openResorts()
-  else {
-    engine.setMode('resort')
-    engine.setSky('ice')
-    engine.start()
-  }
+  engine.setSky('ice')
+  engine.openResorts()
   engine.chooseResort(id)
   await until(() => engine.getState().screen === 'map')
   const { resort, renderer, stage, atmosphere } = engine

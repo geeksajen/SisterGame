@@ -31,7 +31,9 @@ export interface SaveData {
   outfit: string
   muted: boolean
   jumpMode: JumpMode
-  /** 主畫面上次選的玩法 */
+  /** 滑過第一趟的教學了；還沒的話，首頁只有「開始滑」 */
+  taught: boolean
+  /** 上次玩的玩法 */
   mode: Mode
   /** 雪場的天色 */
   sky: ThemeId
@@ -67,7 +69,7 @@ export const hasCarved = ({ times, races }: SaveData) =>
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
   handling: 'easy', board: 'gs', races: {},
 }
 
@@ -98,6 +100,8 @@ export function parseSave(raw: string | null): SaveData {
   const races = Object.entries(data.races && typeof data.races === 'object' ? data.races : {}).filter(([, r]) => isRecord(r))
     .map(([key, { time, missed, splits }]) => [key, { time, missed, splits }] as const)
   const traces = Object.entries(data.traces && typeof data.traces === 'object' ? data.traces : {}).filter(([, t]) => isTrace(t))
+  // 加入教學以前就玩過的人，不用再從頭教
+  const played = count(data.best) + count(data.coins) + times.length + races.length > 0 || owned.length > 1
   return {
     best: count(data.best),
     bestDistance: count(data.bestDistance),
@@ -106,6 +110,7 @@ export function parseSave(raw: string | null): SaveData {
     outfit: owned.includes(data.outfit as string) ? (data.outfit as string) : DEFAULTS.outfit,
     muted: data.muted === true,
     jumpMode: data.jumpMode === 'charge' ? 'charge' : DEFAULTS.jumpMode,
+    taught: typeof data.taught === 'boolean' ? data.taught : played,
     // 舊版只存人數
     mode: isMode(data.mode) ? data.mode : data.players === 2 ? 'duo' : DEFAULTS.mode,
     sky: THEMES.find((t) => t.id === data.sky)?.id ?? DEFAULTS.sky,

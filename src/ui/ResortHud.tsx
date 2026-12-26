@@ -1,10 +1,12 @@
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import type { HudStyle } from '../game/save'
+import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, Toasts } from './Hud'
 import { Ahead, Coach, Gauge, Grip, Slope, Tape } from './Instruments'
+import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
 import { RideReport } from './RideReport'
 
@@ -46,12 +48,12 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
 }
 
 /** 坐在纜車上：看成績單和風景。 */
-function LiftHud({ ride, ascent }: { ride: RideState; ascent: NonNullable<RideState['ascent']> }) {
+function LiftHud({ ride, ascent, hotel }: { ride: RideState; ascent: NonNullable<RideState['ascent']>; hotel?: string }) {
   return (
     <>
       <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div></div>
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
-      {ride.result && <RideReport result={ride.result} />}
+      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={hotel} /> : <RideReport result={ride.result} />)}
       <div className="card boost">
         <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>
         <Bar fill={ascent.progress} />
@@ -74,7 +76,7 @@ function LobbyHud({ engine, lobby }: { engine: Engine; lobby: NonNullable<RideSt
 }
 
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較。 */
-function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: boolean }) {
+function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
   const { dock, hotel, air, board } = ride
   return (
     <>
@@ -90,6 +92,7 @@ function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: b
           {pro && <Ahead ahead={ride.ahead} />}
         </div>
       )}
+      {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} />}
       {board && !engine.seasoned && ride.elapsed < COACH_TIME && <Coach />}
       {pro && air && (
         <div className="panel-dark air" aria-hidden="true">
@@ -108,19 +111,21 @@ function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: b
       ) : ride.hint ? (
         <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>
       ) : ride.finished && !ride.cheering && (
-        <div className="card tip">{engine.place!.hotel ? '滑到箭頭下面搭纜車，或去橘色箭頭的飯店' : '滑到箭頭下面搭纜車，或放開方向鍵自動滑過去'}</div>
+        <div className="card tip">{ride.beginner ? '放開方向鍵，會自己滑到纜車那裡' : engine.place!.hotel ? '滑到箭頭下面搭纜車，或去橘色箭頭的飯店' : '滑到箭頭下面搭纜車，或放開方向鍵自動滑過去'}</div>
       )}
     </>
   )
 }
 
-export function ResortHud({ engine, ride, style }: { engine: Engine; ride: RideState; style: HudStyle }) {
+export function ResortHud({ engine, ride, style, jumpMode }: { engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode }) {
   const { ascent, lobby } = ride
   return (
     <div className="hud ride">
-      {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉 */}
-      <div className="flash" key={ride.cut} />
-      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud ride={ride} ascent={ascent} /> : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} />}
+      {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}
+      {ride.cut > 0 && <div className="flash" key={ride.cut} />}
+      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud ride={ride} ascent={ascent} hotel={engine.place!.hotel?.name} />
+        // 第一趟先用簡潔的畫面，不要一次給太多數字
+        : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} />}
       {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
     </div>
   )

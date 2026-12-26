@@ -5,7 +5,7 @@ describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-      mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
       handling: 'easy', board: 'gs', races: {},
     })
   })
@@ -13,7 +13,7 @@ describe('存檔', () => {
   it('存進去的內容讀得回來', () => {
     const save = {
       best: 500, bestDistance: 300, coins: 42, owned: ['courier', 'mint'], outfit: 'mint', muted: true, jumpMode: 'charge',
-      mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
+      taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
       handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
     }
@@ -26,7 +26,18 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, handling: 'easy', board: 'gs', races: {} })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {} })
+  })
+
+  it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
+    const race = { time: 5, missed: 0, splits: [1, 5] }
+    for (const played of [{ best: 500 }, { coins: 3 }, { times: { 'naeba-x': 83.25 } }, { races: { 'naeba-gs+sl': race } }, { owned: ['courier', 'mint'] }]) {
+      expect(parseSave(JSON.stringify(played)).taught, JSON.stringify(played)).toBe(true)
+    }
+    for (const fresh of [{}, { muted: true, sky: 'night' }, { best: -5, times: { a: 'x' } }]) expect(parseSave(JSON.stringify(fresh)).taught).toBe(false)
+    // 在設定按過「重新看教學」，紀錄再多也要教
+    expect(parseSave('{"best":500,"taught":false}').taught).toBe(false)
+    expect(parseSave('{"best":500,"taught":"no"}').taught).toBe(true)
   })
 
   it('雪場自由滑可以選操控以前的存檔，維持輕鬆操控', () => {

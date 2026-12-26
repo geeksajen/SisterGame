@@ -43,6 +43,22 @@ kbd {
 .intro > p:not(.best) { padding: 12px 16px; border-radius: 14px; background: var(--paper); box-shadow: var(--edge); }
 .intro .best { padding: 5px 14px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 15px; }
 .intro .controls { padding: 14px 16px; border-radius: 14px; background: var(--paper); box-shadow: var(--edge); }
+/* 首頁：人站在右邊，面板都在左邊 */
+.closet .intro { width: min(470px, 100%); }
+.home { padding-bottom: max(40px, 3.4vw); }
+.home .credits { max-width: calc(100vw - 24px); }
+.home h1 { font-size: clamp(38px, 5vw, 64px); }
+.home .cover { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; transition: opacity .5s; }
+.home .cover.gone { opacity: 0; }
+.where { display: grid; gap: 4px; padding: 14px 18px 16px; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
+.where h2 { font-size: 34px; line-height: 1.2; }
+.where h2 small { margin-left: 10px; font-size: 16px; font-weight: 500; }
+.where p { font-size: 17px; }
+.where p small { display: block; font-size: 14px; }
+.home .primary { min-width: 190px; min-height: 72px; font-size: 28px; }
+.home .secondary { min-height: 72px; }
+.home nav { display: flex; flex-wrap: wrap; gap: 10px; }
+.home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
 .shop { padding: 14px 16px 16px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); }
 .shop header { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
 .shop h2 { font-size: 20px; }
@@ -73,6 +89,7 @@ kbd {
 /* ---- 設定 ---- */
 .start { display: flex; gap: 14px; }
 .settings.panel { width: min(760px, 100%); }
+.settings header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .settings fieldset { margin: 0 0 18px; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
 .settings .three { grid-template-columns: repeat(3, 1fr); }
 .settings legend small { margin-left: 8px; font-size: 14px; font-weight: 500; }
@@ -269,6 +286,19 @@ kbd {
 
 .ride .toasts { top: calc(150 * var(--u)); }
 .toast em { margin: 0 -8px 0 12px; padding: 1px 12px; border-radius: 99px; background: #97190c; color: #fff; font-style: normal; font-size: .8em; }
+/* 第一趟邊滑邊教 */
+.lesson { top: calc(150 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
+.lesson kbd { padding: 3px 12px; font-size: .86em; }
+.lesson i { display: flex; gap: 8px; }
+.lesson em { width: 12px; height: 12px; border-radius: 50%; background: #14284a2b; }
+.lesson em.done { background: #1c9c56; }
+.lesson.praised { background: #0b6b3a; color: #fff; }
+.lesson.praised em { background: #ffffff55; }
+.lesson.praised em.done { background: var(--gold); }
+.ride:has(.lesson) .toasts { top: calc(150 * var(--u) + 104px); }
+.welcome ul { display: grid; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); padding-top: calc(18 * var(--u)); border-top: 2px solid #ffffff33; }
+.welcome li b { display: block; font-size: 1.2em; }
+.welcome kbd { color: var(--ink); }
 .tip { top: 60%; left: 50%; translate: -50% 0; font-size: 18px; font-weight: 900; white-space: nowrap; }
 .tip kbd { color: var(--ink); }
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
@@ -422,11 +452,15 @@ kbd {
 }
 @media (max-height: 860px) {
   .intro { gap: 11px; }
-  .intro h1 { font-size: 52px; }
+  .intro h1 { font-size: 52px; margin-bottom: 4px; }
   .intro .controls { grid-template-columns: auto auto; gap: 7px 22px; width: max-content; max-width: 92vw; font-size: 14px; }
   .intro .controls dt { width: auto; }
   .outfit { grid-template-columns: 40px 1fr; }
-  .outfit svg { width: 40px; height: 40px; }
+  .outfit { justify-items: start; text-align: left; }
+  .outfit svg { grid-row: span 2; width: 40px; height: 40px; margin-top: 0; }
+}
+@media (max-width: 1000px) {
+  .shop ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* 視窗小到字不能再縮時，先收起最占位置的儀表 */
 @media (max-width: 991px) {
@@ -454,6 +488,10 @@ kbd {
   .players.sky label { min-height: 33px; }
 }
 @media (max-height: 557px) {
+  .intro { gap: 8px; }
+  .intro h1 { margin-bottom: 0; }
+  .intro .controls { padding: 9px 16px; }
+  .intro .duo :is(td, th) { padding-block: 1px; }
   .tape, .curves { display: none; }
   .atlas-card .key, .atlas-card .turn, .tag.stop { display: none; }
   .atlas-card { width: 236px; padding: 14px 16px 18px; font-size: 14px; }
@@ -463,13 +501,16 @@ kbd {
   .tag { padding: 2px 9px; font-size: 13px; }
   .tag.here-now { font-size: 15px; }
 }
+/* 地圖資料來源在這個寬度會變成兩行 */
+@media (max-width: 800px) {
+  .home { padding-bottom: 56px; }
+}
 @media (max-width: 700px) {
   .chooser { top: auto; bottom: 48px; max-height: 56vh; }
   .credits { left: 12px; max-width: none; }
   .atlas-card { top: auto; bottom: 18px; left: 18px; width: auto; }
   .tag.stop { display: none; }
   .ride .boost { bottom: 210px; }
-  .shop ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .avalanche { top: 128px; left: 18px; right: 18px; translate: none; width: auto; }
   .toasts { top: 212px; }
 }
