@@ -7,6 +7,7 @@ import type { GateState } from './gate-rider'
 import { EVENTS } from './gates'
 import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
+import { levelsFor, Pace } from './quality'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
@@ -118,8 +119,9 @@ export class Engine {
   private step = 0
   private hudClock = 0
   private banked = false
-  private pixelRatio = Math.min(devicePixelRatio, 2)
-  private slowFrames = 0
+  /** 電腦跟不上時自動降低畫質 */
+  private readonly levels = levelsFor(devicePixelRatio)
+  private readonly pace = new Pace(this.levels.length)
   private readonly at = new THREE.Vector3()
 
   constructor(canvas: HTMLCanvasElement) {
@@ -197,6 +199,7 @@ export class Engine {
       r.startFromFront()
     }
     this.pushHud()
+    this.measure()
     this.set({ screen: 'playing', result: null, raceResult: null })
     if (this.race) this.stage.audio.tick()
   }
@@ -233,6 +236,7 @@ export class Engine {
     const lesson = !this.state.save.taught, { starts } = ready.resort
     this.depart(lesson ? starts.find((s) => s.id === LESSON.start)! : this.usual(ready.resort), true, lesson)
     ready.wait(lesson)
+    this.measure()
     this.advanceHome(ready, 0)
     // 第一次畫會久一點，趁縮圖還蓋著時先畫好
     this.draw()
@@ -318,6 +322,7 @@ export class Engine {
     if (this.resort !== ready) this.resort?.hide()
     this.resort = ready
     ready.sky = this.state.save.sky
+    ready.sparse = this.levels[this.pace.level].sparse
     this.dress()
     const { resort } = ready
     spray.ground = (x, z) => resort.heightAt(x, z)
@@ -357,6 +362,7 @@ export class Engine {
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
     this.depart(start, true)
+    this.measure()
     this.set({ screen: 'playing', ride: this.resort.snapshot() })
   }
   /** fresh 代表從地圖或首頁出發，雪場裡換一批人；搭車上山接著滑則還是同一批。教學時清場，並且用輕鬆操控。 */
@@ -467,6 +473,7 @@ export class Engine {
     this.stage.audio.ambience(0, 0, 0)
     this.stage.spray.clear()
     this.gates!.lineUp(board, jumpMode, this.fastest, go)
+    this.measure()
     this.set({ gate: this.gates!.snapshot(), gateResult: null })
   }
   /** 用競速操控滑完過至少一趟，不用再提醒按鍵。 */
@@ -636,7 +643,8 @@ export class Engine {
     const raw = (ms - this.last) / 1000
     this.last = ms
     if (this.shelf.failed !== this.state.stranded) this.set({ stranded: this.shelf.failed })
-    this.adaptQuality(raw)
+    const { screen, scenic } = this.state
+    if ((screen === 'playing' || (screen === 'menu' && scenic)) && this.pace.update(raw)) this.applyQuality()
     if (this.state.screen === 'loading') {
       this.load()
       return
@@ -715,6 +723,7 @@ export class Engine {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()
       this.depart(top, false)
+      this.measure()
       rider.animate(0, this.time, lookOf(resort.sky))
       this.chooseStart(top.id)
     }
@@ -822,19 +831,19 @@ export class Engine {
     })
   }
 
-  /** 持續低於約 45 fps 時降低解析度，優先保持流暢。 */
-  private adaptQuality(seconds: number) {
-    if (this.state.screen !== 'playing' || seconds > 0.25) return
-    this.slowFrames = Math.max(0, this.slowFrames + (seconds > 1 / 45 ? 1 : -0.5))
-    if (this.slowFrames > 90 && this.pixelRatio > 0.75) {
-      this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25)
-      this.slowFrames = 0
-      this.resize()
-    }
+  /** 畫面剛跳到別的地方，重新量電腦跟不跟得上。 */
+  private measure() {
+    if (this.pace.restart()) this.applyQuality()
+  }
+  private applyQuality() {
+    const { shade, sparse } = this.levels[this.pace.level]
+    this.atmosphere.shade = shade
+    if (this.resort) this.resort.sparse = sparse
+    this.resize()
   }
 
   private resize = () => {
-    this.renderer.setPixelRatio(this.pixelRatio)
+    this.renderer.setPixelRatio(this.levels[this.pace.level].ratio)
     this.renderer.setSize(innerWidth, innerHeight, false)
   }
 }

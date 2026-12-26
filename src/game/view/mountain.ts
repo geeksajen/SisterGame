@@ -30,7 +30,11 @@ const HYSTERESIS = 35
 type Detail = 'fine' | 'mid' | 'far'
 const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
 
-interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[] }
+/** 遠處的樹在比較慢的電腦上只畫這個比例 */
+const SPARSE = 0.5
+
+/** 一塊地。woods 是上面的樹：全部有幾棵，以及比較慢的電腦要畫幾棵 */
+interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
 interface Line { lift: Lift; mesh: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number }
@@ -56,6 +60,7 @@ export class MountainView {
   private readonly people: PeopleView
   private readonly animals: AnimalsView
   private lastTime = 0
+  private thin = false
   private readonly walls: THREE.MeshStandardMaterial
   private readonly geo = {
     tree: models.treeGeometry(),
@@ -99,6 +104,12 @@ export class MountainView {
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) { return renderer.compileAsync(this.root, camera, scene) }
 
   set visible(v: boolean) { this.root.visible = v }
+  /** 遠處的樹少畫一些，給比較慢的電腦。 */
+  set sparse(v: boolean) {
+    if (v === this.thin) return
+    this.thin = v
+    for (const { far, parts } of this.blocks) for (const tile of [far, ...parts.values()]) for (const w of tile.woods) w.mesh.count = v ? w.few : w.all
+  }
   /** 換到別座雪場時，把整座山從場景和顯示卡清掉。 */
   dispose() { discard(this.root, this.mat) }
   /** 立體地圖才顯示滑道線與纜車線。 */
@@ -188,13 +199,14 @@ export class MountainView {
 
   private build(x: number, z: number, size: number, detail: Detail): Tile {
     const group = new THREE.Group()
-    const tile: Tile = { group, detail, owned: [] }
+    const tile: Tile = { group, detail, owned: [], woods: [] }
     const ground = new THREE.Mesh(this.terrain(x, z, size, detail), this.mat.slope)
     ground.receiveShadow = detail !== 'far'
     tile.owned.push(ground.geometry)
     group.add(ground)
 
-    const trees: Tree[] = []
+    // 比較慢的電腦只畫排在前面的
+    const trees: Tree[] = [], spare: Tree[] = []
     const cells = (v: number) => [Math.floor(v / TREE_CELL) - 1, Math.floor((v + size) / TREE_CELL) + 1]
     const [i0, i1] = cells(x), [j0, j1] = cells(z)
     for (let i = i0; i <= i1; i++) {
@@ -202,15 +214,16 @@ export class MountainView {
         // 遠處的樹只畫一半，放大一點補回來
         if (detail === 'far' && (i + j) % 2) continue
         const t = this.resort.treeAt(i, j)
-        if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) trees.push(t)
+        if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) (detail === 'fine' || hash2(i, j + 6007) < SPARSE ? trees : spare).push(t)
       }
     }
-    if (trees.length) this.plant(tile, trees, x + size / 2, z + size / 2, size)
+    if (trees.length + spare.length) this.plant(tile, [...trees, ...spare], trees.length, x + size / 2, z + size / 2, size)
     this.root.add(group)
     return tile
   }
 
-  private plant(tile: Tile, trees: Tree[], cx: number, cz: number, size: number) {
+  /** few 是比較慢的電腦要畫幾棵。 */
+  private plant(tile: Tile, trees: Tree[], few: number, cx: number, cz: number, size: number) {
     const { dummy } = this
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 16), 16)
     let low = Infinity, high = -Infinity
@@ -230,6 +243,8 @@ export class MountainView {
       mesh.instanceMatrix = matrix
       mesh.boundingSphere = sphere
       mesh.castShadow = mesh.receiveShadow = tile.detail === 'fine'
+      if (this.thin) mesh.count = few
+      tile.woods.push({ mesh, all: trees.length, few })
       tile.owned.push(mesh)
       tile.group.add(mesh)
     }

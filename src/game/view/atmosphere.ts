@@ -77,6 +77,8 @@ export class Atmosphere {
   private readonly sunFrom = new THREE.Vector3()
   /** 在真實雪場：看得很遠，遠山是真的地形 */
   private open = false
+  /** 陰影畫到玩家周圍多遠 */
+  private reach = 0
   private readonly a = new THREE.Color()
   private readonly b = new THREE.Color()
 
@@ -86,10 +88,10 @@ export class Atmosphere {
     scene.add(this.ambient, this.sun, this.sun.target, this.sky, this.mountains)
 
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0006
     this.sun.shadow.normalBias = 0.05
-    Object.assign(this.sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 130 })
+    this.sun.shadow.camera.near = 1
+    this.shade = 44
 
     const dome = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyColors,
@@ -142,6 +144,19 @@ export class Atmosphere {
     else this.sunFrom.set(-26, 34, 9)
     this.sun.shadow.camera.far = open ? 180 : 130
     this.sun.shadow.camera.updateProjectionMatrix()
+  }
+
+  /** 陰影畫到玩家周圍幾公尺。畫得近一點比較省，自己的影子還是看得到。 */
+  set shade(reach: number) {
+    if (reach === this.reach) return
+    this.reach = reach
+    const { shadow } = this.sun
+    Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
+    shadow.camera.updateProjectionMatrix()
+    shadow.mapSize.setScalar(reach > 20 ? 2048 : 1024)
+    // 大小換了要重新配一張貼圖
+    shadow.map?.dispose()
+    shadow.map = null
   }
 
   private buildMountains() {
@@ -228,9 +243,9 @@ export class Atmosphere {
     this.mountains.rotation.y = Math.sin(distance * 0.0007) * 0.35
 
     // 陰影範圍跟著玩家走，並對齊貼圖格點避免邊緣閃爍
-    const step = 88 / 2048 * 8
+    const step = (this.reach * 2) / this.sun.shadow.mapSize.x * 8
     const snap = (v: number) => Math.round(v / step) * step
-    const x = snap(focus.x), z = snap(focus.z - (this.open ? 0 : 16))
+    const x = snap(focus.x), z = snap(focus.z - (this.open ? 0 : Math.min(16, this.reach * 0.4)))
     const y = this.open ? snap(focus.y) : z * 0.3
     this.sun.target.position.set(x, y, z)
     this.sun.position.set(x, y, z).add(this.sunFrom)

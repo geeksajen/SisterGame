@@ -249,6 +249,8 @@ npm run dev
 - 字型只留遊戲裡用得到的字，打包時自動整理（`tools/web-build.ts`）。玩家自己打的字不在裡面時，用電腦裡的字型顯示。
 - `web/data/` 是雪場檔的原檔，給想用資料的人下載，遊戲本身不會用到。
 
+電腦跟不上時（每秒不到 45 張），桌面版和網頁版都會自動一級一級降低畫質：陰影只畫人附近、遠處的樹少畫一半、解析度調低。之後夠順的話，下次出發時會試著調回來。
+
 ## 程式結構
 
 ```text
@@ -288,6 +290,7 @@ src/
 │   ├── resort-mode.ts  主畫面的等待出發、選起點的地圖、自由滑、搭纜車與進出飯店的畫面流程
 │   ├── resort-shelf.ts  下載並分段準備雪場，留著最近去過的
 │   ├── themes.ts     四種場景的配色
+│   ├── quality.ts    電腦跟不上時怎麼降低畫質
 │   ├── outfits.ts    造型與價格
 │   ├── audio.ts      即時合成音效
 │   ├── save.ts       本機存檔
@@ -333,6 +336,7 @@ src/
 | 落後補償快多少、被埋多久 | `sim.ts` 的 `CATCH_UP_SPEED`、`BURIED_TIME` |
 | 障礙物密度 | `course.ts` 的 `difficultyAt` 與 `generate` |
 | 場景長度與顏色 | `themes.ts` |
+| 畫質分成幾級、多慢才降級 | `quality.ts` 的 `LEVELS` 與下面的常數 |
 | 新造型 | 在 `outfits.ts` 加一筆 |
 | 雪場的滑道名稱、難度、寬度、範圍、終點、聯絡道 | `tools/resorts/` 裡那座雪場的檔案，改完執行 `npm run resort -- naeba`（或 `nekoma`） |
 

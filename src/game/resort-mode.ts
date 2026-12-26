@@ -112,6 +112,9 @@ export class ResortMode {
     this.hide()
   }
 
+  /** 給比較慢的電腦：遠處的樹少畫一些。 */
+  set sparse(v: boolean) { this.view.sparse = v }
+
   /** 分段把整座山蓋出來。 */
   grow() { return this.view.grow() }
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
