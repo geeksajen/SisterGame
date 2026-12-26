@@ -1,0 +1,221 @@
+import * as THREE from 'three'
+import type { Outfit } from '../outfits'
+import { clamp, damp } from '../terrain'
+import { merged, placed, type Place } from './models'
+
+type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark'
+type Vec3 = [number, number, number]
+
+export interface Pose {
+  position: THREE.Vector3
+  yaw: number
+  pitch: number
+  lean: number
+  crouch: number
+  air: number
+  spin: number
+  flip: number
+  /** 摔倒進度 0..1，沒摔為 0 */
+  tumble: number
+  speed: number
+  visible: boolean
+}
+
+const FIXED: Partial<Record<Slot, string>> = {
+  skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d',
+}
+const BONE = 0.36
+const PIVOT = 1.05
+const UP = new THREE.Vector3(0, 1, 0)
+
+const box = (w: number, h: number, d: number, at: Vec3, turn?: Vec3) => placed(new THREE.BoxGeometry(w, h, d), { at, turn })
+const ball = (r: number, at: Vec3, detail = 1) => placed(new THREE.IcosahedronGeometry(r, detail), { at })
+const ringAt = (r: number, tube: number, at: Vec3) => placed(new THREE.TorusGeometry(r, tube, 6, 16), { at, turn: [Math.PI / 2, 0, 0] })
+function limb(a: Vec3, b: Vec3, r: number) {
+  const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from)
+  const length = dir.length()
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().normalize()))
+  const mid = from.addScaledVector(dir, 0.5)
+  const place: Place = { at: [mid.x, mid.y, mid.z], turn: [e.x, e.y, e.z] }
+  return placed(new THREE.CapsuleGeometry(r, length, 3, 9), place)
+}
+
+/** 背著包裹的快遞員。零件依「顏色槽」合併，換裝時只需要改材質顏色。 */
+export class SkierView {
+  readonly root = new THREE.Group()
+  private readonly pivot = new THREE.Group()
+  private readonly upper = new THREE.Group()
+  private readonly pack = new THREE.Group()
+  private readonly arms: THREE.Group[] = []
+  private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh }[] = []
+  private readonly scarf: THREE.Mesh[] = []
+  private readonly hats: Record<Outfit['hatShape'], THREE.Group>
+  private readonly materials: Record<Slot, THREE.MeshStandardMaterial>
+  private crouch = 0
+  private air = 0
+  private packScale = 1
+  private readonly hip = new THREE.Vector3()
+  private readonly knee = new THREE.Vector3()
+  private readonly ankle = new THREE.Vector3()
+  private readonly dir = new THREE.Vector3()
+
+  constructor() {
+    const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark']
+    this.materials = Object.fromEntries(slots.map((s) => [s, new THREE.MeshStandardMaterial({
+      flatShading: true, roughness: s === 'lens' ? 0.15 : 0.9, color: FIXED[s] ?? '#ffffff',
+    })])) as Record<Slot, THREE.MeshStandardMaterial>
+
+    this.root.rotation.order = 'YXZ'
+    this.root.scale.setScalar(1.25)
+    this.pivot.position.y = PIVOT
+    this.root.add(this.pivot)
+    const body = new THREE.Group()
+    body.position.y = -PIVOT
+    this.pivot.add(body)
+    body.add(this.upper)
+
+    // 雪板與雪靴
+    const skis = [], boots = []
+    for (const s of [-1, 1]) {
+      skis.push(box(0.17, 0.05, 1.9, [s * 0.22, 0.05, -0.1]), box(0.17, 0.05, 0.34, [s * 0.22, 0.12, -1.18], [0.5, 0, 0]))
+      boots.push(box(0.21, 0.27, 0.38, [s * 0.22, 0.2, 0]))
+    }
+    this.add(body, 'accent', skis)
+    this.add(body, 'trim', boots)
+
+    // 上半身；原點在髖部，蹲下時整組移動
+    this.add(this.upper, 'jacket', [limb([0, 0.05, 0], [0, 0.42, -0.2], 0.27)])
+    this.add(this.upper, 'trim', [placed(new THREE.CylinderGeometry(0.29, 0.31, 0.12, 10), { at: [0, -0.04, 0.02] })])
+    this.add(this.upper, 'accent', [placed(new THREE.TorusGeometry(0.2, 0.085, 7, 14), { at: [0, 0.66, -0.25], turn: [Math.PI / 2, 0, 0] })])
+
+    const head = new THREE.Group()
+    head.position.set(0, 0.92, -0.3)
+    this.upper.add(head)
+    this.add(head, 'skin', [placed(new THREE.SphereGeometry(0.27, 14, 10)), ball(0.05, [0, -0.1, -0.27], 0)])
+    this.add(head, 'accent', [box(0.42, 0.17, 0.12, [0, -0.01, -0.23]), ringAt(0.275, 0.03, [0, 0, 0])])
+    this.add(head, 'lens', [box(0.35, 0.115, 0.13, [0, -0.01, -0.24])])
+    this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.085, [s * 0.25, -0.17, 0.05]), ball(0.07, [s * 0.27, -0.29, 0.05]), ball(0.05, [s * 0.27, -0.39, 0.05])]))
+    this.hats = { beanie: new THREE.Group(), bear: new THREE.Group(), bunny: new THREE.Group() }
+    for (const [shape, g] of Object.entries(this.hats) as [Outfit['hatShape'], THREE.Group][]) {
+      head.add(g)
+      const cap = placed(new THREE.SphereGeometry(0.3, 14, 7, 0, Math.PI * 2, 0, 1.45), { at: [0, 0.05, 0] })
+      const band = ringAt(0.285, 0.055, [0, 0.1, 0])
+      if (shape === 'beanie') {
+        this.add(g, 'hat', [cap])
+        this.add(g, 'trim', [band, ball(0.12, [0, 0.41, 0.02])])
+      } else if (shape === 'bear') {
+        this.add(g, 'hat', [cap, ...[-1, 1].map((s) => placed(new THREE.SphereGeometry(0.115, 10, 8), { at: [s * 0.21, 0.3, 0], size: [1, 1, 0.6] }))])
+        this.add(g, 'trim', [band, ...[-1, 1].flatMap((s) => [-0.05, 0.05].map((z) => placed(new THREE.SphereGeometry(0.065, 8, 6), { at: [s * 0.21, 0.3, z], size: [1, 1, 0.5] })))])
+      } else {
+        this.add(g, 'hat', [cap, band, ...[-1, 1].map((s) => placed(new THREE.CapsuleGeometry(0.085, 0.34, 3, 8), { at: [s * 0.13, 0.52, 0.05], turn: [0.25, 0, -s * 0.18], size: [1, 1, 0.6] }))])
+        this.add(g, 'trim', [-1, 1].flatMap((s) => [-0.045, 0.045].map((z) => placed(new THREE.CapsuleGeometry(0.045, 0.28, 3, 6), { at: [s * 0.13, 0.52, 0.05 + z], turn: [0.25, 0, -s * 0.18], size: [1, 1, 0.5] }))))
+      }
+    }
+
+    // 手臂與雪杖；原點在肩膀
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Group()
+      arm.position.set(s * 0.27, 0.46, -0.18)
+      this.add(arm, 'jacket', [limb([0, 0, 0], [s * 0.25, -0.22, 0.03], 0.105), limb([s * 0.25, -0.22, 0.03], [s * 0.23, -0.28, -0.32], 0.095)])
+      this.add(arm, 'trim', [ball(0.13, [s * 0.23, -0.28, -0.39])])
+      this.add(arm, 'dark', [limb([s * 0.23, -0.2, -0.42], [s * 0.43, -0.84, 0.73], 0.022)])
+      this.add(arm, 'accent', [placed(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8), { at: [s * 0.405, -0.76, 0.58] })])
+      this.upper.add(arm)
+      this.arms.push(arm)
+      const leg = () => {
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, BONE, 3, 9), this.materials.pants)
+        m.castShadow = m.receiveShadow = true
+        body.add(m)
+        return m
+      }
+      this.legs.push({ side: s, thigh: leg(), shin: leg() })
+    }
+
+    // 包裹
+    this.pack.position.set(0, 0.36, 0.28)
+    this.pack.rotation.x = -0.36
+    this.upper.add(this.pack)
+    this.add(this.pack, 'box', [box(0.72, 0.62, 0.46, [0, 0, 0])])
+    this.add(this.pack, 'trim', [box(0.13, 0.635, 0.475, [0, 0, 0])])
+    this.add(this.pack, 'tape', [box(0.735, 0.07, 0.485, [0, -0.05, 0])])
+    this.add(this.pack, 'paper', [box(0.2, 0.15, 0.02, [0.2, 0.18, 0.235])])
+
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.24), this.materials[i % 2 ? 'trim' : 'accent'])
+      m.castShadow = true
+      this.upper.add(m)
+      this.scarf.push(m)
+    }
+  }
+
+  private add(parent: THREE.Object3D, slot: Slot, parts: THREE.BufferGeometry[]) {
+    const mesh = new THREE.Mesh(merged(parts), this.materials[slot])
+    mesh.castShadow = mesh.receiveShadow = true
+    parent.add(mesh)
+  }
+
+  wear(o: Outfit) {
+    for (const slot of ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens'] as const) this.materials[slot].color.set(o[slot])
+    for (const m of Object.values(this.materials)) m.emissive.copy(m.color)
+    for (const [shape, g] of Object.entries(this.hats)) g.visible = shape === o.hatShape
+  }
+
+  /** 送出包裹後，背上的箱子會重新彈出來。 */
+  popPack() { this.packScale = 0 }
+
+  /** 背包目前的世界座標，作為飛出包裹的起點。 */
+  packPosition(target: THREE.Vector3) { return this.pack.getWorldPosition(target) }
+
+  update(p: Pose, time: number, dt: number, night: number) {
+    for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + night * 0.26
+    this.root.visible = p.visible
+    this.root.position.copy(p.position)
+    // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡
+    this.root.rotation.set(p.pitch, p.yaw, p.lean * 0.4)
+
+    const t = p.tumble
+    const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0
+    this.pivot.rotation.set(p.flip - tumble, -p.spin, 0)
+
+    this.crouch = damp(this.crouch, p.crouch, 14, dt)
+    this.air = damp(this.air, Math.max(p.air, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
+    const c = this.crouch
+    this.upper.position.set(-p.lean * 0.12, 0.92 - 0.3 * c, 0.1 + 0.06 * c)
+    this.upper.rotation.z = p.lean * 0.75
+    this.upper.rotation.x = -0.42 * c + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1)
+    this.arms.forEach((arm, i) => {
+      const s = i ? 1 : -1
+      arm.rotation.z = s * (this.air * 1.05 + Math.sin(time * 11 + i) * 0.1 * this.air)
+      arm.rotation.x = 0.35 * c
+    })
+
+    for (const leg of this.legs) {
+      const s = leg.side
+      this.hip.set(s * 0.14 - p.lean * 0.12, 0.9 - 0.3 * c, 0.12 + 0.06 * c)
+      this.ankle.set(s * 0.22, 0.32, 0.02)
+      const half = this.hip.distanceTo(this.ankle) / 2
+      const bend = Math.sqrt(Math.max(0.004, BONE * BONE - half * half))
+      this.knee.addVectors(this.hip, this.ankle).multiplyScalar(0.5)
+      this.knee.z -= bend
+      this.knee.x += s * 0.05
+      this.stretch(leg.thigh, this.hip, this.knee)
+      this.stretch(leg.shin, this.knee, this.ankle)
+    }
+
+    this.packScale = damp(this.packScale, 1, 7, dt)
+    this.pack.scale.setScalar(Math.max(0.001, this.packScale))
+
+    const wind = clamp(p.speed / 22, 0.12, 1.2)
+    this.scarf.forEach((m, i) => {
+      const wave = Math.sin(time * (4 + wind * 6) - i * 0.9) * 0.022 * i
+      // 靜止時垂下，加速後往後飄
+      m.position.set(0.24 + i * 0.045 * wind, 0.68 - i * 0.19 * (1 - Math.min(1, wind)) + wave, -0.05 + i * 0.2 * Math.min(1.05, 0.2 + wind))
+      m.rotation.x = 1.2 * (1 - Math.min(1, wind)) + Math.cos(time * (4 + wind * 6) - i * 0.9) * 0.13
+    })
+  }
+
+  private stretch(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
+    m.position.addVectors(a, b).multiplyScalar(0.5)
+    m.quaternion.setFromUnitVectors(UP, this.dir.subVectors(b, a).normalize())
+  }
+}

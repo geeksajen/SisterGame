@@ -1,0 +1,161 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Ramp } from '../course'
+import { groundHeight } from '../terrain'
+
+type Vec3 = [number, number, number]
+export interface Place { at?: Vec3; turn?: Vec3; size?: number | Vec3 }
+
+/** 套用位移並統一格式，讓不同形狀可以合併成單一網格。 */
+export function placed(geometry: THREE.BufferGeometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Place = {}) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry
+  g.applyMatrix4(new THREE.Matrix4().compose(
+    new THREE.Vector3(...at),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)),
+    typeof size === 'number' ? new THREE.Vector3(size, size, size) : new THREE.Vector3(...size),
+  ))
+  g.deleteAttribute('uv')
+  return g
+}
+
+function painted(geometry: THREE.BufferGeometry, color: string, place?: Place) {
+  const g = placed(geometry, place)
+  const c = new THREE.Color(color)
+  const n = g.attributes.position.count
+  const data = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) c.toArray(data, i * 3)
+  g.setAttribute('color', new THREE.BufferAttribute(data, 3))
+  return g
+}
+
+export const merged = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)
+
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d)
+const cone = (r: number, h: number, at: Vec3, turn = 0) => placed(new THREE.ConeGeometry(r, h, 7), { at, turn: [0, turn, 0] })
+
+/** 三層松樹：樹葉與積雪分開，才能各自隨場景換色。 */
+export function treeGeometry() {
+  const layers = [[1.5, 1.7, 1.7], [1.18, 1.6, 2.75], [0.82, 1.5, 3.75]]
+  return {
+    trunk: placed(new THREE.CylinderGeometry(0.2, 0.28, 1.8, 6), { at: [0, 0.45, 0] }),
+    leaves: merged(layers.map(([r, h, y], i) => cone(r, h, [0, y, 0], i))),
+    snow: merged(layers.map(([r, h, y], i) => cone(r * 0.66, h * 0.62, [0, y + h * 0.22, 0], i))),
+  }
+}
+
+export function rockGeometry() {
+  return {
+    stone: placed(new THREE.IcosahedronGeometry(1, 0), { at: [0, 0.25, 0], size: [1, 0.85, 1], turn: [0.4, 0, 0.2] }),
+    snow: placed(new THREE.IcosahedronGeometry(1, 0), { at: [0, 0.78, 0], size: [0.72, 0.4, 0.72] }),
+  }
+}
+
+export const iceGeometry = () => merged([
+  placed(new THREE.OctahedronGeometry(1), { at: [0, 1, 0], size: [0.65, 2, 0.65], turn: [0.08, 0, -0.1] }),
+  placed(new THREE.OctahedronGeometry(1), { at: [0.6, 0.5, 0.2], size: [0.4, 1.2, 0.4], turn: [0.1, 0.5, -0.4] }),
+  placed(new THREE.OctahedronGeometry(1), { at: [-0.55, 0.4, 0.15], size: [0.34, 1, 0.34], turn: [0.2, 0, 0.45] }),
+])
+
+/** 沿 x 方向、長度 2（-1..1）的橫木，使用時以 x 縮放成實際長度。 */
+export function logGeometry() {
+  return {
+    wood: merged([
+      painted(new THREE.CylinderGeometry(0.42, 0.42, 2, 9), '#7d5540', { at: [0, 0.4, 0], turn: [0, 0, Math.PI / 2] }),
+      painted(new THREE.CylinderGeometry(0.34, 0.34, 2.02, 9), '#e2b98a', { at: [0, 0.4, 0], turn: [0, 0, Math.PI / 2] }),
+    ]),
+    snow: placed(new THREE.CylinderGeometry(0.36, 0.36, 1.85, 9), { at: [0, 0.6, 0], turn: [0, 0, Math.PI / 2], size: [1, 0.8, 1] }),
+  }
+}
+
+const CABIN_COLORS = ['#c8553d', '#3f7d8c', '#d99a3d', '#8a5a44']
+/** 小屋，正面朝 +z。牆面有四種顏色。 */
+export function cabinGeometry() {
+  const gable = new THREE.Shape([new THREE.Vector2(-2.2, 0), new THREE.Vector2(2.2, 0), new THREE.Vector2(0, 1.9)])
+  const frames = [-1.3, 1.3].map((x) => painted(box(1, 1, 0.1), '#ffffff', { at: [x, 1.9, 1.8] }))
+  return {
+    walls: CABIN_COLORS.map((color) => merged([
+      painted(box(4.4, 3.4, 3.6), color, { at: [0, 1.3, 0] }),
+      painted(new THREE.ExtrudeGeometry(gable, { depth: 3.6, bevelEnabled: false }), color, { at: [0, 3, -1.8] }),
+      ...[-1, 1].map((d) => painted(box(3.55, 0.16, 4.5), '#54382f', { at: [d * 1.18, 3.85, 0], turn: [0, 0, -d * 0.72] })),
+      ...frames.map((f) => f.clone()),
+      painted(box(0.95, 1.7, 0.14), '#54382f', { at: [0, 1.15, 1.82] }),
+      painted(new THREE.SphereGeometry(0.07, 6, 5), '#ffc531', { at: [0.32, 1.1, 1.92] }),
+      painted(box(1.5, 0.22, 0.9), '#7a5443', { at: [0, 0.2, 2.2] }),
+      painted(box(0.7, 1.7, 0.7), '#8d7f86', { at: [1.3, 4.9, -0.7] }),
+    ])),
+    roof: merged([
+      ...[-1, 1].map((d) => placed(box(3.5, 0.42, 4.7), { at: [d * 1.32, 4.15, 0], turn: [0, 0, -d * 0.72] })),
+      placed(box(0.85, 0.22, 0.85), { at: [1.3, 5.8, -0.7] }),
+    ]),
+    windows: merged([-1.3, 1.3].map((x) => placed(box(0.76, 0.76, 0.14), { at: [x, 1.9, 1.82] }))),
+    smoke: merged([0, 1, 2, 3].map((i) => placed(new THREE.IcosahedronGeometry(0.3 + i * 0.16, 1), { at: [1.3 + i * 0.4, 6.5 + i * 0.85, -0.7] }))),
+  }
+}
+
+export const coinGeometry = () => merged([
+  painted(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 12), '#ffc531', { turn: [Math.PI / 2, 0, 0] }),
+  painted(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), '#fff0b0', { turn: [Math.PI / 2, 0, 0] }),
+])
+
+/** 投遞圈與上方的指示箭頭。 */
+export function gateGeometry() {
+  return {
+    ring: merged([
+      placed(new THREE.TorusGeometry(2.5, 0.2, 8, 30)),
+      placed(new THREE.TorusGeometry(2.05, 0.06, 6, 30)),
+    ]),
+    arrow: merged([
+      placed(new THREE.ConeGeometry(0.62, 0.8, 4), { turn: [Math.PI, 0, 0] }),
+      placed(box(0.42, 0.7, 0.42), { at: [0, 0.65, 0], turn: [0, Math.PI / 4, 0] }),
+    ]),
+  }
+}
+
+/** 跳台要貼合所在位置的地形，因此每座各自產生。座標相對於 (0, baseY, baseZ)。 */
+export function rampGeometry(r: Ramp, baseY: number, baseZ: number) {
+  const point = (u: number, t: number, lift: number): Vec3 => {
+    const x = r.x + u * r.width * 0.5
+    const z = r.z - t * r.length
+    return [x, groundHeight(x, z) + t * r.height + lift - baseY, z - baseZ]
+  }
+  const bottom = (u: number, t: number): Vec3 => {
+    const p = point(u, t, 0)
+    return [p[0], p[1] - t * r.height - 0.5, p[2]]
+  }
+  const positions: number[] = []
+  const colors: number[] = []
+  const quad = (color: string, a: Vec3, b: Vec3, c: Vec3, d: Vec3) => {
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d)
+    const k = new THREE.Color(color)
+    for (let i = 0; i < 6; i++) colors.push(k.r, k.g, k.b)
+  }
+  const blue = '#8fd0f5', edge = '#5aa9de'
+  const N = 4
+  for (let i = 0; i < N; i++) {
+    const a = i / N, b = (i + 1) / N
+    quad(blue, point(-1, a, 0.03), point(1, a, 0.03), point(1, b, 0.03), point(-1, b, 0.03))
+    quad(edge, bottom(-1, a), point(-1, a, 0.03), point(-1, b, 0.03), bottom(-1, b))
+    quad(edge, bottom(1, b), point(1, b, 0.03), point(1, a, 0.03), bottom(1, a))
+  }
+  quad(edge, point(-1, 1, 0.03), point(1, 1, 0.03), bottom(1, 1), bottom(-1, 1))
+  // 指向跳台末端的箭頭
+  for (const t of [0.2, 0.48, 0.76]) {
+    for (const s of [-1, 1]) {
+      const p: [Vec3, Vec3, Vec3, Vec3] = [point(s * 0.55, t - 0.08, 0.07), point(0, t + 0.08, 0.07), point(0, t + 0.18, 0.07), point(s * 0.55, t + 0.02, 0.07)]
+      if (s === 1) p.reverse()
+      quad('#ffffff', ...p)
+    }
+  }
+  const flags = [-1, 1].flatMap((s) => {
+    const [x, y, z] = point(s * 1.12, 1, 0)
+    return [
+      painted(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), '#ffffff', { at: [x, y + 0.2, z] }),
+      painted(box(0.8, 0.5, 0.05), '#e8402f', { at: [x + s * 0.42, y + 1.2, z] }),
+    ]
+  })
+  const deck = new THREE.BufferGeometry()
+  deck.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  deck.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  deck.computeVertexNormals()
+  return merged([deck, ...flags])
+}

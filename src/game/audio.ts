@@ -1,0 +1,127 @@
+import { clamp } from './terrain'
+
+/** 所有聲音都即時合成，不需要音檔。 */
+export class GameAudio {
+  private ctx: AudioContext | null = null
+  private master!: GainNode
+  private wind!: { gain: GainNode; filter: BiquadFilterNode }
+  private carve!: { gain: GainNode; filter: BiquadFilterNode }
+  private rumble!: { gain: GainNode; filter: BiquadFilterNode }
+  private noise!: AudioBuffer
+  private muted: boolean
+  private coinStreak = 0
+  private lastCoin = 0
+
+  constructor(muted: boolean) { this.muted = muted }
+
+  /** 瀏覽器規定要在使用者操作後才能發聲，所以在按下開始時呼叫。 */
+  unlock() {
+    if (this.ctx) {
+      void this.ctx.resume()
+      return
+    }
+    try {
+      this.ctx = new AudioContext()
+    } catch {
+      return
+    }
+    const ctx = this.ctx
+    this.master = ctx.createGain()
+    this.master.gain.value = this.muted ? 0 : 0.6
+    this.master.connect(ctx.destination)
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const data = this.noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    this.wind = this.noiseLoop('bandpass', 500, 0.6)
+    this.carve = this.noiseLoop('highpass', 2600, 0.5)
+    this.rumble = this.noiseLoop('lowpass', 95, 1.2)
+  }
+
+  private noiseLoop(type: BiquadFilterType, frequency: number, q: number) {
+    const ctx = this.ctx!
+    const source = ctx.createBufferSource()
+    source.buffer = this.noise
+    source.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = frequency
+    filter.Q.value = q
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start(0, Math.random())
+    return { gain, filter }
+  }
+
+  setMuted(muted: boolean) {
+    this.muted = muted
+    if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.6, this.ctx.currentTime, 0.03)
+  }
+
+  /** 持續音：風聲、刻滑聲、雪崩低鳴。 */
+  ambience(speed: number, carving: number, danger: number) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime
+    const s = clamp(speed / 40, 0, 1)
+    this.wind.gain.gain.setTargetAtTime(s * s * 0.3, t, 0.12)
+    this.wind.filter.frequency.setTargetAtTime(350 + s * 1100, t, 0.12)
+    this.carve.gain.gain.setTargetAtTime(clamp(carving, 0, 1) * 0.12, t, 0.05)
+    this.rumble.gain.gain.setTargetAtTime(danger * danger * 1.5, t, 0.2)
+  }
+
+  private tone(frequency: number, at: number, length: number, volume: number, type: OscillatorType = 'triangle', slideTo?: number) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime + at
+    const osc = this.ctx.createOscillator()
+    const gain = this.ctx.createGain()
+    osc.type = type
+    osc.frequency.setValueAtTime(frequency, t)
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + length)
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(volume, t + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    osc.connect(gain).connect(this.master)
+    osc.start(t)
+    osc.stop(t + length + 0.02)
+  }
+
+  private thud(frequency: number, length: number, volume: number) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime
+    const source = this.ctx.createBufferSource()
+    source.buffer = this.noise
+    const filter = this.ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(frequency, t)
+    filter.frequency.exponentialRampToValueAtTime(80, t + length)
+    const gain = this.ctx.createGain()
+    gain.gain.setValueAtTime(volume, t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start(t, Math.random())
+    source.stop(t + length)
+  }
+
+  coin() {
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    this.coinStreak = now - this.lastCoin < 0.5 ? Math.min(this.coinStreak + 1, 9) : 0
+    this.lastCoin = now
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
+    this.tone(880 * 2 ** (scale[this.coinStreak] / 12), 0, 0.16, 0.13)
+  }
+  deliver(combo: number) {
+    const root = 523 * 2 ** (Math.min(combo - 1, 8) / 12)
+    ;[1, 1.26, 1.5, 2].forEach((r, i) => this.tone(root * r, i * 0.06, 0.4, 0.17))
+  }
+  miss() { this.tone(300, 0, 0.3, 0.12, 'sine', 180) }
+  jump() { this.tone(260, 0, 0.2, 0.12, 'sine', 560) }
+  ramp() { this.tone(300, 0, 0.38, 0.16, 'sine', 950) }
+  land(impact: number) { this.thud(900, 0.25, 0.3 + impact * 0.4) }
+  trick() { [784, 988, 1175].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 0.14)) }
+  near() { this.tone(1400, 0, 0.09, 0.06, 'sine') }
+  crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }
+  boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }
+  caught() { this.thud(500, 2.2, 1.6) }
+  buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
+}

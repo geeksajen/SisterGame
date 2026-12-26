@@ -1,0 +1,207 @@
+import * as THREE from 'three'
+import { createRandom, lerp } from '../terrain'
+import { themeAt, type Theme } from '../themes'
+
+const standard = (options: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, ...options })
+
+/** 全場景共用的材質；換場景時只要改這裡的顏色。 */
+export function createMaterials() {
+  return {
+    snow: standard(),
+    leaves: standard(),
+    rock: standard(),
+    trunk: standard({ color: '#6b4a3a' }),
+    ice: standard({ color: '#63c8f0', roughness: 0.12, transparent: true, opacity: 0.9 }),
+    painted: standard({ vertexColors: true }),
+    ramp: standard({ vertexColors: true, side: THREE.DoubleSide }),
+    window: new THREE.MeshBasicMaterial({ color: '#ffdf8a' }),
+    smoke: standard({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }),
+    coin: standard({ vertexColors: true, emissive: '#ff9d1e', emissiveIntensity: 0.5, roughness: 0.5 }),
+    gate: standard({ color: '#ffc531', emissive: '#ff9d1e', emissiveIntensity: 0.6 }),
+    gateDone: standard({ color: '#5fe0a0', emissive: '#22b573', emissiveIntensity: 0.6 }),
+    gateMissed: standard({ color: '#9aa7bd', transparent: true, opacity: 0.55 }),
+    trail: new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    mountainRock: standard({ fog: false }),
+    mountainSnow: standard({ fog: false }),
+  }
+}
+export type Materials = ReturnType<typeof createMaterials>
+
+const skyVertex = /* glsl */ `
+varying vec3 vDir;
+void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+const skyFragment = /* glsl */ `
+uniform vec3 top; uniform vec3 horizon; varying vec3 vDir;
+void main() {
+  gl_FragColor = vec4(mix(horizon, top, smoothstep(-0.02, 0.42, vDir.y)), 1.0);
+  #include <colorspace_fragment>
+}`
+const auroraVertex = /* glsl */ `
+uniform float time; uniform float phase; varying vec2 vUv;
+void main() {
+  vUv = uv; vec3 p = position;
+  p.z += sin(p.x * 0.022 + phase + time * 0.25) * 38.0;
+  p.y += sin(p.x * 0.013 + phase + time * 0.18) * 24.0;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`
+const auroraFragment = /* glsl */ `
+uniform vec3 color; uniform float strength; uniform float time; varying vec2 vUv;
+void main() {
+  float streak = 0.65 + 0.35 * sin(vUv.x * 150.0 + sin(vUv.x * 37.0 + time * 0.3) * 3.0);
+  float a = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - vUv.y, 1.8) * streak
+    * smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x);
+  gl_FragColor = vec4(color * a * 0.75 * strength, 1.0);
+}`
+
+/** 天空、遠山、光線，以及四種場景之間的平滑過渡。 */
+export class Atmosphere {
+  readonly sun = new THREE.DirectionalLight()
+  /** 目前窗光強度，給小屋燈光使用 */
+  lamps = 0
+  /** 夜晚程度，讓角色在暗處仍然清楚 */
+  night = 0
+
+  private readonly materials: Materials
+  private readonly fog = new THREE.Fog('#ffffff', 45, 350)
+  private readonly ambient = new THREE.HemisphereLight()
+  private readonly sky = new THREE.Group()
+  private readonly mountains = new THREE.Group()
+  private readonly skyColors = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } }
+  private readonly aurora = { time: { value: 0 }, strength: { value: 0 } }
+  private readonly auroraGroup = new THREE.Group()
+  private readonly disc: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>
+  private readonly stars: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
+  private readonly a = new THREE.Color()
+  private readonly b = new THREE.Color()
+
+  constructor(scene: THREE.Scene, materials: Materials) {
+    this.materials = materials
+    scene.fog = this.fog
+    scene.add(this.ambient, this.sun, this.sun.target, this.sky, this.mountains)
+
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.bias = -0.0006
+    this.sun.shadow.normalBias = 0.05
+    Object.assign(this.sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 130 })
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 24), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyColors,
+      vertexShader: skyVertex, fragmentShader: skyFragment,
+    }))
+    dome.renderOrder = -10
+
+    this.disc = new THREE.Mesh(new THREE.CircleGeometry(25, 40), new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false }))
+    this.disc.position.set(-190, 62, -560)
+    this.disc.lookAt(0, 0, 0)
+    this.disc.renderOrder = -8
+
+    const rnd = createRandom(11)
+    const points: number[] = []
+    for (let i = 0; i < 700; i++) {
+      const a = rnd() * Math.PI * 2, e = 0.08 + rnd() * 1.3
+      points.push(Math.cos(a) * Math.cos(e) * 650, Math.sin(e) * 650, Math.sin(a) * Math.cos(e) * 650)
+    }
+    this.stars = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false }))
+    this.stars.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    this.stars.renderOrder = -9
+
+    const curtains: [string, number, number, number][] = [['#3dffb0', 140, -520, 0], ['#46d6ff', 195, -560, 2], ['#b57bff', 240, -590, 4]]
+    curtains.forEach(([color, y, z, phase], i) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1100, 165, 160, 1), new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+        uniforms: { ...this.aurora, color: { value: new THREE.Color(color) }, phase: { value: phase } },
+        vertexShader: auroraVertex, fragmentShader: auroraFragment,
+      }))
+      m.position.set(0, y, z)
+      m.renderOrder = -7 + i
+      this.auroraGroup.add(m)
+    })
+    this.sky.add(dome, this.disc, this.stars, this.auroraGroup)
+    this.sky.traverse((o) => { o.frustumCulled = false })
+    this.buildMountains()
+  }
+
+  private buildMountains() {
+    const rnd = createRandom(7)
+    const between = (a: number, b: number) => a + (b - a) * rnd()
+    const rock: number[] = [], snow: number[] = []
+    const v = new THREE.Vector3()
+    for (let n = 0; n < 25; n++) {
+      const angle = (n / 24 - 0.5) * 3.3, d = between(350, 440)
+      const cx = Math.sin(angle) * d, cz = -Math.cos(angle) * d
+      const h = between(115, 200), r = between(70, 108)
+      const g = new THREE.ConeGeometry(r, h, 8, 6).toNonIndexed()
+      const p = g.attributes.position
+      const jitter = (a: number, b: number, c: number) => Math.sin(a * 1.17 + b * 0.63 + c * 1.61 + cx) * 0.09 * r
+      for (let i = 0; i < p.count; i += 3) {
+        const face: number[] = []
+        let mean = 0
+        for (let j = 0; j < 3; j++) {
+          v.fromBufferAttribute(p, i + j)
+          const { x, y, z } = v
+          mean += y / 3 / h + 1 / 6
+          const tip = y > h / 2 - 1
+          face.push(
+            cx + x + (tip ? 0 : jitter(x, y, z)),
+            y + h / 2 - 118 + (tip ? 0 : jitter(z, x, y) * 0.6),
+            cz + z + (tip ? 0 : jitter(y, z, x)),
+          )
+        }
+        ;(mean + Math.sin(i * 2.1) * 0.13 > 0.5 ? snow : rock).push(...face)
+      }
+      g.dispose()
+    }
+    for (const [data, material] of [[rock, this.materials.mountainRock], [snow, this.materials.mountainSnow]] as const) {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(data, 3))
+      g.computeVertexNormals()
+      const m = new THREE.Mesh(g, material)
+      m.frustumCulled = false
+      this.mountains.add(m)
+    }
+  }
+
+  private mix(target: THREE.Color, from: Theme, to: Theme, t: number, key: 'top' | 'horizon' | 'snow' | 'sun' | 'ambient' | 'bounce' | 'tree' | 'rock' | 'disc') {
+    return target.copy(this.a.set(from[key])).lerp(this.b.set(to[key]), t)
+  }
+
+  update(distance: number, focus: THREE.Vector3, camera: THREE.Camera, time: number) {
+    const { current: f, next: n, blend: t } = themeAt(distance)
+    const m = this.materials
+    this.mix(this.skyColors.top.value, f, n, t, 'top')
+    const horizon = this.mix(this.skyColors.horizon.value, f, n, t, 'horizon')
+    this.fog.color.copy(horizon)
+    this.mix(m.snow.color, f, n, t, 'snow')
+    this.mix(m.leaves.color, f, n, t, 'tree')
+    this.mix(m.rock.color, f, n, t, 'rock')
+    m.trail.color.copy(m.snow.color).lerp(this.skyColors.top.value, 0.34)
+    m.mountainRock.color.copy(m.rock.color).lerp(horizon, 0.42)
+    m.mountainSnow.color.copy(m.snow.color).lerp(horizon, 0.42)
+    this.mix(this.ambient.color, f, n, t, 'ambient')
+    this.mix(this.ambient.groundColor, f, n, t, 'bounce')
+    this.mix(this.sun.color, f, n, t, 'sun')
+    this.mix(this.disc.material.color, f, n, t, 'disc')
+    this.ambient.intensity = lerp(f.ambientPower, n.ambientPower, t)
+    this.sun.intensity = lerp(f.sunPower, n.sunPower, t)
+    this.disc.material.opacity = lerp(f.discOpacity, n.discOpacity, t)
+    this.lamps = lerp(f.lamps, n.lamps, t)
+    this.night = lerp(f.aurora, n.aurora, t)
+    this.stars.material.opacity = this.night
+    this.stars.visible = this.auroraGroup.visible = this.night > 0.01
+    this.aurora.strength.value = this.night
+    this.aurora.time.value = time
+
+    this.sky.position.copy(camera.position)
+    this.mountains.position.set(camera.position.x, focus.z * 0.3, camera.position.z)
+    this.mountains.rotation.y = Math.sin(distance * 0.0007) * 0.35
+
+    // 陰影範圍跟著玩家走，並對齊貼圖格點避免邊緣閃爍
+    const step = 88 / 2048 * 8
+    const x = Math.round(focus.x / step) * step, z = Math.round((focus.z - 16) / step) * step
+    const y = z * 0.3
+    this.sun.target.position.set(x, y, z)
+    this.sun.position.set(x - 26, y + 34, z + 9)
+  }
+}
