@@ -7,6 +7,7 @@ import { PausePanel, RaceResultPanel, ResultPanel } from './ui/Panels'
 import { RaceHud } from './ui/RaceHud'
 import { ResortHud } from './ui/ResortHud'
 import { ResortMap } from './ui/ResortMap'
+import { Loading, ResortList } from './ui/Resorts'
 
 export default function App({ engine }: { engine: Engine }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
@@ -14,6 +15,8 @@ export default function App({ engine }: { engine: Engine }) {
   return (
     <>
       {state.screen === 'menu' && <Menu engine={engine} save={state.save} />}
+      {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
+      {state.screen === 'loading' && <Loading id={state.save.resort} progress={state.loading} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {riding && (state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} />

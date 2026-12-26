@@ -3,9 +3,10 @@ import { GameAudio } from './audio'
 import { findOutfit } from './outfits'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
-import { ResortMode } from './resort-mode'
+import type { ResortMode } from './resort-mode'
+import { ResortShelf } from './resort-shelf'
 import type { Start } from './resort'
-import { loadResort, type ResortId } from './resorts'
+import type { ResortId } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
@@ -18,8 +19,8 @@ import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import { Snowfall, SnowSpray } from './view/effects'
 
-/** map 是雪場選起點的立體地圖；atlas 是滑到一半打開來看的同一張地圖，遊戲會停住 */
-export type Screen = 'menu' | 'map' | 'playing' | 'paused' | 'atlas' | 'over'
+/** resorts 是雪場列表，loading 是正在準備選好的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住 */
+export type Screen = 'menu' | 'resorts' | 'loading' | 'map' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
 }
@@ -43,6 +44,8 @@ export interface GameState {
   raceResult: RaceResult | null
   /** 在真實雪場滑行時的狀態，其他玩法為 null */
   ride: RideState | null
+  /** 雪場準備到哪裡，0 到 1 */
+  loading: number
   save: SaveData
 }
 
@@ -56,6 +59,11 @@ const HUD_INTERVAL = 0.08
 /** 按住左右鍵時，大地圖每秒轉多少 */
 const MAP_SPIN = 1.1
 const INTRO_TIME = 1.25
+/** 準備雪場時，每一幀最多花幾毫秒：在載入畫面全力做，看列表時只趁空檔做一點 */
+const LOADING_BUDGET = 24
+const IDLE_BUDGET = 5
+/** 打開列表後先等幾秒再開始準備，列表才會立刻出現 */
+const IDLE_WAIT = 0.4
 
 /** 分段時間是不是最佳那一趟留下的。 */
 const isBest = (trace: readonly number[], best: number) => Math.abs(trace.at(-1)! - best) < 0.06
@@ -73,8 +81,13 @@ export class Engine {
   private readonly pool: RoadRider[] = []
   private riders: RoadRider[] = []
   private race: Race | null = null
-  /** 真實雪場很大，第一次進去時才建立 */
+  /** 目前或上次去的雪場 */
   private resort: ResortMode | null = null
+  private readonly shelf: ResortShelf
+  /** 列表已經打開幾秒 */
+  private listed = 0
+  /** 載入畫面已經出現 */
+  private covered = false
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
   private mapCover = { left: 0, right: 0, bottom: 0 }
@@ -101,7 +114,13 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, save }
+    this.state = { screen: 'menu', players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, loading: 0, save }
+    this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
+      const seen = this.pool.filter((r) => r.world.visible)
+      seen.forEach((r) => { r.world.visible = false })
+      act()
+      seen.forEach((r) => { r.world.visible = true })
+    })
     this.prepare()
 
     addEventListener('resize', this.resize)
@@ -142,7 +161,7 @@ export class Engine {
   start = () => {
     if (this.state.screen === 'playing') return
     if (this.state.save.mode === 'resort') {
-      this.openMap()
+      this.openResorts()
       return
     }
     this.stage.audio.unlock()
@@ -173,19 +192,39 @@ export class Engine {
   }
 
   // ---- 真實雪場 ----
-  /** 顯示整座雪場，選從哪裡滑下去。 */
-  openMap = () => {
-    if (this.state.screen === 'playing') return
-    const { audio, spray } = this.stage
-    audio.unlock()
-    audio.ambience(0, 0, 0)
-    const { resort: id, start, sky } = this.state.save
-    if (this.resort?.resort.id !== id) {
-      this.resort?.dispose()
-      this.resort = new ResortMode(this.stage, loadResort(id), sky)
-      this.dress()
+  /** 雪場列表。上次去的那座會趁這時候先準備。 */
+  openResorts = () => {
+    if (this.state.screen !== 'menu' && this.state.screen !== 'map') return
+    this.stage.audio.unlock()
+    if (this.away) {
+      this.leaveResort()
+      this.prepare()
     }
-    const { resort } = this.resort!
+    this.listed = 0
+    this.set({ screen: 'resorts', ride: null })
+  }
+  /** 從列表選一座雪場；還沒準備好就先顯示載入畫面。 */
+  chooseResort = (id: ResortId) => {
+    if (this.state.screen !== 'resorts') return
+    this.saveWith({ resort: id })
+    if (this.shelf.take(id)) {
+      this.openMap()
+      return
+    }
+    this.covered = false
+    this.set({ screen: 'loading', loading: this.shelf.work(id, 0) })
+  }
+  /** 顯示整座雪場，選從哪裡滑下去。雪場要先準備好。 */
+  openMap = () => {
+    const { resort: id, start, sky } = this.state.save
+    const ready = this.shelf.take(id)
+    if (this.state.screen === 'playing' || !ready) return
+    const { audio, spray } = this.stage
+    audio.ambience(0, 0, 0)
+    this.resort = ready
+    ready.sky = sky
+    this.dress()
+    const { resort } = ready
     spray.ground = (x, z) => resort.heightAt(x, z)
     if (!this.away) {
       this.away = true
@@ -194,19 +233,15 @@ export class Engine {
       this.atmosphere.enter(true)
     }
     spray.clear()
-    this.resort!.showMap()
+    ready.showMap()
     // 第一次先幫忙選一條長度適中、從半山腰以上出發的
     const longest = Math.max(...resort.starts.map((s) => s.drop))
     if (!resort.starts.some((s) => s.id === start)) this.chooseStart((resort.starts.filter((s) => s.drop > longest * 0.67).at(-1) ?? resort.starts[0]).id)
     this.set({ screen: 'map', ride: null })
+    // 第一次畫會久一點，趁列表或載入畫面還在時先畫好，才不會露出前一個場景
+    this.draw()
   }
   chooseStart = (start: string) => this.saveWith({ start })
-  /** 在選起點的地圖上換一座雪場。 */
-  chooseResort = (resort: ResortId) => {
-    if (this.state.screen !== 'map' || resort === this.state.save.resort) return
-    this.saveWith({ resort })
-    this.openMap()
-  }
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
@@ -378,6 +413,7 @@ export class Engine {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
       if (this.state.screen === 'playing') this.pause()
       else if (this.state.screen === 'atlas') this.toggleAtlas()
+      else if (this.state.screen === 'resorts') this.toMenu()
       else this.resume()
     }
     if (this.state.screen !== 'playing' && this.state.screen !== 'atlas') return
@@ -407,6 +443,11 @@ export class Engine {
     const raw = (ms - this.last) / 1000
     this.last = ms
     this.adaptQuality(raw)
+    if (this.state.screen === 'loading') {
+      this.load()
+      return
+    }
+    if (this.state.screen === 'resorts' && (this.listed += raw) > IDLE_WAIT) this.shelf.work(this.state.save.resort, IDLE_BUDGET)
     if (this.state.screen === 'paused') this.step = 0
     else if (this.state.screen === 'atlas') {
       // 只有地圖會動，遊戲停在原地
@@ -414,6 +455,18 @@ export class Engine {
       this.resort!.turnMap(-this.resort!.rider.readInput().steer * MAP_SPIN * this.step)
     } else this.advance(clamp(raw, 0, 0.05))
     this.draw()
+  }
+
+  /** 載入畫面蓋住整個視窗，這時只準備雪場，不畫後面的場景。 */
+  private load() {
+    if (!this.covered) {
+      // 先讓載入畫面出現，下一幀才開始忙
+      this.covered = true
+      return
+    }
+    const loading = this.shelf.work(this.state.save.resort, LOADING_BUDGET)
+    if (loading < 1) this.set({ loading })
+    else this.openMap()
   }
 
   /** 推進遊戲 dt 秒。 */
@@ -520,7 +573,7 @@ export class Engine {
     if (riders.some((r) => r.seesAvalanche)) this.avalanche.update(-sim.avalanche, time, this.stage.spray)
     this.stage.spray.update(dt)
 
-    if (this.state.screen === 'menu') return
+    if (this.state.screen === 'menu' || this.state.screen === 'resorts') return
     const loudest = (of: (r: RoadRider) => number) => Math.max(...riders.map(of))
     if (sim.over) this.stage.audio.ambience(0, 0, Math.max(0, 1 - sim.overTime / 2.5))
     else this.stage.audio.ambience(moment.waiting ? 0 : loudest((r) => r.sim.speed), loudest((r) => r.carving), loudest((r) => r.danger))

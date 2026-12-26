@@ -65,20 +65,35 @@ export class MountainView {
     this.resort = resort
     this.mat = materials
     this.walls = new THREE.MeshStandardMaterial({ map: windowTexture(false), emissiveMap: windowTexture(true), emissive: '#ffffff', emissiveIntensity: 0, flatShading: true, roughness: 0.9 })
-    for (let x = -resort.halfX; x < resort.halfX; x += BIG) {
-      for (let z = -resort.halfZ; z < resort.halfZ; z += BIG) {
-        const far = this.build(x, z, BIG, 'far')
-        this.blocks.push({ x, z, far, parts: new Map(), split: false })
-      }
-    }
-    this.root.add(this.backdrop(), this.poles(), this.routes, ...this.town(), ...this.finishLine(), ...this.stations(), ...this.gates())
-    for (const run of resort.runs) this.addRun(run)
-    this.addLifts()
-    this.addLiftRoutes()
     this.people = new PeopleView(this.root, resort)
     this.animals = new AnimalsView(this.root, resort)
+    this.root.add(this.routes)
+    this.root.visible = false
     scene.add(this.root)
   }
+
+  /** 把整座山蓋出來。每一段只花幾毫秒，段與段之間可以先去畫別的；回傳做到哪裡（0 到 1）。 */
+  *grow(): Generator<number, void> {
+    const { resort } = this
+    const corners: [number, number][] = []
+    for (let x = -resort.halfX; x < resort.halfX; x += BIG) for (let z = -resort.halfZ; z < resort.halfZ; z += BIG) corners.push([x, z])
+    for (const [i, [x, z]] of corners.entries()) {
+      this.blocks.push({ x, z, far: this.build(x, z, BIG, 'far'), parts: new Map(), split: false })
+      yield ((i + 1) / corners.length) * 0.8
+    }
+    const rest: (() => void)[] = [
+      () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
+      () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates()),
+      ...resort.runs.map((run) => () => this.addRun(run)), () => this.addLifts(), () => this.addLiftRoutes(),
+    ]
+    for (const [i, make] of rest.entries()) {
+      make()
+      yield 0.8 + ((i + 1) / rest.length) * 0.2
+    }
+  }
+
+  /** 先編譯這座山會用到的著色器，不擋住畫面。 */
+  compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) { return renderer.compileAsync(this.root, camera, scene) }
 
   set visible(v: boolean) { this.root.visible = v }
   /** 換到別座雪場時，把整座山從場景和顯示卡清掉。 */

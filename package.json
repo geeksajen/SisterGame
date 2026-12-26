@@ -12,6 +12,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "resort": "node tools/build-resort.mjs",
+    "portraits": "electron tools/portraits.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

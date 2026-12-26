@@ -100,8 +100,13 @@ export interface Outlook {
 /** 某個位置相對於一條滑道的關係。 */
 export interface Nearby { run: Run; gap: number; along: number; left: number }
 
+/** 離線段 a–b 不到 reach 公尺的地方不長樹；柱子和搭車處的 a、b 是同一點 */
+interface Keepout { a: Point; b: Point; reach: number }
+
 /** 樹木格點的間距 */
 export const TREE_CELL = 6.6
+/** 樹林最密的地方，每一格有樹的機率 */
+const DENSE = 0.93
 const HASH_CELL = 40
 /** 查詢附近滑道時的最大範圍 */
 export const REACH = 48
@@ -179,6 +184,8 @@ export class Resort {
   private readonly posts: Post[]
   /** 每一格附近的滑道線段，查詢時只要看一格 */
   private readonly hash = new Map<number, [Run, number][]>()
+  /** 每一格附近不長樹的範圍。整座雪場有幾十萬棵樹要判斷，不能每棵都和所有柱子比一次 */
+  private readonly keepouts = new Map<number, Keepout[]>()
   private readonly junctions = new Map<Run, Junction[]>()
   /** 每條滑道最後會滑到哪一條終點線；通不到山下的沒有 */
   private readonly goals = new Map<Run, Point[]>()
@@ -246,6 +253,24 @@ export class Resort {
       if (up) this.docks.push(this.dock(lift, up))
       if (down) this.docks.push(this.dock({ ...strung(lift.name, lift.kind, [...lift.supports].reverse()), reverse: lift }, down))
     })
+
+    for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
+    for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
+    for (const d of this.docks) this.keepOut([d.x, d.z], [d.x, d.z], 16)
+    for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
+  }
+
+  /** 把不長樹的範圍記到它碰得到的每一格。 */
+  private keepOut(a: Point, b: Point, reach: number) {
+    const cell = (v: number) => Math.floor(v / HASH_CELL), wide = reach + HASH_CELL * Math.SQRT1_2 + 0.01
+    for (let cx = cell(Math.min(a[0], b[0]) - reach); cx <= cell(Math.max(a[0], b[0]) + reach); cx++) {
+      for (let cz = cell(Math.min(a[1], b[1]) - reach); cz <= cell(Math.max(a[1], b[1]) + reach); cz++) {
+        if (toSegment((cx + 0.5) * HASH_CELL, (cz + 0.5) * HASH_CELL, a, b).gap > wide) continue
+        const key = cx * 4096 + cz, list = this.keepouts.get(key)
+        if (list) list.push({ a, b, reach })
+        else this.keepouts.set(key, [{ a, b, reach }])
+      }
+    }
   }
 
   // ---- 地形 ----
@@ -514,11 +539,9 @@ export class Resort {
     const x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
     const luck = hash2(i, j + 6151)
     // 樹林裡幾乎每格都有，開闊處偶爾才有一棵
-    if (luck > lerp(0.016, 0.93, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
-    if (this.clearance(x, z) < 2 || this.outside(x, z) > -2 || this.toFinish(x, z).gap < 40) return null
-    if (this.buildingAt(x, z, 4) || this.posts.some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + 3)) return null
-    if (this.docks.some((d) => Math.hypot(d.x - x, d.z - z) < 16)) return null
-    if (this.lifts.some(({ supports: s }) => toSegment(x, z, [s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z]).gap < LIFT_SWATH)) return null
+    if (this.outside(x, z) > -2 || luck > lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
+    for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
+    if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)
     return { x, z, scale: 1 + size * size * 1.1, rot: size * 40, key: i * 8192 + j }
   }

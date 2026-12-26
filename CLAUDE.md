@@ -19,6 +19,7 @@ npm test                    # 全部測試，約 30–60 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma
+npm run portraits           # 重拍雪場列表的縮圖（開隱藏的 Electron 視窗，約 10 秒）
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -63,10 +64,12 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `Engine`（`engine.ts`）在 React 之外，只有一個，負責主迴圈、輸入、存檔與畫面切換。React 用 `useSyncExternalStore` 訂閱 `getState()`，按鈕呼叫 `engine` 的方法，不自己保存遊戲狀態。
 
-- `Screen` 狀態：`menu`、`map`（選起點）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
+- `Screen` 狀態：`menu`、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
+- 進雪場的流程：`openResorts` → `chooseResort` → 還沒準備好就進 `loading` → `openMap`。`openMap` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
-- 選了哪座雪場存在 `save.resort`。`chooseResort` 換雪場時會重建整個 `ResortMode`，舊的要 `dispose()`；在 `MountainView` 新增的幾何或貼圖要能被 `view/discard.ts` 清掉。
+- 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：每一幀做一小段，看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
+- 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。
 
 ### 存檔
 
@@ -78,7 +81,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `src/game/resorts/*.json` 是產生出來的單行大檔（400–700 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。改 `tools/build-resort.mjs` 之後兩座都要重新產生，並確認不想動的那座沒有改變。下載的原始資料快取在 `node_modules/.cache/resort/`。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
 
-新增雪場：加 `tools/resorts/<id>.mjs`，產生 JSON 後在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆。存檔檢查、選單和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
+新增雪場：加 `tools/resorts/<id>.mjs`，產生 JSON 後在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
 
 一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
 
@@ -100,5 +103,5 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
 - 視窗最小是 720×480，介面在這個大小也要放得下。
-- 模型、貼圖、音效都由程式產生，不加外部美術或音檔。
+- 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖也是遊戲自己拍的。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

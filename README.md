@@ -85,7 +85,7 @@ npm run dev
 
 ## 規則：雪場自由滑
 
-有兩座照真實地形做的雪場：**苗場**（新潟）和**貓魔**（福島）。在選起點的地圖左上角切換，會記住上次選的。
+有兩座照真實地形做的雪場：**苗場**（新潟）和**貓魔**（福島）。先在雪場列表選一座，再選起點；在地圖上按「換雪場」可以回到列表。
 
 - 在立體地圖上點編號，或從清單選，決定從哪個纜車站出發。拖曳可以轉動整座山。
 - 路口走哪條滑道自己決定，看路牌、標竿顏色和右下角的小地圖：綠色初級、紅色中級、黑色高級。
@@ -157,6 +157,7 @@ npm run dev
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma` |
+| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`），畫面就是遊戲裡的山；只拍一座就加 `-- nekoma` |
 
 ## 程式結構
 
@@ -164,6 +165,7 @@ npm run dev
 electron/main.ts      桌面視窗
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
+├── portraits.mjs     開遊戲幫每座雪場拍縮圖
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存在快取
 └── resorts/          每座雪場的範圍、中文名稱與修正
 src/
@@ -174,13 +176,14 @@ src/
 │   ├── sim.ts        雪崩模式的規則與物理，不依賴畫面
 │   ├── race.ts       兩人比賽的規則（倒數、共用雪崩、落後補償、勝負）
 │   ├── resort.ts     真實雪場：高度、滑道、樹、纜車、終點
-│   ├── resorts/      做好的雪場檔
+│   ├── resorts/      做好的雪場檔、縮圖，以及列表上的介紹
 │   ├── freeride.ts   自由滑的規則與物理，不依賴畫面
 │   ├── crowd.ts      雪場裡的其他人：安排、滑行、互相閃避、碰撞與繞過的判定
 │   ├── wildlife.ts   雪場裡的動物：待在哪裡、何時跳開、跑過滑道
 │   ├── ascent.ts     坐纜車上山的過程
 │   ├── ride-log.ts   一趟滑行的紀錄（路線、時速、坡度、跳躍）與快慢比較
 │   ├── resort-mode.ts  選起點的地圖、自由滑與搭纜車的畫面流程
+│   ├── resort-shelf.ts  分段準備雪場，並留著最近去過的
 │   ├── themes.ts     四種場景的配色
 │   ├── outfits.ts    造型與價格
 │   ├── audio.ts      即時合成音效
@@ -190,6 +193,7 @@ src/
 │   ├── engine.ts     主迴圈、輸入、分割畫面
 │   └── view/         3D 畫面（角色、世界、雪崩、雪場、天空、特效）
 └── ui/               React 介面（選單、遊戲中、暫停、結算）
+    ├── Resorts.tsx、ResortMap.tsx  雪場列表與載入畫面、選起點的地圖
     ├── ResortHud.tsx、Instruments.tsx  雪場的滑行畫面與儀表
     ├── ahead-names.ts  前方路況的岔路名稱怎麼排才不會重疊
     ├── Minimap.tsx、Atlas.tsx  小地圖與大地圖

@@ -9,7 +9,7 @@ const idle: Input = { steer: 0, up: false, down: false, jump: false }
 const DT = 1 / 60
 
 /** 每座雪場都要通過的檢查；新增雪場時會自動納入。 */
-describe.each(RESORTS)('$name', ({ id }) => {
+describe.each(RESORTS)('$name', ({ id, drop, runs, starts }) => {
   const resort = loadResort(id)
   function ride(start: Start, limit: number) {
     const f = new FreeRide(resort, start, 'instant'), events: SimEvent[] = []
@@ -20,6 +20,12 @@ describe.each(RESORTS)('$name', ({ id }) => {
     }
     return { f, events }
   }
+
+  it('列表上的介紹和資料相符', () => {
+    expect(drop).toBe(Math.max(...resort.starts.map((s) => s.drop)))
+    expect(runs).toBe(resort.runs.filter((r) => r.name && r.ja).length)
+    expect(starts).toBe(resort.starts.length)
+  })
 
   it('雪面連續，沒有突然的斷層', () => {
     for (const run of resort.runs) {

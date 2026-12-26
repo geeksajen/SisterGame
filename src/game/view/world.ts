@@ -51,6 +51,7 @@ export class WorldView {
   }
 
   /** 兩人比賽時每位玩家各有一份世界，畫誰的畫面就只顯示誰的。 */
+  get visible() { return this.root.visible }
   set visible(v: boolean) { this.root.visible = v }
 
   reset(course: Course, goal: number | null) {

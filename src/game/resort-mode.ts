@@ -57,7 +57,7 @@ const TURN_LIMIT = 1.15
 export class ResortMode {
   readonly resort: Resort
   readonly rider: MountainRider
-  sky: ThemeId
+  sky: ThemeId = 'ice'
   /** 正在坐的纜車；在滑雪時為 null */
   ascent: Ascent | null = null
   /** 雪場裡的其他人；清場時為 null。搭車上山後還是同一群人 */
@@ -80,9 +80,9 @@ export class ResortMode {
   private readonly tilt: number
   private readonly at = new THREE.Vector3()
 
-  constructor(stage: Stage, resort: Resort, sky: ThemeId) {
+  /** 剛建立時只有空殼，要把 grow() 做完才有山。 */
+  constructor(stage: Stage, resort: Resort) {
     this.resort = resort
-    this.sky = sky
     const stand = (x: number, z: number) => new THREE.Vector3(x, resort.heightAt(x, z), z)
     this.framed = [...resort.starts.map((s) => stand(s.x, s.z)), ...resort.runs.flatMap((run) => run.path.map(([x, z]) => stand(x, z)))]
     const box = new THREE.Box3().setFromPoints(this.framed), size = box.getSize(new THREE.Vector3())
@@ -93,13 +93,17 @@ export class ResortMode {
     this.hide()
   }
 
+  /** 分段把整座山蓋出來。 */
+  grow() { return this.view.grow() }
+  compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) { return this.view.compile(renderer, scene, this.camera) }
+
   hide() {
     this.view.visible = false
     this.view.focus(null)
     this.rider.hide()
   }
 
-  /** 換到別座雪場之前呼叫。 */
+  /** 不再留著這座雪場時呼叫。 */
   dispose() {
     this.view.dispose()
     this.rider.dispose()
