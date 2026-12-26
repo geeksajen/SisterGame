@@ -253,10 +253,28 @@ npm run dev
 
 電腦跟不上時（每秒不到 45 張），桌面版和網頁版都會自動一級一級降低畫質：陰影只畫人附近、遠處的樹少畫一半、解析度調低。之後夠順的話，下次出發時會試著調回來。
 
+### 放上網路
+
+網頁版還沒有公開。要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量，所以都要自己動手按下去，平常推送程式不會自動公開。
+
+**GitHub Pages**：網址固定，貼到聊天軟體有預覽圖，更新也最方便。免費帳號只有公開的倉庫能用，也就是程式碼會一起公開。
+
+1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
+2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
+3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後要更新，再按一次就好。
+
+**itch.io**：放獨立遊戲的網站，比較容易被陌生人看到，不用公開程式碼。
+
+1. 執行 `npm run build:web`，把 `web/` 裡面的所有檔案壓縮成一個 zip，`index.html` 要在最外層。
+2. 在 itch.io 建立專案，種類選 HTML，上傳 zip，勾選在瀏覽器裡玩，顯示方式選 **Click to launch in fullscreen**。
+
+公開前，請先看過最下面「地圖資料來源」的提醒。
+
 ## 程式結構
 
 ```text
 electron/main.ts      桌面視窗
+.github/workflows/    把網頁版放上 GitHub Pages，要自己按才會執行
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖

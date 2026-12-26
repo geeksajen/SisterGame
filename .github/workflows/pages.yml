@@ -1,0 +1,38 @@
+# 把網頁版放上 GitHub Pages。只有自己在 Actions 按下執行才會跑，平常推送程式不會公開任何東西。
+# 步驟寫在 README 的「放上網路」。
+name: 放上網頁版
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          # 網頁版用不到 Electron，不下載它的執行檔
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - run: npm run build:web
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - uses: actions/deploy-pages@v5
+        id: deployment
