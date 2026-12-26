@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ramp } from '../course'
+import type { Point } from '../resort'
 import { groundHeight, TRACK_HALF_WIDTH, trackCenter } from '../terrain'
 
 type Vec3 = [number, number, number]
@@ -144,6 +145,31 @@ export function finishGeometry(z: number, baseY: number) {
   return merged(parts)
 }
 
+/** 雪地上的黑白格線：兩排、每格兩公尺，順著 line 貼在雪面上。 */
+export function checkerGeometry(line: readonly Point[], height: (x: number, z: number) => number) {
+  const squares: number[] = [], colors: number[] = [], dark = new THREE.Color('#14284a')
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i]
+    const length = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / length, dz = (bz - az) / length
+    for (let s = 0; s < length; s += 2) {
+      for (let row = 0; row < 2; row++) {
+        const corner = (u: number, v: number) => {
+          const x = ax + dx * Math.min(length, s + u * 2) - dz * (row + v - 1) * 2, z = az + dz * Math.min(length, s + u * 2) + dx * (row + v - 1) * 2
+          return [x, height(x, z) + 0.1, z]
+        }
+        squares.push(...corner(0, 0), ...corner(0, 1), ...corner(1, 0), ...corner(1, 0), ...corner(0, 1), ...corner(1, 1))
+        const c = (Math.round(s / 2) + row) % 2 ? [1, 1, 1] : dark.toArray()
+        for (let k = 0; k < 6; k++) colors.push(...c)
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(squares, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  g.computeVertexNormals()
+  return g
+}
+
 /** 跳台要貼合所在位置的地形，因此每座各自產生。座標相對於 (0, baseY, baseZ)。 */
 export function rampGeometry(r: Ramp, baseY: number, baseZ: number) {
   const point = (u: number, t: number, lift: number): Vec3 => {
@@ -249,6 +275,22 @@ export const dockGateGeometry = () => merged([
   painted(box(7.2, 0.36, 0.5), '#ffffff', { at: [0, 5.3, 0] }),
   painted(box(5.1, 2.05, 0.22), '#54382f', { at: [0, 4.1, 0] }),
 ])
+/** 旗門的一支：兩根桿子撐著一塊旗布，正面朝 ±z。 */
+export const gateFlagGeometry = () => merged([
+  ...[-0.5, 0.5].map((x) => placed(new THREE.CylinderGeometry(0.055, 0.055, 3, 6), { at: [x, 0.9, 0] })),
+  placed(box(1.06, 0.95, 0.06), { at: [0, 1.75, 0] }),
+])
+/** 賽道起點與終點的拱門，正面朝 ±z。left、right 是兩根柱子腳下的雪面，top 是橫樑底部，都以原點的雪面為 0。 */
+export function archGeometry(half: number, left: number, right: number, top: number) {
+  const posts = [[-half, left], [half, right]] as const
+  return {
+    frame: merged([
+      ...posts.map(([x, foot]) => placed(box(0.5, top - foot + 3.4, 0.5), { at: [x, (top + foot + 1.6) / 2, 0] })),
+      placed(box(half * 2, 1.9, 0.3), { at: [0, top + 0.95, 0] }),
+    ]),
+    knobs: merged(posts.map(([x]) => placed(new THREE.SphereGeometry(0.42, 10, 8), { at: [x, top + 2.6, 0] }))),
+  }
+}
 /** 飯店大門，原點在牆腳中央，正面朝 +z。 */
 export const entranceGeometry = () => ({
   frame: merged([

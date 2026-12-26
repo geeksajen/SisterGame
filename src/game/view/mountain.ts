@@ -457,35 +457,18 @@ export class MountainView {
   private finishLine() { return this.resort.finishes.flatMap((line) => this.finishStrip(line)) }
   private finishStrip(line: readonly Point[]) {
     const { resort } = this
-    const squares: number[] = [], colors: number[] = []
     const flags: THREE.BufferGeometry[] = []
-    const dark = new THREE.Color('#14284a')
     let walked = 0
     for (let i = 1; i < line.length; i++) {
       const [ax, az] = line[i - 1], [bx, bz] = line[i]
       const length = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / length, dz = (bz - az) / length
-      for (let s = 0; s < length; s += 2) {
-        for (let row = 0; row < 2; row++) {
-          const corner = (u: number, v: number) => {
-            const x = ax + dx * Math.min(length, s + u * 2) - dz * (row + v - 1) * 2, z = az + dz * Math.min(length, s + u * 2) + dx * (row + v - 1) * 2
-            return [x, resort.heightAt(x, z) + 0.1, z]
-          }
-          squares.push(...corner(0, 0), ...corner(0, 1), ...corner(1, 0), ...corner(1, 0), ...corner(0, 1), ...corner(1, 1))
-          const c = (Math.round(s / 2) + row) % 2 ? [1, 1, 1] : dark.toArray()
-          for (let k = 0; k < 6; k++) colors.push(...c)
-        }
-      }
       for (let s = (18 - (walked % 18)) % 18; s < length; s += 18) {
         const x = ax + dx * s, z = az + dz * s
         flags.push(models.flagGeometry([x, resort.heightAt(x, z), z], Math.atan2(-dz, dx), Math.round((walked + s) / 18) % 2 ? '#ffc531' : '#e8402f'))
       }
       walked += length
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(squares, 3))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    g.computeVertexNormals()
-    const strip = new THREE.Mesh(g, this.mat.ramp)
+    const strip = new THREE.Mesh(models.checkerGeometry(line, (x, z) => resort.heightAt(x, z)), this.mat.ramp)
     const row = new THREE.Mesh(models.merged(flags), this.mat.ramp)
     strip.receiveShadow = row.castShadow = true
     return [strip, row]

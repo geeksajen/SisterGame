@@ -1,0 +1,146 @@
+import { clamp, lerp } from './terrain'
+
+/**
+ * 競速的滑行物理，和自由滑的輕鬆手感分開。只有兩條規則：
+ * 1. 雪板有抓地極限。左右按愈久，刃壓得愈深、彎愈小；壓過頭就往外滑，又慢又轉不動。
+ * 2. 速度要自己留住。只有坡度會加速，摩擦、風阻和側滑都會減速，不會自動回到某個速度。
+ */
+
+export type BoardId = 'sl' | 'gs' | 'dh'
+export interface Board {
+  id: BoardId
+  name: string
+  /** 長度（公分） */
+  length: number
+  /** 側切半徑（公尺）：小的能刻小彎，大的在高速時抓得住 */
+  radius: number
+  /** 每秒能把刃壓深多少，1 是壓到底 */
+  quick: number
+  /** 抓地力的倍率 */
+  hold: number
+  /** 雪面摩擦 */
+  friction: number
+  /** 甩尾時雪板每秒轉多少（弧度） */
+  pivot: number
+  /** 在滑道外的鬆雪上浮起來的能力，0 到 1 */
+  float: number
+}
+
+export const BOARDS: Board[] = [
+  { id: 'sl', name: '迴轉板', length: 165, radius: 13, quick: 3.3, hold: 1.06, friction: 0.041, pivot: 3.6, float: 0 },
+  { id: 'gs', name: '大迴轉板', length: 193, radius: 30, quick: 2.6, hold: 1.08, friction: 0.037, pivot: 1.7, float: 0.1 },
+  { id: 'dh', name: '滑降板', length: 218, radius: 50, quick: 1.8, hold: 1.08, friction: 0.033, pivot: 1.1, float: 0.2 },
+]
+export const findBoard = (id: BoardId) => BOARDS.find((b) => b.id === id)!
+
+/** 抓地力的基準，和遊戲的重力一致；順著坡加速則用比較接近真實的值 */
+const GRIP = 22
+const PULL = 11
+/** 雪板立到最斜時，彎的半徑是側切半徑的幾成 */
+const TIGHT = 0.44
+/** 一直按住會超過抓地極限多少 */
+const OVER = 1.15
+/** 放開或換邊時，刃收得比壓得快 */
+const RELEASE = 2.2
+/** 站直與蹲低時的風阻 */
+const STAND_DRAG = 0.004
+const TUCK_DRAG = 0.0019
+/** 蹲低時最多只能壓多深，以及壓得慢多少 */
+const TUCK_EDGE = 0.45
+const TUCK_QUICK = 0.65
+/** 側滑到這個角度時抓地力最大，再滑開就往下掉，最後剩這個比例 */
+const KNEE = (2 * Math.PI) / 180
+const SPREAD = (14 * Math.PI) / 180
+const SLIDING = 0.62
+/** 雪板最多橫到什麼角度：一般轉彎，以及按著煞車甩尾 */
+const WIDE = (34 * Math.PI) / 180
+const WHIP = (75 * Math.PI) / 180
+/** 不轉彎、只按煞車時，內八字每秒減多少速度 */
+const PLOW = 10
+
+/** 滑行的狀態。heading 是前進方向，雪板朝向 heading + slip。 */
+export interface Glide {
+  x: number
+  z: number
+  speed: number
+  heading: number
+  /** 雪板比前進方向多轉了多少；接近 0 就是乾淨的刻滑 */
+  slip: number
+  /** 刃壓多深，-1 往左 .. 1 往右 */
+  edge: number
+  /** 蹲多低 0..1 */
+  tuck: number
+  /** 這個彎用掉多少抓地力，超過 1 就會打滑 */
+  load: number
+  /** 雪面把人往彎內推的加速度，往右為正 */
+  bite: number
+  /** 因為側滑，每秒損失多少速度 */
+  scrub: number
+}
+/** 腳下的雪面：往東、往南每公尺升高多少，以及鬆雪有多深（0 到 1，滑道上是 0）。 */
+export interface Footing { east: number; south: number; deep: number }
+
+/** 刻得住的最高速度，超過以後抓地力愈來愈小。就是真實刻滑的 √(g·R)。 */
+export const carveLimit = (b: Board) => Math.sqrt(GRIP * b.hold * b.radius)
+/** 在這個速度，雪面最多能把人往彎內推多大的加速度。 */
+export const gripAt = (b: Board, speed: number) => GRIP * b.hold * Math.min(1, carveLimit(b) / speed)
+/** 雪板的形狀最多能刻出多急的彎，寫成曲率（半徑的倒數）。 */
+export const tightest = (b: Board) => 1 / (b.radius * TIGHT)
+/** 刃壓到底時，在這個速度會是多急的彎。 */
+export const sharpest = (b: Board, speed: number) => Math.min(tightest(b), (OVER * gripAt(b, speed)) / speed ** 2)
+
+/** 前進一步。assist 是沒按左右時想要的刃，讓遊戲可以輕輕帶方向。 */
+export function glide(s: Glide, b: Board, dt: number, { steer, up, down }: { steer: number; up: boolean; down: boolean }, assist: number, { east, south, deep }: Footing) {
+  const v = Math.max(1, s.speed)
+  s.tuck = clamp(s.tuck + (up && !down ? dt : -dt) * 4, 0, 1)
+  const cap = lerp(1, TUCK_EDGE, s.tuck), goal = steer ? steer * cap : clamp(assist, -cap, cap)
+  const rate = b.quick * lerp(1, TUCK_QUICK, s.tuck) * (goal === 0 || goal * s.edge < 0 ? RELEASE : 1) * dt
+  s.edge += clamp(goal - s.edge, -rate, rate)
+
+  // 重力順著、垂直於前進方向的分量
+  const flat = 1 / (1 + east * east + south * south), cos = Math.sqrt(flat)
+  const dx = Math.sin(s.heading), dz = -Math.cos(s.heading)
+  const along = -PULL * flat * (east * dx + south * dz), across = -PULL * flat * (south * dx - east * dz)
+
+  // 雪板橫過來一點點就會咬住雪，把人推往彎內；橫太多反而抓不住
+  const quality = cos * (1 - 0.25 * deep), curve = sharpest(b, v) * quality, grip = gripAt(b, v) * quality
+  const angle = Math.abs(s.slip)
+  const hold = angle < KNEE ? angle / KNEE : 1 - (1 - SLIDING) * Math.min(1, (angle - KNEE) / SPREAD)
+  s.bite = Math.min(grip * hold * (down ? 0.85 : 1), (angle * Math.max(3, v)) / dt) * Math.sign(s.slip)
+  s.load = (Math.abs(s.edge) * curve * v * v) / grip
+
+  // 雪板轉多快：刻滑的弧線；快停下來時可以踏步；按著煞車則是甩尾
+  let turn = v * s.edge * curve + s.edge * b.pivot * 0.7 * clamp(1 - v / 7, 0, 1)
+  if (down && steer) {
+    const whip = b.pivot * steer * Math.min(1, Math.abs(s.edge) * 2.2)
+    if (Math.abs(whip) > Math.abs(turn)) turn = whip
+  }
+  if (turn * s.slip > 0) turn *= Math.max(0, 1 - angle / (down ? WHIP : WIDE))
+  // 刃放平或換邊時，雪板會自己回正到前進方向
+  const settle = Math.abs(s.edge) < 0.1 || s.slip * s.edge < 0 ? s.slip * Math.min(1, 7 * dt) : 0
+  const swing = ((s.bite * Math.cos(s.slip) + across) / Math.max(3, v)) * dt
+
+  s.scrub = Math.abs(s.bite) * Math.sin(angle)
+  const drag = lerp(STAND_DRAG, TUCK_DRAG, s.tuck) * v * v
+  const powder = deep * lerp(3.4, 0.6, b.float) * (0.35 + v / 22)
+  const plow = down && !steer ? PLOW * cos : 0
+  // 慢下來時會撐杖，不會卡在平地
+  const push = 1.7 * clamp((10 - v) / 2, 0, 1)
+  s.speed = Math.max(1, v + (along - b.friction * Math.hypot(PULL * cos, s.bite) - drag - powder - plow - s.scrub + push) * dt)
+  s.slip += turn * dt - settle - swing
+  s.heading += swing
+  s.x += Math.sin(s.heading) * s.speed * dt
+  s.z -= Math.cos(s.heading) * s.speed * dt
+}
+
+/** 在空中只剩風阻；雪板慢慢轉回前進方向，刃可以先擺好。 */
+export function soar(s: Glide, b: Board, dt: number, steer: number) {
+  const rate = b.quick * dt
+  s.edge += clamp(steer - s.edge, -rate, rate)
+  s.tuck = Math.max(0, s.tuck - dt * 2)
+  s.slip *= Math.exp(-3 * dt)
+  s.load = s.bite = s.scrub = 0
+  s.speed = Math.max(1, s.speed - STAND_DRAG * s.speed ** 2 * dt)
+  s.x += Math.sin(s.heading) * s.speed * dt
+  s.z -= Math.cos(s.heading) * s.speed * dt
+}

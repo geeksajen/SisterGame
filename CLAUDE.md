@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。三種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（苗場的旗門賽道）。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -26,13 +26,13 @@ npm run portraits           # 重拍雪場列表的縮圖（開隱藏的 Electro
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
 
-開發模式下主控台有 `window.engine`：`engine.sim` 是玩家 1 在雪崩山路的狀態，`engine.freeRide` 是雪場裡的狀態，`engine.place` 是雪場資料，`engine.advance(dt)` 可以手動推進時間。
+開發模式下主控台有 `window.engine`：`engine.sim` 是玩家 1 在雪崩山路的狀態，`engine.freeRide` 是雪場裡的狀態，`engine.gateRide` 是競速練習的狀態，`engine.place` 是雪場資料，`engine.advance(dt)` 可以手動推進時間。
 
 ## 架構
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`carve`、`gates`、`gate-ride`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -46,9 +46,19 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 | 世界畫面 | `WorldView`，隨距離產生與回收區塊 | `MountainView`，依距離切換細節 |
 | 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車、飯店） |
 
-`Skater` 放兩邊共用的起跳、特技、落地。改它會同時影響三種玩法和兩種跳法（`instant`、`charge`），兩種跳法都要維持可玩，測試也兩種都跑。
+`Skater` 放兩邊共用的起跳、特技、落地。改它會同時影響所有玩法和兩種跳法（`instant`、`charge`），兩種跳法都要維持可玩，測試也兩種都跑。
 
 兩個場地共用同一個 `Scene`、材質、`Atmosphere` 和 `SnowSpray`。`Engine.away` 代表人在雪場；切換時要 `bench()`／`hide()` 另一邊、呼叫 `atmosphere.enter()`，並換掉 `spray.ground`。兩人比賽時每位玩家各有一份 `WorldView`，畫誰的畫面前才切換 `visible`。
+
+### 競速練習
+
+競速練習借用雪場的山，但滑行的手感是另外一套：
+
+- `carve.ts` 是滑行物理（`glide`、`soar`）和三塊雪板 `BOARDS`；`gates.ts` 的 `EVENTS` 是賽道設定，`layTrack` 算出旗門位置，規則和畫面共用。
+- `GateRide extends FreeRide`，只沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`。**自由滑的手感要留給想輕鬆滑的人**，調競速時不要動 `FreeRide` 自己的加速和轉向；改到 `FreeRide` 或 `Skater` 就要確認兩種手感都沒有跑掉。
+- `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
+- 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
+- 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 
 ### 座標與單位
 
@@ -66,9 +76,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `Engine`（`engine.ts`）在 React 之外，只有一個，負責主迴圈、輸入、存檔與畫面切換。React 用 `useSyncExternalStore` 訂閱 `getState()`，按鈕呼叫 `engine` 的方法，不自己保存遊戲狀態。
 
-- `Screen` 狀態：`menu`、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
+- `Screen` 狀態：`menu`、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
-- 進雪場的流程：`openResorts` → `chooseResort` → 還沒準備好就進 `loading` → `openMap`。`openMap` 只能用在已經準備好的雪場。
+- 進雪場的流程：`openResorts` → `chooseResort` → `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店大廳（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。家具寫在 `lobby.ts` 的 `FURNITURE`，碰撞和畫面共用，不要只加在畫面上。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
@@ -81,6 +91,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 雪場成績以起點 id 為鍵，有人潮時加上 `+people`（`recordKey`）。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
 
+競速練習的最佳成績在 `races`，以賽道 id 加雪板為鍵（`raceKey`），`splits` 是過每一門的時間。移動旗門或改物理以後舊成績就不公平了，這時換一個賽道 id。
+
 ### 雪場資料
 
 `src/game/resorts/*.json` 是產生出來的單行大檔（400–700 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。改 `tools/build-resort.mjs` 之後兩座都要重新產生，並確認不想動的那座沒有改變。下載的原始資料快取在 `node_modules/.cache/resort/`。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
@@ -89,7 +101,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
 
-地圖資料來源的標示（`ResortMap.tsx` 與 README）是授權要求，不能拿掉。
+地圖資料來源的標示（`ResortMap.tsx` 的 `Credits` 與 README）是授權要求，不能拿掉；選起點和選雪板的畫面都要顯示。
 
 ## 測試守住的設計原則
 
@@ -100,6 +112,14 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 動物永遠撞不到，也不影響滑行成績。
 - 從每個起點放開方向鍵，都會順著滑道到山腳。
 - 人和動物不會在玩家眼前憑空出現。
+
+競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`）守住這些：
+
+- 極限前放開是乾淨的刻滑，一直按住會打滑、掉更多速度；放開就回正。
+- 三塊雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。
+- 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
+- 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技。
+- 過終點後會自己停下來，不再聽按鍵。
 
 ## 慣例
 

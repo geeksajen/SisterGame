@@ -84,22 +84,23 @@ export class FreeRide extends Skater {
   private goal: { x: number; z: number } | null = null
   private goalAge = 0
 
-  private slideVy = 0
+  protected slideVy = 0
   private settled = 0
   private candidate: Run | null = null
-  private slow = 0
+  protected slow = 0
   /** 最後一次在滑道上的位置 */
-  private safe: { run: Run; along: number }
+  protected safe: { run: Run; along: number }
   private away = 0
   /** 正從哪棵樹旁邊擦過 */
   private graze: number | null = null
 
-  constructor(resort: Resort, start: Start, jumpMode: JumpMode) {
+  /** lead 是站在起點往前幾公尺。 */
+  constructor(resort: Resort, start: Start, jumpMode: JumpMode, lead = 8) {
     super(jumpMode)
     this.resort = resort
     this.start = start
     this.run = start.run
-    this.safe = { run: start.run, along: Math.min(start.along + 8, start.run.length - 20) }
+    this.safe = { run: start.run, along: Math.min(start.along + lead, start.run.length - 20) }
     this.speed = 7
     this.boost = 0.6
     this.place()
@@ -196,7 +197,7 @@ export class FreeRide extends Skater {
   }
 
   /** 每次更新檢查一次：在哪條滑道上、有沒有迷路或卡住。 */
-  private keepTrack(dt: number) {
+  protected keepTrack(dt: number) {
     const { dock, gap } = this.resort.nearestDock(this.x, this.z)
     this.dock = gap < BOARD_RANGE && this.crash <= 0 && !this.airborne ? dock : null
     this.goalAge += dt
@@ -267,7 +268,7 @@ export class FreeRide extends Skater {
     return { heading: fall.heading, pull: clamp(fall.grade * 5, 0, 1.1) }
   }
 
-  private stepRiding(dt: number, input: Input) {
+  protected stepRiding(dt: number, input: Input) {
     const { resort } = this
     this.readControls(dt, input)
     this.clearance = resort.clearance(this.x, this.z)
@@ -290,7 +291,12 @@ export class FreeRide extends Skater {
 
     const before = resort.heightAt(this.x, this.z)
     this.move(dt)
-    const ground = resort.heightAt(this.x, this.z)
+    this.contour(dt, input, before)
+  }
+
+  /** 往前移動之後，依雪面起伏決定是貼著滑、飛出去還是落地。before 是移動前的雪面高度。 */
+  protected contour(dt: number, input: Input, before: number) {
+    const ground = this.resort.heightAt(this.x, this.z)
     const groundVy = (ground - before) / dt
     if (this.airborne) {
       this.fly(dt, input)
@@ -398,7 +404,7 @@ export class FreeRide extends Skater {
     this.indoors = true
   }
 
-  private doCrash(kind: CrashKind) {
+  protected doCrash(kind: CrashKind) {
     this.crash = CRASH_TIME
     this.fell = kind
     this.speed *= kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24
@@ -410,7 +416,7 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'crash', kind })
   }
 
-  private stepCrashed(dt: number) {
+  protected stepCrashed(dt: number) {
     this.crash -= dt
     this.speed = damp(this.speed, 0, 3.5, dt)
     this.move(dt)

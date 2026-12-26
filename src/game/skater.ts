@@ -52,6 +52,10 @@ export type SimEvent =
   | { type: 'animal'; kind: Species; count: number; first: boolean }
   /** 被帶回滑道上 */
   | { type: 'return'; lost: boolean }
+  /** 競速出發前的倒數；left 是還剩幾拍，0 是出發 */
+  | { type: 'count'; left: number }
+  /** 競速過了一門；aside 是離這一門中央多遠，missed 代表沒從兩支旗中間過 */
+  | { type: 'gate'; index: number; aside: number; missed: boolean }
 
 export const GRAVITY = 22
 const SPIN_RATE = (Math.PI * 2) / 0.68

@@ -1,11 +1,15 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import { recordKey, type SaveData } from '../game/save'
-import type { ThemeId } from '../game/themes'
 import { LIFT_COLORS } from '../game/view/mountain'
-import { clock, CROWDS, LEVEL_NAMES, number } from './format'
+import { clock, CROWDS, LEVEL_NAMES, number, SKIES } from './format'
 
-const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
+/** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
+export const Credits = () => (
+  <p className="credits">
+    地形：国土地理院 標高タイルを加工，滑道與建築：© OpenStreetMap contributors，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）
+  </p>
+)
 
 /** 立體地圖：在山上或清單裡選一個纜車站當起點。 */
 export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) {
@@ -106,9 +110,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           <button className="secondary" onClick={engine.toMenu}>回主畫面</button>
         </div>
       </section>
-      <p className="credits">
-        地形：国土地理院 標高タイルを加工，滑道與建築：© OpenStreetMap contributors，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）
-      </p>
+      <Credits />
     </main>
   )
 }

@@ -1,6 +1,17 @@
 import type { Mode } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
+/** 競速的左右和上下意思不一樣，空中也不做特技。 */
+const gateRows = (jump: JumpMode): [string[], string][] => [
+  [['←', '→'], '壓刃轉彎，按愈久彎愈小'],
+  [['↑'], '蹲低，風阻減半'],
+  [['↓'], '煞車，加左右是甩尾'],
+  [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
+  [['R'], '重新出發'],
+  [['C'], '看自己的正面'],
+  [['M'], '開關聲音'],
+  [['Esc'], '暫停'],
+]
 const rows = (jump: JumpMode, resort: boolean): [string[], string][] => [
   [['←', '→'], jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
   [['↑'], '加速，空中前空翻'],
@@ -36,7 +47,7 @@ export function Controls({ jumpMode, mode }: { jumpMode: JumpMode; mode: Mode })
   if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
   return (
     <dl className="controls">
-      {rows(jumpMode, mode === 'resort').map(([keys, label]) => (
+      {(mode === 'gates' ? gateRows(jumpMode) : rows(jumpMode, mode === 'resort')).map(([keys, label]) => (
         <div key={keys[0]}>
           <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>

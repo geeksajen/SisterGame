@@ -25,8 +25,8 @@ const SPEED_ARC = arc(108, 135, 405), BOOST_ARC = arc(108, 123, 57)
 const TICKS = [0, 30, 60, 90, 120, 150, 180]
 const fill = (part: number): CSSProperties => ({ strokeDasharray: `${part} 2` })
 
-/** 時速表。下面缺口的黃色是加速能量，白色刻度是這一趟的最高時速。 */
-export function Gauge({ ride, pro }: { ride: RideState; pro: boolean }) {
+/** 時速表。下面缺口的黃色是加速能量（競速時是蹲多低），白色刻度是這一趟的最高時速。 */
+export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideState, 'speed' | 'topSpeed' | 'boost' | 'boosting'>; pro: boolean; label?: string }) {
   const { speed, topSpeed } = ride
   return (
     <svg className={`gauge ${pro ? 'dark' : ''} ${ride.boosting ? 'boosting' : ''}`} viewBox="-125 -125 250 250" role="img" aria-label={`時速 ${speed} 公里`}>
@@ -43,7 +43,7 @@ export function Gauge({ ride, pro }: { ride: RideState; pro: boolean }) {
       <text y="42" className="unit">公里／時</text>
       <path d={BOOST_ARC} className="ring back" />
       <path d={BOOST_ARC} className="ring energy" pathLength="1" style={fill(ride.boost)} />
-      <text y="88" className="unit">加速 ↑</text>
+      <text y="88" className="unit">{label}</text>
     </svg>
   )
 }

@@ -308,6 +308,14 @@ export class Resort {
     return (this.heightAt(x - dx, z - dz) - this.heightAt(x + dx, z + dz)) / (span * 2)
   }
 
+  /** 雪面往東、往南，每公尺升高多少。 */
+  slopeAt(x: number, z: number, span = 2.5) {
+    return {
+      east: (this.heightAt(x + span, z) - this.heightAt(x - span, z)) / (span * 2),
+      south: (this.heightAt(x, z + span) - this.heightAt(x, z - span)) / (span * 2),
+    }
+  }
+
   /** 最陡的下坡方向與坡度。 */
   fallLine(x: number, z: number, span = 5) {
     const dx = this.heightAt(x - span, z) - this.heightAt(x + span, z)

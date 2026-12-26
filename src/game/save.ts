@@ -1,14 +1,24 @@
+import { BOARDS, type BoardId } from './carve'
 import type { CrowdLevel } from './crowd'
 import { OUTFITS } from './outfits'
 import { RESORTS, type ResortId } from './resorts'
 import type { JumpMode } from './skater'
 import { THEMES, type ThemeId } from './themes'
 
-/** solo：雪崩山路一人玩；duo：兩人比賽；resort：真實雪場自由滑。 */
-export type Mode = 'solo' | 'duo' | 'resort'
+/** solo：雪崩山路一人玩；duo：兩人比賽；resort：真實雪場自由滑；gates：競速練習。 */
+export type Mode = 'solo' | 'duo' | 'resort' | 'gates'
 
 /** 雪場滑行畫面的儀表：simple 只有時速、路牌和地圖；pro 再加上坡度、海拔和前方路況。 */
 export type HudStyle = 'simple' | 'pro'
+
+/** 一條競速賽道最快的一趟。 */
+export interface RaceRecord {
+  /** 成績（秒），包含漏門加的時間 */
+  time: number
+  missed: number
+  /** 過每一門時的時間，最後一項是終點，等於 time */
+  splits: number[]
+}
 
 export interface SaveData {
   best: number
@@ -35,22 +45,35 @@ export interface SaveData {
   hud: HudStyle
   /** 雪場裡有多少其他人 */
   crowd: CrowdLevel
+  /** 競速練習上次用的雪板 */
+  board: BoardId
+  /** 競速練習的最佳成績，用 raceKey 取得 */
+  races: Record<string, RaceRecord>
 }
 
 /** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。 */
 export const recordKey = (start: string, crowded: boolean) => (crowded ? `${start}+people` : start)
+/** 每塊雪板的最佳成績分開記，才看得出哪一塊適合這條賽道。 */
+export const raceKey = (event: string, board: BoardId) => `${event}+${board}`
 
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+  board: 'gs', races: {},
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 /** 分段時間一定從 0 開始、越來越大 */
 const isTrace = (v: unknown): v is number[] =>
   Array.isArray(v) && v.length > 2 && v.length < 300 && v[0] === 0 && v.every((t, i) => typeof t === 'number' && Number.isFinite(t) && (!i || t >= v[i - 1]))
-const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort'
+const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort' || v === 'gates'
+/** 每一門的時間越來越大，最後一項就是成績 */
+function isRecord(v: unknown): v is RaceRecord {
+  const { time, missed, splits } = (v ?? {}) as Partial<RaceRecord>
+  return typeof missed === 'number' && missed === count(missed) && Array.isArray(splits) && splits.length > 1 && splits.length < 300
+    && splits.every((t, i) => typeof t === 'number' && Number.isFinite(t) && t > (i ? splits[i - 1] : 0)) && splits.at(-1) === time
+}
 
 /** 存檔可能不存在、損壞或來自舊版，逐欄檢查後才採用。 */
 export function parseSave(raw: string | null): SaveData {
@@ -64,6 +87,8 @@ export function parseSave(raw: string | null): SaveData {
   const owned = OUTFITS.filter((o) => o.price === 0 || saved.includes(o.id)).map((o) => o.id)
   const times = Object.entries(data.times && typeof data.times === 'object' ? data.times : {})
     .filter(([, t]) => typeof t === 'number' && Number.isFinite(t) && t > 0)
+  const races = Object.entries(data.races && typeof data.races === 'object' ? data.races : {}).filter(([, r]) => isRecord(r))
+    .map(([key, { time, missed, splits }]) => [key, { time, missed, splits }] as const)
   const traces = Object.entries(data.traces && typeof data.traces === 'object' ? data.traces : {}).filter(([, t]) => isTrace(t))
   return {
     best: count(data.best),
@@ -83,6 +108,8 @@ export function parseSave(raw: string | null): SaveData {
     farthest: count(data.farthest),
     hud: data.hud === 'simple' ? 'simple' : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
+    board: BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board,
+    races: Object.fromEntries(races),
   }
 }
 

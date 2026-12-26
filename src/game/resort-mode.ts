@@ -7,7 +7,7 @@ import { boardingOf, MountainRider, type RideState, type Rival } from './mountai
 import type { Level, Resort, Start } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
-import type { Stage } from './rider'
+import type { Rider, Stage } from './rider'
 import type { JumpMode } from './skater'
 import { clamp } from './terrain'
 import { lookOf, nightOf, type ThemeId } from './themes'
@@ -152,6 +152,15 @@ export class ResortMode {
     sim.wildlife = this.wildlife
     this.rider.reset(sim, rival)
     this.jump()
+  }
+
+  /** 把山借給競速練習：清場，也沒有動物。 */
+  lend() {
+    this.view.visible = true
+    this.view.mapped = false
+    this.ascent = this.lobby = this.crowd = this.wildlife = null
+    this.rider.hide()
+    this.jumped = true
   }
 
   /** 滑到一半打開或收起大地圖；滑道線只在地圖上顯示。 */
@@ -310,8 +319,13 @@ export class ResortMode {
       this.drawLobby(renderer, scene, atmosphere, time)
       return
     }
-    const { camera } = this.rider, me = this.whereabouts
-    this.rider.setAspect(innerWidth / Math.max(1, innerHeight))
+    this.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.whereabouts, time)
+  }
+
+  /** 從這位玩家的鏡頭看出去；me 是要畫得最仔細的地方。 */
+  shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, rider: Rider, me: { x: number; y: number; z: number }, time: number) {
+    const { camera } = rider
+    rider.setAspect(innerWidth / Math.max(1, innerHeight))
     this.view.focus(me, this.jumped)
     this.jumped = false
     atmosphere.haze = 260

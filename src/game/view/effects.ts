@@ -73,7 +73,8 @@ export class SkiTrail {
   private readonly geometry = new THREE.BufferGeometry()
   readonly mesh: THREE.Mesh
   private cursor = 0
-  private last: { x: number; z: number } | null = null
+  /** 上一點，以及上一段尾端的四個角 */
+  private last: { x: number; z: number; half: number; ends: number[][] | null } | null = null
   private readonly ground: Ground
 
   constructor(scene: THREE.Scene, materials: Materials, ground: Ground) {
@@ -104,20 +105,24 @@ export class SkiTrail {
   /** 離地時呼叫，讓雪痕中斷。 */
   lift() { this.last = null }
 
-  mark(x: number, z: number) {
-    if (!this.last) {
-      this.last = { x, z }
+  /** half 是每一道雪痕的一半寬：乾淨的刻滑很細，打滑時很寬。 */
+  mark(x: number, z: number, half = 0.11) {
+    const from = this.last
+    if (!from) {
+      this.last = { x, z, half, ends: null }
       return
     }
-    const from = this.last
     const length = Math.hypot(x - from.x, z - from.z)
     if (length < 0.45) return
     // 往前進方向的右邊一公尺
     const rx = (from.z - z) / length, rz = (x - from.x) / length
-    for (const ski of [-0.28, 0.28]) {
+    /** 站在 p，兩道雪痕的左右兩側在哪裡 */
+    const sides = (p: { x: number; z: number }, wide: number) => [-0.28 - wide, -0.28 + wide, 0.28 - wide, 0.28 + wide].map((d) => [p.x + rx * d, p.z + rz * d])
+    // 接著上一段的尾端畫，轉彎時中間才不會有縫
+    const starts = from.ends ?? sides(from, from.half), ends = sides({ x, z }, half)
+    for (const ski of [0, 2]) {
       const o = this.cursor * 4 * 3
-      const beside = (p: { x: number; z: number }, d: number) => [p.x + rx * d, p.z + rz * d]
-      const corners = [beside(from, ski - 0.11), beside(from, ski + 0.11), beside({ x, z }, ski - 0.11), beside({ x, z }, ski + 0.11)]
+      const corners = [starts[ski], starts[ski + 1], ends[ski], ends[ski + 1]]
       corners.forEach(([cx, cz], i) => {
         this.positions[o + i * 3] = cx
         this.positions[o + i * 3 + 1] = this.ground(cx, cz) + 0.06
@@ -126,7 +131,7 @@ export class SkiTrail {
       this.cursor = (this.cursor + 1) % (SkiTrail.SEGMENTS * 2)
     }
     this.geometry.attributes.position.needsUpdate = true
-    this.last = { x, z }
+    this.last = { x, z, half, ends }
   }
 }
 

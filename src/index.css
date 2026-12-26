@@ -57,6 +57,7 @@ kbd {
 .outfit:disabled { cursor: not-allowed; color: #4b5b78; background: #eef2f9; box-shadow: none; }
 .outfit:disabled svg { opacity: .55; }
 
+.intro .players { width: max-content; max-width: calc(100vw - 2 * clamp(18px, 3.4vw, 48px)); flex-wrap: wrap; }
 .players { display: flex; gap: 6px; margin: 0; padding: 6px; border: 0; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
 .players legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .players label { position: relative; min-height: 46px; padding: 8px 22px; display: grid; place-items: center; border-radius: 11px; font-size: 19px; font-weight: 900; cursor: pointer; }
@@ -169,7 +170,7 @@ kbd {
 .key i { width: 20px; height: 5px; border-radius: 3px; background: var(--level); }
 .key .lift { border-radius: 0; background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 7.5px); }
 .starts { flex: 1 1 200px; min-height: 130px; margin: 0; padding: 3px; border: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.starts legend, .sky legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.starts legend, .sky legend, .skis legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .starts label { position: relative; display: grid; grid-template-columns: 26px 1fr auto auto; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 11px; background: #e7eefa; cursor: pointer; font-size: 15px; }
 .starts label:hover { background: #d8e4f7; }
 .starts label:has(:checked) { background: var(--ink); color: #fff; }
@@ -275,6 +276,49 @@ kbd {
 .minimap span { position: absolute; left: 50%; bottom: calc(-16 * var(--u)); translate: -50% 0; padding: calc(4 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--ink); color: #fff; font-size: calc(18 * var(--u)); white-space: nowrap; }
 .minimap kbd { color: var(--ink); }
 
+/* ---- 競速練習 ---- */
+.boards { width: min(430px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); }
+.boards + .credits { max-width: calc(100vw - 480px); }
+.skis { flex: 0 1 auto; margin: 0; padding: 3px; border: 0; display: grid; gap: 7px; }
+.skis label { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 1px 12px; padding: 10px 15px 11px; border-radius: 13px; background: #e7eefa; cursor: pointer; }
+.skis label:hover { background: #d8e4f7; }
+.skis label:has(:checked) { background: var(--ink); color: #fff; }
+.skis label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: -1px; }
+.skis input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.skis b { font-size: 20px; }
+.skis span { font-weight: 900; font-variant-numeric: tabular-nums; }
+.skis small { grid-column: 1 / -1; font-size: 14px; }
+.skis .spec { font-size: 13px; opacity: .8; }
+
+.finish { width: min(370px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); gap: 10px; }
+.finish .total { display: block; font-size: 66px; }
+.finish .gap { display: block; align-self: flex-start; padding: 3px 12px; border-radius: 9px; background: #e3ebf8; font-weight: 900; font-variant-numeric: tabular-nums; }
+.finish .faster { background: #0b6b3a; color: #fff; }
+.finish .slower { background: #a3271a; color: #fff; }
+.finish .advice { padding: 10px 14px; border-radius: 12px; background: #fff3cf; }
+.finish button:disabled { cursor: default; opacity: .6; }
+
+.race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
+.race .timer b { font-size: calc(48 * var(--u)); }
+.race .count small { font-size: .55em; }
+.race .timer em { width: max-content; margin-left: auto; animation: pop .25s; }
+.race .count em { margin-left: calc(-6 * var(--u)); }
+.grip { left: 50%; bottom: calc(26 * var(--u)); width: calc(460 * var(--u)); translate: -50% 0; padding: calc(9 * var(--u)) calc(20 * var(--u)) calc(15 * var(--u)); }
+.grip p { display: flex; justify-content: space-between; font-weight: 900; }
+.grip b { color: #ffd24d; visibility: hidden; }
+.grip.slipping b { visibility: visible; }
+.grip div { position: relative; height: calc(24 * var(--u)); margin-top: calc(6 * var(--u)); border-radius: calc(7 * var(--u)); overflow: hidden; background: linear-gradient(90deg, #ff4b36 0 calc(50% - 50% * var(--limit)), #ffffff30 0 calc(50% + 50% * var(--limit)), #ff4b36 0); }
+.grip div::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; translate: -50% 0; background: #fff; }
+.grip i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left; transform: scaleX(var(--load, 0)); background: var(--gold); }
+.grip.slipping i { background: #fff; }
+.again { position: absolute; right: calc(24 * var(--u)); bottom: calc(26 * var(--u)); padding: calc(7 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #14284ab0; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; }
+.again kbd { color: var(--ink); }
+.coach { right: calc(24 * var(--u)); bottom: calc(118 * var(--u)); display: grid; gap: 5px; font-size: max(14px, calc(20 * var(--u))); font-weight: 900; }
+/* 倒數放在起點拱門的橫樑和角色的頭中間 */
+.race .number, .race .launch { padding-top: 28.5vh; }
+.race .number { font-size: 13vh; }
+.race .tip { top: 27%; }
+
 /* 坐纜車時的成績單 */
 .report { top: calc(28 * var(--u)); left: calc(28 * var(--u)); width: calc(616 * var(--u)); padding: calc(22 * var(--u)) calc(28 * var(--u)); border-radius: calc(22 * var(--u)); background: #14284aec; }
 .report header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1em; font-size: 1.1em; }
@@ -328,6 +372,8 @@ kbd {
 .panel .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 .panel .actions .primary { flex: 1 0 100%; }
 .panel .actions button:not(.primary) { flex: 1; }
+.panel.pause { width: min(480px, 100%); }
+.pause .actions button:not(.primary) { flex: 1 0 auto; white-space: nowrap; }
 .total { font-size: 62px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: var(--red); }
 .panel .best { margin: 6px 0 16px; }
 .stats > div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #14284a1f; }
@@ -378,6 +424,16 @@ kbd {
   .chooser { gap: 8px; }
   .chooser > p { display: none; }
   .starts { min-height: 88px; }
+}
+@media (max-height: 610px) {
+  .skis label { padding: 7px 13px; }
+  .skis .spec, .finish .advice { display: none; }
+  .skis b { font-size: 17px; }
+  .finish .total { font-size: 46px; }
+  .finish .stats > div { padding: 4px 0; }
+  .panel.pause { width: min(580px, 100%); padding: 20px 26px 24px; }
+  .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
+  .pause .controls dt { width: auto; }
 }
 @media (max-height: 557px) {
   .chooser .key, .tape, .curves { display: none; }

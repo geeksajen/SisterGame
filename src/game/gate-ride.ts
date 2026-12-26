@@ -1,0 +1,214 @@
+import { findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
+import { FreeRide } from './freeride'
+import { relative, through, type Spot, type Track } from './gates'
+import type { CrashKind, Input, JumpMode } from './skater'
+import { clamp, damp, lerp } from './terrain'
+
+/** 漏一門加幾秒。一門都不過、直直滑下去只要 24 到 30 秒，罰得太輕就會比認真過門還划算 */
+export const MISS_PENALTY = 5
+/** 倒數幾拍、每拍幾秒 */
+const BEATS = 3
+const BEAT = 0.5
+/** 從起跑門推出去的速度 */
+const KICK = 7
+/** 離滑道邊緣剩這麼多就開始幫忙，再滑這麼遠幫到最多 */
+const HELP_FROM = 3
+const HELP_SPAN = 4
+/** 側滑超過這個角度（弧度）就算打滑 */
+export const SKID = 0.1
+/** 離滑道這麼遠就提示可以重新出發 */
+const FAR = 25
+/** 過終點後甩尾煞停：雪板橫過來多少（弧度）、每秒至少減多少速度、最多花幾秒 */
+const ACROSS = 1.25
+const STOP = 11
+const STOP_WITHIN = 1.6
+/** 過終點後就不再聽按鍵 */
+const HANDS_OFF: Input = { steer: 0, up: false, down: false, jump: false }
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+/**
+ * 競速練習的一趟：在起點倒數，照順序穿過旗門，滑過終點線。
+ * 滑行用 carve.ts 的物理；起跳、落地和撞到東西沿用自由滑。沒有加速條和特技。
+ */
+export class GateRide extends FreeRide implements Glide {
+  readonly track: Track
+  board: Board
+  /** 還在起點選雪板，go() 之後才開始倒數 */
+  waiting = true
+  /** 倒數剩幾秒，0 是已經出發 */
+  countdown = BEATS * BEAT
+  slip = 0
+  edge = 0
+  tuck = 0
+  load = 0
+  bite = 0
+  scrub = 0
+  /** 下一門是第幾門，從 0 開始 */
+  next = 0
+  missed = 0
+  /** 過每一門時的時間（含漏門加的秒數），最後一項是終點 */
+  readonly splits: number[] = []
+  /** 壓著刃乾淨刻滑，以及打滑，各滑了幾秒 */
+  carved = 0
+  skidded = 0
+  /** 過終點後每秒減多少速度；正的是往右甩尾，負的往左 */
+  private stopping = STOP
+
+  constructor(track: Track, board: BoardId, jumpMode: JumpMode) {
+    super(track.resort, track.start, jumpMode, 0)
+    this.track = track
+    this.board = findBoard(board)
+    this.speed = this.boost = 0
+  }
+
+  /** 站在起點時換一塊雪板。 */
+  equip(board: BoardId) { this.board = findBoard(board) }
+  /** 開始倒數。 */
+  go() {
+    this.waiting = false
+    this.events.push({ type: 'count', left: BEATS })
+  }
+  /** 倒數還剩幾拍，0 是已經出發。 */
+  get beats() { return Math.ceil(this.countdown / BEAT) }
+  /** 正在計時。 */
+  get racing() { return !this.waiting && this.countdown <= 0 && !this.finished }
+  /** 成績：花的時間加上漏門的罰時。 */
+  get total() { return (this.finishTime ?? this.time) + this.missed * MISS_PENALTY }
+
+  protected step(dt: number, input: Input) {
+    if (this.waiting || this.countdown > 0) {
+      // 出發前就按著的跳躍鍵不算
+      this.jumpHeld = input.jump
+      if (!this.waiting) this.countIn(dt)
+      return
+    }
+    const { x, z, time } = this
+    if (!this.finished) this.time += dt
+    this.invulnerable = Math.max(0, this.invulnerable - dt)
+    if (this.crash > 0) this.stepCrashed(dt)
+    else this.stepRiding(dt, input)
+    if (this.finished) return
+    this.log.update(this)
+    this.pass({ x, z }, time, dt)
+  }
+
+  private countIn(dt: number) {
+    const before = this.beats
+    this.countdown = Math.max(0, this.countdown - dt)
+    if (this.beats === before) return
+    this.events.push({ type: 'count', left: this.beats })
+    if (!this.beats) this.speed = KICK
+  }
+
+  /** 這一步有沒有越過下一門或終點線。from 和 time 是這一步之前的位置與時間。 */
+  private pass(from: Spot, time: number, dt: number) {
+    const { gates, finish } = this.track
+    for (;;) {
+      const gate = this.next < gates.length ? gates[this.next] : null, line = gate ?? finish
+      const now = relative(line, this)
+      if (now.beyond < 0) return
+      // 算出越過那條線的瞬間，成績才準到百分之一秒
+      const was = relative(line, from), part = was.beyond < 0 ? was.beyond / (was.beyond - now.beyond) : 0
+      const at = time + dt * part
+      if (!gate) {
+        this.finishTime = at
+        this.splits.push(this.total)
+        this.stopping = Math.max(STOP, this.speed / STOP_WITHIN) * (this.edge < 0 ? -1 : 1)
+        this.charge = 0
+        this.invulnerable = Infinity
+        this.hint = null
+        this.events.push({ type: 'finish' })
+        return
+      }
+      const aside = lerp(was.aside, now.aside, part), missed = !through(aside)
+      if (missed) this.missed++
+      this.splits.push(at + this.missed * MISS_PENALTY)
+      this.events.push({ type: 'gate', index: this.next++, aside, missed })
+    }
+  }
+
+  protected stepRiding(dt: number, input: Input) {
+    const { resort, board, x, z } = this
+    if (this.finished) {
+      if (!this.speed) return
+      input = HANDS_OFF
+    }
+    this.readControls(dt, input)
+    this.clearance = resort.clearance(x, z)
+    this.run = this.track.run
+    const before = resort.heightAt(x, z)
+    if (this.airborne) soar(this, board, dt, input.steer)
+    else if (this.finished) this.pullUp(dt)
+    else {
+      glide(this, board, dt, input, input.steer ? 0 : this.homing(), { ...resort.slopeAt(x, z), deep: clamp(this.clearance / 7, 0, 1) })
+      if (Math.abs(this.slip) > SKID) this.skidded += dt
+      else if (Math.abs(this.edge) > 0.15) this.carved += dt
+    }
+    this.travelled += Math.hypot(this.x - x, this.z - z)
+    this.contour(dt, input, before)
+  }
+
+  /** 雪板橫過來刮雪，人照原本的方向滑到停。 */
+  private pullUp(dt: number) {
+    const side = Math.sign(this.stopping)
+    this.slip = damp(this.slip, side * ACROSS, 7, dt)
+    this.edge = damp(this.edge, side * 0.6, 7, dt)
+    this.tuck = damp(this.tuck, 0, 7, dt)
+    this.scrub = Math.abs(this.stopping * Math.sin(this.slip))
+    this.speed = Math.max(0, this.speed - this.scrub * dt)
+    this.load = 0
+    this.bite = this.speed ? this.stopping : 0
+    if (!this.speed) this.scrub = 0
+    this.x += Math.sin(this.heading) * this.speed * dt
+    this.z -= Math.cos(this.heading) * this.speed * dt
+  }
+
+  /** 滑道上往前一段的方向；速度愈快看得愈遠。 */
+  private homeward() {
+    const { run } = this.track
+    const along = this.resort.near(this.x, this.z).find((n) => n.run === run)?.along ?? this.safe.along
+    const p = this.resort.pointOn(run, along + 10 + this.speed * 0.7), dx = p.x - this.x, dz = p.z - this.z
+    return { heading: Math.atan2(dx, -dz), far: Math.hypot(dx, dz) }
+  }
+
+  /** 沒按左右、又快滑出滑道時輕輕帶回來；在滑道中間完全不干涉，旗門要自己過。 */
+  private homing() {
+    const help = clamp((this.clearance + HELP_FROM) / HELP_SPAN, 0, 1)
+    if (!help) return 0
+    const { heading, far } = this.homeward()
+    const curve = (2 * Math.sin(clamp(wrap(heading - this.heading), -1.3, 1.3))) / Math.max(6, far)
+    return clamp(curve / sharpest(this.board, Math.max(1, this.speed)), -0.8, 0.8) * help
+  }
+
+  /** 每次更新檢查一次：有沒有滑出賽道或卡住。 */
+  protected keepTrack(dt: number) {
+    if (!this.racing) return
+    const { run } = this.track, here = this.resort.near(this.x, this.z).find((n) => n.run === run)
+    if (here && this.clearance <= 0) this.safe = { run, along: here.along }
+    this.slow = this.speed < 2.2 && this.crash <= 0 && !this.braking && !this.airborne ? this.slow + dt : 0
+    this.hint = this.slow > 1.6 ? 'stuck' : this.clearance > FAR ? 'far' : null
+    if (!here || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
+  }
+
+  returnToRun(lost = false) {
+    super.returnToRun(lost)
+    this.flatten()
+  }
+  protected doCrash(kind: CrashKind) {
+    super.doCrash(kind)
+    this.flatten()
+  }
+  protected stepCrashed(dt: number) {
+    super.stepCrashed(dt)
+    // 爬起來時面向賽道前方，不會跟到旁邊的滑道去
+    if (this.crash <= 0) this.heading = this.homeward().heading
+  }
+  /** 雪板放平，重新開始。 */
+  private flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = 0 }
+
+  /** 競速只靠地形和技巧加速。 */
+  protected addBoost() {}
+  /** 壓刃和低姿的按鍵在空中不該變成特技，不然過一個起伏就會摔。 */
+  protected fly(dt: number, input: Input) { super.fly(dt, { ...input, steer: 0, up: false, down: false }) }
+}

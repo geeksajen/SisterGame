@@ -7,6 +7,7 @@ export class GameAudio {
   private wind!: { gain: GainNode; filter: BiquadFilterNode }
   private carve!: { gain: GainNode; filter: BiquadFilterNode }
   private rumble!: { gain: GainNode; filter: BiquadFilterNode }
+  private scrape!: { gain: GainNode; filter: BiquadFilterNode }
   private noise!: AudioBuffer
   private muted: boolean
   private coinStreak = 0
@@ -35,6 +36,7 @@ export class GameAudio {
     this.wind = this.noiseLoop('bandpass', 500, 0.6)
     this.carve = this.noiseLoop('highpass', 2600, 0.5)
     this.rumble = this.noiseLoop('lowpass', 95, 1.2)
+    this.scrape = this.noiseLoop('bandpass', 850, 0.9)
   }
 
   private noiseLoop(type: BiquadFilterType, frequency: number, q: number) {
@@ -58,8 +60,8 @@ export class GameAudio {
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.6, this.ctx.currentTime, 0.03)
   }
 
-  /** 持續音：風聲、刻滑聲、雪崩低鳴。 */
-  ambience(speed: number, carving: number, danger: number) {
+  /** 持續音：風聲、刻滑聲、雪崩低鳴，以及競速時雪板打滑刮雪的聲音。 */
+  ambience(speed: number, carving: number, danger: number, skidding = 0) {
     if (!this.ctx) return
     const t = this.ctx.currentTime
     const s = clamp(speed / 40, 0, 1)
@@ -67,6 +69,8 @@ export class GameAudio {
     this.wind.filter.frequency.setTargetAtTime(350 + s * 1100, t, 0.12)
     this.carve.gain.gain.setTargetAtTime(clamp(carving, 0, 1) * 0.12, t, 0.05)
     this.rumble.gain.gain.setTargetAtTime(danger * danger * 1.5, t, 0.2)
+    this.scrape.gain.gain.setTargetAtTime(clamp(skidding, 0, 1) * 0.5, t, 0.04)
+    this.scrape.filter.frequency.setTargetAtTime(600 + s * 700, t, 0.1)
   }
 
   private tone(frequency: number, at: number, length: number, volume: number, type: OscillatorType = 'triangle', slideTo?: number) {
@@ -128,6 +132,9 @@ export class GameAudio {
   critter() { [1319, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.06, 0.1, 0.05, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }
   caught() { this.thud(500, 2.2, 1.6) }
+  /** 過旗門；蹭到旗子會啪一聲 */
+  gate() { this.tone(1175, 0, 0.12, 0.09, 'sine') }
+  brush() { this.thud(3200, 0.13, 0.5) }
   tick() { this.tone(520, 0, 0.18, 0.2) }
   go() { this.tone(1040, 0, 0.5, 0.22) }
   /** 上車、到站的鈴聲 */
