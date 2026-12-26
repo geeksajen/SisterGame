@@ -44,7 +44,7 @@ export function Settings({ engine, save, onClose }: { engine: Engine; save: Save
           ))}
         </fieldset>
         <fieldset>
-          <legend>苗場的滑行畫面</legend>
+          <legend>雪場的滑行畫面</legend>
           {HUDS.map((h) => (
             <label key={h.id} className="choice">
               <input type="radio" name="hud" value={h.id} checked={save.hud === h.id} onChange={() => engine.setHud(h.id)} />

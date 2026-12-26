@@ -71,6 +71,7 @@ export class SkiTrail {
   private static readonly SEGMENTS = 240
   private readonly positions = new Float32Array(SkiTrail.SEGMENTS * 2 * 4 * 3)
   private readonly geometry = new THREE.BufferGeometry()
+  readonly mesh: THREE.Mesh
   private cursor = 0
   private last: { x: number; z: number } | null = null
   private readonly ground: Ground
@@ -88,10 +89,10 @@ export class SkiTrail {
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
     this.geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
     this.geometry.setIndex(index)
-    const mesh = new THREE.Mesh(this.geometry, materials.trail)
-    mesh.frustumCulled = false
-    mesh.receiveShadow = true
-    scene.add(mesh)
+    this.mesh = new THREE.Mesh(this.geometry, materials.trail)
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+    scene.add(this.mesh)
   }
 
   clear() {

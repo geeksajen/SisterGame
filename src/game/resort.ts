@@ -19,9 +19,11 @@ export interface ResortData extends Grid {
   /** 遊玩範圍外的低解析度遠景 */
   far: Grid
   runs: RunData[]
-  lifts: { name: string; kind: 'gondola' | 'chair'; path: Point[] }[]
+  /** both 代表山上也能搭下來 */
+  lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; path: Point[] }[]
   starts: { id: string; name: string; ja: string; x: number; z: number; run: number; index: number; choices: number[]; height: number }[]
-  finish: Point[]
+  /** 每個山腳（或只能搭纜椅離開的谷底）各一條終點線 */
+  finishes: Point[][]
   buildings: { height: number; path: Point[] }[]
 }
 
@@ -57,6 +59,8 @@ export interface Lift {
   /** 從山下到每根柱子的纜繩長度 */
   reach: number[]
   length: number
+  /** 雙向都能搭的纜椅，下山方向另外算一條；這裡是原本上山的那條 */
+  reverse?: Lift
 }
 /** 搭車處：滑進來就能坐上 lift，到山上後從 start 接著滑。 */
 export interface Dock {
@@ -142,6 +146,16 @@ export function onLift({ supports, reach, length }: Lift, along: number, side = 
   }
 }
 
+/** 量出纜繩長度，組成一條纜車。 */
+function strung(name: string, kind: Lift['kind'], supports: Support[]): Lift {
+  const reach = [0]
+  for (let i = 1; i < supports.length; i++) {
+    const a = supports[i - 1], b = supports[i]
+    reach.push(reach[i - 1] + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z))
+  }
+  return { name, kind, supports, reach, length: reach.at(-1)! }
+}
+
 export class Resort {
   readonly id: string
   readonly name: string
@@ -153,7 +167,7 @@ export class Resort {
   readonly starts: Start[]
   readonly stations: Station[]
   readonly docks: Dock[]
-  readonly finish: Point[]
+  readonly finishes: Point[][]
   readonly buildings: Building[]
   readonly far: { cell: number; cols: number; rows: number; heights: Float32Array; forest: Uint8Array }
 
@@ -166,6 +180,8 @@ export class Resort {
   /** 每一格附近的滑道線段，查詢時只要看一格 */
   private readonly hash = new Map<number, [Run, number][]>()
   private readonly junctions = new Map<Run, Junction[]>()
+  /** 每條滑道最後會滑到哪一條終點線；通不到山下的沒有 */
+  private readonly goals = new Map<Run, Point[]>()
 
   constructor(data: ResortData) {
     this.id = data.id
@@ -187,24 +203,18 @@ export class Resort {
     })
     for (const run of this.runs) this.index(run)
 
-    // 終點線兩端再延長一點，從邊緣滑下來也碰得到
-    const [first, last] = [data.finish[0], data.finish.at(-1)!]
-    this.finish = [[first[0], first[1] - 60], ...data.finish, [last[0], last[1] + 60]]
+    this.finishes = data.finishes
 
     this.findThrough()
     for (const run of this.runs) this.junctions.set(run, this.findJunctions(run))
+    for (const run of this.runs) this.findGoal(run)
 
     this.buildings = data.buildings.map((b) => {
       const xs = b.path.map((p) => p[0]), zs = b.path.map((p) => p[1])
       return { ...b, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
     })
     this.lifts = data.lifts.map(({ name, kind, path }) => {
-      const supports = this.supports(path, kind === 'gondola' ? 15 : 10), reach = [0]
-      for (let i = 1; i < supports.length; i++) {
-        const a = supports[i - 1], b = supports[i]
-        reach.push(reach[i - 1] + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z))
-      }
-      return { name, kind, supports, reach, length: reach.at(-1)! }
+      return strung(name, kind, this.supports(path, kind === 'gondola' ? 15 : 10))
     })
     this.stations = this.lifts.flatMap((l, i) => this.station(l.supports.at(-1)!, i))
     this.posts = [
@@ -212,9 +222,9 @@ export class Resort {
       ...this.stations.map((s) => ({ x: s.x, z: s.z, radius: 2.5 * s.scale, height: 5 * s.scale })),
     ]
 
-    const foot = Math.min(...this.finish.map(([x, z]) => this.heightAt(x, z)))
     this.starts = data.starts.map((s) => {
       const run = this.runs[s.run]
+      const foot = Math.min(...(this.goals.get(run) ?? this.finishes.flat()).map(([x, z]) => this.heightAt(x, z)))
       return {
         id: s.id, name: s.name, ja: s.ja, x: s.x, z: s.z, height: s.height, run, along: run.reach[s.index],
         drop: Math.round(this.heightAt(s.x, s.z) - foot), choices: s.choices.map((i) => this.runs[i]),
@@ -223,11 +233,19 @@ export class Resort {
 
     // 並排的兩條纜椅只留一個搭車處；山上沒有滑道可滑的纜車不載客
     this.docks = []
-    for (const lift of this.lifts) {
-      const top = lift.supports.at(-1)!
-      const start = this.starts.find((s) => Math.hypot(s.x - top.x, s.z - top.z) < 5)
-      if (start && !this.docks.some((d) => d.start === start)) this.docks.push(this.dock(lift, start))
-    }
+    this.lifts.forEach((lift, i) => {
+      const startAt = ({ x, z }: Support, reach: number) => this.starts.find((s) => Math.hypot(s.x - x, s.z - z) < reach)
+      const [bottom, top] = [lift.supports[0], lift.supports.at(-1)!]
+      if (!data.lifts[i].both) {
+        const start = startAt(top, 5)
+        if (start && !this.docks.some((d) => d.start === start)) this.docks.push(this.dock(lift, start))
+        return
+      }
+      // 雙向的纜椅兩頭都能上車；山上那頭可以和旁邊的纜椅共用起點
+      const up = startAt(top, 60), down = startAt(bottom, 5)
+      if (up) this.docks.push(this.dock(lift, up))
+      if (down) this.docks.push(this.dock({ ...strung(lift.name, lift.kind, [...lift.supports].reverse()), reverse: lift }, down))
+    })
   }
 
   // ---- 地形 ----
@@ -321,7 +339,10 @@ export class Resort {
     }
     if (!end && run.through > 0) {
       const p = this.pointOn(run, run.through)
-      const next = this.near(p.x, p.z).filter((n) => n.run !== run && n.run.through - n.along > 40).sort((a, b) => a.gap - b.gap)[0]
+      const all = this.near(p.x, p.z).filter((n) => n.run !== run && n.run.through - n.along > 40).sort((a, b) => a.gap - b.gap)
+      // 盡頭同時接到好幾條時，接方向最順的，和放開方向鍵會滑進去的那條一致
+      const turn = (n: Nearby) => -Math.cos(this.pointOn(n.run, n.along + 12).heading - p.heading)
+      const next = all.filter((n) => n.gap < all[0].gap + 0.5).sort((a, b) => turn(a) - turn(b))[0]
       if (next) end = { at: run.through, side: 0, run: next.run, along: next.along }
     }
     const forks: Junction[] = []
@@ -341,6 +362,23 @@ export class Resort {
 
   /** 滑道的盡頭：接到下一條，或到了終點（run 為 null）；死路則是 null。 */
   ending(run: Run) { return this.junctions.get(run)!.find((j) => j.side === 0) ?? null }
+
+  /** 一路接著滑下去會到哪一條終點線。 */
+  private findGoal(run: Run) {
+    let at = run
+    for (let legs = 0; legs < 20; legs++) {
+      const end = this.ending(at)
+      if (!end) return
+      if (end.run) {
+        at = end.run
+        continue
+      }
+      const { x, z } = this.pointOn(at, end.at)
+      const gap = (line: Point[]) => Math.min(...line.slice(1).map((b, i) => toSegment(x, z, line[i], b).gap))
+      this.goals.set(run, this.finishes.reduce((a, b) => (gap(b) < gap(a) ? b : a)))
+      return
+    }
+  }
 
   /** 從滑道上某個位置往前看 reach 公尺，滑道接到下一條時跟著接過去，到終點為止。 */
   outlook(run: Run, along: number, reach: number): Outlook {
@@ -392,13 +430,16 @@ export class Resort {
     return { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), heading: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }
   }
 
-  /** 到終點線最近的點。 */
-  toFinish(x: number, z: number) {
+  /** 到終點線最近的點。指定 run 時，只看那條滑道會滑到的終點線。 */
+  toFinish(x: number, z: number, run: Run | null = null) {
+    const goal = run && this.goals.get(run)
     let best = { gap: Infinity, x: 0, z: 0 }
-    for (let i = 1; i < this.finish.length; i++) {
-      const a = this.finish[i - 1], b = this.finish[i]
-      const { gap, t } = toSegment(x, z, a, b)
-      if (gap < best.gap) best = { gap, x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) }
+    for (const line of goal ? [goal] : this.finishes) {
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i]
+        const { gap, t } = toSegment(x, z, a, b)
+        if (gap < best.gap) best = { gap, x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) }
+      }
     }
     return best
   }

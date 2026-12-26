@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Crowd, type CrowdLevel, type Person } from './crowd'
 import { TREE_CELL } from './resort'
-import { loadNaeba } from './resorts'
+import { loadResort } from './resorts'
 
-const naeba = loadNaeba()
+const naeba = loadResort('naeba')
 const DT = 1 / 60
 const startNamed = (name: string) => naeba.starts.find((s) => s.name === name)!
 const present = (c: Crowd) => c.groups.flatMap((g) => g.people).filter((p) => !p.gone)

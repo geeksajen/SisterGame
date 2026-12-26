@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadNaeba } from '../game/resorts'
+import { loadResort, RESORTS } from '../game/resorts'
 import { NAMES, nameWidth, placeNames } from './ahead-names'
 import type { Place, Post } from './ahead-names'
 
@@ -42,11 +42,11 @@ describe('前方路況的岔路名稱', () => {
     expect(placeNames([{ at: 324, name: '男子大迴轉' }, { at: 504, name: '女子大迴轉' }], WIDTH)[1].side).toBe(0)
   })
 
-  it('苗場每條滑道的每個位置，名稱都不重疊、不超出，近的一定看得到', () => {
-    const naeba = loadNaeba()
+  it.each(RESORTS)('$name每條滑道的每個位置，名稱都不重疊、不超出，近的一定看得到', ({ id }) => {
+    const resort = loadResort(id)
     const bad = new Set<string>(), hidden = new Set<string>()
-    for (const run of naeba.runs) for (let along = 0; along < run.length; along += 2) {
-      const posts = naeba.outlook(run, along, 500).junctions.filter((j) => j.far < 500)
+    for (const run of resort.runs) for (let along = 0; along < run.length; along += 2) {
+      const posts = resort.outlook(run, along, 500).junctions.filter((j) => j.far < 500)
         .map((j) => ({ at: (j.far / 500) * WIDTH, name: j.run?.name ?? '終點' }))
       const places = placeNames(posts, WIDTH)
       for (const clash of clashes(posts, places)) bad.add(clash)

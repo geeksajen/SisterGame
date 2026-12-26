@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
-import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
+import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Point, type Resort, type Run, type Tree } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Wildlife } from '../wildlife'
 import { AnimalsView } from './animals'
 import type { Materials } from './atmosphere'
+import { discard } from './discard'
 import * as models from './models'
 import { PeopleView } from './people'
 import { signTexture, windowTexture } from './signs'
@@ -80,6 +81,8 @@ export class MountainView {
   }
 
   set visible(v: boolean) { this.root.visible = v }
+  /** 換到別座雪場時，把整座山從場景和顯示卡清掉。 */
+  dispose() { discard(this.root, this.mat) }
   /** 立體地圖才顯示滑道線與纜車線。 */
   set mapped(v: boolean) { this.routes.visible = v }
 
@@ -139,7 +142,9 @@ export class MountainView {
     if (guests) people.crowd(guests)
     this.lines.forEach((l, line) => {
       const { length } = l.lift
-      if (l.lift === ride?.lift) l.phase = ride.along
+      // 往山下坐時，玩家在同一條纜繩的另一側
+      const back = !!ride && l.lift === ride.lift.reverse
+      if (l.lift === ride?.lift || back) l.phase = ride!.along + (back ? length : 0)
       else l.phase = (l.phase + (l.lift.kind === 'gondola' ? 6 : 4) * dt) % (length * 2)
       for (let i = 0; i < l.count; i++) {
         const s = (i * l.gap + l.phase) % (length * 2), up = s < length
@@ -431,9 +436,9 @@ export class MountainView {
   }
 
   /** 終點：雪地上的黑白格線，加上一排旗子。 */
-  private finishLine() {
+  private finishLine() { return this.resort.finishes.flatMap((line) => this.finishStrip(line)) }
+  private finishStrip(line: readonly Point[]) {
     const { resort } = this
-    const line = resort.finish
     const squares: number[] = [], colors: number[] = []
     const flags: THREE.BufferGeometry[] = []
     const dark = new THREE.Color('#14284a')

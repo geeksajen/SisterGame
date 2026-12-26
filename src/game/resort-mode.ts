@@ -45,6 +45,10 @@ export interface RideResult {
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
 const MAP_TILT = 0.58
+/** 又長又平的山從側面看會擠成一條，要從更高的地方往下看 */
+const FLAT_MAP_TILT = 1.3
+/** 落差不到南北長度的這個比例，就算又長又平 */
+const FLAT = 0.2
 /** 地圖四周至少留多少像素，編號才不會貼邊 */
 const MAP_MARGIN = 44
 const TURN_LIMIT = 1.15
@@ -71,6 +75,9 @@ export class ResortMode {
   private turnTo = 0
   /** 地圖上一定要看得到的點：起點和每條雪道 */
   private readonly framed: THREE.Vector3[]
+  /** 整座山的中央，地圖鏡頭對著這裡 */
+  private readonly centre: THREE.Vector3
+  private readonly tilt: number
   private readonly at = new THREE.Vector3()
 
   constructor(stage: Stage, resort: Resort, sky: ThemeId) {
@@ -78,6 +85,9 @@ export class ResortMode {
     this.sky = sky
     const stand = (x: number, z: number) => new THREE.Vector3(x, resort.heightAt(x, z), z)
     this.framed = [...resort.starts.map((s) => stand(s.x, s.z)), ...resort.runs.flatMap((run) => run.path.map(([x, z]) => stand(x, z)))]
+    const box = new THREE.Box3().setFromPoints(this.framed), size = box.getSize(new THREE.Vector3())
+    this.centre = box.getCenter(new THREE.Vector3())
+    this.tilt = size.y < size.z * FLAT ? FLAT_MAP_TILT : MAP_TILT
     this.view = new MountainView(stage.scene, stage.materials, resort)
     this.rider = new MountainRider(stage, resort, new FreeRide(resort, resort.starts[0], 'instant'))
     this.hide()
@@ -87,6 +97,12 @@ export class ResortMode {
     this.view.visible = false
     this.view.focus(null)
     this.rider.hide()
+  }
+
+  /** 換到別座雪場之前呼叫。 */
+  dispose() {
+    this.view.dispose()
+    this.rider.dispose()
   }
 
   /** 顯示整座山，準備選起點。 */
@@ -201,8 +217,8 @@ export class ResortMode {
     this.turn += (this.turnTo - this.turn) * (1 - Math.exp(-10 * dt))
     const { camera } = this
     camera.aspect = innerWidth / Math.max(1, innerHeight)
-    this.at.set(170, this.resort.heightAt(1000, 100) + 370, -190)
-    const outward = new THREE.Vector3(Math.cos(this.turn), MAP_TILT, Math.sin(this.turn)).normalize()
+    this.at.copy(this.centre)
+    const outward = new THREE.Vector3(Math.cos(this.turn), this.tilt, Math.sin(this.turn)).normalize()
     camera.position.copy(this.at).add(outward)
     camera.lookAt(this.at)
     const back = this.fit(innerWidth - cover.left - cover.right, innerHeight - cover.bottom)

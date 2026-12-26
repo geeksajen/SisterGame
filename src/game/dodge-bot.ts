@@ -1,12 +1,12 @@
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import type { Start } from './resort'
-import { loadNaeba } from './resorts'
+import { loadResort } from './resorts'
 import type { Input, SimEvent } from './skater'
 
 /** 只給測試用：在有人的雪場開一趟，以及一個會看路的假人。 */
 
-export const naeba = loadNaeba()
+export const naeba = loadResort('naeba')
 export const idle: Input = { steer: 0, up: false, down: false, jump: false }
 export const DT = 1 / 60
 export const startNamed = (name: string) => naeba.starts.find((s) => s.name === name)!

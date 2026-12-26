@@ -161,6 +161,8 @@ kbd {
 .pin.chosen span { margin-left: 28px; }
 .chooser { position: absolute; top: 18px; bottom: 18px; left: 18px; width: min(370px, calc(100vw - 36px)); display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 20px; background: var(--paper); box-shadow: var(--edge); overflow-y: auto; }
 .chooser h1 { font-size: 34px; line-height: 1.1; }
+.chooser header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chooser header fieldset { flex: 0 1 170px; }
 .chooser > p { font-size: 15px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 13px; font-size: 13px; }
 .key li { display: flex; align-items: center; gap: 5px; }

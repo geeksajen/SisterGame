@@ -21,8 +21,10 @@ function drawMap(resort: Resort) {
     for (const r of resort.runs) if (r.level === level) all.addPath(line(r.path))
     return { all, color: LEVEL_COLORS[level] }
   })
-  const lifts = resort.docks.map(({ lift, x, z }) => ({ path: line(lift.supports.map((s) => [s.x, s.z] as const)), color: LIFT_COLORS[lift.kind], x, z }))
-  return { runs, lifts, finish: line(resort.finish) }
+  const lifts = resort.docks.map(({ lift, x, z }) => ({ path: line((lift.reverse ?? lift).supports.map((s) => [s.x, s.z] as const)), color: LIFT_COLORS[lift.kind], x, z }))
+  const finish = new Path2D()
+  for (const f of resort.finishes) finish.addPath(line(f))
+  return { runs, lifts, finish }
 }
 
 /** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。 */

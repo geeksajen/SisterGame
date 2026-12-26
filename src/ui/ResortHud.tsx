@@ -47,11 +47,11 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
 function LiftHud({ ride, ascent }: { ride: RideState; ascent: NonNullable<RideState['ascent']> }) {
   return (
     <>
-      <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往上 {ascent.rise} 公尺</small></div></div>
+      <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div></div>
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
       {ride.result && <RideReport result={ride.result} />}
       <div className="card boost">
-        <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到山上</span></span>
+        <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>
         <Bar fill={ascent.progress} />
       </div>
     </>
@@ -80,7 +80,7 @@ function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: b
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
       {dock ? (
         <button className="card tip board" onClick={engine.board} style={{ background: LIFT_COLORS[dock.kind] }}>
-          <kbd>Enter</kbd> 搭{dock.name}上山
+          <kbd>Enter</kbd> 搭{dock.name}{dock.rise < 0 ? '下山' : '上山'}
         </button>
       ) : ride.hint ? (
         <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>

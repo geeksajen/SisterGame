@@ -5,7 +5,7 @@ import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
 import { ResortMode } from './resort-mode'
 import type { Start } from './resort'
-import { loadNaeba } from './resorts'
+import { loadResort, type ResortId } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
@@ -179,24 +179,34 @@ export class Engine {
     const { audio, spray } = this.stage
     audio.unlock()
     audio.ambience(0, 0, 0)
-    this.resort ??= new ResortMode(this.stage, loadNaeba(), this.state.save.sky)
-    const { resort } = this.resort
+    const { resort: id, start, sky } = this.state.save
+    if (this.resort?.resort.id !== id) {
+      this.resort?.dispose()
+      this.resort = new ResortMode(this.stage, loadResort(id), sky)
+      this.dress()
+    }
+    const { resort } = this.resort!
+    spray.ground = (x, z) => resort.heightAt(x, z)
     if (!this.away) {
       this.away = true
       this.pool.forEach((r) => r.bench())
       this.avalanche.visible = false
       this.atmosphere.enter(true)
-      spray.ground = (x, z) => resort.heightAt(x, z)
-      this.dress()
     }
     spray.clear()
-    this.resort.showMap()
+    this.resort!.showMap()
     // 第一次先幫忙選一條長度適中、從半山腰以上出發的
-    const { start } = this.state.save
-    if (!resort.starts.some((s) => s.id === start)) this.chooseStart((resort.starts.filter((s) => s.drop > 600).at(-1) ?? resort.starts[0]).id)
+    const longest = Math.max(...resort.starts.map((s) => s.drop))
+    if (!resort.starts.some((s) => s.id === start)) this.chooseStart((resort.starts.filter((s) => s.drop > longest * 0.67).at(-1) ?? resort.starts[0]).id)
     this.set({ screen: 'map', ride: null })
   }
   chooseStart = (start: string) => this.saveWith({ start })
+  /** 在選起點的地圖上換一座雪場。 */
+  chooseResort = (resort: ResortId) => {
+    if (this.state.screen !== 'map' || resort === this.state.save.resort) return
+    this.saveWith({ resort })
+    this.openMap()
+  }
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)

@@ -25,7 +25,7 @@ function OutfitIcon({ o }: { o: Outfit }) {
 const MODES = [
   { mode: 'solo', name: '1 人玩', go: '出發送貨', about: '雪崩來了，包裹還是要準時送到。穿過金色投遞圈送貨，別讓身後的雪牆追上你。' },
   { mode: 'duo', name: '2 人比賽', go: '開始比賽', about: '左右各一個畫面，先滑到 2000 公尺的人贏。送貨和特技會補充加速，被雪崩追上會被埋住一下。' },
-  { mode: 'resort', name: '苗場自由滑', go: '選起點', about: '照真實地形做的苗場滑雪場。選一個纜車站出發，沿路自己決定走哪條滑道，滑到山腳再搭纜車上山。沒有雪崩，可以慢慢滑。' },
+  { mode: 'resort', name: '雪場自由滑', go: '選起點', about: '照真實地形做的滑雪場，有苗場和貓魔。選一個纜車站出發，沿路自己決定走哪條滑道，滑到山腳再搭纜車上山。沒有雪崩，可以慢慢滑。' },
 ] as const
 
 export function Menu({ engine, save }: { engine: Engine; save: SaveData }) {

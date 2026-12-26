@@ -45,7 +45,7 @@ export interface RideState {
   cut: number
   toasts: Toast[]
 }
-/** rise 是這條纜車從山下站到山上站爬升多少公尺。 */
+/** rise 是這條纜車從上車到下車爬升多少公尺；往山下坐時是負值。 */
 export interface Boarding { name: string; kind: Lift['kind']; rise: number }
 
 export const boardingOf = ({ lift }: Dock): Boarding => ({ name: lift.name, kind: lift.kind, rise: Math.round(lift.supports.at(-1)!.y - lift.supports[0].y) })
@@ -140,7 +140,7 @@ export class MountainRider extends Rider {
     const { sim, resort, rival } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1)
-    const line = resort.toFinish(sim.x, sim.z)
+    const line = resort.toFinish(sim.x, sim.z, sim.run ?? run)
     const behind = sim.finished || !rival ? null : sim.log.behind(rival.trace)
     return {
       slope: Math.round(Math.atan(resort.gradeAlong(sim.x, sim.z, sim.heading, 5)) * DEGREES),

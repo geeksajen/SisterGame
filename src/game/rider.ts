@@ -3,6 +3,7 @@ import type { GameAudio } from './audio'
 import type { Outfit } from './outfits'
 import type { Input, SimEvent, Skater } from './skater'
 import type { Materials } from './view/atmosphere'
+import { discard } from './view/discard'
 import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
 import { SkierView } from './view/skier'
 
@@ -55,6 +56,13 @@ export abstract class Rider {
     this.release()
     this.toasts = []
     this.toastLeft.clear()
+  }
+
+  /** 不再使用，從場景移除。 */
+  dispose() {
+    this.clear()
+    discard(this.skier.root, this.stage.materials)
+    discard(this.trail.mesh, this.stage.materials)
   }
 
   wear(outfit: Outfit) {

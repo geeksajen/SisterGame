@@ -1,5 +1,6 @@
 import type { CrowdLevel } from './crowd'
 import { OUTFITS } from './outfits'
+import { RESORTS, type ResortId } from './resorts'
 import type { JumpMode } from './skater'
 import { THEMES, type ThemeId } from './themes'
 
@@ -21,6 +22,8 @@ export interface SaveData {
   mode: Mode
   /** 雪場的天色 */
   sky: ThemeId
+  /** 上次去的雪場 */
+  resort: ResortId
   /** 雪場上次選的起點，空字串代表還沒選過 */
   start: string
   /** 每個起點的最佳時間（秒），用 recordKey 取得 */
@@ -40,7 +43,7 @@ export const recordKey = (start: string, crowded: boolean) => (crowded ? `${star
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  mode: 'solo', sky: 'dawn', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+  mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -73,6 +76,7 @@ export function parseSave(raw: string | null): SaveData {
     // 舊版只存人數
     mode: isMode(data.mode) ? data.mode : data.players === 2 ? 'duo' : DEFAULTS.mode,
     sky: THEMES.find((t) => t.id === data.sky)?.id ?? DEFAULTS.sky,
+    resort: RESORTS.find((r) => r.id === data.resort)?.id ?? DEFAULTS.resort,
     start: typeof data.start === 'string' ? data.start : DEFAULTS.start,
     times: Object.fromEntries(times),
     traces: Object.fromEntries(traces),
