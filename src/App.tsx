@@ -21,7 +21,7 @@ export default function App({ engine }: { engine: Engine }) {
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {riding && (state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
-      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} onLift={!!state.ride?.ascent} />}
+      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} aside={!!(state.ride?.ascent || state.ride?.lobby)} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
     </>

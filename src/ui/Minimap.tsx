@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import type { Outlook, Level, Resort } from '../game/resort'
-import { LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 
 /** 小地圖的一邊是幾公尺 */
 const ACROSS = 760
@@ -35,7 +35,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   useEffect(() => {
     const el = canvas.current!, c = el.getContext('2d')!
-    const { runs, lifts, finish } = drawMap(engine.place!)
+    const { runs, lifts, finish } = drawMap(engine.place!), { hotel } = engine.place!
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
@@ -83,6 +83,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
         c.stroke()
       }
       for (const l of lifts) dot(l.x, l.z, 20, l.color, '#ffffff')
+      if (hotel) dot(hotel.x, hotel.z, 20, HOTEL_COLOR, '#ffffff')
       // 路牌上寫的下一個岔路
       c.lineWidth = 12
       if (fork.current) dot(fork.current.x, fork.current.z, 23, '#ffffff', '#14284a')

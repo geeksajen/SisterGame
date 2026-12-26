@@ -30,7 +30,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`ride-log`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -42,7 +42,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 | 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife` |
 | 玩家畫面 | `RoadRider extends Rider` | `MountainRider extends Rider` |
 | 世界畫面 | `WorldView`，隨距離產生與回收區塊 | `MountainView`，依距離切換細節 |
-| 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車） |
+| 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車、飯店） |
 
 `Skater` 放兩邊共用的起跳、特技、落地。改它會同時影響三種玩法和兩種跳法（`instant`、`charge`），兩種跳法都要維持可玩，測試也兩種都跑。
 
@@ -68,6 +68,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
 - 進雪場的流程：`openResorts` → `chooseResort` → 還沒準備好就進 `loading` → `openMap`。`openMap` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
+- 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
+- 飯店大廳（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。家具寫在 `lobby.ts` 的 `FURNITURE`，碰撞和畫面共用，不要只加在畫面上。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
 - 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：每一幀做一小段，看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
 - 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。
 
@@ -83,7 +85,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 新增雪場：加 `tools/resorts/<id>.mjs`，產生 JSON 後在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
 
-一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
+一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
 
 地圖資料來源的標示（`ResortMap.tsx` 與 README）是授權要求，不能拿掉。
 

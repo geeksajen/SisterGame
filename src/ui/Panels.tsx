@@ -17,8 +17,8 @@ function useReady() {
   return { first, ready }
 }
 
-/** onLift 代表正在坐纜車，沒有滑道可以回。 */
-export function PausePanel({ engine, save, onLift }: { engine: Engine; save: SaveData; onLift: boolean }) {
+/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回。 */
+export function PausePanel({ engine, save, aside }: { engine: Engine; save: SaveData; aside: boolean }) {
   const [settings, setSettings] = useState(false)
   if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
   return (
@@ -27,9 +27,9 @@ export function PausePanel({ engine, save, onLift }: { engine: Engine; save: Sav
         <h2>暫停中</h2>
         <Controls jumpMode={save.jumpMode} mode={save.mode} />
         <div className="actions">
-          <button className="primary" autoFocus onClick={engine.resume}>繼續滑</button>
+          <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>
-          {save.mode === 'resort' && !onLift && <button onClick={engine.backToRun}>回到滑道</button>}
+          {save.mode === 'resort' && !aside && <button onClick={engine.backToRun}>回到滑道</button>}
           {save.mode === 'resort' && <button onClick={engine.openMap}>換個起點</button>}
           <button onClick={engine.toMenu}>{save.mode === 'duo' ? '結束比賽' : save.mode === 'resort' ? '回主畫面' : '結束這趟'}</button>
         </div>

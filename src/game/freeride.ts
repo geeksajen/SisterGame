@@ -24,6 +24,13 @@ const FAR_HINT = 90
 const FAR_LIMIT = 330
 /** 離搭車處這麼近就能上車 */
 const BOARD_RANGE = 20
+/** 離飯店大門這麼近就能進去；再遠一點放開方向鍵會自動滑過去 */
+const HOTEL_RANGE = 9
+const HOTEL_PULL = 24
+/** 出來時站在門前再往外一點，身後的鏡頭才不會卡在門廊裡 */
+const STEP_OUT = 7
+/** 門有多寬（中線到兩側），對準就能直接滑進去 */
+const DOOR_HALF = 2.2
 /** 山腳是平地，過終點線後慢慢滑就好 */
 const FOOT_SPEED = 9
 /** 在一條滑道上滑超過這麼久才算滑過，路口擦過去不算 */
@@ -67,8 +74,14 @@ export class FreeRide extends Skater {
   finishTime: number | null = null
   /** 旁邊可以搭的纜車 */
   dock: Dock | null = null
-  /** 沒有別的路要走時，自動滑過去等車的搭車處 */
-  private goal: Dock | null = null
+  /** 飯店大門就在旁邊 */
+  atHotel = false
+  /** 直接滑進了飯店大門 */
+  indoors = false
+  /** 剛從飯店出來，走遠以前不會又被帶回門口 */
+  private leaving = false
+  /** 沒有別的路要走時，自動滑過去等車的搭車處，或飯店門口 */
+  private goal: { x: number; z: number } | null = null
   private goalAge = 0
 
   private slideVy = 0
@@ -114,6 +127,19 @@ export class FreeRide extends Skater {
     this.speed = this.finished ? 0 : 6
     this.invulnerable = 2
     this.events.push({ type: 'return', lost })
+  }
+
+  /** 從飯店走出來，站在大門前面向雪山。 */
+  leaveHotel() {
+    const { x, z, heading } = this.resort.hotel!
+    this.x = x + Math.sin(heading) * STEP_OUT
+    this.z = z - Math.cos(heading) * STEP_OUT
+    this.y = this.resort.heightAt(this.x, this.z)
+    this.heading = heading
+    this.leaving = true
+    this.indoors = this.airborne = this.boosting = this.braking = false
+    this.speed = this.steer = this.spin = this.flip = this.vy = this.slideVy = this.slow = this.charge = 0
+    this.events = []
   }
 
   /** 已經過了終點線，正在往纜車站滑。 */
@@ -179,6 +205,7 @@ export class FreeRide extends Skater {
       this.goal = this.resort.nearestDock(this.x, this.z, true).dock
       this.goalAge = 0
     }
+    this.seeHotel()
     if (this.finished) this.away = gap
     else if (this.run && this.clearance <= 0) {
       const here = this.resort.near(this.x, this.z).find((n) => n.run === this.run)
@@ -196,8 +223,17 @@ export class FreeRide extends Skater {
       this.away = this.clearance < Infinity ? 0 : Math.hypot(this.x - p.x, this.z - p.z)
     }
     this.slow = this.speed < 2.2 && this.crash <= 0 && !this.braking && !this.airborne ? this.slow + dt : 0
-    this.hint = this.dock ? null : this.slow > 1.6 ? 'stuck' : this.away > FAR_HINT ? 'far' : null
+    this.hint = this.dock || this.atHotel ? null : this.slow > 1.6 ? 'stuck' : this.away > FAR_HINT ? 'far' : null
     if (this.away > FAR_LIMIT || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
+  }
+
+  private seeHotel() {
+    const { hotel } = this.resort
+    if (!hotel) return
+    const gap = Math.hypot(hotel.x - this.x, hotel.z - this.z)
+    this.atHotel = gap < HOTEL_RANGE && this.crash <= 0 && !this.airborne
+    if (gap > HOTEL_PULL) this.leaving = false
+    else if (this.finished && !this.leaving) this.goal = hotel
   }
 
   /** 選出現在該跟著哪條滑道：離得近、方向一致、前面還有路。 */
@@ -343,12 +379,23 @@ export class FreeRide extends Skater {
     this.graze = beside
     const post = resort.postAt(x, z, 0.35)
     if (post && above < post.height) this.doCrash('tower')
-    else if (above < 12 && resort.buildingAt(x, z)) this.doCrash('building')
+    else if (above < 12 && resort.buildingAt(x, z)) this.touchBuilding()
     else if (!this.finished && this.crowd?.hit(this, above)) {
       this.bumps++
       this.streak = 0
       this.doCrash('person')
     }
+  }
+
+  /** 對準飯店大門就是走進去，其他地方是撞牆。 */
+  private touchBuilding() {
+    const door = this.resort.hotel?.door
+    if (!door || Math.hypot(door.x - this.x, door.z - this.z) > DOOR_HALF) {
+      this.doCrash('building')
+      return
+    }
+    this.speed = 0
+    this.indoors = true
   }
 
   private doCrash(kind: CrashKind) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
-import { LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
 
 /** 標籤之間至少隔幾像素 */
@@ -24,7 +24,11 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
     const { junctions } = at ? place.outlook(at.run, at.along, 9000) : { junctions: [] }
     return {
       forks: junctions.filter((j) => j.side).slice(0, 3), left: junctions.find((j) => !j.run)?.far,
-      stations: place.docks.filter((d) => d.lift.kind === 'gondola'),
+      stations: [
+        ...place.docks.filter((d) => d.lift.kind === 'gondola').map((d) => ({ name: d.lift.name, color: LIFT_COLORS.gondola, x: d.x, z: d.z, below: 12 })),
+        // 飯店夾在兩座車站中間，名稱放低一排才不會疊在一起
+        ...(place.hotel ? [{ ...place.hotel, color: HOTEL_COLOR, below: 33 }] : []),
+      ],
     }
   }, [engine, ride])
 
@@ -60,7 +64,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
       }
       stations.forEach((d, i) => {
         const s = engine.projectSpot(d)
-        stops.current[i]!.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + 12).toFixed(1)}px) translateX(-50%)`
+        stops.current[i]!.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + d.below).toFixed(1)}px) translateX(-50%)`
       })
     }
     paint()
@@ -87,7 +91,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         {forks.map((f, i) => <g key={f.run!.id} ref={(el) => { leads.current[i] = el }}><path /><circle r="7" /></g>)}
         <g ref={me} className="me"><circle r="30" /><path d="M0 -20L15 16L0 8L-15 16Z" /></g>
       </svg>
-      {stations.map((d, i) => <div key={d.lift.name} className="tag stop" style={{ background: LIFT_COLORS.gondola }} ref={(el) => { stops.current[i] = el }}>{d.lift.name}</div>)}
+      {stations.map((d, i) => <div key={d.name} className="tag stop" style={{ background: d.color }} ref={(el) => { stops.current[i] = el }}>{d.name}</div>)}
       {forks.map((f, i) => (
         <div key={f.run!.id} className={`tag fork ${f.run!.level}`} ref={(el) => { labels.current[i] = el }}>{f.run!.name}<span>{number(Math.round(f.far))} 公尺</span></div>
       ))}

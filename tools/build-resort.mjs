@@ -279,6 +279,27 @@ const buildings = osm.filter((w) => w.tags.building).flatMap((w) => {
   return [{ height: Math.round(levels * 3.2), path: path.map((p) => p.map((v) => +v.toFixed(1))) }]
 })
 
+/** 飯店的大門：貼在離 near 最近的一面牆上，heading 朝外。 */
+function doorOf({ name, near }) {
+  const [px, pz] = toLocal({ lat: near[0], lon: near[1] })
+  let best = { gap: Infinity }
+  for (const { path } of buildings) {
+    path.forEach(([ax, az], i) => {
+      const [bx, bz] = path[(i + 1) % path.length], dx = bx - ax, dz = bz - az, size = dx * dx + dz * dz
+      const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / size))
+      const x = ax + dx * t, z = az + dz * t, gap = Math.hypot(px - x, pz - z)
+      if (gap < best.gap) best = { gap, x, z, path, normal: [dz / Math.sqrt(size), -dx / Math.sqrt(size)] }
+    })
+  }
+  // 多邊形的繞向決定哪一邊是外面
+  const turn = best.path.reduce((s, p, i) => {
+    const q = best.path[(i + 1) % best.path.length]
+    return s + p[0] * q[1] - q[0] * p[1]
+  }, 0)
+  const [nx, nz] = best.normal.map((v) => v * Math.sign(turn))
+  return { name, x: +best.x.toFixed(1), z: +best.z.toFixed(1), heading: +Math.atan2(nx, -nz).toFixed(3) }
+}
+
 const whole = (path) => path.map((p) => p.map(Math.round))
 const data = {
   id: config.id, name: config.name, base, cell: CELL, cols, rows, heights: packed(groomed, base),
@@ -287,7 +308,7 @@ const data = {
   runs: runs.map(({ name, ja, level, width, path }) => ({ name, ja, level, width, path: whole(path) })),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), path: whole(path) })),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
-  finishes: finishes.map(whole), buildings,
+  finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),
 }
 const out = new URL(`../src/game/resorts/${config.id}.json`, import.meta.url)
 const text = JSON.stringify(data)

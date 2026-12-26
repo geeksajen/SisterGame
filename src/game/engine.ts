@@ -262,7 +262,7 @@ export class Engine {
   /** 滑到一半打開或收起大地圖。 */
   toggleAtlas = () => {
     const { screen } = this.state
-    if (!this.away || (screen !== 'playing' && screen !== 'atlas')) return
+    if (!this.away || this.resort!.lobby || (screen !== 'playing' && screen !== 'atlas')) return
     const open = screen === 'playing'
     this.resort!.rider.release()
     this.resort!.unfold(open)
@@ -276,9 +276,15 @@ export class Engine {
     this.stage.spray.clear()
     this.set({ ride: this.resort!.snapshot() })
   }
+  /** 走進旁邊的飯店，或從大廳走出來。 */
+  visit = () => {
+    if (!this.away || this.state.screen !== 'playing' || !this.resort!.visit()) return false
+    this.set({ ride: this.resort!.snapshot() })
+    return true
+  }
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {
-    if (!this.away || this.resort!.ascent || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
+    if (!this.away || this.resort!.ascent || this.resort!.lobby || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
     this.freeRide!.returnToRun()
     this.resume()
   }
@@ -360,7 +366,7 @@ export class Engine {
   private dress() {
     const { outfit } = this.state.save
     this.riders[0].wear(findOutfit(outfit))
-    this.resort?.rider.wear(findOutfit(outfit))
+    this.resort?.wear(findOutfit(outfit))
     this.riders[1]?.wear(findOutfit(outfit === 'courier' || outfit === 'sakura' ? 'mint' : 'courier'))
   }
 
@@ -419,13 +425,14 @@ export class Engine {
     if (this.state.screen !== 'playing' && this.state.screen !== 'atlas') return
     if (e.code === 'KeyR' && !e.repeat) this.backToRun()
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && this.away) {
-      this.board()
+      if (!this.visit()) this.board()
       e.preventDefault()
     }
     this.keys.forEach((map, i) => {
       const action = map[e.code]
       if (!action) return
-      this.skiers[i].held.add(action)
+      // 按住不放走進大廳的，要重新按才算，不然馬上又走出去
+      if (!e.repeat || !(this.away && this.resort!.lobby)) this.skiers[i].held.add(action)
       if (action === 'jump' && !e.repeat) this.skiers[i].jumpTapped = true
       e.preventDefault()
     })
@@ -514,7 +521,8 @@ export class Engine {
       this.chooseStart(top.id)
     }
     this.stage.spray.update(dt)
-    this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0)
+    if (resort.lobby) this.stage.audio.ambience(0, 0, 0)
+    else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0)
     rider.ageToasts(dt)
     this.hudClock += dt
     if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {

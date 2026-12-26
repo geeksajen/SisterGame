@@ -16,6 +16,9 @@ export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermedia
 /** 立體地圖上纜車線的顏色，避開滑道難度用的綠、紅、黑。 */
 export const LIFT_COLORS: Record<Lift['kind'], string> = { gondola: '#8a3fd1', chair: '#1f78e0' }
 
+/** 飯店的門、箭頭和地圖上的標示。 */
+export const HOTEL_COLOR = '#c25a0a'
+
 /** 整座山切成大塊；玩家附近的大塊再細分成小塊，細節才夠。 */
 const BIG = 320
 const SMALL = 80
@@ -83,7 +86,7 @@ export class MountainView {
     }
     const rest: (() => void)[] = [
       () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
-      () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates()),
+      () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()),
       ...resort.runs.map((run) => () => this.addRun(run)), () => this.addLifts(), () => this.addLiftRoutes(),
     ]
     for (const [i, make] of rest.entries()) {
@@ -515,21 +518,7 @@ export class MountainView {
   private gates() {
     const { resort } = this
     return resort.docks.map((dock) => {
-      const color = LIFT_COLORS[dock.lift.kind], group = new THREE.Group()
-      const paint = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
-      const ring: number[] = [], index: number[] = []
-      for (let i = 0; i <= 40; i++) {
-        const a = (i / 40) * Math.PI * 2
-        for (const r of [4.4, 5]) {
-          const x = dock.x + Math.sin(a) * r, z = dock.z + Math.cos(a) * r
-          ring.push(x, resort.heightAt(x, z) + 0.12, z)
-        }
-        if (i < 40) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
-      }
-      const circle = new THREE.BufferGeometry()
-      circle.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3))
-      circle.setIndex(index)
-      group.add(new THREE.Mesh(circle, paint))
+      const color = LIFT_COLORS[dock.lift.kind], group = this.spot(dock, color, 5)
 
       // 門立在圓圈靠山下那一側，滑下來時正好面對站名
       const x = dock.x - Math.sin(dock.heading) * 5.4, z = dock.z + Math.cos(dock.heading) * 5.4
@@ -547,14 +536,53 @@ export class MountainView {
       gate.position.set(x, resort.heightAt(x, z), z)
       gate.rotation.y = Math.PI - dock.heading
       group.add(gate)
-
-      const arrow = new THREE.Mesh(models.arrowGeometry(), new THREE.MeshBasicMaterial({ color, fog: false }))
-      arrow.userData.y = resort.heightAt(dock.x, dock.z) + 9
-      arrow.position.set(dock.x, arrow.userData.y, dock.z)
-      this.arrows.push(arrow)
-      group.add(arrow)
       return group
     })
+  }
+
+  /** 可以停下來做事的地方：雪地上的圓圈，加上遠遠就看得到的箭頭。 */
+  private spot({ x: cx, z: cz }: { x: number; z: number }, color: string, radius: number) {
+    const { resort } = this, group = new THREE.Group()
+    const ring: number[] = [], index: number[] = []
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2
+      for (const r of [radius - 0.6, radius]) {
+        const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r
+        ring.push(x, resort.heightAt(x, z) + 0.12, z)
+      }
+      if (i < 40) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+    }
+    const circle = new THREE.BufferGeometry()
+    circle.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3))
+    circle.setIndex(index)
+    const arrow = new THREE.Mesh(models.arrowGeometry(), new THREE.MeshBasicMaterial({ color, fog: false }))
+    arrow.userData.y = resort.heightAt(cx, cz) + 9
+    arrow.position.set(cx, arrow.userData.y, cz)
+    this.arrows.push(arrow)
+    group.add(new THREE.Mesh(circle, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })), arrow)
+    return group
+  }
+
+  /** 飯店的大門：亮著燈的玻璃門、積雪的雨遮和招牌。 */
+  private entrance() {
+    const { hotel } = this.resort
+    if (!hotel) return []
+    const { door, heading, name } = hotel, porch = new THREE.Group(), shape = models.entranceGeometry()
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.castShadow = mesh.receiveShadow = true
+      porch.add(mesh)
+      return mesh
+    }
+    add(shape.frame, this.mat.painted)
+    add(shape.snow, this.mat.snow)
+    add(shape.glass, this.mat.window)
+    const sign = add(new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ map: signTexture(name, '歡迎光臨　HOTEL', HOTEL_COLOR) }))
+    sign.position.set(0, 7.6, 0.75)
+    sign.castShadow = false
+    porch.position.set(door.x, this.resort.heightAt(hotel.x, hotel.z), door.z)
+    porch.rotation.y = Math.PI - heading
+    return [porch, this.spot(hotel, HOTEL_COLOR, 4)]
   }
 
   private addLifts() {

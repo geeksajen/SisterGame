@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { Ascent } from './ascent'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
+import { Lobby } from './lobby'
 import { boardingOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Level, Resort, Start } from './resort'
+import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
 import type { Stage } from './rider'
 import type { JumpMode } from './skater'
@@ -11,6 +13,7 @@ import { clamp } from './terrain'
 import { lookOf, nightOf, type ThemeId } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
+import { LobbyView } from './view/lobby'
 import { MountainView } from './view/mountain'
 import { Wildlife, type Species } from './wildlife'
 
@@ -60,6 +63,8 @@ export class ResortMode {
   sky: ThemeId = 'ice'
   /** 正在坐的纜車；在滑雪時為 null */
   ascent: Ascent | null = null
+  /** 正在飯店裡走路；在外面時為 null */
+  lobby: Lobby | null = null
   /** 雪場裡的其他人；清場時為 null。搭車上山後還是同一群人 */
   crowd: Crowd | null = null
   /** 山上的動物；不管人潮選哪一種都有 */
@@ -69,6 +74,11 @@ export class ResortMode {
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
   private jumped = false
   private readonly view: MountainView
+  private readonly stage: Stage
+  /** 飯店大廳；沒有飯店的雪場為 null */
+  private readonly room: LobbyView | null
+  /** 剛走進飯店，要先畫一次窗外的山 */
+  private peek = false
   private readonly camera = new THREE.PerspectiveCamera(32, 1, 20, 16000)
   /** 地圖轉到哪個角度，0 是從山腳正面看 */
   private turn = 0
@@ -83,21 +93,30 @@ export class ResortMode {
   /** 剛建立時只有空殼，要把 grow() 做完才有山。 */
   constructor(stage: Stage, resort: Resort) {
     this.resort = resort
+    this.stage = stage
     const stand = (x: number, z: number) => new THREE.Vector3(x, resort.heightAt(x, z), z)
     this.framed = [...resort.starts.map((s) => stand(s.x, s.z)), ...resort.runs.flatMap((run) => run.path.map(([x, z]) => stand(x, z)))]
     const box = new THREE.Box3().setFromPoints(this.framed), size = box.getSize(new THREE.Vector3())
     this.centre = box.getCenter(new THREE.Vector3())
     this.tilt = size.y < size.z * FLAT ? FLAT_MAP_TILT : MAP_TILT
     this.view = new MountainView(stage.scene, stage.materials, resort)
+    this.room = resort.hotel && new LobbyView(stage.materials, resort.hotel.name)
     this.rider = new MountainRider(stage, resort, new FreeRide(resort, resort.starts[0], 'instant'))
     this.hide()
   }
 
   /** 分段把整座山蓋出來。 */
   grow() { return this.view.grow() }
-  compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) { return this.view.compile(renderer, scene, this.camera) }
+  compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+    return Promise.all([this.view.compile(renderer, scene, this.camera), this.room?.compile(renderer)])
+  }
+  wear(outfit: Outfit) {
+    this.rider.wear(outfit)
+    this.room?.wear(outfit)
+  }
 
   hide() {
+    this.lobby = null
     this.view.visible = false
     this.view.focus(null)
     this.rider.hide()
@@ -106,11 +125,13 @@ export class ResortMode {
   /** 不再留著這座雪場時呼叫。 */
   dispose() {
     this.view.dispose()
+    this.room?.dispose()
     this.rider.dispose()
   }
 
   /** 顯示整座山，準備選起點。 */
   showMap() {
+    this.lobby = null
     this.view.visible = this.view.mapped = true
     this.view.focus(null)
     this.rider.hide()
@@ -120,7 +141,7 @@ export class ResortMode {
   begin(start: Start, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
     this.view.visible = true
     this.view.mapped = false
-    this.ascent = this.lastResult = null
+    this.ascent = this.lobby = this.lastResult = null
     const sim = new FreeRide(this.resort, start, jumpMode)
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
@@ -142,9 +163,30 @@ export class ResortMode {
   /** 坐上旁邊的纜車。 */
   board() {
     const { dock } = this.rider.sim
-    if (this.ascent || !dock) return false
+    if (this.ascent || this.lobby || !dock) return false
     this.ascent = new Ascent(dock)
     this.rider.board()
+    this.jump()
+    return true
+  }
+
+  /** 走進旁邊的飯店，或從大廳走出來。門不在旁邊時回傳 false。 */
+  visit() {
+    const { rider, lobby } = this
+    if (this.ascent || !(lobby ? lobby.atDoor : rider.sim.atHotel)) return false
+    if (lobby) {
+      this.lobby = null
+      rider.sim.leaveHotel()
+      rider.settle()
+    } else {
+      this.lobby = new Lobby()
+      this.peek = true
+      rider.hide()
+      this.room!.enter(this.lobby)
+    }
+    // 按著的方向鍵在門的另一邊意思不同，要重新按
+    rider.release()
+    this.stage.audio.door()
     this.jump()
     return true
   }
@@ -153,11 +195,16 @@ export class ResortMode {
   advance(dt: number, time: number): Start | null {
     const { rider, ascent } = this
     const look = lookOf(this.sky)
+    if (this.lobby) {
+      this.stroll(this.lobby, dt, time)
+      return null
+    }
     if (!ascent) {
       rider.sim.update(dt, rider.readInput())
       rider.jumpTapped = false
       rider.handleEvents()
       rider.animate(dt, time, look)
+      if (rider.sim.indoors) this.visit()
       return null
     }
     const { shot } = ascent
@@ -170,6 +217,20 @@ export class ResortMode {
     if (ascent.shot !== shot) this.jump()
     rider.animateAscent(ascent, dt, time, look)
     return null
+  }
+
+  /** 在大廳裡走路。 */
+  private stroll(lobby: Lobby, dt: number, time: number) {
+    const { rider, room, stage: { audio } } = this
+    const before = Math.floor(lobby.stride), grounded = lobby.y === 0
+    lobby.update(dt, rider.readInput())
+    rider.jumpTapped = false
+    if (Math.floor(lobby.stride) !== before) audio.step()
+    if (grounded && lobby.y > 0) audio.jump()
+    // 壁爐偶爾劈啪一聲
+    if (Math.random() < dt * 2.4) audio.crackle()
+    room!.animate(lobby, dt, time, rider.held.has('look'))
+    if (lobby.out) this.visit()
   }
 
   /** 畫面跳接到新的地方。 */
@@ -189,6 +250,7 @@ export class ResortMode {
       ...state, cut: this.cut, result: this.lastResult,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
+      lobby: this.lobby && { hotel: this.resort.hotel!.name, atDoor: this.lobby.atDoor },
     }
   }
 
@@ -244,6 +306,10 @@ export class ResortMode {
   }
 
   drawRide(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, time: number) {
+    if (this.lobby) {
+      this.drawLobby(renderer, scene, atmosphere, time)
+      return
+    }
     const { camera } = this.rider, me = this.whereabouts
     this.rider.setAspect(innerWidth / Math.max(1, innerHeight))
     this.view.focus(me, this.jumped)
@@ -251,6 +317,19 @@ export class ResortMode {
     atmosphere.haze = 260
     snowfall.update(time, camera, renderer.domElement.height)
     this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time)
+  }
+
+  /** 大廳是另一個場景。窗外是走進來那一刻，從飯店看出去的雪場。 */
+  private drawLobby(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number) {
+    const room = this.room!, look = lookOf(this.sky)
+    if (this.peek) {
+      this.peek = false
+      const { x, z, heading } = this.resort.hotel!
+      this.at.set(x, this.resort.heightAt(x, z), z)
+      atmosphere.haze = 260
+      room.photograph(renderer, this.at, heading, (camera) => this.paint(renderer, scene, atmosphere, camera, this.at, time))
+    }
+    room.draw(renderer, look)
   }
 
   private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number) {

@@ -25,6 +25,8 @@ export interface ResortData extends Grid {
   /** 每個山腳（或只能搭纜椅離開的谷底）各一條終點線 */
   finishes: Point[][]
   buildings: { height: number; path: Point[] }[]
+  /** 可以走進去的飯店，大門在牆上的位置與朝外的方向 */
+  hotel?: { name: string; x: number; z: number; heading: number }
 }
 
 export interface Run extends RunData {
@@ -75,6 +77,8 @@ export interface Dock {
   /** 這裡是路的盡頭（山腳或死路），沒有要去別的地方就會停下來等 */
   last: boolean
 }
+/** 飯店的大門。x、z 是門前停下來的地方，door 是門在牆上的位置，heading 朝外。 */
+export interface Hotel { name: string; x: number; z: number; heading: number; door: { x: number; z: number } }
 export interface Building { height: number; path: Point[]; minX: number; maxX: number; minZ: number; maxZ: number }
 export interface Tree { x: number; z: number; scale: number; rot: number; key: number }
 export interface Post { x: number; z: number; radius: number; height: number }
@@ -117,6 +121,8 @@ export const ROPE_SIDE = 1.9
 const LIFT_SWATH = 6
 /** 前方的路每隔幾公尺取一個高度 */
 export const AHEAD_STEP = 10
+/** 在飯店大門前多遠停下來 */
+const PORCH = 5
 /** 搭車處之間至少隔這麼遠，才分得出要搭哪一條 */
 const DOCK_GAP = 28
 
@@ -174,6 +180,7 @@ export class Resort {
   readonly docks: Dock[]
   readonly finishes: Point[][]
   readonly buildings: Building[]
+  readonly hotel: Hotel | null
   readonly far: { cell: number; cols: number; rows: number; heights: Float32Array; forest: Uint8Array }
 
   private readonly cell: number
@@ -220,6 +227,11 @@ export class Resort {
       const xs = b.path.map((p) => p[0]), zs = b.path.map((p) => p[1])
       return { ...b, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
     })
+    const { hotel } = data
+    this.hotel = hotel ? {
+      name: hotel.name, heading: hotel.heading, door: { x: hotel.x, z: hotel.z },
+      x: hotel.x + Math.sin(hotel.heading) * PORCH, z: hotel.z - Math.cos(hotel.heading) * PORCH,
+    } : null
     this.lifts = data.lifts.map(({ name, kind, path }) => {
       return strung(name, kind, this.supports(path, kind === 'gondola' ? 15 : 10))
     })
@@ -257,6 +269,7 @@ export class Resort {
     for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
     for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
     for (const d of this.docks) this.keepOut([d.x, d.z], [d.x, d.z], 16)
+    if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
   }
 

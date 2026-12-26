@@ -249,6 +249,23 @@ export const dockGateGeometry = () => merged([
   painted(box(7.2, 0.36, 0.5), '#ffffff', { at: [0, 5.3, 0] }),
   painted(box(5.1, 2.05, 0.22), '#54382f', { at: [0, 4.1, 0] }),
 ])
+/** 飯店大門，原點在牆腳中央，正面朝 +z。 */
+export const entranceGeometry = () => ({
+  frame: merged([
+    painted(box(6.4, 4.6, 0.5), '#6b4a3a', { at: [0, 2.1, 0.1] }),
+    painted(box(9, 0.4, 4), '#8a5a44', { at: [0, 4.75, 2] }),
+    painted(box(9.1, 0.24, 0.3), '#54382f', { at: [0, 4.55, 4] }),
+    painted(box(8.5, 3.5, 0.3), '#54382f', { at: [0, 7.6, 0.55] }),
+    painted(box(5.2, 0.16, 3.4), '#b8432f', { at: [0, 0.1, 1.9] }),
+    ...[-2.4, 0, 2.4].map((x) => painted(box(0.2, 3.8, 0.2), '#54382f', { at: [x, 1.9, 0.5] })),
+    ...[-0.3, 0.3].map((x) => painted(box(0.1, 0.9, 0.12), '#ffc531', { at: [x, 1.7, 0.6] })),
+  ]),
+  snow: placed(box(9.2, 0.45, 4.1), { at: [0, 5.15, 2] }),
+  glass: merged([
+    ...[-1.2, 1.2].map((x) => placed(box(2.1, 3.6, 0.12), { at: [x, 1.9, 0.38] })),
+    ...[-3.6, 3.6].map((x) => placed(new THREE.SphereGeometry(0.3, 10, 8), { at: [x, 4.1, 3.4] })),
+  ]),
+})
 /** 飄在搭車處上方、往下指的箭頭。 */
 export const arrowGeometry = () => merged([
   placed(new THREE.ConeGeometry(1.15, 1.7, 4), { turn: [Math.PI, 0, 0] }),

@@ -37,6 +37,10 @@ export interface RideState {
   cheering: boolean
   /** 旁邊可以搭的纜車 */
   dock: Boarding | null
+  /** 旁邊可以走進去的飯店 */
+  hotel: string | null
+  /** 人在飯店大廳裡；atDoor 代表走到大門旁邊了 */
+  lobby: { hotel: string; atDoor: boolean } | null
   /** 正在坐的纜車 */
   ascent: (Boarding & { progress: number }) | null
   /** 剛滑完那一趟的成績，再次出發前都看得到 */
@@ -101,7 +105,7 @@ export class MountainRider extends Rider {
     this.settle()
   }
   /** 鏡頭直接到位，不從遠處滑過去。 */
-  private settle() {
+  settle() {
     const { sim } = this
     this.trail.lift()
     this.aim = sim.heading
@@ -136,7 +140,7 @@ export class MountainRider extends Rider {
     return { heights: Array.from({ length: OUTLOOK / AHEAD_STEP + 1 }, (_, i) => resort.heightAt(sim.x + sin * i * AHEAD_STEP, sim.z - cos * i * AHEAD_STEP)), junctions: [] }
   }
 
-  snapshot(): Omit<RideState, 'ascent' | 'result' | 'cut'> {
+  snapshot(): Omit<RideState, 'ascent' | 'lobby' | 'result' | 'cut'> {
     const { sim, resort, rival } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1)
@@ -151,7 +155,8 @@ export class MountainRider extends Rider {
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
       run: run && !sim.finished && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
       boost: sim.boost, boosting: sim.boosting, hint: sim.hint, elapsed: sim.time, finished: sim.finished,
-      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), toasts: this.toasts,
+      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock),
+      hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
   }
 

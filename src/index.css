@@ -265,6 +265,7 @@ kbd {
 .tip kbd { color: var(--ink); }
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
 .board kbd { margin-right: 4px; }
+.strolling { bottom: 20px; left: 50%; translate: -50% 0; display: flex; gap: 22px; font-size: 16px; white-space: nowrap; }
 .keys { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
 .ride .boost { width: max(330px, calc(420 * var(--u))); font-size: max(13px, calc(18 * var(--u))); }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash .45s ease-out; }

@@ -1,7 +1,7 @@
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import type { HudStyle } from '../game/save'
-import { LIFT_COLORS } from '../game/view/mountain'
+import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, Toasts } from './Hud'
 import { Ahead, Gauge, Slope, Tape } from './Instruments'
@@ -58,9 +58,22 @@ function LiftHud({ ride, ascent }: { ride: RideState; ascent: NonNullable<RideSt
   )
 }
 
+/** 在飯店大廳裡走路。 */
+function LobbyHud({ engine, lobby }: { engine: Engine; lobby: NonNullable<RideState['lobby']> }) {
+  return (
+    <>
+      <div className="sign"><div className="run-name" style={{ background: HOTEL_COLOR }}>{lobby.hotel}<small>大廳</small></div></div>
+      {lobby.atDoor && <button className="card tip board" onClick={engine.visit} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 穿上雪板出去</button>}
+      <div className="card strolling">
+        <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> 走路</span><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span>
+      </div>
+    </>
+  )
+}
+
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較。 */
 function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: boolean }) {
-  const { dock, air } = ride
+  const { dock, hotel, air } = ride
   return (
     <>
       <Sign ride={ride} next={ride.ahead.junctions[0]} />
@@ -69,7 +82,7 @@ function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: b
       {pro && <Tape altitude={ride.altitude} drop={ride.drop} />}
       {pro && <Slope degrees={ride.slope} />}
       {/* 山腳要看的是搭車的提示，不再需要前方路況 */}
-      {pro && !ride.finished && !dock && <Ahead ahead={ride.ahead} />}
+      {pro && !ride.finished && !dock && !hotel && <Ahead ahead={ride.ahead} />}
       {pro && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>
@@ -78,25 +91,29 @@ function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: b
       )}
       <Toasts toasts={ride.toasts} />
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
-      {dock ? (
+      {hotel ? (
+        <button className="card tip board" onClick={engine.visit} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 走進{hotel}</button>
+      ) : dock ? (
         <button className="card tip board" onClick={engine.board} style={{ background: LIFT_COLORS[dock.kind] }}>
           <kbd>Enter</kbd> 搭{dock.name}{dock.rise < 0 ? '下山' : '上山'}
         </button>
       ) : ride.hint ? (
         <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>
-      ) : ride.finished && !ride.cheering && <div className="card tip">滑到箭頭下面搭纜車，或放開方向鍵自動滑過去</div>}
+      ) : ride.finished && !ride.cheering && (
+        <div className="card tip">{engine.place!.hotel ? '滑到箭頭下面搭纜車，或去橘色箭頭的飯店' : '滑到箭頭下面搭纜車，或放開方向鍵自動滑過去'}</div>
+      )}
     </>
   )
 }
 
 export function ResortHud({ engine, ride, style }: { engine: Engine; ride: RideState; style: HudStyle }) {
-  const { ascent } = ride
+  const { ascent, lobby } = ride
   return (
     <div className="hud ride">
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉 */}
       <div className="flash" key={ride.cut} />
-      {ascent ? <LiftHud ride={ride} ascent={ascent} /> : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} />}
-      <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />
+      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud ride={ride} ascent={ascent} /> : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} />}
+      {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
     </div>
   )
 }

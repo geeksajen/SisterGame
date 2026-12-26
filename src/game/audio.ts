@@ -133,6 +133,10 @@ export class GameAudio {
   /** 上車、到站的鈴聲 */
   board() { [659, 523].forEach((f, i) => this.tone(f, i * 0.22, 0.7, 0.16, 'sine')) }
   arrive() { [523, 659, 784].forEach((f, i) => this.tone(f, i * 0.16, 0.6, 0.16, 'sine')) }
+  /** 飯店大門的鈴聲、大廳裡的腳步和壁爐 */
+  door() { [1047, 1319].forEach((f, i) => this.tone(f, i * 0.14, 0.6, 0.09, 'sine')) }
+  step() { this.thud(420, 0.09, 0.14) }
+  crackle() { this.thud(2400 + Math.random() * 2600, 0.05, 0.03 + Math.random() * 0.07) }
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
 }
