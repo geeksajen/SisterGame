@@ -13,6 +13,8 @@ npm run dev                 # 開桌面視窗（Vite + Electron）
 npm run dev:web             # 只開瀏覽器版
 npm run build               # tsc -b 後打包到 dist/ 與 dist-electron/
 npm start                   # 執行打包後的桌面版，要先 build
+npm run build:play          # 打包獨立的試玩版到 play/；使用者可能正開著它玩，沒被要求就不要執行
+npm run play                # 開啟上次打包的試玩版，存檔和開發版分開
 npm run lint
 npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 30–60 秒

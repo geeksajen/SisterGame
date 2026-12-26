@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
 
+// 試玩版用自己的存檔資料夾，和開發版同時開著也不會搶同一份存檔
+if (import.meta.env.MODE === 'play') app.setPath('userData', path.join(app.getPath('appData'), 'avalanche-express-play'))
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,

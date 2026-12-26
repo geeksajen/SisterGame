@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "玩最新版（先 build）",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/electron/dist/electron.exe",
+      "args": [
+        "${workspaceFolder}/play/dist-electron/main.js"
+      ],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": false,
+      "preLaunchTask": "build 試玩版"
+    },
+    {
+      "name": "玩上次 build 的版本",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/electron/dist/electron.exe",
+      "args": [
+        "${workspaceFolder}/play/dist-electron/main.js"
+      ],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": false
+    },
+    {
+      "name": "開發模式",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

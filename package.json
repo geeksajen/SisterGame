@@ -9,6 +9,8 @@
     "dev:web": "vite --mode web",
     "build": "tsc -b && vite build",
     "start": "electron .",
+    "build:play": "tsc -b && vite build --mode play",
+    "play": "electron play/dist-electron/main.js",
     "test": "vitest run",
     "lint": "eslint .",
     "resort": "node tools/build-resort.mjs",

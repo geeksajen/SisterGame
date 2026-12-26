@@ -165,10 +165,24 @@ npm run dev
 | `npm run dev:web` | 開發模式，只開瀏覽器版 |
 | `npm run build` | 型別檢查並打包到 `dist/` 與 `dist-electron/` |
 | `npm start` | 執行打包後的桌面版（要先 build） |
+| `npm run build:play` | 打包試玩版到 `play/` |
+| `npm run play` | 開啟上次打包的試玩版 |
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma` |
 | `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`），畫面就是遊戲裡的山；只拍一座就加 `-- nekoma` |
+
+### 一邊玩一邊開發
+
+試玩版是打包好的一份獨立遊戲，改程式不會影響它，存檔也和開發版分開。在 VS Code 按 `Ctrl+Shift+D` 打開「執行與偵錯」，選一個再按 `F5`：
+
+| 選項 | 用途 |
+| :-- | :-- |
+| 玩最新版（先 build） | 用現在的程式重新打包，再開啟 |
+| 玩上次 build 的版本 | 直接開啟，不受現在改到一半的程式影響 |
+| 開發模式 | 等於 `npm run dev`，存檔後會立即更新 |
+
+重新打包前先關掉正在玩的試玩版。
 
 ## 程式結構
 
