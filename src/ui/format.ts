@@ -1,4 +1,5 @@
 import type { CrowdLevel } from '../game/crowd'
+import type { Handling } from '../game/save'
 import type { Level } from '../game/resort'
 import type { ThemeId } from '../game/themes'
 
@@ -17,5 +18,7 @@ export const LEVEL_NAMES: Record<Level, string> = { easy: '初級', intermediate
 
 /** 雪場的天色 */
 export const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
+/** 雪場自由滑的兩種操控 */
+export const HANDLINGS: [Handling, string][] = [['easy', '輕鬆'], ['race', '競速']]
 /** 雪場人潮的三種選擇 */
 export const CROWDS: [CrowdLevel, string][] = [['empty', '清場'], ['normal', '普通'], ['busy', '熱鬧']]

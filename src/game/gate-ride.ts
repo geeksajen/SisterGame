@@ -1,7 +1,7 @@
-import { findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
-import { FreeRide } from './freeride'
+import { findBoard, type BoardId } from './carve'
+import { CarveRide } from './carve-ride'
 import { relative, through, type Spot, type Track } from './gates'
-import type { CrashKind, Input, JumpMode } from './skater'
+import type { Input, JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
 
 /** 漏一門加幾秒。一門都不過、直直滑下去只要 24 到 30 秒，罰得太輕就會比認真過門還划算 */
@@ -11,11 +11,6 @@ const BEATS = 3
 const BEAT = 0.5
 /** 從起跑門推出去的速度 */
 const KICK = 7
-/** 離滑道邊緣剩這麼多就開始幫忙，再滑這麼遠幫到最多 */
-const HELP_FROM = 3
-const HELP_SPAN = 4
-/** 側滑超過這個角度（弧度）就算打滑 */
-export const SKID = 0.1
 /** 離滑道這麼遠就提示可以重新出發 */
 const FAR = 25
 /** 過終點後甩尾煞停：雪板橫過來多少（弧度）、每秒至少減多少速度、最多花幾秒 */
@@ -25,41 +20,28 @@ const STOP_WITHIN = 1.6
 /** 過終點後就不再聽按鍵 */
 const HANDS_OFF: Input = { steer: 0, up: false, down: false, jump: false }
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-
 /**
  * 競速練習的一趟：在起點倒數，照順序穿過旗門，滑過終點線。
- * 滑行用 carve.ts 的物理；起跳、落地和撞到東西沿用自由滑。沒有加速條和特技。
+ * 滑行和雪場的競速操控一樣（CarveRide），只是不會自動順著滑道，也不會自動停好。
  */
-export class GateRide extends FreeRide implements Glide {
+export class GateRide extends CarveRide {
   readonly track: Track
-  board: Board
   /** 還在起點選雪板，go() 之後才開始倒數 */
   waiting = true
   /** 倒數剩幾秒，0 是已經出發 */
   countdown = BEATS * BEAT
-  slip = 0
-  edge = 0
-  tuck = 0
-  load = 0
-  bite = 0
-  scrub = 0
   /** 下一門是第幾門，從 0 開始 */
   next = 0
   missed = 0
   /** 過每一門時的時間（含漏門加的秒數），最後一項是終點 */
   readonly splits: number[] = []
-  /** 壓著刃乾淨刻滑，以及打滑，各滑了幾秒 */
-  carved = 0
-  skidded = 0
   /** 過終點後每秒減多少速度；正的是往右甩尾，負的往左 */
   private stopping = STOP
 
   constructor(track: Track, board: BoardId, jumpMode: JumpMode) {
-    super(track.resort, track.start, jumpMode, 0)
+    super(track.resort, track.start, board, jumpMode, 0)
     this.track = track
-    this.board = findBoard(board)
-    this.speed = this.boost = 0
+    this.speed = 0
   }
 
   /** 站在起點時換一塊雪板。 */
@@ -129,25 +111,16 @@ export class GateRide extends FreeRide implements Glide {
   }
 
   protected stepRiding(dt: number, input: Input) {
-    const { resort, board, x, z } = this
-    if (this.finished) {
-      if (!this.speed) return
-      input = HANDS_OFF
-    }
-    this.readControls(dt, input)
-    this.clearance = resort.clearance(x, z)
-    this.run = this.track.run
-    const before = resort.heightAt(x, z)
-    if (this.airborne) soar(this, board, dt, input.steer)
-    else if (this.finished) this.pullUp(dt)
-    else {
-      glide(this, board, dt, input, input.steer ? 0 : this.homing(), { ...resort.slopeAt(x, z), deep: clamp(this.clearance / 7, 0, 1) })
-      if (Math.abs(this.slip) > SKID) this.skidded += dt
-      else if (Math.abs(this.edge) > 0.15) this.carved += dt
-    }
-    this.travelled += Math.hypot(this.x - x, this.z - z)
-    this.contour(dt, input, before)
+    if (!this.finished) this.stepCarving(dt, input)
+    else if (this.speed) this.stepCarving(dt, HANDS_OFF)
   }
+  protected choose() { return this.track.run }
+  protected slide(dt: number, input: Input) {
+    if (this.finished) this.pullUp(dt)
+    else super.slide(dt, input)
+  }
+  /** 比賽不踏步，慢下來就是慢了。 */
+  protected push() {}
 
   /** 雪板橫過來刮雪，人照原本的方向滑到停。 */
   private pullUp(dt: number) {
@@ -173,12 +146,11 @@ export class GateRide extends FreeRide implements Glide {
   }
 
   /** 沒按左右、又快滑出滑道時輕輕帶回來；在滑道中間完全不干涉，旗門要自己過。 */
-  private homing() {
-    const help = clamp((this.clearance + HELP_FROM) / HELP_SPAN, 0, 1)
+  protected homing() {
+    const help = this.straying
     if (!help) return 0
     const { heading, far } = this.homeward()
-    const curve = (2 * Math.sin(clamp(wrap(heading - this.heading), -1.3, 1.3))) / Math.max(6, far)
-    return clamp(curve / sharpest(this.board, Math.max(1, this.speed)), -0.8, 0.8) * help
+    return clamp(this.towards(heading, Math.max(6, far)), -0.8, 0.8) * help
   }
 
   /** 每次更新檢查一次：有沒有滑出賽道或卡住。 */
@@ -191,24 +163,9 @@ export class GateRide extends FreeRide implements Glide {
     if (!here || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
   }
 
-  returnToRun(lost = false) {
-    super.returnToRun(lost)
-    this.flatten()
-  }
-  protected doCrash(kind: CrashKind) {
-    super.doCrash(kind)
-    this.flatten()
-  }
   protected stepCrashed(dt: number) {
     super.stepCrashed(dt)
     // 爬起來時面向賽道前方，不會跟到旁邊的滑道去
     if (this.crash <= 0) this.heading = this.homeward().heading
   }
-  /** 雪板放平，重新開始。 */
-  private flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = 0 }
-
-  /** 競速只靠地形和技巧加速。 */
-  protected addBoost() {}
-  /** 壓刃和低姿的按鍵在空中不該變成特技，不然過一個起伏就會摔。 */
-  protected fly(dt: number, input: Input) { super.fly(dt, { ...input, steer: 0, up: false, down: false }) }
 }

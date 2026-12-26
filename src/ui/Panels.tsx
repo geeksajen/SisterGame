@@ -16,7 +16,7 @@ export function PausePanel({ engine, save, aside }: { engine: Engine; save: Save
     <div className="veil">
       <div className="panel pause" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls jumpMode={save.jumpMode} mode={save.mode} />
+        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={save.handling} />
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>

@@ -27,8 +27,9 @@ export abstract class Rider {
   jumpTapped = false
   /** 提示有變動，介面需要立刻更新 */
   toastsChanged = false
-  /** 給聲音用的刻滑程度 */
+  /** 給聲音用的刻滑程度，以及競速操控時雪板打滑刮雪的程度 */
   carving = 0
+  skidding = 0
 
   protected readonly stage: Stage
   protected readonly trail: SkiTrail

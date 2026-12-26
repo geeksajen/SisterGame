@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { parseSave } from './save'
+import { hasCarved, parseSave, recordKey } from './save'
 
 describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-      board: 'gs', races: {},
+      handling: 'easy', board: 'gs', races: {},
     })
   })
 
@@ -15,7 +15,7 @@ describe('存檔', () => {
       best: 500, bestDistance: 300, coins: 42, owned: ['courier', 'mint'], outfit: 'mint', muted: true, jumpMode: 'charge',
       mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
-      board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
+      handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
   })
@@ -26,13 +26,36 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, board: 'gs', races: {} })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, handling: 'easy', board: 'gs', races: {} })
+  })
+
+  it('雪場自由滑可以選操控以前的存檔，維持輕鬆操控', () => {
+    const old = { mode: 'gates', resort: 'nekoma', times: { 'naeba-x': 83.25 }, board: 'sl', races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5] } } }
+    expect(parseSave(JSON.stringify(old))).toMatchObject({ ...old, handling: 'easy' })
   })
 
   it('損壞或不合理的內容不會讓遊戲壞掉', () => {
     for (const raw of ['{{{', 'null', '[]', '"x"', '3']) expect(parseSave(raw).outfit).toBe('courier')
-    const odd = parseSave('{"coins":-5,"best":"999","owned":["nope",7],"outfit":"bunny","jumpMode":"fly","mode":"moon","sky":3,"resort":"moon","start":9,"times":{"a":-1,"b":"x","c":5},"traces":{"a":[0,3,2,9],"b":"x","c":[0,1,2,5],"d":[1,2,3]},"farthest":-3,"hud":"huge","crowd":7,"board":"tray"}')
-    expect(odd).toMatchObject({ coins: 0, best: 0, owned: ['courier'], outfit: 'courier', jumpMode: 'instant', mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: { c: 5 }, traces: { c: [0, 1, 2, 5] }, farthest: 0, hud: 'pro', crowd: 'normal', board: 'gs' })
+    const odd = parseSave('{"coins":-5,"best":"999","owned":["nope",7],"outfit":"bunny","jumpMode":"fly","mode":"moon","sky":3,"resort":"moon","start":9,"times":{"a":-1,"b":"x","c":5},"traces":{"a":[0,3,2,9],"b":"x","c":[0,1,2,5],"d":[1,2,3]},"farthest":-3,"hud":"huge","crowd":7,"handling":"wild","board":"tray"}')
+    expect(odd).toMatchObject({ coins: 0, best: 0, owned: ['courier'], outfit: 'courier', jumpMode: 'instant', mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: { c: 5 }, traces: { c: [0, 1, 2, 5] }, farthest: 0, hud: 'pro', crowd: 'normal', handling: 'easy', board: 'gs' })
+  })
+
+  it('雪場成績依人潮、操控和雪板分開記，輕鬆操控沿用原本的鍵', () => {
+    expect(recordKey('naeba-x', false)).toBe('naeba-x')
+    expect(recordKey('naeba-x', true)).toBe('naeba-x+people')
+    const keys = [false, true].flatMap((crowded) => [null, 'sl', 'gs', 'dh'].map((board) => recordKey('naeba-x', crowded, board as 'sl' | 'gs' | 'dh' | null)))
+    expect(new Set(keys).size).toBe(8)
+    // 讀檔時不會把新的鍵濾掉
+    const times = Object.fromEntries(keys.map((k, i) => [k, i + 1]))
+    expect(parseSave(JSON.stringify({ times })).times).toEqual(times)
+  })
+
+  it('在雪場或競速練習刻滑過一趟，就不用再提醒按鍵', () => {
+    const save = parseSave(null)
+    expect(hasCarved(save)).toBe(false)
+    expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true)]: 60 } })).toBe(false)
+    expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true, 'dh')]: 60 } })).toBe(true)
+    expect(hasCarved({ ...save, races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5] } } })).toBe(true)
   })
 
   it('競速成績只留合理的：時間愈來愈大，最後一項就是成績', () => {

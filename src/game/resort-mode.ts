@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { Ascent } from './ascent'
+import type { BoardId } from './carve'
+import { CarveRide } from './carve-ride'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { Lobby } from './lobby'
@@ -44,6 +46,8 @@ export interface RideResult {
   manners: { passed: number; bumps: number } | null
   /** 遇到幾隻動物 */
   animals: Readonly<Record<Species, number>>
+  /** 競速操控時用的雪板，以及轉彎時有多少是乾淨的刻滑 0..1；輕鬆操控時是 null */
+  carve: { board: BoardId; clean: number } | null
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -137,12 +141,12 @@ export class ResortMode {
     this.rider.hide()
   }
 
-  /** rival 是拿來比較快慢的一趟；從地圖出發時 fresh 為 true，換一批新的人。 */
-  begin(start: Start, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
+  /** board 是競速操控用的雪板，輕鬆操控則是 null。rival 是拿來比較快慢的一趟；從地圖出發時 fresh 為 true，換一批新的人。 */
+  begin(start: Start, board: BoardId | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.ascent = this.lobby = this.lastResult = null
-    const sim = new FreeRide(this.resort, start, jumpMode)
+    const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
     this.crowd?.clear(sim.x, sim.z)
@@ -282,7 +286,8 @@ export class ResortMode {
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
-      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met }, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
+      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met },
+      carve: sim instanceof CarveRide ? { board: sim.board.id, clean: sim.clean } : null, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
   }

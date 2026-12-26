@@ -81,7 +81,7 @@ export class FreeRide extends Skater {
   /** 剛從飯店出來，走遠以前不會又被帶回門口 */
   private leaving = false
   /** 沒有別的路要走時，自動滑過去等車的搭車處，或飯店門口 */
-  private goal: { x: number; z: number } | null = null
+  protected goal: { x: number; z: number } | null = null
   private goalAge = 0
 
   protected slideVy = 0
@@ -238,7 +238,7 @@ export class FreeRide extends Skater {
   }
 
   /** 選出現在該跟著哪條滑道：離得近、方向一致、前面還有路。 */
-  private follow(steering: boolean): Nearby | null {
+  protected follow(steering: boolean): Nearby | null {
     let best: Nearby | null = null, bestScore = Infinity
     for (const n of this.resort.near(this.x, this.z)) {
       if (n.left < 18 || n.gap > n.run.width + 20) continue
@@ -255,7 +255,7 @@ export class FreeRide extends Skater {
   }
 
   /** 放開方向鍵時慢慢轉向的目標與力道。 */
-  private guide(here: Nearby | null) {
+  protected guide(here: Nearby | null) {
     const { goal } = this
     if (goal) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: Math.hypot(goal.x - this.x, goal.z - this.z) < 3 ? 0 : 3 }
     if (here) {

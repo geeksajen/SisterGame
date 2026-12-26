@@ -4,11 +4,13 @@ import type { HudStyle } from '../game/save'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, Toasts } from './Hud'
-import { Ahead, Gauge, Slope, Tape } from './Instruments'
+import { Ahead, Coach, Gauge, Grip, Slope, Tape } from './Instruments'
 import { Minimap } from './Minimap'
 import { RideReport } from './RideReport'
 
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
+/** 第一次用競速操控時，按鍵提醒留幾秒 */
+const COACH_TIME = 14
 
 /** 路牌：正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
 function Sign({ ride, next }: { ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
@@ -73,16 +75,22 @@ function LobbyHud({ engine, lobby }: { engine: Engine; lobby: NonNullable<RideSt
 
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較。 */
 function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: boolean }) {
-  const { dock, hotel, air } = ride
+  const { dock, hotel, air, board } = ride
   return (
     <>
       <Sign ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro} />
-      <Gauge ride={ride} pro={pro} />
+      <Gauge ride={ride} pro={pro} label={board ? '蹲低 ↑' : undefined} />
       {pro && <Tape altitude={ride.altitude} drop={ride.drop} />}
       {pro && <Slope degrees={ride.slope} />}
-      {/* 山腳要看的是搭車的提示，不再需要前方路況 */}
-      {pro && !ride.finished && !dock && !hotel && <Ahead ahead={ride.ahead} />}
+      {/* 山腳要看的是搭車的提示，不再需要前方路況和抓地力 */}
+      {!ride.finished && !dock && !hotel && (
+        <div className="dash">
+          {board && <Grip engine={engine} />}
+          {pro && <Ahead ahead={ride.ahead} />}
+        </div>
+      )}
+      {board && !engine.seasoned && ride.elapsed < COACH_TIME && <Coach />}
       {pro && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

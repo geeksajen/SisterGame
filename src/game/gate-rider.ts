@@ -1,9 +1,9 @@
-import { BOARDS } from './carve'
+import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
-import { MISS_PENALTY, SKID, type GateRide } from './gate-ride'
+import { MISS_PENALTY, type GateRide } from './gate-ride'
 import { centreOf, GATE_WIDTH, type Track } from './gates'
 import { Rider, type Stage, type Toast } from './rider'
-import { GRAVITY, type SimEvent } from './skater'
+import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import type { GatesView } from './view/gates'
@@ -32,24 +32,16 @@ export interface GateState {
   toasts: Toast[]
 }
 
-/** 大迴轉板畫成平常的長度，其他兩塊照真實比例縮放 */
-const USUAL = BOARDS.find((b) => b.id === 'gs')!.length
-/** 刃壓到底時，雪板立起多少（弧度） */
-const TILT = 0.95
 /** 鏡頭有多少跟著賽道的方向，其餘跟著自己的方向；偏向賽道，才看得到下一門 */
 const STEADY = 0.55
 /** 身體離旗子這麼近就會蹭到 */
 const TOUCH = 0.85
-/** 側滑每秒損失這麼多速度時，雪屑和刮雪聲開到最大 */
-const LOUD = 9
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-/** 競速練習的一位玩家：刻滑的姿勢、雪痕、雪屑和鏡頭。規則在 GateRide。 */
+/** 競速練習的一位玩家：鏡頭、旗門和提示。刻滑的樣子在 CarveLook，規則在 GateRide。 */
 export class GateRider extends Rider {
   sim: GateRide
-  /** 給聲音用：雪板打滑刮雪的程度 */
-  skidding = 0
   private readonly track: Track
   private readonly gates: GatesView
   /** 鏡頭朝向，以及繞到正面多少（0 在背後，π 在正面） */
@@ -59,8 +51,7 @@ export class GateRider extends Rider {
   private slope = 0
   private pitch = 0
   private roll = 0
-  private tilt = 0
-  private lean = 0
+  private readonly style = new CarveLook()
   /** 站在起點選雪板時是 1，角色靠右、鏡頭拉近 */
   private posing = 1
   /** 過終點後站住多久了 */
@@ -78,7 +69,8 @@ export class GateRider extends Rider {
     this.sim = sim
     this.clear()
     this.gates.straighten()
-    this.shake = this.orbit = this.rest = this.tilt = this.lean = 0
+    this.shake = this.orbit = this.rest = 0
+    this.style.reset()
     this.posing = this.turnAround = posing ? 1 : 0
     this.settle()
   }
@@ -158,9 +150,10 @@ export class GateRider extends Rider {
 
   animate(dt: number, time: number, look: Look) {
     const { sim, track: { resort } } = this
-    const ski = sim.heading + sim.slip, gliding = !sim.airborne && sim.crash <= 0
-    this.carving = gliding ? clamp(sim.load, 0, 1) * clamp(sim.speed / 9, 0, 1) : 0
-    this.skidding = gliding && Math.abs(sim.slip) > SKID * 0.7 ? clamp(sim.scrub / LOUD, 0, 1) : 0
+    const { style } = this, ski = sim.heading + sim.slip
+    style.update(dt, time, sim)
+    this.carving = style.carving
+    this.skidding = style.skidding
     this.posing = damp(this.posing, sim.waiting ? 1 : 0, 3.2, dt)
     if (sim.finished && sim.speed < 1) this.rest += dt
     const cheering = this.rest > 0
@@ -170,10 +163,7 @@ export class GateRider extends Rider {
     const turned = Math.PI * 0.82 * this.turnAround
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
     this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
-    this.tilt = damp(this.tilt, gliding ? sim.edge * TILT : 0, 18, dt)
-    // 身體倒多少，剛好和彎的力道平衡
-    this.lean = damp(this.lean, gliding ? Math.atan(sim.bite / GRAVITY) : 0, 13, dt)
-    const grip = sim.airborne ? 0.35 : 1, buzz = this.skidding * Math.sin(time * 70) * 0.05
+    const grip = sim.airborne ? 0.35 : 1, { buzz } = style
     const pitch = -this.pitch * grip, roll = this.roll * grip
     this.at.set(sim.x, sim.y + 0.06, sim.z)
     this.skier.update({
@@ -182,39 +172,18 @@ export class GateRider extends Rider {
       // 轉過身時，前後左右的坡度也跟著換邊
       pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
       lean: buzz * 0.5,
-      crouch: cheering || sim.waiting ? 0 : clamp(0.34 + sim.tuck * 0.66 + Math.abs(sim.edge) * 0.22 + sim.charge * 0.6 - (sim.airborne ? 0.2 : 0), 0, 1),
+      crouch: cheering || sim.waiting ? 0 : style.crouch(sim),
       air: cheering ? 1 : sim.airborne ? 0.5 : 0,
       spin: 0, flip: 0,
       tumble: sim.crash > 0 ? 1 - sim.crash / 1.1 : 0,
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
       visible: sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
-      race: { length: sim.board.length / USUAL, tilt: this.tilt, lean: this.lean, twist: clamp(sim.slip, -1.1, 1.1) * 0.7, tuck: sim.tuck },
+      race: style.pose(sim),
     }, time, dt, nightOf(look))
 
-    this.scatter(dt, ski, gliding)
+    style.scatter(dt, sim, this.stage, this.trail, this.slope)
     this.gates.update(dt, nightOf(look))
     this.moveCamera(dt, time)
-  }
-
-  /** 雪痕和雪屑。乾淨的刻滑只留兩條細線；打滑時雪痕變寬，雪往彎外噴。 */
-  private scatter(dt: number, ski: number, gliding: boolean) {
-    const { sim } = this
-    const sin = Math.sin(ski), cos = Math.cos(ski)
-    if (!gliding || sim.speed < 1.5) this.trail.lift()
-    else this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, 0.045 + Math.min(0.62, Math.abs(Math.sin(sim.slip)) * 1.1))
-    if (!gliding || sim.speed < 2) return
-    const out = -Math.sign(sim.bite) || 1
-    const amount = (this.carving * sim.speed * 1.6 + this.skidding * 260) * dt
-    const forwardX = Math.sin(sim.heading) * sim.speed, forwardZ = -Math.cos(sim.heading) * sim.speed
-    for (let n = Math.floor(amount + Math.random()); n > 0; n--) {
-      const r = Math.random(), along = (Math.random() - 0.62) * 1.7, away = out * (0.25 + r * 0.3)
-      const push = out * (1.2 + r * (2.5 + this.skidding * 6)), keep = 0.3 + Math.random() * 0.4
-      this.stage.spray.emit(
-        sim.x + cos * away + sin * along, sim.y + 0.1 + this.slope * -along, sim.z + sin * away - cos * along,
-        cos * push + forwardX * keep, 1 + Math.random() * (1.4 + this.skidding * 3.6), sin * push + forwardZ * keep,
-        0.035 + Math.random() * (0.05 + this.skidding * 0.1), 0.35 + Math.random() * 0.45,
-      )
-    }
   }
 
   private moveCamera(dt: number, time: number) {
@@ -243,7 +212,7 @@ export class GateRider extends Rider {
     const rattle = this.shake * 0.28 + this.skidding * 0.035 + rush * rush * 0.012, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
-    camera.rotateZ(-this.lean * 0.13 * (1 - front))
+    camera.rotateZ(-this.style.lean * 0.13 * (1 - front))
     const usual = wide ? lerp(60 + rush * 13 + sim.tuck * 4, 52, Math.max(pose, front)) : 74
     this.setFov(damp(camera.fov, usual, 5, dt))
   }

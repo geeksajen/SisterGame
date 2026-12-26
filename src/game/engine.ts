@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GameAudio } from './audio'
 import type { BoardId } from './carve'
+import { CarveRide } from './carve-ride'
 import { GateMode, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
 import { EVENTS } from './gates'
@@ -14,7 +15,7 @@ import type { ResortId } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { loadSave, raceKey, recordKey, writeSave, type HudStyle, type Mode, type SaveData } from './save'
+import { hasCarved, loadSave, raceKey, recordKey, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -149,6 +150,11 @@ export class Engine {
   get freeRide() { return this.resort?.rider.sim ?? null }
   /** 競速練習的規則狀態。 */
   get gateRide() { return this.gates?.rider.sim ?? null }
+  /** 正在刻滑的規則狀態，不管是競速練習還是雪場的競速操控；沒有的話是 null。 */
+  get carver(): CarveRide | null {
+    const ride = this.gateRide ?? this.freeRide
+    return ride instanceof CarveRide ? ride : null
+  }
   /** 競速的賽道，站上起點後才有。 */
   get track() { return this.gates?.track ?? null }
   /** 雪場的地形與起點，進入雪場後才有。 */
@@ -273,6 +279,8 @@ export class Engine {
     this.draw()
   }
   chooseStart = (start: string) => this.saveWith({ start })
+  /** 自由滑的操控，下次出發時生效。 */
+  setHandling = (handling: Handling) => this.saveWith({ handling })
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
@@ -283,11 +291,11 @@ export class Engine {
   }
   /** fresh 代表從地圖出發，雪場裡換一批人；搭車上山接著滑則還是同一批。 */
   private depart(start: Start, fresh: boolean) {
-    const { jumpMode, traces, times, farthest, crowd } = this.state.save
-    const key = recordKey(start.id, crowd !== 'empty'), trace = traces[key]
+    const { jumpMode, traces, times, farthest, crowd, handling } = this.state.save, board = handling === 'race' ? this.state.save.board : null
+    const key = recordKey(start.id, crowd !== 'empty', board), trace = traces[key]
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const rival: Rival | null = trace ? { trace, best: isBest(trace, times[key]) } : null
-    this.resort!.begin(start, jumpMode, crowd, fresh, rival)
+    this.resort!.begin(start, board, jumpMode, crowd, fresh, rival)
     this.resort!.rider.farthest = farthest
   }
   /** 滑到一半打開或收起大地圖。 */
@@ -347,7 +355,7 @@ export class Engine {
     const { times, traces, farthest } = this.state.save
     const { rider } = this.resort!
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
-    const { start, crowd } = this.freeRide!, id = recordKey(start.id, !!crowd)
+    const { start, crowd } = this.freeRide!, id = recordKey(start.id, !!crowd, this.carver?.board.id)
     const result = this.resort!.settle(times[id])
     if (!result) return
     // 留最佳那一趟的分段時間；還沒有的話先留這一趟
@@ -388,6 +396,8 @@ export class Engine {
     this.gates!.lineUp(board, jumpMode, this.fastest, go)
     this.set({ gate: this.gates!.snapshot(), gateResult: null })
   }
+  /** 用競速操控滑完過至少一趟，不用再提醒按鍵。 */
+  get seasoned() { return hasCarved(this.state.save) }
   /** 用現在這塊雪板滑完過一次。 */
   get practised() { return !!this.fastest }
   /** 用現在這塊雪板在這條賽道的最佳成績。 */
@@ -626,7 +636,7 @@ export class Engine {
     }
     this.stage.spray.update(dt)
     if (resort.lobby) this.stage.audio.ambience(0, 0, 0)
-    else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0)
+    else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0, resort.ascent ? 0 : rider.skidding)
     rider.ageToasts(dt)
     this.hudClock += dt
     if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {

@@ -1,23 +1,24 @@
-import type { Mode } from '../game/save'
+import type { Handling, Mode } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
+type Row = [string[], string]
+const RESORT: Row[] = [[['Enter'], '搭纜車、進出飯店'], [['M'], '大地圖'], [['R'], '卡住時回到滑道'], [['C'], '看自己的正面']]
+
 /** 競速的左右和上下意思不一樣，空中也不做特技。 */
-const gateRows = (jump: JumpMode): [string[], string][] => [
+const raceRows = (jump: JumpMode, resort: boolean): Row[] => [
   [['←', '→'], '壓刃轉彎，按愈久彎愈小'],
   [['↑'], '蹲低，風阻減半'],
   [['↓'], '煞車，加左右是甩尾'],
   [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
-  [['R'], '重新出發'],
-  [['C'], '看自己的正面'],
-  [['M'], '開關聲音'],
+  ...(resort ? RESORT : [[['R'], '重新出發'], [['C'], '看自己的正面'], [['M'], '開關聲音']] as Row[]),
   [['Esc'], '暫停'],
 ]
-const rows = (jump: JumpMode, resort: boolean): [string[], string][] => [
+const rows = (jump: JumpMode, resort: boolean): Row[] => [
   [['←', '→'], jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
   [['↑'], '加速，空中前空翻'],
   [['↓'], '煞車，空中後空翻'],
   [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
-  ...(resort ? [[['Enter'], '搭纜車、進出飯店'], [['M'], '大地圖'], [['R'], '卡住時回到滑道'], [['C'], '看自己的正面']] : [[['C'], '回頭看雪崩']]) as [string[], string][],
+  ...(resort ? RESORT : [[['C'], '回頭看雪崩']] as Row[]),
   [['Esc'], '暫停'],
 ]
 
@@ -43,11 +44,13 @@ function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
   )
 }
 
-export function Controls({ jumpMode, mode }: { jumpMode: JumpMode; mode: Mode }) {
+/** handling 是雪場自由滑的操控，其他玩法不受影響。 */
+export function Controls({ jumpMode, mode, handling }: { jumpMode: JumpMode; mode: Mode; handling: Handling }) {
   if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
+  const resort = mode === 'resort', race = mode === 'gates' || (resort && handling === 'race')
   return (
     <dl className="controls">
-      {(mode === 'gates' ? gateRows(jumpMode) : rows(jumpMode, mode === 'resort')).map(([keys, label]) => (
+      {(race ? raceRows : rows)(jumpMode, resort).map(([keys, label]) => (
         <div key={keys[0]}>
           <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>

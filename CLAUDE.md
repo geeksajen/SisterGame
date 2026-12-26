@@ -17,7 +17,7 @@ npm run build:play          # 打包獨立的試玩版到 play/；使用者可�
 npm run play                # 開啟上次打包的試玩版，存檔和開發版分開
 npm run lint
 npx tsc -b                  # 只做型別檢查
-npm test                    # 全部測試，約 30–60 秒
+npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma
@@ -32,7 +32,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`carve`、`gates`、`gate-ride`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`carve`、`carve-ride`、`gates`、`gate-ride`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -41,7 +41,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 | | 雪崩山路（solo、duo） | 雪場（resort） |
 | :-- | :-- | :-- |
-| 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife` |
+| 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife`；競速操控是 `CarveRide extends FreeRide` |
 | 玩家畫面 | `RoadRider extends Rider` | `MountainRider extends Rider` |
 | 世界畫面 | `WorldView`，隨距離產生與回收區塊 | `MountainView`，依距離切換細節 |
 | 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車、飯店） |
@@ -50,12 +50,22 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 兩個場地共用同一個 `Scene`、材質、`Atmosphere` 和 `SnowSpray`。`Engine.away` 代表人在雪場；切換時要 `bench()`／`hide()` 另一邊、呼叫 `atmosphere.enter()`，並換掉 `spray.ground`。兩人比賽時每位玩家各有一份 `WorldView`，畫誰的畫面前才切換 `visible`。
 
+### 兩種操控
+
+雪場有兩套滑行手感：輕鬆（`FreeRide` 自己的加速和轉向）和競速（刻滑）。競速練習只有競速。**輕鬆的手感要留給想輕鬆滑的人**，調競速時不要動它；改到 `FreeRide` 或 `Skater` 就要確認兩種手感都沒有跑掉。
+
+- `carve.ts` 是滑行物理（`glide`、`soar`）和三塊雪板 `BOARDS`。
+- `CarveRide extends FreeRide` 沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`；沒有加速條和特技。過了終點線或放手滑向車站時，改回 `super.stepRiding` 才停得好。`homing` 是放開左右時順著滑道的部分。
+- `GateRide extends CarveRide` 是競速練習，再加上倒數、過門和漏門；它的 `homing` 只在快滑出滑道時幫忙。
+- `CarveLook` 是立刃、傾斜、雪痕和雪屑，`MountainRider` 和 `GateRider` 共用。
+- 選了哪種存在 `save.handling`；雪板 `save.board` 兩種玩法共用。`ResortMode.begin` 的 `board` 是 `null` 就是輕鬆。
+- 介面要讀刻滑的狀態用 `engine.carver`（競速練習和雪場都適用，沒有在刻滑時是 `null`）；`RideState.board` 有值代表雪場正在用競速操控。
+
 ### 競速練習
 
-競速練習借用雪場的山，但滑行的手感是另外一套：
+競速練習借用雪場的山：
 
-- `carve.ts` 是滑行物理（`glide`、`soar`）和三塊雪板 `BOARDS`；`gates.ts` 的 `EVENTS` 是賽道設定，`layTrack` 算出旗門位置，規則和畫面共用。
-- `GateRide extends FreeRide`，只沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`。**自由滑的手感要留給想輕鬆滑的人**，調競速時不要動 `FreeRide` 自己的加速和轉向；改到 `FreeRide` 或 `Skater` 就要確認兩種手感都沒有跑掉。
+- `gates.ts` 的 `EVENTS` 是賽道設定，`layTrack` 算出旗門位置，規則和畫面共用。
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
@@ -89,7 +99,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `SaveData` 存在 `localStorage` 的 `avalanche-express/v1`。玩家已經有舊存檔，所以加欄位時要改三處：型別、`DEFAULTS`、`parseSave` 的逐欄檢查，並更新 `save.test.ts`。
 
-雪場成績以起點 id 為鍵，有人潮時加上 `+people`（`recordKey`）。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
+雪場成績以起點 id 為鍵，有人潮時加上 `+people`，競速操控再加上雪板，例如 `+people+gs`（`recordKey`）；輕鬆操控的鍵不能變，不然舊紀錄會不見。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
 
 競速練習的最佳成績在 `races`，以賽道 id 加雪板為鍵（`raceKey`），`splits` 是過每一門的時間。移動旗門或改物理以後舊成績就不公平了，這時換一個賽道 id。
 
@@ -112,6 +122,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 動物永遠撞不到，也不影響滑行成績。
 - 從每個起點放開方向鍵，都會順著滑道到山腳。
 - 人和動物不會在玩家眼前憑空出現。
+
+雪場的競速操控（`carve-ride`、`carve-hands`、`carve-dodge`）守住這些：
+
+- 每個起點、每塊雪板，放開方向鍵都會到山腳，而且不撞到東西。
+- 剛放開左右時不會被拉走，連續換邊才不會被干涉。
+- 人潮和輕鬆操控用同一套；知道雪板轉不急的假人（`carve-bot.ts` 的 `careful`）幾乎不會撞到人。
+- 過了終點線放著不管，會停在搭車的地方。
 
 競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`）守住這些：
 

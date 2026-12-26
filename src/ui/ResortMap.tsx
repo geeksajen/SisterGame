@@ -1,8 +1,9 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
+import { BOARDS, findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { recordKey, type SaveData } from '../game/save'
 import { LIFT_COLORS } from '../game/view/mountain'
-import { clock, CROWDS, LEVEL_NAMES, number, SKIES } from './format'
+import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, number, SKIES } from './format'
 
 /** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
 export const Credits = () => (
@@ -18,7 +19,8 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   const pins = useRef(new Map<string, HTMLLabelElement>())
   const drag = useRef<number | null>(null)
   const chosen = place.starts.find((s) => s.id === save.start) ?? place.starts[0]
-  const best = save.times[recordKey(chosen.id, save.crowd !== 'empty')]
+  const race = save.handling === 'race'
+  const best = save.times[recordKey(chosen.id, save.crowd !== 'empty', race ? save.board : null)]
 
   // 標籤每一幀跟著山移動，直接改樣式，不經過 React
   useEffect(() => {
@@ -38,8 +40,8 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
     return () => cancelAnimationFrame(id)
   }, [engine])
 
-  // 在山上點編號時，清單也捲到那一項
-  useEffect(() => { document.getElementById(chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id])
+  // 在山上點編號，或清單的高度跟著操控改變時，捲到選好的那一項
+  useEffect(() => { document.getElementById(chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, race])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -69,7 +71,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           <h1>{place.name}</h1>
           <button onClick={engine.openResorts}>換雪場</button>
         </header>
-        <p>從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。</p>
+        <p>{race ? '競速操控：按住左右壓刃轉彎，壓過頭會打滑；↑ 是蹲低。成績和輕鬆分開記。' : '從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。'}</p>
         <ul className="key">
           {(['easy', 'intermediate', 'advanced'] as const).map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
           <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
@@ -88,18 +90,32 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           ))}
         </fieldset>
         <div className="about">
-          <p>海拔 {number(chosen.height)} 公尺，{save.crowd === 'empty' ? '清場' : '有人'}時的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
+          <p><span className="height">海拔 {number(chosen.height)} 公尺，</span>{save.crowd === 'empty' ? '清場' : '有人'}{race && `、${findBoard(save.board).name}`}的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
           <ul>
             {chosen.choices.filter((r) => r.name).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
           </ul>
         </div>
+        <fieldset className="players sky named" data-name="操控">
+          <legend>操控</legend>
+          {HANDLINGS.map(([id, name]) => (
+            <label key={id}><input type="radio" name="handling" checked={save.handling === id} onChange={() => engine.setHandling(id)} />{name}</label>
+          ))}
+        </fieldset>
+        {race && (
+          <fieldset className="players sky named" data-name="雪板">
+            <legend>雪板</legend>
+            {BOARDS.map((b) => (
+              <label key={b.id}><input type="radio" name="board" checked={save.board === b.id} onChange={() => engine.chooseBoard(b.id)} />{b.name}</label>
+            ))}
+          </fieldset>
+        )}
         <fieldset className="players sky">
           <legend>天色</legend>
           {SKIES.map(([id, name]) => (
             <label key={id}><input type="radio" name="sky" checked={save.sky === id} onChange={() => engine.setSky(id)} />{name}</label>
           ))}
         </fieldset>
-        <fieldset className="players sky crowd">
+        <fieldset className="players sky named" data-name="人潮">
           <legend>人潮</legend>
           {CROWDS.map(([id, name]) => (
             <label key={id}><input type="radio" name="crowd" checked={save.crowd === id} onChange={() => engine.setCrowd(id)} />{name}</label>

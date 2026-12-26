@@ -1,4 +1,7 @@
 import type { Ascent } from './ascent'
+import type { BoardId } from './carve'
+import { CarveLook } from './carve-look'
+import { CarveRide } from './carve-ride'
 import type { FreeRide, Hint } from './freeride'
 import type { Dock, Level, Lift, Outlook, Resort } from './resort'
 import type { RideResult } from './resort-mode'
@@ -28,6 +31,9 @@ export interface RideState {
   air: { height: number; seconds: number } | null
   /** 和之前那一趟比慢了幾秒，負值是比較快；best 代表比的是最佳紀錄，否則是上一趟 */
   split: { seconds: number; best: boolean } | null
+  /** 競速操控用的雪板；輕鬆操控時是 null */
+  board: BoardId | null
+  /** 加速能量，以及正在加速；競速操控時是蹲多低 */
   boost: number
   boosting: boolean
   hint: Hint
@@ -67,6 +73,8 @@ const DEGREES = 180 / Math.PI
 const LEAP_TOAST = 3
 /** 過終點線後舉手歡呼多久 */
 const CHEER_TIME = 2.4
+/** 競速操控時，鏡頭有多少跟著滑道的方向；左右刻滑時，前方的人和路口才不會一直甩出畫面 */
+const STEADY = 0.45
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -83,6 +91,8 @@ export class MountainRider extends Rider {
   private slope = 0
   private pitch = 0
   private roll = 0
+  /** 競速操控時的樣子 */
+  private readonly style = new CarveLook()
   /** 過終點線後過了多久 */
   private rest = 0
   /** 坐車時自己轉頭看的角度 */
@@ -102,13 +112,14 @@ export class MountainRider extends Rider {
     this.rival = rival
     this.clear()
     this.shake = this.orbit = this.rest = 0
+    this.style.reset()
     this.settle()
   }
   /** 鏡頭直接到位，不從遠處滑過去。 */
   settle() {
     const { sim } = this
     this.trail.lift()
-    this.aim = sim.heading
+    this.aim = this.facing()
     this.focusY = sim.y
     this.slope = this.slopeAhead()
   }
@@ -122,6 +133,19 @@ export class MountainRider extends Rider {
     this.trail.lift()
     this.release()
     this.shake = this.turned = 0
+  }
+
+  /** 正在用競速操控滑；過了終點線就換回輕鬆的滑法。 */
+  private get carver() { return this.sim instanceof CarveRide && !this.sim.finished ? this.sim : null }
+
+  /** 鏡頭想看的方向。 */
+  private facing() {
+    const { sim, resort } = this
+    const here = this.carver && sim.run && resort.near(sim.x, sim.z).find((n) => n.run === sim.run)
+    if (!here) return sim.heading
+    const off = wrap(resort.pointOn(here.run, here.along + 14).heading - sim.heading)
+    // 往別的方向滑，或離開滑道時，就完全跟著自己
+    return sim.heading + off * STEADY * clamp((1.5 - Math.abs(off)) / 0.6, 0, 1) * clamp(1 - sim.clearance / 10, 0, 1)
   }
 
   /** 鏡頭方向前後一段距離的平均坡度。 */
@@ -154,7 +178,7 @@ export class MountainRider extends Rider {
       split: behind === null ? null : { seconds: behind, best: rival!.best },
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
       run: run && !sim.finished && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
-      boost: sim.boost, boosting: sim.boosting, hint: sim.hint, elapsed: sim.time, finished: sim.finished,
+      ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint, elapsed: sim.time, finished: sim.finished,
       cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock),
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
@@ -207,34 +231,47 @@ export class MountainRider extends Rider {
   }
 
   animate(dt: number, time: number, look: Look) {
-    const { sim, resort } = this
+    const { sim, resort, style, carver } = this
     const { spray } = this.stage
-    const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
-    this.carving = sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0)
+    const board = sim instanceof CarveRide ? sim : null, ski = sim.heading + (board?.slip ?? 0)
+    if (board) style.update(dt, time, board)
+    this.carving = carver ? style.carving : sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0)
+    this.skidding = carver ? style.skidding : 0
     if (sim.finished) this.rest += dt
     const cheering = this.rest > 0 && this.rest < CHEER_TIME
 
     // 角色貼合雪面的前後與左右坡度
-    this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, sim.heading, 1.2)), 16, dt)
-    this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, sim.heading + Math.PI / 2, 1)), 12, dt)
-    const grip = sim.airborne ? 0.35 : 1
+    this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
+    this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
+    const grip = sim.airborne ? 0.35 : 1, steer = carver ? 0 : sim.steer
     this.at.set(sim.x, sim.y + 0.06, sim.z)
     this.skier.update({
       position: this.at,
-      yaw: -sim.heading - sim.steer * 0.16,
+      yaw: -ski - steer * 0.16 + (carver ? style.buzz : 0),
       pitch: -this.pitch * grip, roll: this.roll * grip,
-      lean: -sim.steer * (sim.airborne ? 0.12 : 0.36) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
-      crouch: cheering ? 0 : clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
-      air: sim.airborne || cheering ? 1 : 0,
+      lean: carver ? style.buzz * 0.5 : -steer * (sim.airborne ? 0.12 : 0.36) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
+      crouch: cheering ? 0 : carver ? style.crouch(carver) : clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
+      air: cheering ? 1 : sim.airborne ? (carver ? 0.5 : 1) : 0,
       spin: sim.spin, flip: sim.flip,
       tumble: sim.crash > 0 && sim.fell !== 'person' ? 1 - sim.crash / 1.1 : 0,
       // 撞到人只是跌坐在雪地上
       sit: sim.crash > 0.15 && sim.fell === 'person' ? 1 : 0,
       speed: Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
+      race: board ? style.pose(board) : undefined,
     }, time, dt, nightOf(look))
 
-    // 雪痕與雪花
+    if (carver) style.scatter(dt, carver, this.stage, this.trail, this.slope)
+    else this.scatter(dt)
+    // 動物跑過時踢起的雪
+    for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
+    this.moveCamera(dt, time)
+  }
+
+  /** 輕鬆操控的雪痕與雪花。 */
+  private scatter(dt: number) {
+    const { sim } = this, { spray } = this.stage
+    const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
     if (sim.airborne || sim.crash > 0 || sim.speed < 0.5) this.trail.lift()
     else this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4)
     const amount = (this.carving * sim.speed * 5 + (sim.boosting ? 90 : 0)) * dt
@@ -248,9 +285,6 @@ export class MountainRider extends Rider {
         0.04 + Math.random() * 0.11, 0.45 + Math.random() * 0.4,
       )
     }
-    // 動物跑過時踢起的雪
-    for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
-    this.moveCamera(dt, time)
   }
 
   /** 坐在纜車上的樣子與鏡頭。從正面看著山谷開始，慢慢繞到背後看山頂；左右鍵可以自己轉。 */
@@ -285,10 +319,10 @@ export class MountainRider extends Rider {
   }
 
   private moveCamera(dt: number, time: number) {
-    const { sim, camera, resort } = this
+    const { sim, camera, resort, carver } = this
     this.orbit = damp(this.orbit, this.held.has('look') ? Math.PI * 0.94 : 0, 10, dt)
     // 摔倒時方向會亂，先停住
-    if (sim.crash <= 0) this.aim += wrap(sim.heading - this.aim) * (1 - Math.exp(-3.6 * dt))
+    if (sim.crash <= 0) this.aim += wrap(this.facing() - this.aim) * (1 - Math.exp(-(carver ? 4.5 : 3.6) * dt))
     this.slope = damp(this.slope, this.slopeAhead(), 3.2, dt)
     const ground = resort.heightAt(sim.x, sim.z)
     this.focusY = damp(this.focusY, lerp(ground, sim.y, 0.6), 16, dt)
@@ -303,13 +337,14 @@ export class MountainRider extends Rider {
     this.eye.set(sim.x - dx * distance, this.focusY + rise, sim.z - dz * distance)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
     const reach = lerp(15, 1, facing)
-    this.look.set(sim.x + dx * reach, this.focusY + lerp(1.7 - this.slope * reach, 1.5, facing), sim.z + dz * reach)
+    // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住
+    this.look.set(sim.x + dx * reach, this.focusY + lerp((carver ? 0.6 : 1.7) - this.slope * reach, 1.5, facing), sim.z + dz * reach)
 
-    const rattle = this.shake * 0.28, t = time * 38
+    const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
-    camera.rotateZ(-sim.steer * 0.04 * (1 - facing))
+    camera.rotateZ((carver ? -this.style.lean * 0.13 : -sim.steer * 0.04) * (1 - facing))
     const rush = clamp((Math.abs(sim.speed) - 14) / 24, 0, 1)
-    this.setFov(damp(camera.fov, (camera.aspect < 1 ? 74 : 60) + rush * 10 + (sim.boosting ? 7 : 0), 5, dt))
+    this.setFov(damp(camera.fov, (camera.aspect < 1 ? 74 : 60) + rush * 10 + (sim.boosting ? 7 : 0) + (carver ? carver.tuck * 4 : 0), 5, dt))
   }
 }

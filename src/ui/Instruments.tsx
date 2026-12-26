@@ -1,4 +1,6 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
+import { SKID } from '../game/carve-ride'
+import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import { AHEAD_STEP } from '../game/resort'
 import { NAMES, placeNames } from './ahead-names'
@@ -47,6 +49,43 @@ export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideStat
     </svg>
   )
 }
+
+/** 抓地力表的兩端代表用掉幾成；紅線在 1 */
+const FULL = 1.2
+
+/** 抓地力用掉多少：往左或往右壓得愈深愈長，過了紅線就會打滑。反應要快，所以每一幀直接改樣式，不經過 React。 */
+export function Grip({ engine }: { engine: Engine }) {
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let id = 0
+    const follow = () => {
+      const ride = engine.carver, el = card.current
+      if (ride && el) {
+        const free = ride.airborne || ride.crash > 0
+        el.style.setProperty('--load', free ? '0' : (Math.min(1, ride.load / FULL) * Math.sign(ride.edge)).toFixed(3))
+        el.classList.toggle('slipping', !free && Math.abs(ride.slip) > SKID)
+      }
+      id = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(id)
+  }, [engine])
+  return (
+    <div className="panel-dark grip" ref={card} style={{ '--limit': 1 / FULL } as CSSProperties} aria-hidden="true">
+      <p><span>抓地力</span><b>打滑！</b></p>
+      <div><i /></div>
+    </div>
+  )
+}
+
+/** 第一次用競速操控時，提醒怎麼按。 */
+export const Coach = () => (
+  <div className="card coach">
+    <span>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</span>
+    <span>快到紅線就放開</span>
+    <span>直線按 <kbd>↑</kbd> 蹲低更快</span>
+  </div>
+)
 
 /** 腳下的坡度。右邊是前進方向，所以上坡時線往右上走。 */
 export function Slope({ degrees }: { degrees: number }) {

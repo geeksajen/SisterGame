@@ -181,14 +181,17 @@ kbd {
 .levels { display: flex; gap: 4px; }
 .levels em { width: 13px; height: 13px; border-radius: 50%; background: var(--level); border: 2px solid #fff; }
 .about { display: grid; gap: 8px; font-size: 15px; }
+.about p b { white-space: nowrap; }
 .about ul { display: flex; flex-wrap: wrap; gap: 6px; }
 .about li { padding: 3px 11px; border-radius: 9px; background: var(--level); color: #fff; font-weight: 900; }
 .about li small { margin-left: 8px; font-weight: 500; font-size: 13px; }
 .players.sky { padding: 0; gap: 4px; background: none; box-shadow: none; }
 .players.sky label { flex: 1; min-height: 40px; padding: 4px; background: #e7eefa; font-size: 15px; }
 .players.sky label:has(:checked) { background: var(--ink); }
-.sky.crowd { align-items: center; }
-.sky.crowd::before { content: '人潮'; margin-right: 6px; font-size: 15px; }
+.sky.named { align-items: center; }
+.sky.named::before { content: attr(data-name); margin-right: 6px; font-size: 15px; }
+/* 面板要捲動時，「出發」還是留在最下面 */
+.chooser .start { position: sticky; bottom: -18px; z-index: 1; margin: 0 -18px -18px; padding: 0 18px 18px; background: #fff; box-shadow: 0 -6px 6px #fff; }
 .chooser .start button { flex: 1; }
 .credits { position: absolute; right: 12px; bottom: 8px; max-width: calc(100vw - 420px); padding: 2px 10px; border-radius: 7px; background: #ffffffb8; font-size: 11px; }
 
@@ -245,7 +248,10 @@ kbd {
 .tape .mark { font-size: 20px; font-weight: 500; text-anchor: start; }
 .tape .now { fill: var(--ink); font-size: 30px; }
 
-.ahead { left: 50%; bottom: calc(26 * var(--u)); width: calc(604 * var(--u)); translate: -50% 0; padding: calc(9 * var(--u)) calc(22 * var(--u)) calc(12 * var(--u)); }
+/* 下方中間：前方路況，競速操控時上面多一條抓地力 */
+.dash { position: absolute; left: 50%; bottom: calc(26 * var(--u)); width: calc(604 * var(--u)); translate: -50% 0; display: grid; justify-items: center; gap: calc(8 * var(--u)); }
+.dash .panel-dark { position: relative; }
+.ahead { width: 100%; padding: calc(9 * var(--u)) calc(22 * var(--u)) calc(12 * var(--u)); }
 .ahead p { display: flex; justify-content: space-between; font-weight: 900; font-variant-numeric: tabular-nums; }
 .ahead svg { display: block; width: 100%; margin-top: calc(6 * var(--u)); overflow: visible; }
 .ahead .post { stroke: #fff; stroke-width: 3; }
@@ -256,6 +262,7 @@ kbd {
 .ahead i { display: inline-block; width: 1em; height: .6em; margin-right: .3em; border-radius: 3px; }
 
 .air { left: calc(50% + 160 * var(--u)); top: calc(470 * var(--u)); display: grid; min-width: calc(180 * var(--u)); padding: calc(14 * var(--u)) calc(24 * var(--u)) calc(16 * var(--u)); }
+.ride:has(.grip) .air { top: calc(424 * var(--u)); }
 .air b { font-size: calc(54 * var(--u)); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .air small { margin-left: .4em; font-size: .38em; }
 .air span + b { margin-top: calc(8 * var(--u)); }
@@ -311,6 +318,12 @@ kbd {
 .grip div::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; translate: -50% 0; background: #fff; }
 .grip i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left; transform: scaleX(var(--load, 0)); background: var(--gold); }
 .grip.slipping i { background: #fff; }
+/* 在雪場要和前方路況疊在一起，所以排成細細一條 */
+.dash .grip { left: auto; bottom: auto; translate: none; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(9 * var(--u)) calc(18 * var(--u)); }
+.dash .grip p { display: contents; }
+.dash .grip div { flex: 1; order: 1; height: calc(20 * var(--u)); margin: 0; }
+.dash .grip b { order: 2; }
+.ride:not(.race) .coach { bottom: calc(330 * var(--u)); }
 .again { position: absolute; right: calc(24 * var(--u)); bottom: calc(26 * var(--u)); padding: calc(7 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #14284ab0; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; }
 .again kbd { color: var(--ink); }
 .coach { right: calc(24 * var(--u)); bottom: calc(118 * var(--u)); display: grid; gap: 5px; font-size: max(14px, calc(20 * var(--u))); font-weight: 900; }
@@ -418,9 +431,10 @@ kbd {
 /* 視窗小到字不能再縮時，先收起最占位置的儀表 */
 @media (max-width: 991px) {
   .ahead { display: none; }
+  .ride:has(.grip) .slope { display: none; }
 }
-/* 選起點的面板放不下時，讓「出發」留在畫面裡 */
-@media (max-height: 610px), (max-width: 700px) {
+/* 選起點的面板放不下時，先收起說明，再收起次要的資訊 */
+@media (max-height: 719px), (max-width: 700px) {
   .chooser { gap: 8px; }
   .chooser > p { display: none; }
   .starts { min-height: 88px; }
@@ -435,8 +449,12 @@ kbd {
   .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
   .pause .controls dt { width: auto; }
 }
+@media (max-height: 590px) {
+  .chooser .key, .about .height, .about ul { display: none; }
+  .players.sky label { min-height: 33px; }
+}
 @media (max-height: 557px) {
-  .chooser .key, .tape, .curves { display: none; }
+  .tape, .curves { display: none; }
   .atlas-card .key, .atlas-card .turn, .tag.stop { display: none; }
   .atlas-card { width: 236px; padding: 14px 16px 18px; font-size: 14px; }
   .atlas-card h1 { font-size: 22px; }

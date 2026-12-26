@@ -1,3 +1,4 @@
+import { findBoard } from '../game/carve'
 import type { RideResult } from '../game/resort-mode'
 import type { Level } from '../game/resort'
 import { LEVEL_COLORS } from '../game/view/mountain'
@@ -44,7 +45,7 @@ function Curve({ points, height, room, pins, area }: { points: [number, number][
 
 /** 坐纜車時看的成績單。 */
 export function RideReport({ result }: { result: RideResult }) {
-  const { track, farthest, share, steepest } = result
+  const { track, farthest, share, steepest, carve } = result
   const top = Math.round(track[0].altitude), foot = Math.round(track.at(-1)!.altitude)
   const total = Math.max(1, PARTS.reduce((sum, p) => sum + share[p.id], 0))
   const facts: [string, string, string][] = [
@@ -72,6 +73,7 @@ export function RideReport({ result }: { result: RideResult }) {
           <span key={p.id} style={{ flex: p.part, background: p.color }}>{p.part > 0.16 && `${p.name} ${Math.round(p.part * 100)}%`}</span>
         ))}
       </div>
+      {carve && <p className="route">競速操控，{findBoard(carve.board).name}，乾淨刻滑 {Math.round(carve.clean * 100)}%</p>}
       {result.manners && (
         <p className="route">
           {result.manners.passed > 0 && `有禮貌地繞過 ${result.manners.passed} 人，`}{result.manners.bumps ? `撞到人 ${result.manners.bumps} 次` : '沒有撞到人！'}
