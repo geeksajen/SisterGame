@@ -4,7 +4,7 @@ import type { HudStyle } from '../game/save'
 import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
-import { Bar, Toasts } from './Hud'
+import { Bar, GhostTag, Toasts } from './Hud'
 import { Ahead, Coach, Gauge, Grip, Slope, Tape } from './Instruments'
 import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
@@ -80,6 +80,7 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
   const { dock, hotel, air, board } = ride
   return (
     <>
+      <GhostTag engine={engine} />
       <Sign ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro} />
       <Gauge ride={ride} pro={pro} label={board ? '蹲低 ↑' : undefined} />

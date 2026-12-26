@@ -1,0 +1,145 @@
+import { BitReader, BitWriter } from './bits'
+import { BOARDS, type BoardId } from './carve'
+import { MISS_PENALTY } from './gate-ride'
+import { EVENTS } from './gates'
+import { readRoute, writeRoute, type Route } from './ghost'
+import { findOutfit, OUTFITS } from './outfits'
+import { RESORTS, type ResortId } from './resorts'
+
+/**
+ * 挑戰：把一趟的成績和路線寫成一串字，放進網址就能傳給朋友，不用架伺服器。
+ * 存檔裡最快那一趟的影子也用同一種寫法。內容來自別人，讀的時候每一項都要檢查。
+ */
+
+/** 在哪裡滑：競速練習的賽道，或雪場的一個起點。start 是起點 id 的記號，要有雪場資料才知道是哪一個。 */
+export type Course = { event: string } | { resort: ResortId; start: number; crowded: boolean }
+
+export interface Challenge {
+  /** 誰滑的 */
+  name: string
+  outfit: string
+  /** 用哪塊雪板；雪場的輕鬆操控是 null */
+  board: BoardId | null
+  course: Course
+  /** 成績（秒），算到百分之一秒，包含漏門加的時間 */
+  time: number
+  missed: number
+  /** 過每一門時的時間，最後一項等於 time；雪場自由滑沒有旗門，是空的 */
+  splits: number[]
+  route: Route
+}
+
+/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新 */
+const VERSION = 1
+/** 名字最多幾個字 */
+export const NAME_LENGTH = 12
+/** 沒有留名字的人 */
+export const SOMEONE = '朋友'
+/** 網址裡放挑戰的地方。# 後面的字不會傳給網站，所以只有收到連結的人看得到 */
+export const LINK = '#c='
+
+const EVENT = 0, RIDE = 2
+const MARK = 16
+const CHECK = 18
+/** 最後固定加一個英文字母。有些聊天軟體會把網址結尾的符號切掉 */
+const TAIL = 'a'
+
+/** 一段文字的記號，用來指認名單裡的某一個，或檢查內容有沒有缺。 */
+export function markOf(text: string, bits = MARK) {
+  let h = 2166136261
+  for (const byte of new TextEncoder().encode(text)) h = Math.imul(h ^ byte, 16777619)
+  return ((h ^ (h >>> 15)) >>> 0) % 2 ** bits
+}
+
+/** 名字只留看得到的字，最多 NAME_LENGTH 個。 */
+export const cleanName = (text: string) => [...text.normalize('NFC').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, NAME_LENGTH).join('').trim()
+
+const hundredths = (t: number) => Math.round(t * 100)
+
+export function writeChallenge({ name, outfit, board, course, time, missed, splits, route }: Challenge) {
+  const to = new BitWriter()
+  to.raw(VERSION, 6)
+  if ('event' in course) {
+    to.raw(EVENT, 2)
+    to.raw(markOf(course.event), MARK)
+  } else {
+    to.raw(RIDE, 2)
+    to.raw(markOf(course.resort), MARK)
+    to.raw(course.start, MARK)
+    to.raw(course.crowded ? 1 : 0, 1)
+  }
+  to.raw(board ? markOf(board) : 0, MARK)
+  to.raw(markOf(outfit), MARK)
+  const letters = new TextEncoder().encode(cleanName(name))
+  to.raw(letters.length, 6)
+  for (const byte of letters) to.raw(byte, 8)
+  to.raw(hundredths(time), 20)
+  to.raw(missed, 7)
+  to.raw(splits.length, 7)
+  // 每一門花的時間差不多，寫和上一門差多少最省
+  const laps = splits.map((t, i) => hundredths(t) - hundredths(splits[i - 1] ?? 0))
+  to.series(laps.map((t, i) => t - (laps[i - 1] ?? 0)))
+  writeRoute(to, route)
+  const text = to.toString(), check = new BitWriter()
+  check.raw(markOf(text, CHECK), CHECK)
+  return text + check + TAIL
+}
+
+/** 讀不出來的原因：內容缺了或被改過、是比較新的遊戲做的、賽道或雪場已經不在了。 */
+export type Trouble = 'broken' | 'newer' | 'gone'
+
+const known = <T extends { id: string }>(list: readonly T[], mark: number) => list.find((item) => markOf(item.id) === mark)
+
+/** 讀一段挑戰碼，後面多了別的字也沒關係。 */
+export function readChallenge(code: string): Challenge | Trouble {
+  try {
+    const from = new BitReader(code)
+    if (from.raw(6) > VERSION) return 'newer'
+    const kind = from.raw(2)
+    let course: Course | null
+    if (kind === EVENT) {
+      const event = known(EVENTS, from.raw(MARK))
+      course = event ? { event: event.id } : null
+    } else if (kind === RIDE) {
+      const resort = known(RESORTS, from.raw(MARK)), start = from.raw(MARK), crowded = from.raw(1) === 1
+      course = resort ? { resort: resort.id, start, crowded } : null
+    } else return 'broken'
+    const boardMark = from.raw(MARK), board = known(BOARDS, boardMark)?.id ?? null, outfit = known(OUTFITS, from.raw(MARK))
+    const letters = Uint8Array.from({ length: from.raw(6) }, () => from.raw(8))
+    const total = from.raw(20), missed = from.raw(7)
+    let lap = 0, at = 0
+    const splits = from.series(from.raw(7)).map((change) => (at += lap += change) / 100)
+    const route = readRoute(from), { length } = from
+    const check = new BitReader(code.slice(length)).raw(CHECK)
+    if (check !== markOf(code.slice(0, length), CHECK)) return 'broken'
+    if (!course || (boardMark && !board)) return 'gone'
+
+    const gates = 'event' in course, time = total / 100, slid = time - missed * MISS_PENALTY, recorded = (route.x.length - 1) * route.gap
+    if (gates !== splits.length > 1 || (gates && !board) || missed > Math.max(0, splits.length - 1)) return 'broken'
+    if (splits.some((t, i) => t <= (splits[i - 1] ?? 0)) || (gates && splits.at(-1) !== time)) return 'broken'
+    // 路線要和成績一樣長，影子才會準時抵達
+    if (slid <= 0 || recorded > slid + 0.1 || recorded < slid - route.gap - 0.1) return 'broken'
+    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, outfit: (outfit ?? findOutfit('')).id, board, course, time, missed, splits, route }
+  } catch (error) {
+    if (error instanceof RangeError) return 'broken'
+    throw error
+  }
+}
+
+/** 從貼上的一段文字裡找挑戰：可以是整則訊息、連結，或只有挑戰碼。完全不像的話回傳 null。 */
+export function findChallenge(text: string): Challenge | Trouble | null {
+  let trouble: Trouble | null = null
+  // 有些軟體會把很長的網址斷成好幾行，所以也試試把空白拿掉
+  for (const t of [text, text.replace(/\s/g, '')]) {
+    const linked = t.split(LINK).slice(1), bare = t.match(/[\w-]{80,}/g) ?? []
+    for (const code of [...linked, ...bare]) {
+      const found = readChallenge(code)
+      if (typeof found === 'object') return found
+      if (linked.length || found !== 'broken') trouble ??= found
+    }
+  }
+  return trouble
+}
+
+/** 挑戰在哪一座雪場。 */
+export const resortOf = ({ course }: Challenge): ResortId => ('event' in course ? EVENTS.find((e) => e.id === course.event)!.resort : course.resort)

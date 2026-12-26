@@ -57,7 +57,12 @@ export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; s
           ))}
         </fieldset>
         <fieldset>
-          <legend>聲音</legend>
+          <legend>影子和聲音</legend>
+          <label className="choice">
+            <input type="checkbox" checked={save.shadow} onChange={(e) => engine.setShadow(e.target.checked)} />
+            <b>和自己的影子比</b>
+            <small>用競速操控時，最快那一趟會變成影子一起滑。</small>
+          </label>
           <label className="choice">
             <input type="checkbox" checked={!save.muted} onChange={engine.toggleMute} />
             <b>播放音效</b>

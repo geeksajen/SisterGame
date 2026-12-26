@@ -5,6 +5,7 @@ import type { Input, SimEvent, Skater } from './skater'
 import type { Materials } from './view/atmosphere'
 import { discard } from './view/discard'
 import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
+import type { GhostView } from './view/ghost'
 import { SkierView } from './view/skier'
 
 export interface Toast { id: number; text: string; points?: number; badge?: string; tone: 'good' | 'trick' | 'bad' | 'place' }
@@ -12,7 +13,7 @@ export interface Toast { id: number; text: string; points?: number; badge?: stri
 export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'look'
 
 /** 所有玩家共用的舞台。 */
-export interface Stage { scene: THREE.Scene; materials: Materials; spray: SnowSpray; audio: GameAudio }
+export interface Stage { scene: THREE.Scene; materials: Materials; spray: SnowSpray; audio: GameAudio; ghost: GhostView }
 
 const TOAST_LIFE = 1.7
 let toastId = 0

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Ascent } from './ascent'
 import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
+import type { Challenge } from './challenge'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { Lesson } from './lesson'
@@ -118,7 +119,8 @@ export class ResortMode {
   /** 分段把整座山蓋出來。 */
   grow() { return this.view.grow() }
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-    return Promise.all([this.view.compile(renderer, scene, this.camera), this.room?.compile(renderer)])
+    const { view, room, camera, stage: { ghost } } = this
+    return Promise.all([view.compile(renderer, scene, camera), ghost.compile(renderer, scene, camera), room?.compile(renderer)])
   }
   wear(outfit: Outfit) {
     this.rider.wear(outfit)
@@ -130,6 +132,7 @@ export class ResortMode {
     this.view.visible = false
     this.view.focus(null)
     this.rider.hide()
+    this.stage.ghost.begin(null)
   }
 
   /** 不再留著這座雪場時呼叫。 */
@@ -145,10 +148,11 @@ export class ResortMode {
     this.view.visible = this.view.mapped = true
     this.view.focus(null)
     this.rider.hide()
+    this.stage.ghost.begin(null)
   }
 
-  /** board 是競速操控用的雪板，輕鬆操控則是 null。rival 是拿來比較快慢的一趟；從地圖出發時 fresh 為 true，換一批新的人。 */
-  begin(start: Start, board: BoardId | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
+  /** board 是競速操控用的雪板，輕鬆操控則是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
+  begin(start: Start, board: BoardId | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.ascent = this.lobby = this.lesson = this.lastResult = null
@@ -161,6 +165,7 @@ export class ResortMode {
     this.wildlife.clear(sim.x, sim.z)
     sim.wildlife = this.wildlife
     this.rider.reset(sim, rival)
+    this.stage.ghost.begin(ghost)
     this.jump()
   }
 
@@ -201,6 +206,7 @@ export class ResortMode {
     if (this.ascent || this.lobby || !dock) return false
     this.ascent = new Ascent(dock)
     this.rider.board()
+    this.stage.ghost.begin(null)
     this.jump()
     return true
   }
@@ -217,6 +223,7 @@ export class ResortMode {
       this.lobby = new Lobby()
       this.peek = true
       rider.hide()
+      this.stage.ghost.hide()
       this.room!.enter(this.lobby)
     }
     // 按著的方向鍵在門的另一邊意思不同，要重新按
@@ -241,6 +248,7 @@ export class ResortMode {
       rider.jumpTapped = false
       rider.handleEvents()
       rider.animate(dt, time, look)
+      this.stage.ghost.update(dt, time, this.resort, rider.sim, nightOf(look))
       if (rider.sim.indoors) this.visit()
       return null
     }

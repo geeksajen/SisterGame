@@ -6,7 +6,7 @@ describe('存檔', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-      handling: 'easy', board: 'gs', races: {},
+      handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {},
     })
   })
 
@@ -16,6 +16,7 @@ describe('存檔', () => {
       taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
       handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
+      shadow: false, ghosts: { 'naeba-gs+dh': 'BAb-_9a' },
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
   })
@@ -26,7 +27,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {} })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {} })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
@@ -77,6 +78,11 @@ describe('存檔', () => {
     }
     expect(parseSave(JSON.stringify({ races })).races).toEqual({ good, extra: good })
     for (const bad of [[], 'x', 3, null]) expect(parseSave(JSON.stringify({ races: bad })).races).toEqual({})
+  })
+
+  it('影子的內容不像挑戰碼就丟掉', () => {
+    expect(parseSave(JSON.stringify({ ghosts: { a: 'AbC-_9', b: 3, c: '<b>', d: '', e: null, f: 'x'.repeat(20000) } })).ghosts).toEqual({ a: 'AbC-_9' })
+    for (const bad of ['x', 3, null, [1, 2]]) expect(parseSave(JSON.stringify({ ghosts: bad })).ghosts).toEqual({})
   })
 
   it('舊版存檔的人數會換成對應的玩法', () => {

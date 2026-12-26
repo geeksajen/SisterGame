@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
+import type { Engine } from '../game/engine'
 import type { Toast } from '../game/rider'
 import type { PlayerState } from '../game/road-rider'
 import { number } from './format'
@@ -17,6 +18,26 @@ export function Toasts({ toasts }: { toasts: Toast[] }) {
       ))}
     </div>
   )
+}
+
+/** 影子頭上的名牌，每一幀跟著影子移動。 */
+export function GhostTag({ engine }: { engine: Engine }) {
+  const tag = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let id = 0
+    const place = () => {
+      id = requestAnimationFrame(place)
+      const el = tag.current!, at = engine.ghostTag
+      el.hidden = !at
+      if (!at) return
+      if (el.textContent !== at.name) el.textContent = at.name
+      el.style.transform = `translate(-50%, -100%) translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
+      el.style.opacity = at.clear.toFixed(2)
+    }
+    place()
+    return () => cancelAnimationFrame(id)
+  }, [engine])
+  return <div className="ghost-tag" ref={tag} hidden />
 }
 
 export function Hud({ player: state }: { player: PlayerState }) {

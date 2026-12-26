@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GameAudio } from './audio'
 import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
+import { markOf, readChallenge, writeChallenge, type Challenge } from './challenge'
 import { GateMode, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
 import { EVENTS } from './gates'
@@ -25,6 +26,7 @@ import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import { Snowfall, SnowSpray } from './view/effects'
+import { GhostView } from './view/ghost'
 
 /** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
 export type Screen = 'menu' | 'road' | 'closet' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
@@ -133,7 +135,7 @@ export class Engine {
     const materials = createMaterials()
     const save = loadSave()
     this.atmosphere = new Atmosphere(scene, materials)
-    this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted) }
+    this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
     this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, stranded: false, save }
@@ -170,6 +172,10 @@ export class Engine {
   get place() { return this.resort?.resort ?? null }
   /** 玩家在雪場的位置，不管是在滑雪還是坐纜車。 */
   get whereabouts() { return this.resort?.whereabouts ?? null }
+  /** 一起滑的影子在哪裡；沒有影子時是 null。 */
+  get ghostSpot() { return this.stage.ghost.spot }
+  /** 影子的名牌要畫在畫面上的哪裡。 */
+  get ghostTag() { return this.stage.ghost.tag((this.gates ?? this.resort!).rider.camera) }
 
   // ---- React 介面 ----
   subscribe = (fn: () => void) => {
@@ -186,6 +192,19 @@ export class Engine {
     const save = { ...this.state.save, ...patch }
     writeSave(save)
     this.set({ save })
+  }
+
+  // ---- 影子 ----
+  /** 有錄到路線的最快一趟；還沒有的話是 null。 */
+  private recall(key: string): Challenge | null {
+    const { ghosts } = this.state.save, kept = ghosts[key] ? readChallenge(ghosts[key]) : null
+    return kept && typeof kept === 'object' ? { ...kept, name: '最佳紀錄' } : null
+  }
+  /** 這一趟比留著的影子快，就換成這一趟。加入影子以前的紀錄沒有路線，所以從下一趟開始留。 */
+  private withGhost(key: string, run: Omit<Challenge, 'name' | 'outfit' | 'route'>, route: Challenge['route'] | null) {
+    const { ghosts, outfit } = this.state.save, kept = this.recall(key)
+    if (!route || (kept && kept.time <= run.time)) return ghosts
+    return { ...ghosts, [key]: writeChallenge({ ...run, name: '', outfit, route }) }
   }
 
   // ---- 操作 ----
@@ -372,7 +391,8 @@ export class Engine {
     const key = recordKey(start.id, crowd !== 'empty', board), trace = traces[key]
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const rival: Rival | null = trace ? { trace, best: isBest(trace, times[key]) } : null
-    this.resort!.begin(start, board, jumpMode, crowd, fresh, rival)
+    // 輕鬆操控不放影子，風景留給想慢慢滑的人
+    this.resort!.begin(start, board, jumpMode, crowd, fresh, rival, board && this.state.save.shadow ? this.recall(key) : null)
     this.resort!.rider.farthest = farthest
   }
   /** 滑到一半打開或收起大地圖。 */
@@ -432,13 +452,17 @@ export class Engine {
     const { times, traces, farthest } = this.state.save
     const { rider } = this.resort!
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
-    const { start, crowd } = this.freeRide!, id = recordKey(start.id, !!crowd, this.carver?.board.id)
+    const { start, crowd, log } = this.freeRide!, board = this.carver?.board.id ?? null, id = recordKey(start.id, !!crowd, board)
     const result = this.resort!.settle(times[id])
     if (!result) return
     if (this.resort!.lesson) this.saveWith({ taught: true })
     // 留最佳那一趟的分段時間；還沒有的話先留這一趟
     const keep = !result.isBest && traces[id] && isBest(traces[id], times[id])
-    this.saveWith({ times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace } })
+    const course = { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: !!crowd }
+    this.saveWith({
+      times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace },
+      ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board, course, time: result.time, missed: 0, splits: [] }, log.recorder.route),
+    })
   }
 
   // ---- 競速練習 ----
@@ -459,7 +483,7 @@ export class Engine {
   }
   chooseBoard = (board: BoardId) => {
     this.saveWith({ board })
-    if (this.state.screen === 'boards') this.gates!.equip(board, this.fastest)
+    if (this.state.screen === 'boards') this.gates!.equip(board, this.fastest, this.companion)
   }
   /** 從起點出發；滑到一半或滑完時呼叫就是重來一趟。 */
   launch = () => {
@@ -472,7 +496,7 @@ export class Engine {
     const { board, jumpMode } = this.state.save
     this.stage.audio.ambience(0, 0, 0)
     this.stage.spray.clear()
-    this.gates!.lineUp(board, jumpMode, this.fastest, go)
+    this.gates!.lineUp(board, jumpMode, this.fastest, this.companion, go)
     this.measure()
     this.set({ gate: this.gates!.snapshot(), gateResult: null })
   }
@@ -481,10 +505,11 @@ export class Engine {
   /** 用現在這塊雪板滑完過一次。 */
   get practised() { return !!this.fastest }
   /** 用現在這塊雪板在這條賽道的最佳成績。 */
-  private get fastest() {
-    const { board, races } = this.state.save
-    return races[raceKey(this.gates!.track.event.id, board)] ?? null
-  }
+  private get fastest() { return this.state.save.races[this.course] ?? null }
+  /** 這條賽道、這塊雪板的紀錄存在哪裡。 */
+  private get course() { return raceKey(this.gates!.track.event.id, this.state.save.board) }
+  /** 競速練習要一起滑的影子。 */
+  private get companion() { return this.state.save.shadow ? this.recall(this.course) : null }
 
   private advanceGates(gates: GateMode, dt: number) {
     const { rider } = gates, { audio, spray } = this.stage
@@ -494,7 +519,13 @@ export class Engine {
     spray.update(dt)
     rider.ageToasts(dt)
     const result = gates.settle()
-    if (result?.isBest) this.saveWith({ races: { ...this.state.save.races, [raceKey(gates.track.event.id, rider.sim.board.id)]: result.record } })
+    if (result) {
+      const { record, isBest } = result, { races } = this.state.save, { event } = gates.track, board = rider.sim.board.id, key = raceKey(event.id, board)
+      this.saveWith({
+        races: isBest ? { ...races, [key]: record } : races,
+        ghosts: this.withGhost(key, { board, course: { event: event.id }, ...record }, rider.sim.log.recorder.route),
+      })
+    }
     if (this.state.screen !== 'playing') return
     if (gates.over) {
       audio.ambience(0, 0, 0)
@@ -524,6 +555,8 @@ export class Engine {
     this.saveWith({ jumpMode })
   }
   setHud = (hud: HudStyle) => this.saveWith({ hud })
+  /** 下次出發時生效。 */
+  setShadow = (shadow: boolean) => this.saveWith({ shadow })
   /** 下次出發時生效，同一趟的成績才有得比。 */
   setCrowd = (crowd: CrowdLevel) => {
     this.saveWith({ crowd })

@@ -8,6 +8,8 @@ const ACROSS = 760
 /** 畫圖用的邊長，實際大小由 CSS 決定 */
 const SIZE = 268
 const SCALE = SIZE / ACROSS
+/** 影子在小地圖上的顏色，和名牌一樣 */
+const GHOST = '#6a4bd8'
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
 
 const line = (path: readonly (readonly [number, number])[]) => {
@@ -87,6 +89,8 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
       // 路牌上寫的下一個岔路
       c.lineWidth = 12
       if (fork.current) dot(fork.current.x, fork.current.z, 23, '#ffffff', '#14284a')
+      const ghost = engine.ghostSpot
+      if (ghost) dot(ghost.x, ghost.z, 21, GHOST, '#ffffff')
       c.restore()
       c.beginPath()
       c.moveTo(0, -13)

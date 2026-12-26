@@ -1,13 +1,10 @@
-import { BOARDS } from './carve'
 import { SKID, type CarveRide } from './carve-ride'
 import type { Stage } from './rider'
 import { GRAVITY } from './skater'
 import { clamp, damp } from './terrain'
 import type { SkiTrail } from './view/effects'
-import type { RacePose } from './view/skier'
+import { USUAL_LENGTH, type RacePose } from './view/skier'
 
-/** 大迴轉板畫成平常的長度，其他兩塊照真實比例縮放 */
-const USUAL = BOARDS.find((b) => b.id === 'gs')!.length
 /** 刃壓到底時，雪板立起多少（弧度） */
 const TILT = 0.95
 /** 側滑每秒損失這麼多速度時，雪屑和刮雪聲開到最大 */
@@ -37,7 +34,7 @@ export class CarveLook {
   }
 
   pose({ board, slip, tuck }: CarveRide): RacePose {
-    return { length: board.length / USUAL, tilt: this.tilt, lean: this.lean, twist: clamp(slip, -1.1, 1.1) * 0.7, tuck }
+    return { length: board.length / USUAL_LENGTH, tilt: this.tilt, lean: this.lean, twist: clamp(slip, -1.1, 1.1) * 0.7, tuck }
   }
   /** 蹲多低；放鬆站著時是 0.34。 */
   crouch(sim: CarveRide) {

@@ -55,6 +55,10 @@ export interface SaveData {
   board: BoardId
   /** 競速練習的最佳成績，用 raceKey 取得 */
   races: Record<string, RaceRecord>
+  /** 競速時，和自己最快那一趟的影子一起滑 */
+  shadow: boolean
+  /** 有錄到路線的最快一趟，寫成挑戰碼；鍵和 times、races 一樣 */
+  ghosts: Record<string, string>
 }
 
 /** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。競速操控再依雪板分，輕鬆操控的 board 是 null。 */
@@ -70,13 +74,15 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-  handling: 'easy', board: 'gs', races: {},
+  handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {},
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 /** 分段時間一定從 0 開始、越來越大 */
 const isTrace = (v: unknown): v is number[] =>
   Array.isArray(v) && v.length > 2 && v.length < 300 && v[0] === 0 && v.every((t, i) => typeof t === 'number' && Number.isFinite(t) && (!i || t >= v[i - 1]))
+/** 裡面寫了什麼，要用的時候 readChallenge 會仔細檢查 */
+const isCode = (v: unknown): v is string => typeof v === 'string' && v.length < 9000 && /^[\w-]+$/.test(v)
 const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort' || v === 'gates'
 /** 每一門的時間越來越大，最後一項就是成績 */
 function isRecord(v: unknown): v is RaceRecord {
@@ -100,6 +106,7 @@ export function parseSave(raw: string | null): SaveData {
   const races = Object.entries(data.races && typeof data.races === 'object' ? data.races : {}).filter(([, r]) => isRecord(r))
     .map(([key, { time, missed, splits }]) => [key, { time, missed, splits }] as const)
   const traces = Object.entries(data.traces && typeof data.traces === 'object' ? data.traces : {}).filter(([, t]) => isTrace(t))
+  const ghosts = Object.entries(data.ghosts && typeof data.ghosts === 'object' ? data.ghosts : {}).filter(([, code]) => isCode(code))
   // 加入教學以前就玩過的人，不用再從頭教
   const played = count(data.best) + count(data.coins) + times.length + races.length > 0 || owned.length > 1
   return {
@@ -124,6 +131,8 @@ export function parseSave(raw: string | null): SaveData {
     handling: data.handling === 'race' ? 'race' : DEFAULTS.handling,
     board: BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board,
     races: Object.fromEntries(races),
+    shadow: data.shadow !== false,
+    ghosts: Object.fromEntries(ghosts),
   }
 }
 

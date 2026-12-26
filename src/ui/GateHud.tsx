@@ -2,7 +2,7 @@ import type { Engine } from '../game/engine'
 import { MISS_PENALTY } from '../game/gate-ride'
 import type { GateState } from '../game/gate-rider'
 import { stopwatch } from './format'
-import { Toasts } from './Hud'
+import { GhostTag, Toasts } from './Hud'
 import { Coach, Gauge, Grip } from './Instruments'
 
 /** 競速滑行中。coach 是第一次用這塊雪板，出發時提醒怎麼操作。 */
@@ -11,6 +11,7 @@ export function GateHud({ engine, gate, coach }: { engine: Engine; gate: GateSta
   const gap = behind === null ? null : Math.round(behind * 100) / 100
   return (
     <div className="hud ride race">
+      <GhostTag engine={engine} />
       <div className="flash" key={`cut${gate.cut}`} />
       <div className="card timer count">
         <span>旗門</span><b>{gate.passed}<small>／{gate.total}</small></b>

@@ -45,6 +45,8 @@ export interface Pose {
 const FIXED: Partial<Record<Slot, string>> = {
   skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d',
 }
+/** 雪板照這個長度（公分）畫，其他長度再縮放 */
+export const USUAL_LENGTH = 193
 const BONE = 0.36
 const PIVOT = 1.05
 const UP = new THREE.Vector3(0, 1, 0)
@@ -82,6 +84,8 @@ export class SkierView {
   private air = 0
   private sit = 0
   private packScale = 1
+  /** 自己多亮一點，影子才看得清楚 */
+  private glow = 0
   private readonly hip = new THREE.Vector3()
   private readonly knee = new THREE.Vector3()
   private readonly ankle = new THREE.Vector3()
@@ -189,6 +193,23 @@ export class SkierView {
     for (const [shape, g] of Object.entries(this.hats)) g.visible = shape === o.hatShape
   }
 
+  /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
+  haunt() {
+    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })
+    const parts: THREE.Mesh[] = []
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh) parts.push(o) })
+    for (const part of parts) {
+      const under = new THREE.Mesh(part.geometry, depth)
+      under.renderOrder = 20
+      part.renderOrder = 21
+      part.castShadow = part.receiveShadow = false
+      part.add(under)
+    }
+    for (const m of Object.values(this.materials)) m.transparent = true
+    this.glow = 0.3
+  }
+  set opacity(v: number) { for (const m of Object.values(this.materials)) m.opacity = v }
+
   /** 送出包裹後，背上的箱子會重新彈出來。 */
   popPack() { this.packScale = 0 }
 
@@ -196,7 +217,7 @@ export class SkierView {
   packPosition(target: THREE.Vector3) { return this.pack.getWorldPosition(target) }
 
   update(p: Pose, time: number, dt: number, night: number) {
-    for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + night * 0.26
+    for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + this.glow + night * 0.26
     this.root.visible = p.visible
     this.root.position.copy(p.position)
     // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡

@@ -134,6 +134,9 @@ kbd {
 .toast.bad { background: var(--red); }
 .toast.place { background: #fff; color: var(--ink); font-size: 25px; }
 
+/* 影子頭上的名牌 */
+.ghost-tag { position: absolute; top: 0; left: 0; padding: 2px 12px; border-radius: 9px; background: #6a4bd8; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; white-space: nowrap; will-change: transform; }
+
 /* ---- 兩人比賽 ---- */
 .half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
 .half.right { left: 50%; }

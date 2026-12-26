@@ -1,3 +1,4 @@
+import { Recorder } from './ghost'
 import type { Level, Resort } from './resort'
 
 /** 一趟滑行的紀錄：成績單的曲線、和最佳時間比較用的分段時間、最遠的一跳。 */
@@ -30,6 +31,8 @@ export class RideLog {
   farthest: Leap | null = null
   /** 正在跳的這一下，還沒落地 */
   current: Leap | null = null
+  /** 每一刻在哪裡，之後可以重播成影子 */
+  readonly recorder = new Recorder()
 
   private readonly resort: Resort
   private readonly top: number
@@ -40,6 +43,7 @@ export class RideLog {
     this.top = rider.y
     this.last = rider.travelled
     this.mark(rider)
+    this.recorder.add(rider.time, rider.x, rider.z, 0)
   }
 
   private mark(r: Rider) {
@@ -49,11 +53,14 @@ export class RideLog {
   update(r: Rider) {
     if (r.crash <= 0 && r.speed > this.fastest.speed) this.fastest = { speed: r.speed, at: r.travelled }
     while (this.top - r.y >= this.marks.length * MARK_DROP) this.marks.push(r.time)
+    let lift = 0
     if (r.airborne) {
+      lift = r.y - this.resort.heightAt(r.x, r.z)
       this.current ??= { seconds: 0, distance: 0, height: 0, at: r.travelled }
       this.current.distance = r.travelled - this.current.at
-      this.current.height = Math.max(this.current.height, r.y - this.resort.heightAt(r.x, r.z))
+      this.current.height = Math.max(this.current.height, lift)
     }
+    this.recorder.add(r.time, r.x, r.z, lift)
     const moved = r.travelled - this.last
     if (moved < TRACK_GAP) return
     this.last = r.travelled

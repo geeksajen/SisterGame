@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
 import type { BoardId } from './carve'
+import type { Challenge } from './challenge'
 import { GateRide } from './gate-ride'
 import { GateRider, type GateState } from './gate-rider'
 import { layTrack, type RaceEvent, type Track } from './gates'
@@ -7,7 +8,7 @@ import type { ResortMode } from './resort-mode'
 import type { Stage } from './rider'
 import type { RaceRecord } from './save'
 import type { JumpMode } from './skater'
-import { lookOf } from './themes'
+import { lookOf, nightOf } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { GatesView } from './view/gates'
@@ -34,6 +35,7 @@ export class GateMode {
   readonly track: Track
   readonly rider: GateRider
   private readonly place: ResortMode
+  private readonly stage: Stage
   private readonly view: GatesView
   private best: RaceRecord | null = null
   /** 剛滑完那一趟的成績，重新出發後清掉 */
@@ -43,6 +45,7 @@ export class GateMode {
 
   constructor(stage: Stage, place: ResortMode, event: RaceEvent) {
     this.place = place
+    this.stage = stage
     this.track = layTrack(place.resort, event)
     this.view = new GatesView(stage.scene, stage.materials, this.track)
     this.rider = new GateRider(stage, this.track, this.view, new GateRide(this.track, 'gs', 'instant'))
@@ -51,10 +54,11 @@ export class GateMode {
   dispose() {
     this.rider.dispose()
     this.view.dispose()
+    this.stage.ghost.begin(null)
   }
 
-  /** 站上起點。best 是這塊雪板的最佳成績；go 為 true 就直接倒數，否則先等玩家選雪板。 */
-  lineUp(board: BoardId, jumpMode: JumpMode, best: RaceRecord | null, go: boolean) {
+  /** 站上起點。best 是這塊雪板的最佳成績，ghost 是要一起滑的影子；go 為 true 就直接倒數，否則先等玩家選雪板。 */
+  lineUp(board: BoardId, jumpMode: JumpMode, best: RaceRecord | null, ghost: Challenge | null, go: boolean) {
     const ride = new GateRide(this.track, board, jumpMode)
     this.best = best
     this.lastResult = null
@@ -62,23 +66,27 @@ export class GateMode {
     this.cut++
     this.place.lend()
     this.rider.reset(ride, !go)
+    this.stage.ghost.begin(ghost)
     if (go) ride.go()
   }
   /** 還站在起點時換一塊雪板。 */
-  equip(board: BoardId, best: RaceRecord | null) {
+  equip(board: BoardId, best: RaceRecord | null, ghost: Challenge | null) {
     this.rider.sim.equip(board)
     this.best = best
+    this.stage.ghost.begin(ghost)
   }
   go() { this.rider.sim.go() }
 
   /** 前進一幀。 */
   advance(dt: number, time: number) {
-    const { rider } = this
-    rider.sim.update(dt, rider.readInput())
+    const { rider, place } = this, { sim } = rider
+    sim.update(dt, rider.readInput())
     rider.jumpTapped = false
     rider.handleEvents()
-    rider.animate(dt, time, lookOf(this.place.sky))
-    if (rider.sim.finished) this.rest += dt
+    rider.animate(dt, time, lookOf(place.sky))
+    // 影子和自己同時出發，自己到終點以後也繼續滑完
+    if (!sim.waiting && !sim.countdown) this.stage.ghost.update(dt, time, place.resort, sim, nightOf(lookOf(place.sky)))
+    if (sim.finished) this.rest += dt
   }
 
   /** 過終點後看夠了，可以顯示成績。 */
