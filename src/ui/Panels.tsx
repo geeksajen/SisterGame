@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Engine, RaceResult, Result } from '../game/engine'
-import type { RideResult } from '../game/resort-mode'
 import type { SaveData } from '../game/save'
 import { Controls } from './Controls'
-import { clock, number } from './format'
+import { number } from './format'
 import { Settings } from './Settings'
 
 /** 跳躍鍵剛好也是按鈕的確認鍵，等手離開後才讓按鈕可以用，免得一結束立刻又開始。 */
@@ -18,7 +17,8 @@ function useReady() {
   return { first, ready }
 }
 
-export function PausePanel({ engine, save }: { engine: Engine; save: SaveData }) {
+/** onLift 代表正在坐纜車，沒有滑道可以回。 */
+export function PausePanel({ engine, save, onLift }: { engine: Engine; save: SaveData; onLift: boolean }) {
   const [settings, setSettings] = useState(false)
   if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
   return (
@@ -29,7 +29,7 @@ export function PausePanel({ engine, save }: { engine: Engine; save: SaveData })
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>繼續滑</button>
           <button onClick={() => setSettings(true)}>設定</button>
-          {save.mode === 'resort' && <button onClick={engine.backToRun}>回到滑道</button>}
+          {save.mode === 'resort' && !onLift && <button onClick={engine.backToRun}>回到滑道</button>}
           {save.mode === 'resort' && <button onClick={engine.openMap}>換個起點</button>}
           <button onClick={engine.toMenu}>{save.mode === 'duo' ? '結束比賽' : save.mode === 'resort' ? '回主畫面' : '結束這趟'}</button>
         </div>
@@ -93,32 +93,6 @@ export function RaceResultPanel({ engine, result }: { engine: Engine; result: Ra
         <p className="note">兩個人撿到的金幣都存進更衣室了</p>
         <div className="actions">
           <button ref={first} className="primary" disabled={!ready} onClick={engine.start}>再比一場</button>
-          <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function RideResultPanel({ engine, result }: { engine: Engine; result: RideResult }) {
-  const { first, ready } = useReady()
-  const rows: [string, string][] = [
-    ['最高時速', `${result.topSpeed} 公里`],
-    ['滑行距離', `${number(result.distance)} 公尺`],
-    ['下降高度', `${number(result.drop)} 公尺`],
-    ['空中特技', `${result.tricks} 圈`],
-  ]
-  return (
-    <div className="veil result">
-      <div className="panel" role="dialog" aria-label="滑行成績" onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
-        <h2>{result.isBest ? '最佳時間！' : '抵達山腳'}</h2>
-        <p className="total">{clock(result.time)}</p>
-        <p className="best">從{result.start}出發{result.isBest ? '' : `，最佳時間 ${clock(result.best)}`}</p>
-        <dl className="stats">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        {result.runs.length > 0 && <p className="route">滑過：{result.runs.join('、')}</p>}
-        <div className="actions">
-          <button ref={first} className="primary" disabled={!ready} onClick={engine.openMap}>選下一個起點</button>
-          <button disabled={!ready} onClick={engine.ride}>同一個起點再滑</button>
           <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
         </div>
       </div>

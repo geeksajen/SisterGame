@@ -1,11 +1,16 @@
 import { useEffect } from 'react'
 import type { Engine } from '../game/engine'
-import type { SaveData } from '../game/save'
+import type { HudStyle, SaveData } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
 const JUMPS: { id: JumpMode; name: string; detail: string }[] = [
   { id: 'instant', name: '立即跳', detail: '按下跳躍鍵馬上跳，按住跳更高。空中輕按左右可調整落點，按住才轉體。' },
   { id: 'charge', name: '蓄力跳', detail: '按住跳躍鍵蓄力，放開才跳，蓄越久跳越高。空中按左右就會轉體。' },
+]
+
+const HUDS: { id: HudStyle; name: string; detail: string }[] = [
+  { id: 'simple', name: '簡潔', detail: '時速、加速、路牌、時間和小地圖。' },
+  { id: 'pro', name: '專業', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。' },
 ]
 
 export function Settings({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
@@ -34,6 +39,16 @@ export function Settings({ engine, save, onClose }: { engine: Engine; save: Save
               />
               <b>{j.name}</b>
               <small>{j.detail}</small>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>苗場的滑行畫面</legend>
+          {HUDS.map((h) => (
+            <label key={h.id} className="choice">
+              <input type="radio" name="hud" value={h.id} checked={save.hud === h.id} onChange={() => engine.setHud(h.id)} />
+              <b>{h.name}</b>
+              <small>{h.detail}</small>
             </label>
           ))}
         </fieldset>

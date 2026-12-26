@@ -2,6 +2,7 @@ import { useEffect, useRef, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import type { SaveData } from '../game/save'
 import type { ThemeId } from '../game/themes'
+import { LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 
 const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
@@ -61,6 +62,11 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
       <section className="chooser" ref={panel}>
         <h1>{place.name}</h1>
         <p>從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。</p>
+        <ul className="key">
+          {(['easy', 'intermediate', 'advanced'] as const).map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
+          <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
+          <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
+        </ul>
         <fieldset className="starts">
           <legend>起點</legend>
           {place.starts.map((s, i) => (

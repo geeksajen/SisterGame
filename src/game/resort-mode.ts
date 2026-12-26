@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { Ascent } from './ascent'
 import { FreeRide } from './freeride'
-import { MountainRider } from './mountain-rider'
-import type { Resort, Start } from './resort'
+import { boardingOf, MountainRider, type RideState, type Rival } from './mountain-rider'
+import type { Level, Resort, Start } from './resort'
+import type { Leap, Spot } from './ride-log'
 import type { Stage } from './rider'
 import type { JumpMode } from './skater'
 import { clamp } from './terrain'
@@ -19,9 +21,20 @@ export interface RideResult {
   /** 時速（公里） */
   topSpeed: number
   distance: number
-  drop: number
   runs: string[]
   tricks: number
+  /** 平均時速（公里） */
+  average: number
+  /** 沿路的海拔與速度 */
+  track: readonly Spot[]
+  topSpeedAt: number
+  /** 最陡的地方（度） */
+  steepest: { degrees: number; at: number }
+  farthest: Leap | null
+  /** 在每種難度上滑了幾公尺 */
+  share: Readonly<Record<Level | 'off', number>>
+  /** 分段時間，最後一項是抵達終點的時間 */
+  trace: number[]
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -30,11 +43,17 @@ const MAP_TILT = 0.58
 const MAP_MARGIN = 44
 const TURN_LIMIT = 1.15
 
-/** 真實雪場：立體地圖選起點，然後自由滑到山腳。 */
+/** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
 export class ResortMode {
   readonly resort: Resort
   readonly rider: MountainRider
   sky: ThemeId
+  /** 正在坐的纜車；在滑雪時為 null */
+  ascent: Ascent | null = null
+  private lastResult: RideResult | null = null
+  private cut = 0
+  /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
+  private jumped = false
   private readonly view: MountainView
   private readonly camera = new THREE.PerspectiveCamera(32, 1, 20, 16000)
   /** 地圖轉到哪個角度，0 是從山腳正面看 */
@@ -67,35 +86,98 @@ export class ResortMode {
     this.rider.hide()
   }
 
-  begin(start: Start, jumpMode: JumpMode) {
+  /** rival 是拿來比較快慢的一趟。 */
+  begin(start: Start, jumpMode: JumpMode, rival: Rival | null = null) {
     this.view.visible = true
     this.view.mapped = false
-    this.rider.reset(new FreeRide(this.resort, start, jumpMode))
-    this.view.focus(this.rider.sim, true)
+    this.ascent = this.lastResult = null
+    this.rider.reset(new FreeRide(this.resort, start, jumpMode), rival)
+    this.jump()
+  }
+
+  /** 滑到一半打開或收起大地圖；滑道線只在地圖上顯示。 */
+  unfold(open: boolean) {
+    this.view.mapped = open
+    if (open) this.turn = this.turnTo = 0
+  }
+
+  /** 坐上旁邊的纜車。 */
+  board() {
+    const { dock } = this.rider.sim
+    if (this.ascent || !dock) return false
+    this.ascent = new Ascent(dock)
+    this.rider.board()
+    this.jump()
+    return true
+  }
+
+  /** 前進一幀；纜車到站時回傳要從哪裡接著滑。 */
+  advance(dt: number, time: number): Start | null {
+    const { rider, ascent } = this
+    const look = lookOf(this.sky)
+    if (!ascent) {
+      rider.sim.update(dt, rider.readInput())
+      rider.jumpTapped = false
+      rider.handleEvents()
+      rider.animate(dt, time, look)
+      return null
+    }
+    const { shot } = ascent
+    ascent.update(dt)
+    if (rider.jumpTapped) ascent.skip()
+    rider.jumpTapped = false
+    if (ascent.done) return ascent.dock.start
+    if (ascent.shot !== shot) this.jump()
+    rider.animateAscent(ascent, dt, time, look)
+    return null
+  }
+
+  /** 畫面跳接到新的地方。 */
+  private jump() {
+    this.cut++
+    this.jumped = true
+    this.rider.toastsChanged = true
+  }
+
+  /** 玩家在哪裡、面向哪邊，給小地圖用。 */
+  get whereabouts() { return this.ascent?.car ?? this.rider.sim }
+
+  snapshot(): RideState {
+    const { ascent } = this
+    const state = this.rider.snapshot()
+    return {
+      ...state, cut: this.cut, result: this.lastResult,
+      altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
+      ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
+    }
   }
 
   /** 拖曳地圖時左右轉動。 */
   turnMap(amount: number) { this.turnTo = clamp(this.turnTo + amount, -TURN_LIMIT, TURN_LIMIT) }
 
-  /** 某個起點在地圖畫面上的位置，單位是像素。 */
-  project(start: Start) {
-    this.at.set(start.x, this.resort.heightAt(start.x, start.z) + 12, start.z).project(this.camera)
+  /** 雪地上某個位置在地圖畫面上的哪裡，單位是像素。 */
+  project({ x, z }: { x: number; z: number }) {
+    this.at.set(x, this.resort.heightAt(x, z) + 12, z).project(this.camera)
     return { x: ((this.at.x + 1) / 2) * innerWidth, y: ((1 - this.at.y) / 2) * innerHeight }
   }
 
-  /** 一趟的成績；best 是這個起點之前的最佳時間。 */
-  result(best: number | undefined): RideResult {
+  /** 剛過終點線時結算一次；best 是這個起點之前的最佳時間。 */
+  settle(best: number | undefined): RideResult | null {
     const { sim } = this.rider
-    const time = sim.finishTime ?? sim.time
-    return {
+    if (sim.finishTime === null || this.lastResult) return null
+    const time = sim.finishTime, { log } = sim
+    this.lastResult = {
       startId: sim.start.id, start: sim.start.name, time, best: Math.min(best ?? Infinity, time), isBest: best === undefined || time < best,
-      topSpeed: Math.round(sim.topSpeed * 3.6), distance: Math.round(sim.travelled), drop: sim.start.drop,
-      runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks,
+      topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
+      runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
+      steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
+      farthest: log.farthest, share: log.share, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
+    return this.lastResult
   }
 
-  /** cover 是面板在左邊和下面佔掉的像素，整座山會放進剩下的空間。 */
-  drawMap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number, dt: number, cover: { left: number; bottom: number }) {
+  /** cover 是面板在左右和下面佔掉的像素，整座山會放進剩下的空間。 */
+  drawMap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number, dt: number, cover: { left: number; right: number; bottom: number }) {
     this.turn += (this.turnTo - this.turn) * (1 - Math.exp(-10 * dt))
     const { camera } = this
     camera.aspect = innerWidth / Math.max(1, innerHeight)
@@ -103,9 +185,9 @@ export class ResortMode {
     const outward = new THREE.Vector3(Math.cos(this.turn), MAP_TILT, Math.sin(this.turn)).normalize()
     camera.position.copy(this.at).add(outward)
     camera.lookAt(this.at)
-    const back = this.fit(innerWidth - cover.left, innerHeight - cover.bottom)
+    const back = this.fit(innerWidth - cover.left - cover.right, innerHeight - cover.bottom)
     camera.position.copy(this.at).addScaledVector(outward, back)
-    camera.setViewOffset(innerWidth, innerHeight, -cover.left / 2, cover.bottom / 2, innerWidth, innerHeight)
+    camera.setViewOffset(innerWidth, innerHeight, (cover.right - cover.left) / 2, cover.bottom / 2, innerWidth, innerHeight)
     atmosphere.haze = back * 0.95
     this.paint(renderer, scene, atmosphere, camera, this.at, time)
   }
@@ -122,17 +204,18 @@ export class ResortMode {
   }
 
   drawRide(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, time: number) {
-    const { sim, camera } = this.rider
+    const { camera } = this.rider, me = this.whereabouts
     this.rider.setAspect(innerWidth / Math.max(1, innerHeight))
-    this.view.focus(sim)
+    this.view.focus(me, this.jumped)
+    this.jumped = false
     atmosphere.haze = 260
     snowfall.update(time, camera, renderer.domElement.height)
-    this.paint(renderer, scene, atmosphere, camera, this.at.set(sim.x, sim.y, sim.z), time)
+    this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time)
   }
 
   private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number) {
     atmosphere.update(lookOf(this.sky), focus, camera, time)
-    this.view.update(time, atmosphere.lamps)
+    this.view.update(time, atmosphere.lamps, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
     renderer.setViewport(0, 0, innerWidth, innerHeight)
     renderer.setScissorTest(false)
     renderer.render(scene, camera)

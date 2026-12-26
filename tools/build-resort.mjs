@@ -108,6 +108,26 @@ for (const run of [...runs]) {
   console.log(`補上連接道：${run.name} → ${best.r.name || '無名'}，${Math.round(best.gap)} 公尺`)
 }
 
+// ---- 纜車 ----
+const lifts = osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway)).map((w) => {
+  const own = lookup(config.lifts, w.tags.name)
+  let path = w.geometry.map(toLocal)
+  // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
+  const whole = path.every(inside)
+  if (whole && heightAt(...path[0]) > heightAt(...path.at(-1))) path.reverse()
+  path = resample(path, 20).filter(inside)
+  return { name: own.name ?? w.tags.name ?? '', ja: w.tags.name ?? '', kind: w.tags.aerialway === 'gondola' ? 'gondola' : 'chair', whole, path: resample(path, 1e6) }
+}).filter((l) => l.path.length > 1 && length(l.path) > 100)
+
+// 地圖上沒有滑道接到的纜車站，從最近的滑道補一條聯絡道
+for (const link of config.links ?? []) {
+  const lift = lifts.find((l) => l.ja === link.lift), from = runs.find((r) => r.ja === link.from)
+  if (!lift || !from) throw new Error(`找不到聯絡道的兩端：${link.name}`)
+  const to = lift.path[0]
+  const start = from.path.slice(1, -1).reduce((a, b) => (Math.hypot(a[0] - to[0], a[1] - to[1]) < Math.hypot(b[0] - to[0], b[1] - to[1]) ? a : b))
+  runs.push({ name: link.name, ja: '', level: link.level, width: 10, path: resample([start, to], 10) })
+}
+
 // ---- 高度：滑道範圍內抹平小起伏，像壓雪車整理過 ----
 const cols = (halfX * 2) / CELL + 1, rows = (halfZ * 2) / CELL + 1
 const raw = new Float64Array(cols * rows)
@@ -162,17 +182,7 @@ if (farValues.some((v) => !Number.isFinite(v))) throw new Error('遠景有缺少
 const lowest = (values) => values.reduce((a, b) => Math.min(a, b), Infinity)
 const base = Math.floor(Math.min(lowest(groomed), lowest(farValues)))
 
-// ---- 纜車與起點 ----
-const lifts = osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway)).map((w) => {
-  const own = lookup(config.lifts, w.tags.name)
-  let path = w.geometry.map(toLocal)
-  // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
-  const whole = path.every(inside)
-  if (whole && heightAt(...path[0]) > heightAt(...path.at(-1))) path.reverse()
-  path = resample(path, 20).filter(inside)
-  return { name: own.name ?? w.tags.name ?? '', ja: w.tags.name ?? '', kind: w.tags.aerialway === 'gondola' ? 'gondola' : 'chair', whole, path: resample(path, 1e6) }
-}).filter((l) => l.path.length > 1 && length(l.path) > 100)
-
+// ---- 起點 ----
 const nearest = (x, z) => {
   let best = { gap: Infinity, run: 0, index: 0 }
   runs.forEach((r, run) => r.path.forEach((p, index) => {

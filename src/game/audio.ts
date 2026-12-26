@@ -125,6 +125,9 @@ export class GameAudio {
   caught() { this.thud(500, 2.2, 1.6) }
   tick() { this.tone(520, 0, 0.18, 0.2) }
   go() { this.tone(1040, 0, 0.5, 0.22) }
+  /** 上車、到站的鈴聲 */
+  board() { [659, 523].forEach((f, i) => this.tone(f, i * 0.22, 0.7, 0.16, 'sine')) }
+  arrive() { [523, 659, 784].forEach((f, i) => this.tone(f, i * 0.16, 0.6, 0.16, 'sine')) }
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
 }

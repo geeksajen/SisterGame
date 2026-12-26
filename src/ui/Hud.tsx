@@ -12,6 +12,7 @@ export function Toasts({ toasts }: { toasts: Toast[] }) {
         <div key={t.id} className={`toast ${t.tone}`}>
           {t.text}
           {t.points !== undefined && <b>+{number(t.points)}</b>}
+          {t.badge && <em>{t.badge}</em>}
         </div>
       ))}
     </div>

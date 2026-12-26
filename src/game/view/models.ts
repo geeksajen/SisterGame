@@ -225,15 +225,32 @@ export function ropeGeometry(a: Vec3, b: Vec3) {
   const g = painted(new THREE.BoxGeometry(0.09, 0.09, from.distanceTo(to)), '#33415e')
   return g.applyMatrix4(new THREE.Matrix4().lookAt(from, to, new THREE.Vector3(0, 1, 0)).setPosition(from.lerp(to, 0.5)))
 }
-/** 車廂與吊椅，原點在纜繩上。 */
+/** 車廂與吊椅，原點在纜繩上，前方是 -z。車廂四面開窗，看得到坐在裡面的人。 */
 export const gondolaGeometry = () => merged([
-  painted(box(0.12, 1.3, 0.12), '#46587a', { at: [0, -0.6, 0] }),
-  painted(box(1.9, 1.7, 2.2), '#e8402f', { at: [0, -2.1, 0] }),
-  painted(box(1.94, 0.75, 2.24), '#bfe3f7', { at: [0, -1.85, 0] }),
-  painted(box(2, 0.2, 2.3), '#ffffff', { at: [0, -1.18, 0] }),
+  painted(box(0.14, 1.3, 0.14), '#46587a', { at: [0, -0.6, 0] }),
+  painted(box(2.5, 0.24, 2.9), '#ffffff', { at: [0, -1.25, 0] }),
+  painted(box(2.4, 0.18, 2.8), '#b8301f', { at: [0, -3.95, 0] }),
+  ...[-1, 1].flatMap((s) => [
+    painted(box(0.1, 1.05, 2.8), '#e8402f', { at: [s * 1.17, -3.4, 0] }),
+    painted(box(2.4, 1.05, 0.1), '#e8402f', { at: [0, -3.4, s * 1.37] }),
+    ...[-1, 1].map((e) => painted(box(0.16, 1.6, 0.16), '#ffffff', { at: [s * 1.12, -2.1, e * 1.32] })),
+  ]),
 ])
 export const chairGeometry = () => merged([
-  painted(box(0.09, 2.1, 0.09), '#46587a', { at: [0, -1, 0] }),
-  painted(box(1.5, 0.12, 0.55), '#2f6fb0', { at: [0, -2.1, -0.15] }),
-  painted(box(1.5, 0.62, 0.1), '#2f6fb0', { at: [0, -1.78, 0.15] }),
+  painted(box(0.1, 1.5, 0.1), '#46587a', { at: [0, -0.7, 0.42] }),
+  painted(box(2.5, 0.1, 0.1), '#46587a', { at: [0, -1.4, 0.42] }),
+  ...[-1.2, 1.2].map((x) => painted(box(0.1, 1.7, 0.1), '#46587a', { at: [x, -2.2, 0.42] })),
+  painted(box(2.4, 0.14, 0.75), '#2f6fb0', { at: [0, -3, 0.05] }),
+  painted(box(2.4, 0.8, 0.12), '#2f6fb0', { at: [0, -2.55, 0.42] }),
+])
+/** 搭車處的門：兩根柱子撐著站名牌，牌面朝 ±z。白色部分會乘上纜車種類的顏色。 */
+export const dockGateGeometry = () => merged([
+  ...[-3.1, 3.1].map((x) => painted(box(0.36, 5.6, 0.36), '#ffffff', { at: [x, 2.4, 0] })),
+  painted(box(7.2, 0.36, 0.5), '#ffffff', { at: [0, 5.3, 0] }),
+  painted(box(5.1, 2.05, 0.22), '#54382f', { at: [0, 4.1, 0] }),
+])
+/** 飄在搭車處上方、往下指的箭頭。 */
+export const arrowGeometry = () => merged([
+  placed(new THREE.ConeGeometry(1.15, 1.7, 4), { turn: [Math.PI, 0, 0] }),
+  placed(new THREE.BoxGeometry(0.8, 1.3, 0.8), { at: [0, 1.4, 0], turn: [0, Math.PI / 4, 0] }),
 ])

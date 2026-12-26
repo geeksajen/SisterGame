@@ -6,7 +6,7 @@ import type { Materials } from './view/atmosphere'
 import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
 import { SkierView } from './view/skier'
 
-export interface Toast { id: number; text: string; points?: number; tone: 'good' | 'trick' | 'bad' | 'place' }
+export interface Toast { id: number; text: string; points?: number; badge?: string; tone: 'good' | 'trick' | 'bad' | 'place' }
 
 export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'look'
 
@@ -32,7 +32,8 @@ export abstract class Rider {
   protected readonly stage: Stage
   protected readonly trail: SkiTrail
   protected toasts: Toast[] = []
-  private readonly toastAges = new Map<number, number>()
+  /** 每個提示還要顯示幾秒 */
+  private readonly toastLeft = new Map<number, number>()
   protected color = ''
 
   protected shake = 0
@@ -53,7 +54,7 @@ export abstract class Rider {
     this.trail.clear()
     this.release()
     this.toasts = []
-    this.toastAges.clear()
+    this.toastLeft.clear()
   }
 
   wear(outfit: Outfit) {
@@ -73,16 +74,16 @@ export abstract class Rider {
     }
   }
 
-  protected toast(text: string, tone: Toast['tone'], points?: number) {
+  protected toast(text: string, tone: Toast['tone'], points?: number, badge?: string, life = TOAST_LIFE) {
     const id = ++toastId
-    this.toastAges.set(id, 0)
-    this.toasts = [...this.toasts.slice(-2), { id, text, tone, points }]
+    this.toastLeft.set(id, life)
+    this.toasts = [...this.toasts.slice(-2), { id, text, tone, points, badge }]
     this.toastsChanged = true
   }
   ageToasts(dt: number) {
     if (!this.toasts.length) return
-    for (const t of this.toasts) this.toastAges.set(t.id, (this.toastAges.get(t.id) ?? 0) + dt)
-    const alive = this.toasts.filter((t) => this.toastAges.get(t.id)! < TOAST_LIFE)
+    for (const t of this.toasts) this.toastLeft.set(t.id, this.toastLeft.get(t.id)! - dt)
+    const alive = this.toasts.filter((t) => this.toastLeft.get(t.id)! > 0)
     if (alive.length === this.toasts.length) return
     this.toasts = alive
     this.toastsChanged = true

@@ -1,105 +1,102 @@
-import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
-import type { Level, Resort } from '../game/resort'
-import { LEVEL_COLORS } from '../game/view/mountain'
+import type { HudStyle } from '../game/save'
+import { LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, Toasts } from './Hud'
+import { Ahead, Gauge, Slope, Tape } from './Instruments'
+import { Minimap } from './Minimap'
+import { RideReport } from './RideReport'
 
-/** 小地圖的邊長（像素）與每公尺幾像素 */
-const SIZE = 190
-const SCALE = 0.3
-const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
+const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
 
-const line = (path: readonly (readonly [number, number])[]) => {
-  const p = new Path2D()
-  path.forEach(([x, z], i) => (i ? p.lineTo(x, z) : p.moveTo(x, z)))
-  return p
-}
-function drawMap(resort: Resort) {
-  const runs = LEVELS.map((level) => {
-    const all = new Path2D()
-    for (const r of resort.runs) if (r.level === level) all.addPath(line(r.path))
-    return { all, color: LEVEL_COLORS[level] }
-  })
-  return { runs, finish: line(resort.finish) }
-}
-
-/** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。 */
-function Minimap({ engine }: { engine: Engine }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const el = canvas.current!, c = el.getContext('2d')!
-    const ratio = Math.min(devicePixelRatio, 2)
-    el.width = el.height = SIZE * ratio
-    const { runs, finish } = drawMap(engine.place!)
-    let id = 0
-    const paint = () => {
-      id = requestAnimationFrame(paint)
-      const me = engine.freeRide
-      if (!me) return
-      c.setTransform(ratio, 0, 0, ratio, 0, 0)
-      c.fillStyle = '#eef4fd'
-      c.fillRect(0, 0, SIZE, SIZE)
-      // 自己放在偏下方，多看一點前面的路
-      c.translate(SIZE / 2, SIZE * 0.64)
-      c.save()
-      c.scale(SCALE, SCALE)
-      c.rotate(-me.heading)
-      c.translate(-me.x, -me.z)
-      c.lineCap = c.lineJoin = 'round'
-      c.strokeStyle = '#ffffff'
-      c.lineWidth = 34
-      for (const r of runs) c.stroke(r.all)
-      c.lineWidth = 16
-      for (const r of runs) {
-        c.strokeStyle = r.color
-        c.stroke(r.all)
-      }
-      c.strokeStyle = '#ffb400'
-      c.lineWidth = 20
-      c.stroke(finish)
-      c.restore()
-      c.beginPath()
-      c.moveTo(0, -11)
-      c.lineTo(8, 9)
-      c.lineTo(0, 5)
-      c.lineTo(-8, 9)
-      c.closePath()
-      c.fillStyle = '#ffc531'
-      c.strokeStyle = '#14284a'
-      c.lineWidth = 3
-      c.stroke()
-      c.fill()
-    }
-    paint()
-    return () => cancelAnimationFrame(id)
-  }, [engine])
-  return <canvas ref={canvas} className="minimap" style={{ width: SIZE, height: SIZE }} aria-label="附近的滑道" role="img" />
-}
-
-export function ResortHud({ engine, ride }: { engine: Engine; ride: RideState }) {
+/** 路牌：正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
+function Sign({ ride, next }: { ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
   return (
-    <div className="hud">
-      <div className="card speed">
-        <b>{ride.speed}</b><span>公里／時</span>
-        <span className="sub">海拔 {number(ride.altitude)} 公尺</span>
-      </div>
-      {ride.run && !ride.finished && (
-        <div className={`card here ${ride.run.level}`}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>
-      )}
-      <div className="card timer"><span>時間</span><b>{clock(ride.elapsed)}</b></div>
-      <Toasts toasts={ride.toasts} />
-      {ride.hint && !ride.finished && (
-        <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '離滑道有點遠了'}按 <kbd>R</kbd> 回到滑道</div>
-      )}
-      {ride.finished ? <div className="shout arrived">抵達山腳！</div> : (
-        <div className={`card boost ${ride.boosting ? 'active' : ''}`}>
-          <span>加速 <kbd>↑</kbd></span>
-          <Bar fill={ride.boost} />
+    <div className="sign">
+      {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
+      {next && (
+        <div className={`next ${next.run?.level ?? 'goal'}`}>
+          <b>{ARROWS[next.side]}</b>{next.run?.name ?? '終點'}{next.run && <small>{LEVEL_NAMES[next.run.level]}</small>}
+          <span>{Math.max(10, Math.round(next.far / 10) * 10)} 公尺</span>
         </div>
       )}
-      <Minimap engine={engine} />
+    </div>
+  )
+}
+
+/** 時間，以及和最佳紀錄（或上一趟）差多少。 */
+function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
+  const { result, split } = ride
+  let note: { text: string; tone: string } | null = null
+  if (result) note = result.isBest ? { text: '最佳時間！', tone: 'faster' } : { text: `最佳 ${clock(result.best)}`, tone: '' }
+  else if (compare && split) {
+    const gap = Math.round(split.seconds * 10) / 10, rival = split.best ? '最佳' : '上次'
+    note = gap === 0 ? { text: `和${rival}一樣快`, tone: '' }
+      : gap < 0 ? { text: `比${rival}快 ${(-gap).toFixed(1)} 秒`, tone: 'faster' } : { text: `比${rival}慢 ${gap.toFixed(1)} 秒`, tone: 'slower' }
+  }
+  return (
+    <div className="card timer">
+      <span>時間</span><b>{clock(ride.elapsed)}</b>
+      {note && <em className={note.tone}>{note.text}</em>}
+    </div>
+  )
+}
+
+/** 坐在纜車上：看成績單和風景。 */
+function LiftHud({ ride, ascent }: { ride: RideState; ascent: NonNullable<RideState['ascent']> }) {
+  return (
+    <>
+      <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往上 {ascent.rise} 公尺</small></div></div>
+      <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
+      {ride.result && <RideReport result={ride.result} />}
+      <div className="card boost">
+        <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到山上</span></span>
+        <Bar fill={ascent.progress} />
+      </div>
+    </>
+  )
+}
+
+/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較。 */
+function SkiHud({ engine, ride, pro }: { engine: Engine; ride: RideState; pro: boolean }) {
+  const { dock, air } = ride
+  return (
+    <>
+      <Sign ride={ride} next={ride.ahead.junctions[0]} />
+      <Timer ride={ride} compare={pro} />
+      <Gauge ride={ride} pro={pro} />
+      {pro && <Tape altitude={ride.altitude} drop={ride.drop} />}
+      {pro && <Slope degrees={ride.slope} />}
+      {/* 山腳要看的是搭車的提示，不再需要前方路況 */}
+      {pro && !ride.finished && !dock && <Ahead ahead={ride.ahead} />}
+      {pro && air && (
+        <div className="panel-dark air" aria-hidden="true">
+          <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>
+          <b>{air.seconds.toFixed(1)}<small>秒</small></b><span>騰空時間</span>
+        </div>
+      )}
+      <Toasts toasts={ride.toasts} />
+      {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
+      {dock ? (
+        <button className="card tip board" onClick={engine.board} style={{ background: LIFT_COLORS[dock.kind] }}>
+          <kbd>Enter</kbd> 搭{dock.name}上山
+        </button>
+      ) : ride.hint ? (
+        <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>
+      ) : ride.finished && !ride.cheering && <div className="card tip">滑到箭頭下面搭纜車，或放開方向鍵自動滑過去</div>}
+    </>
+  )
+}
+
+export function ResortHud({ engine, ride, style }: { engine: Engine; ride: RideState; style: HudStyle }) {
+  const { ascent } = ride
+  return (
+    <div className="hud ride">
+      {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉 */}
+      <div className="flash" key={ride.cut} />
+      {ascent ? <LiftHud ride={ride} ascent={ascent} /> : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} />}
+      <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />
     </div>
   )
 }

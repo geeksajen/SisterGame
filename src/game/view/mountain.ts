@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
+import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Materials } from './atmosphere'
 import * as models from './models'
@@ -7,6 +7,9 @@ import { signTexture, windowTexture } from './signs'
 
 /** 滑道難度的顏色，和真實雪場的標示相同。 */
 export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermediate: '#dc3a2c', advanced: '#1f2738' }
+
+/** 立體地圖上纜車線的顏色，避開滑道難度用的綠、紅、黑。 */
+export const LIFT_COLORS: Record<Lift['kind'], string> = { gondola: '#8a3fd1', chair: '#1f78e0' }
 
 /** 整座山切成大塊；玩家附近的大塊再細分成小塊，細節才夠。 */
 const BIG = 320
@@ -22,7 +25,7 @@ const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[] }
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
-interface Line { lift: Lift; reach: number[]; length: number; mesh: THREE.InstancedMesh; first: number; count: number; gap: number }
+interface Line { lift: Lift; mesh: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number }
 
 const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], WOODS = [0.56, 0.69, 0.75], FAR_WOODS = [0.45, 0.6, 0.64], ROCK = [0.62, 0.67, 0.78]
 const blend = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t))
@@ -38,8 +41,11 @@ export class MountainView {
   private readonly mat: Materials
   private readonly blocks: Block[] = []
   private readonly lines: Line[] = []
-  /** 立體地圖上的滑道線，滑行時不顯示 */
+  /** 立體地圖上的滑道線與纜車線，滑行時不顯示 */
   private readonly routes = new THREE.Group()
+  /** 搭車處上方的箭頭，會上下飄動 */
+  private readonly arrows: THREE.Mesh[] = []
+  private lastTime = 0
   private readonly walls: THREE.MeshStandardMaterial
   private readonly geo = {
     tree: models.treeGeometry(),
@@ -58,14 +64,15 @@ export class MountainView {
         this.blocks.push({ x, z, far, parts: new Map(), split: false })
       }
     }
-    this.root.add(this.backdrop(), this.poles(), this.routes, ...this.town(), ...this.finishLine(), ...this.stations())
+    this.root.add(this.backdrop(), this.poles(), this.routes, ...this.town(), ...this.finishLine(), ...this.stations(), ...this.gates())
     for (const run of resort.runs) this.addRun(run)
     this.addLifts()
+    this.addLiftRoutes()
     scene.add(this.root)
   }
 
   set visible(v: boolean) { this.root.visible = v }
-  /** 立體地圖才顯示滑道線。 */
+  /** 立體地圖才顯示滑道線與纜車線。 */
   set mapped(v: boolean) { this.routes.visible = v }
 
   /** 依玩家位置調整細節。all 為 true 時一次做完，出發前使用；平常每次只做一塊，避免卡頓。 */
@@ -101,24 +108,25 @@ export class MountainView {
     }
   }
 
-  /** 移動纜車、調整窗光。 */
-  update(time: number, lamps: number) {
+  /** 移動纜車、調整窗光。ride 是玩家正在搭的纜車，整條線配合玩家的位置移動。 */
+  update(time: number, lamps: number, ride?: { lift: Lift; along: number } | null) {
+    const dt = clamp(time - this.lastTime, 0, 0.1)
+    this.lastTime = time
     this.walls.emissiveIntensity = lamps * 0.9
+    this.arrows.forEach((a, i) => {
+      a.position.y = a.userData.y + Math.sin(time * 2.6 + i) * 0.55
+      a.rotation.y = time * 1.4
+    })
     const { dummy } = this
     for (const l of this.lines) {
-      const pace = l.lift.kind === 'gondola' ? 6 : 4
+      const { length } = l.lift
+      if (l.lift === ride?.lift) l.phase = ride.along
+      else l.phase = (l.phase + (l.lift.kind === 'gondola' ? 6 : 4) * dt) % (length * 2)
       for (let i = 0; i < l.count; i++) {
-        const s = (i * l.gap + time * pace) % (l.length * 2)
-        const up = s < l.length
-        const at = up ? s : l.length * 2 - s
-        let n = 1
-        while (n < l.reach.length - 1 && l.reach[n] < at) n++
-        const a = l.lift.supports[n - 1], b = l.lift.supports[n]
-        const t = (at - l.reach[n - 1]) / Math.max(0.01, l.reach[n] - l.reach[n - 1])
-        const heading = Math.atan2(b.x - a.x, -(b.z - a.z))
-        const side = up ? 1.9 : -1.9
-        dummy.position.set(lerp(a.x, b.x, t) + Math.cos(heading) * side, lerp(a.y, b.y, t), lerp(a.z, b.z, t) + Math.sin(heading) * side)
-        dummy.rotation.set(0, -heading + (up ? 0 : Math.PI), 0)
+        const s = (i * l.gap + l.phase) % (length * 2), up = s < length
+        const p = onLift(l.lift, up ? s : length * 2 - s, up ? ROPE_SIDE : -ROPE_SIDE)
+        dummy.position.set(p.x, p.y, p.z)
+        dummy.rotation.set(0, -p.heading + (up ? 0 : Math.PI), 0)
         dummy.scale.setScalar(1)
         dummy.updateMatrix()
         l.mesh.setMatrixAt(l.first + i, dummy.matrix)
@@ -322,23 +330,21 @@ export class MountainView {
         }
         if (i < count) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
       }
-      const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3))
-      g.setIndex(index)
-      const line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide, depthTest: false, transparent: true }))
-      line.renderOrder = order
-      this.routes.add(line)
+      this.addRoute(strip, index, color, order)
     }
     if (!run.name) return
 
     // 名牌放在路邊，面向滑下來的人；選一側不會擋到其他滑道的
-    const p = resort.pointOn(run, 46)
-    const spots = [1, -1].map((side) => {
-      const d = side * (run.width + 1.6)
-      const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
-      return { x, z, room: resort.clearance(x, z) }
-    }).sort((a, b) => b.room - a.room)
-    const { x, z, room } = spots[0]
+    const spotAt = (s: number) => {
+      const p = resort.pointOn(run, s)
+      return [1, -1].map((side) => {
+        const d = side * (run.width + 1.6)
+        const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
+        return { x, z, heading: p.heading, room: resort.clearance(x, z) }
+      }).sort((a, b) => b.room - a.room)[0]
+    }
+    // 通往車站的聯絡道沒有現場名稱，牌子盡量靠近岔路口，遠遠就看得到
+    const { x, z, heading, room } = run.ja ? spotAt(46) : [10, 16, 22, 28, 34, 40, 46].map(spotAt).find((s) => s.room >= 0.5) ?? spotAt(46)
     if (room < 0.5) return
     const board = new THREE.Group()
     const frame = new THREE.Mesh(models.signGeometry(), this.mat.painted)
@@ -347,8 +353,59 @@ export class MountainView {
     frame.castShadow = true
     board.add(frame, face)
     board.position.set(x, resort.heightAt(x, z), z)
-    board.rotation.y = -p.heading
+    board.rotation.y = -heading
     this.root.add(board)
+  }
+
+  /** 地圖上的一條線；不受地形遮擋，order 大的蓋在上面。 */
+  private addRoute(position: number[], index: number[], color: string, order: number) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    g.setIndex(index)
+    const line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide, depthTest: false, transparent: true }))
+    line.renderOrder = order
+    this.routes.add(line)
+  }
+
+  /** 立體地圖上的纜車：白底加彩色虛線，兩端各一個圓點，和實線的滑道分開。 */
+  private addLiftRoutes() {
+    const drawn: Lift[] = []
+    const ends = (l: Lift) => [l.supports[0], l.supports.at(-1)!]
+    for (const lift of this.resort.lifts) {
+      // 並排的兩條纜椅在地圖上會疊在一起，畫一條就好
+      if (drawn.some((d) => ends(d).every((p, i) => Math.hypot(p.x - ends(lift)[i].x, p.z - ends(lift)[i].z) < 25))) continue
+      drawn.push(lift)
+      const path = new THREE.CurvePath<THREE.Vector3>()
+      const points = lift.supports.map((s) => new THREE.Vector3(s.x, s.y, s.z))
+      points.slice(1).forEach((p, i) => path.add(new THREE.LineCurve3(points[i], p)))
+      const [a, b] = ends(lift), length = path.getLength()
+      const heading = Math.atan2(b.x - a.x, -(b.z - a.z))
+      const wide = lift.kind === 'gondola' ? 1.25 : 1
+      const position: number[] = [], index: number[] = []
+      const piece = (from: number, to: number, width: number) => {
+        const n = position.length / 3
+        for (const s of [from, to]) {
+          const p = path.getPointAt(clamp(s / length, 0, 1))
+          for (const side of [-width, width]) position.push(p.x + Math.cos(heading) * side, p.y, p.z + Math.sin(heading) * side)
+        }
+        index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2)
+      }
+      const dot = (p: { x: number; y: number; z: number }, radius: number) => {
+        // 延伸到範圍外的纜車，邊界那一頭不是車站
+        if (this.resort.outside(p.x, p.z) > -40) return
+        const n = position.length / 3
+        position.push(p.x, p.y, p.z)
+        for (let i = 0; i < 20; i++) position.push(p.x + Math.cos((i / 20) * Math.PI * 2) * radius, p.y, p.z + Math.sin((i / 20) * Math.PI * 2) * radius)
+        for (let i = 0; i < 20; i++) index.push(n, n + 1 + i, n + 1 + ((i + 1) % 20))
+      }
+      for (const layer of ['edge', 'dash'] as const) {
+        position.length = index.length = 0
+        if (layer === 'edge') for (let i = 1, s = 0; i < points.length; i++) piece(s, s += points[i].distanceTo(points[i - 1]), 6 * wide)
+        else for (let s = 0; s < length; s += 38) piece(s, Math.min(length, s + 24), 3.8 * wide)
+        for (const p of [a, b]) dot(p, layer === 'edge' ? 17 : 12)
+        this.addRoute(position, index, layer === 'edge' ? '#ffffff' : LIFT_COLORS[lift.kind], layer === 'edge' ? 7 : 8)
+      }
+    }
   }
 
   /** 終點：雪地上的黑白格線，加上一排旗子。 */
@@ -412,28 +469,72 @@ export class MountainView {
     ]
   }
 
+  /** 搭車處：雪地上的圓圈、寫著站名的門，和遠遠就看得到的箭頭。 */
+  private gates() {
+    const { resort } = this
+    return resort.docks.map((dock) => {
+      const color = LIFT_COLORS[dock.lift.kind], group = new THREE.Group()
+      const paint = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+      const ring: number[] = [], index: number[] = []
+      for (let i = 0; i <= 40; i++) {
+        const a = (i / 40) * Math.PI * 2
+        for (const r of [4.4, 5]) {
+          const x = dock.x + Math.sin(a) * r, z = dock.z + Math.cos(a) * r
+          ring.push(x, resort.heightAt(x, z) + 0.12, z)
+        }
+        if (i < 40) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+      }
+      const circle = new THREE.BufferGeometry()
+      circle.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3))
+      circle.setIndex(index)
+      group.add(new THREE.Mesh(circle, paint))
+
+      // 門立在圓圈靠山下那一側，滑下來時正好面對站名
+      const x = dock.x - Math.sin(dock.heading) * 5.4, z = dock.z + Math.cos(dock.heading) * 5.4
+      const gate = new THREE.Group()
+      const frame = new THREE.Mesh(models.dockGateGeometry(), new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: 0.9 }))
+      frame.castShadow = true
+      gate.add(frame)
+      const face = new THREE.MeshBasicMaterial({ map: signTexture(dock.lift.name, dock.start.ja, color) })
+      for (const side of [1, -1]) {
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.8), face)
+        board.position.set(0, 4.1, side * 0.13)
+        board.rotation.y = side > 0 ? 0 : Math.PI
+        gate.add(board)
+      }
+      gate.position.set(x, resort.heightAt(x, z), z)
+      gate.rotation.y = Math.PI - dock.heading
+      group.add(gate)
+
+      const arrow = new THREE.Mesh(models.arrowGeometry(), new THREE.MeshBasicMaterial({ color, fog: false }))
+      arrow.userData.y = resort.heightAt(dock.x, dock.z) + 9
+      arrow.position.set(dock.x, arrow.userData.y, dock.z)
+      this.arrows.push(arrow)
+      group.add(arrow)
+      return group
+    })
+  }
+
   private addLifts() {
     const { resort } = this
     const towers: { x: number; y: number; z: number; tall: number; heading: number }[] = []
     const ropes: THREE.BufferGeometry[] = []
     const counts = { gondola: 0, chair: 0 }
     const plans = resort.lifts.map((lift) => {
-      const reach = [0]
       lift.supports.forEach((s, i) => {
         const b = lift.supports[i + 1] ?? s, a = lift.supports[i + 1] ? s : lift.supports[i - 1]
         const heading = Math.atan2(b.x - a.x, -(b.z - a.z))
         if (s.tower) towers.push({ x: s.x, y: s.y, z: s.z, tall: s.y - resort.heightAt(s.x, s.z), heading })
         if (b === s) return
-        reach.push(reach[i] + Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z))
-        for (const side of [-1.9, 1.9]) {
+        for (const side of [-ROPE_SIDE, ROPE_SIDE]) {
           const ox = Math.cos(heading) * side, oz = Math.sin(heading) * side
           ropes.push(models.ropeGeometry([s.x + ox, s.y, s.z + oz], [b.x + ox, b.y, b.z + oz]))
         }
       })
-      const length = reach.at(-1)!, gap = lift.kind === 'gondola' ? 95 : 34
+      const { length } = lift, gap = lift.kind === 'gondola' ? 95 : 34
       const count = Math.floor((length * 2) / gap), first = counts[lift.kind]
       counts[lift.kind] += count
-      return { lift, reach, length, first, count, gap: (length * 2) / count }
+      return { lift, first, count, gap: (length * 2) / count, phase: 0 }
     })
 
     const posts = new THREE.InstancedMesh(models.towerGeometry(), this.mat.painted, towers.length)

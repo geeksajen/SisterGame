@@ -1,6 +1,9 @@
+import type { Ascent } from './ascent'
 import type { FreeRide, Hint } from './freeride'
-import type { Level, Resort } from './resort'
+import type { Dock, Level, Lift, Outlook, Resort } from './resort'
+import type { RideResult } from './resort-mode'
 import { Rider, type Stage, type Toast } from './rider'
+import { AHEAD_STEP } from './resort'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
@@ -12,13 +15,53 @@ export interface RideState {
   /** 海拔 */
   altitude: number
   run: { name: string; level: Level } | null
+  /** 腳下的坡度（度），負值是上坡 */
+  slope: number
+  /** 到終點線還要下降多少公尺 */
+  drop: number
+  /** 這一趟到目前為止的最高時速 */
+  topSpeed: number
+  /** 前方的路 */
+  ahead: Outlook
+  /** 騰空一陣子後才有：離地高度與騰空秒數 */
+  air: { height: number; seconds: number } | null
+  /** 和之前那一趟比慢了幾秒，負值是比較快；best 代表比的是最佳紀錄，否則是上一趟 */
+  split: { seconds: number; best: boolean } | null
   boost: number
   boosting: boolean
   hint: Hint
   elapsed: number
   finished: boolean
+  /** 剛過終點線，正在歡呼 */
+  cheering: boolean
+  /** 旁邊可以搭的纜車 */
+  dock: Boarding | null
+  /** 正在坐的纜車 */
+  ascent: (Boarding & { progress: number }) | null
+  /** 剛滑完那一趟的成績，再次出發前都看得到 */
+  result: RideResult | null
+  /** 每次畫面跳接就加一：上車、換段、到站 */
+  cut: number
   toasts: Toast[]
 }
+/** rise 是這條纜車從山下站到山上站爬升多少公尺。 */
+export interface Boarding { name: string; kind: Lift['kind']; rise: number }
+
+export const boardingOf = ({ lift }: Dock): Boarding => ({ name: lift.name, kind: lift.kind, rise: Math.round(lift.supports.at(-1)!.y - lift.supports[0].y) })
+
+/** 拿來比較的一趟：分段時間，以及它是不是最佳紀錄。 */
+export interface Rival { trace: readonly number[]; best: boolean }
+
+/** 往前看多遠（公尺） */
+export const OUTLOOK = 500
+/** 騰空超過這麼久才顯示離地高度，小跳躍不會一直閃 */
+const AIR_TIME = 0.2
+const DEGREES = 180 / Math.PI
+
+/** 跳躍成績有兩個數字要讀，比一般提示多留一會兒 */
+const LEAP_TOAST = 3
+/** 過終點線後舉手歡呼多久 */
+const CHEER_TIME = 2.4
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -35,8 +78,13 @@ export class MountainRider extends Rider {
   private slope = 0
   private pitch = 0
   private roll = 0
-  /** 停下後鏡頭慢慢繞到正面 */
+  /** 過終點線後過了多久 */
   private rest = 0
+  /** 坐車時自己轉頭看的角度 */
+  private turned = 0
+  private rival: Rival | null = null
+  /** 跳得最遠的紀錄（公尺） */
+  farthest = 0
 
   constructor(stage: Stage, resort: Resort, sim: FreeRide) {
     super(stage, (x, z) => resort.heightAt(x, z), 0.3, 14000)
@@ -44,8 +92,9 @@ export class MountainRider extends Rider {
     this.sim = sim
   }
 
-  reset(sim: FreeRide) {
+  reset(sim: FreeRide, rival: Rival | null = null) {
     this.sim = sim
+    this.rival = rival
     this.clear()
     this.shake = this.orbit = this.rest = 0
     this.settle()
@@ -63,6 +112,13 @@ export class MountainRider extends Rider {
     this.skier.root.visible = false
   }
 
+  /** 坐上纜車。 */
+  board() {
+    this.trail.lift()
+    this.release()
+    this.shake = this.turned = 0
+  }
+
   /** 鏡頭方向前後一段距離的平均坡度。 */
   private slopeAhead() {
     const { x, z } = this.sim
@@ -70,14 +126,31 @@ export class MountainRider extends Rider {
     return (this.resort.heightAt(x - dx * 7, z - dz * 7) - this.resort.heightAt(x + dx * 17, z + dz * 17)) / 24
   }
 
-  snapshot(): RideState {
-    const { sim } = this
+  /** 前方的路。不在滑道上時，直直往前看。 */
+  private outlook(): Outlook {
+    const { sim, resort } = this
+    const here = resort.near(sim.x, sim.z).find((n) => n.run === sim.run)
+    if (here) return resort.outlook(here.run, here.along, OUTLOOK)
+    const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
+    return { heights: Array.from({ length: OUTLOOK / AHEAD_STEP + 1 }, (_, i) => resort.heightAt(sim.x + sin * i * AHEAD_STEP, sim.z - cos * i * AHEAD_STEP)), junctions: [] }
+  }
+
+  snapshot(): Omit<RideState, 'ascent' | 'result' | 'cut'> {
+    const { sim, resort, rival } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1)
+    const line = resort.toFinish(sim.x, sim.z)
+    const behind = sim.finished || !rival ? null : sim.log.behind(rival.trace)
     return {
+      slope: Math.round(Math.atan(resort.gradeAlong(sim.x, sim.z, sim.heading, 5)) * DEGREES),
+      drop: sim.finished ? 0 : Math.max(0, Math.round(sim.y - resort.heightAt(line.x, line.z))),
+      topSpeed: Math.round(sim.log.fastest.speed * 3.6), ahead: this.outlook(),
+      air: sim.airborne && sim.airTime > AIR_TIME && sim.log.current ? { height: sim.y - resort.heightAt(sim.x, sim.z), seconds: sim.airTime } : null,
+      split: behind === null ? null : { seconds: behind, best: rival!.best },
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
-      run: run && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
-      boost: sim.boost, boosting: sim.boosting, hint: sim.hint, elapsed: sim.time, finished: sim.finishTime !== null, toasts: this.toasts,
+      run: run && !sim.finished && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
+      boost: sim.boost, boosting: sim.boosting, hint: sim.hint, elapsed: sim.time, finished: sim.finished,
+      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), toasts: this.toasts,
     }
   }
 
@@ -93,13 +166,20 @@ export class MountainRider extends Rider {
         audio.near()
         this.toast('擦身而過', 'good')
         break
+      case 'leap': {
+        const far = Math.round(e.leap.distance), record = far > this.farthest
+        if (record) this.farthest = far
+        this.toast(`騰空 ${e.leap.seconds.toFixed(1)} 秒，飛了 ${far} 公尺`, 'trick', undefined, record ? '最遠紀錄' : undefined, LEAP_TOAST)
+        break
+      }
       case 'run':
-        this.toast(e.run.name, 'place')
+        // 路牌會換成新的名稱
+        this.toastsChanged = true
         break
       case 'return':
         this.settle()
         spray.burst(sim.x, sim.y, sim.z, 50, 5, 0)
-        this.toast(e.lost ? '滑出雪場了，帶你回滑道' : '回到滑道', e.lost ? 'bad' : 'good')
+        this.toast(sim.finished ? '帶你到纜車站' : e.lost ? '滑出雪場了，帶你回滑道' : '回到滑道', e.lost ? 'bad' : 'good')
         break
       case 'finish':
         audio.win()
@@ -116,8 +196,8 @@ export class MountainRider extends Rider {
     const { spray } = this.stage
     const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
     this.carving = sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0)
-    if (sim.finishTime !== null) this.rest += dt
-    const cheering = this.rest > 0.7
+    if (sim.finished) this.rest += dt
+    const cheering = this.rest > 0 && this.rest < CHEER_TIME
 
     // 角色貼合雪面的前後與左右坡度
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, sim.heading, 1.2)), 16, dt)
@@ -134,7 +214,7 @@ export class MountainRider extends Rider {
       spin: sim.spin, flip: sim.flip,
       tumble: sim.crash > 0 ? 1 - sim.crash / 1.1 : 0,
       speed: Math.abs(sim.speed),
-      visible: !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0),
+      visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
     }, time, dt, nightOf(look))
 
     // 雪痕與雪花
@@ -154,10 +234,40 @@ export class MountainRider extends Rider {
     this.moveCamera(dt, time)
   }
 
+  /** 坐在纜車上的樣子與鏡頭。從正面看著山谷開始，慢慢繞到背後看山頂；左右鍵可以自己轉。 */
+  animateAscent(ascent: Ascent, dt: number, time: number, look: Look) {
+    const { car, dock, along, shot, progress } = ascent
+    const { camera, resort } = this
+    const gondola = dock.lift.kind === 'gondola'
+    const sin = Math.sin(car.heading), cos = -Math.cos(car.heading)
+    // 吊椅要往前坐一點，雪板才會懸在外面；車廂裡要往後站，雪板才不會穿出去
+    const forward = gondola ? -0.32 : 0.42
+    this.at.set(car.x + sin * forward, car.y - (gondola ? 3.86 : 3.36), car.z + cos * forward)
+    this.skier.update({
+      position: this.at, yaw: -car.heading, pitch: 0, lean: Math.sin(time * 1.1 + along * 0.02) * 0.04,
+      crouch: 1, air: 0, spin: 0, flip: 0, tumble: 0, speed: 0, visible: true,
+    }, time, dt, nightOf(look))
+    this.trail.lift()
+
+    const input = this.readInput()
+    this.turned += input.steer * 1.7 * dt
+    const start = [0.86, 0.6, 0.3][shot] ?? 0.86
+    // 鏡頭繞在外側，對面下山的車廂才不會擋住
+    const yaw = car.heading - Math.PI * lerp(start, 0.14, progress) + this.turned
+    const dx = Math.sin(yaw), dz = -Math.cos(yaw), distance = gondola ? 9.2 : 7.6
+    const centre = car.y - 2.5
+    // 順著纜繩的坡度抬高鏡頭，在前面時才不會鑽進山坡
+    const uphill = -(dx * sin + dz * cos) * distance
+    this.eye.set(car.x - dx * distance, centre + 1.9 + Math.max(uphill * car.grade * 0.9, -2.2), car.z - dz * distance)
+    this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 2)
+    camera.position.copy(this.eye)
+    camera.lookAt(this.look.set(car.x + dx * 4, centre - 0.2, car.z + dz * 4))
+    this.setFov(camera.aspect < 1 ? 74 : 62)
+  }
+
   private moveCamera(dt: number, time: number) {
     const { sim, camera, resort } = this
-    const front = this.rest > 0.4 || this.held.has('look')
-    this.orbit = damp(this.orbit, front ? Math.PI * 0.94 : 0, front && this.rest ? 3 : 10, dt)
+    this.orbit = damp(this.orbit, this.held.has('look') ? Math.PI * 0.94 : 0, 10, dt)
     // 摔倒時方向會亂，先停住
     if (sim.crash <= 0) this.aim += wrap(sim.heading - this.aim) * (1 - Math.exp(-3.6 * dt))
     this.slope = damp(this.slope, this.slopeAhead(), 3.2, dt)

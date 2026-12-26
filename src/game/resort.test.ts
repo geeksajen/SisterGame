@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { Ascent } from './ascent'
 import { FreeRide } from './freeride'
-import type { Start } from './resort'
+import { AHEAD_STEP, onLift, type Start } from './resort'
 import { loadNaeba } from './resorts'
+import { MARK_DROP } from './ride-log'
 import type { Input, SimEvent } from './skater'
 import { createRandom } from './terrain'
 
@@ -62,8 +64,12 @@ describe('苗場的資料', () => {
     }
   })
 
-  it('每條有名稱的滑道都通得到山下', () => {
-    for (const run of naeba.runs) if (run.name) expect(run.through, run.name).toBeGreaterThan(run.length * 0.4)
+  it('每條有名稱的滑道都通得到山下，或盡頭有纜車可以搭', () => {
+    for (const run of naeba.runs) {
+      const [x, z] = run.path.at(-1)!
+      if (!run.name || (run.through < run.length * 0.4 && naeba.nearestDock(x, z).gap < 20)) continue
+      expect(run.through, run.name).toBeGreaterThan(run.length * 0.4)
+    }
   })
 })
 
@@ -180,5 +186,185 @@ describe('自由滑', () => {
         }
       }
     }
+  })
+})
+
+describe('前方路況與紀錄', () => {
+  const runNamed = (name: string) => naeba.runs.find((r) => r.name === name)!
+
+  it('路牌知道下一個岔路在哪邊、還有多遠', () => {
+    const { junctions } = naeba.outlook(runNamed('大斜面・一般滑道'), 467, 5000)
+    expect(junctions.map((j) => j.run?.name ?? '終點')).toEqual(['男子大迴轉', '女子大迴轉', '雀躍滑道', '終點'])
+    expect(junctions.map((j) => j.side)).toEqual([-1, -1, -1, 0])
+    expect(junctions[0].far).toBeGreaterThan(260)
+    expect(junctions[0].far).toBeLessThan(290)
+    const link = naeba.outlook(runNamed('筍平聯絡道'), 300, 200).junctions.find((j) => j.run?.name === '往筍山雙人纜椅')
+    expect(link?.side).toBe(-1)
+  })
+
+  it('從每個起點往前看，都一路接到終點，而且岔路由近到遠', () => {
+    for (const start of naeba.starts) {
+      const { heights, junctions } = naeba.outlook(start.run, start.along, 9000)
+      expect(junctions.at(-1)?.run, start.name).toBeNull()
+      const far = junctions.map((j) => j.far)
+      expect(far, start.name).toEqual([...far].sort((a, b) => a - b))
+      expect(heights[0], start.name).toBeCloseTo(naeba.heightAt(naeba.pointOn(start.run, start.along).x, naeba.pointOn(start.run, start.along).z), 3)
+      expect(heights.at(-1)!, start.name).toBeLessThan(heights[0])
+      expect(heights.length * AHEAD_STEP, start.name).toBeGreaterThan(junctions.at(-1)!.far - AHEAD_STEP)
+    }
+  })
+
+  it('岔路說在左邊，就真的在左邊', () => {
+    for (const run of naeba.runs) {
+      for (const j of naeba.outlook(run, 0, run.length).junctions) {
+        const here = naeba.near(j.x, j.z).find((n) => n.run === run)
+        if (!j.side || !here || here.gap > 1) continue
+        const a = naeba.pointOn(j.run!, 60), b = naeba.pointOn(run, here.along + 60), h = naeba.pointOn(run, here.along + 60).heading
+        expect(Math.sign(Math.cos(h) * (a.x - b.x) + Math.sin(h) * (a.z - b.z)), `${run.name} → ${j.run!.name}`).toBe(j.side)
+      }
+    }
+  })
+
+  it('成績單的數字和這一趟相符', () => {
+    const { f } = ride(startNamed('大斜面雙人纜椅'), 300, (s) => ({ ...idle, jump: Math.floor(s.time) % 9 === 8 }))
+    const { log } = f
+    expect(log.track.at(-1)!.at).toBeGreaterThan(f.travelled - 25)
+    expect(Object.values(log.share).reduce((a, b) => a + b)).toBeCloseTo(log.track.at(-1)!.at, 0)
+    expect(log.share.intermediate).toBeGreaterThan(log.share.easy)
+    expect(log.fastest.speed).toBeGreaterThanOrEqual(Math.max(...log.track.map((p) => p.speed)))
+    expect(log.farthest!.distance).toBeGreaterThan(6)
+    expect(log.farthest!.seconds).toBeGreaterThan(0.5)
+    expect(Math.atan(log.steepest.grade) * 57.3).toBeGreaterThan(15)
+    // 每下降 10 公尺記一次時間，所以次數等於落差
+    const drop = log.track[0].altitude - log.track.at(-1)!.altitude
+    expect(Math.abs((log.marks.length - 1) * MARK_DROP - drop)).toBeLessThan(15)
+  })
+
+  it('和同一趟比是平手，煞車過的那一趟會落後', () => {
+    const start = startNamed('第 5 快速纜椅')
+    const { f: first } = ride(start, 200)
+    const trace = [...first.log.marks, first.finishTime!]
+    const same = new FreeRide(naeba, start, 'instant'), slow = new FreeRide(naeba, start, 'instant')
+    expect(same.log.behind(trace)).toBeNull()
+    for (let t = 0; t < 12; t += DT) {
+      same.update(DT, idle)
+      slow.update(DT, { ...idle, down: t > 3 && t < 6 })
+    }
+    expect(same.log.behind(trace)).toBeCloseTo(0, 1)
+    expect(slow.log.behind(trace)).toBeGreaterThan(0.5)
+    expect(slow.log.behind(null)).toBeNull()
+  })
+
+  it('跳起來站穩才算一跳，摔倒的不算', () => {
+    const jump = (steer: number) => {
+      const f = new FreeRide(naeba, startNamed('大斜面雙人纜椅'), 'instant'), events: SimEvent[] = []
+      for (let t = 0; t < 7; t += DT) {
+        // 空中轉到一半不放，落地會摔
+        f.update(DT, { ...idle, jump: t > 4 && t < 4.4, steer: f.airborne && t > 4 && f.airTime < 0.4 ? steer : 0, up: steer !== 0 && f.airborne && t > 4 && f.airTime > 0.3 })
+        events.push(...f.events)
+        f.events = []
+      }
+      return { f, events }
+    }
+    const clean = jump(0)
+    const leap = clean.events.find((e) => e.type === 'leap')
+    expect(leap?.type === 'leap' && leap.leap.distance).toBeGreaterThan(8)
+    expect(clean.f.log.current).toBeNull()
+    const messy = jump(1)
+    expect(messy.events.some((e) => e.type === 'leap')).toBe(!messy.events.some((e) => e.type === 'crash'))
+  })
+})
+
+describe('搭纜車', () => {
+  const dockOf = (name: string) => naeba.docks.find((d) => d.lift.name === name)!
+  /** 一直更新到停在搭車處，回傳花了幾秒；超過時間則為 Infinity。 */
+  const park = (f: FreeRide, limit: number) => {
+    const events: SimEvent[] = []
+    for (let t = 0; t < limit; t += DT) {
+      f.update(DT, idle)
+      events.push(...f.events)
+      f.events = []
+      if (f.dock && f.speed < 0.6) return { seconds: t, events }
+    }
+    return { seconds: Infinity, events }
+  }
+
+  it('每個起點都有纜車到得了，搭車處是空地，山腳的都在終點線外側', () => {
+    expect(naeba.docks.map((d) => d.start).sort((a, b) => b.height - a.height)).toEqual(naeba.starts)
+    for (const d of naeba.docks) {
+      expect(naeba.buildingAt(d.x, d.z), d.lift.name).toBeNull()
+      expect(naeba.postAt(d.x, d.z, 4), d.lift.name).toBeNull()
+      const { gap } = naeba.toFinish(d.x, d.z)
+      expect(gap, d.lift.name).toBeGreaterThan(8)
+      for (const other of naeba.docks) if (other !== d) expect(Math.hypot(other.x - d.x, other.z - d.z)).toBeGreaterThan(20)
+    }
+  })
+
+  it('纜繩夠高，車廂不會碰到雪地，底下也沒有樹', () => {
+    for (const lift of naeba.lifts) {
+      for (let s = 0; s <= lift.length; s += 5) {
+        const p = onLift(lift, s, 0)
+        expect(p.y - naeba.heightAt(p.x, p.z), `${lift.name} ${s}`).toBeGreaterThan(4.9)
+        const near = naeba.treeAt(Math.floor(p.x / 6.6), Math.floor(p.z / 6.6))
+        if (near) expect(Math.hypot(near.x - p.x, near.z - p.z), `${lift.name} ${s}`).toBeGreaterThan(5)
+      }
+    }
+  })
+
+  it('過終點線後時間停住，放開方向鍵會自己滑到車站停下來', () => {
+    for (const name of ['第 4 雙人纜椅', '第 5 快速纜椅', '第 8 快速纜椅', '第 3 快速纜椅', '第 4 快速纜椅', '火打第 1 雙人纜椅']) {
+      const { f } = ride(startNamed(name), 200)
+      const time = f.finishTime
+      const { seconds, events } = park(f, 20)
+      expect(seconds, name).toBeLessThan(20)
+      expect(events.some((e) => e.type === 'crash'), name).toBe(false)
+      expect(f.time).toBe(time)
+      // 停下來等車時不會被當成卡住
+      for (let t = 0; t < 4; t += DT) f.update(DT, idle)
+      expect(f.dock, name).not.toBeNull()
+      expect(f.hint).toBeNull()
+    }
+  })
+
+  it('過終點線後按 R 會到最近的車站', () => {
+    const { f } = ride(startNamed('第 4 雙人纜椅'), 60)
+    for (let t = 0; t < 3; t += DT) f.update(DT, { ...idle, steer: 1, up: true })
+    f.returnToRun()
+    f.update(DT, idle)
+    expect(f.dock).not.toBeNull()
+  })
+
+  it('半山腰的車站路過不會被攔下，聯絡道盡頭的車站會停下來等', () => {
+    const { f } = ride(startNamed('筍山雙人纜椅'), 300)
+    expect(f.finishTime).not.toBeNull()
+
+    const link = naeba.runs.find((r) => r.name === '往筍山雙人纜椅')!
+    const p = naeba.pointOn(link, 40)
+    const g = new FreeRide(naeba, startNamed('王子第 1 纜車'), 'instant')
+    Object.assign(g, { x: p.x, z: p.z, y: naeba.heightAt(p.x, p.z), heading: p.heading })
+    expect(park(g, 30).seconds).toBeLessThan(30)
+    expect(g.dock).toBe(dockOf('筍山雙人纜椅'))
+  })
+
+  it('坐車不超過 35 秒，一路往上，到站就是起點；也可以直接到山上', () => {
+    for (const dock of naeba.docks) {
+      const ride = new Ascent(dock)
+      let seconds = 0, last = ride.car.y - 1, along = -1
+      expect(naeba.buildingAt(ride.car.x, ride.car.z), dock.lift.name).toBeNull()
+      for (; !ride.done && seconds < 60; seconds += DT) {
+        ride.update(DT)
+        expect(ride.along).toBeGreaterThan(along)
+        along = ride.along
+      }
+      last = ride.car.y - last
+      expect(seconds, dock.lift.name).toBeGreaterThan(10)
+      expect(seconds, dock.lift.name).toBeLessThan(35)
+      expect(last, dock.lift.name).toBeGreaterThan(50)
+      expect(ride.progress).toBeCloseTo(1, 1)
+      expect(Math.hypot(ride.car.x - dock.start.x, ride.car.z - dock.start.z), dock.lift.name).toBeLessThan(5)
+    }
+    const quick = new Ascent(naeba.docks[0])
+    quick.skip()
+    expect(quick.done).toBe(true)
   })
 })

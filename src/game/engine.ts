@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { GameAudio } from './audio'
 import { findOutfit } from './outfits'
 import { Race } from './race'
-import type { RideState } from './mountain-rider'
-import { ResortMode, type RideResult } from './resort-mode'
+import type { RideState, Rival } from './mountain-rider'
+import { ResortMode } from './resort-mode'
+import type { Start } from './resort'
 import { loadNaeba } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
-import { loadSave, writeSave, type Mode, type SaveData } from './save'
+import { loadSave, writeSave, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -16,8 +17,8 @@ import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import { Snowfall, SnowSpray } from './view/effects'
 
-/** map 是雪場選起點的立體地圖 */
-export type Screen = 'menu' | 'map' | 'playing' | 'paused' | 'over'
+/** map 是雪場選起點的立體地圖；atlas 是滑到一半打開來看的同一張地圖，遊戲會停住 */
+export type Screen = 'menu' | 'map' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
 }
@@ -41,7 +42,6 @@ export interface GameState {
   raceResult: RaceResult | null
   /** 在真實雪場滑行時的狀態，其他玩法為 null */
   ride: RideState | null
-  rideResult: RideResult | null
   save: SaveData
 }
 
@@ -52,10 +52,12 @@ const SOLO_KEYS: Record<string, Action>[] = [{ ...WASD, ...ARROWS, Space: 'jump'
 const DUO_KEYS: Record<string, Action>[] = [{ ...WASD, Space: 'jump' }, { ...ARROWS, Enter: 'jump', NumpadEnter: 'jump' }]
 
 const HUD_INTERVAL = 0.08
+/** 按住左右鍵時，大地圖每秒轉多少 */
+const MAP_SPIN = 1.1
 const INTRO_TIME = 1.25
 
-/** 抵達山腳後，停下來多久才顯示成績 */
-const REST_TIME = 2.6
+/** 分段時間是不是最佳那一趟留下的。 */
+const isBest = (trace: readonly number[], best: number) => Math.abs(trace.at(-1)! - best) < 0.06
 
 /** 串起規則、畫面、聲音與輸入；React 只訂閱 getState()。 */
 export class Engine {
@@ -74,8 +76,7 @@ export class Engine {
   private resort: ResortMode | null = null
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
-  private rested = 0
-  private mapCover = { left: 0, bottom: 0 }
+  private mapCover = { left: 0, right: 0, bottom: 0 }
 
   private last = 0
   private time = 0
@@ -99,7 +100,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, rideResult: null, save }
+    this.state = { screen: 'menu', players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, save }
     this.prepare()
 
     addEventListener('resize', this.resize)
@@ -116,6 +117,8 @@ export class Engine {
   get freeRide() { return this.resort?.rider.sim ?? null }
   /** 雪場的地形與起點，進入雪場後才有。 */
   get place() { return this.resort?.resort ?? null }
+  /** 玩家在雪場的位置，不管是在滑雪還是坐纜車。 */
+  get whereabouts() { return this.resort?.whereabouts ?? null }
 
   // ---- React 介面 ----
   subscribe = (fn: () => void) => {
@@ -152,7 +155,7 @@ export class Engine {
     if (this.race) this.stage.audio.tick()
   }
   pause = () => {
-    if (this.state.screen !== 'playing' || (this.away ? this.freeRide!.coasting : this.sim.over)) return
+    if (this.state.screen !== 'playing' || (!this.away && this.sim.over)) return
     this.stage.audio.ambience(0, 0, 0)
     this.skiers.forEach((r) => r.release())
     this.set({ screen: 'paused' })
@@ -165,7 +168,7 @@ export class Engine {
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
     this.prepare()
-    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, rideResult: null })
+    this.set({ screen: 'menu', result: null, raceResult: null, ride: null })
   }
 
   // ---- 真實雪場 ----
@@ -190,21 +193,45 @@ export class Engine {
     // 第一次先幫忙選一條長度適中、從半山腰以上出發的
     const { start } = this.state.save
     if (!resort.starts.some((s) => s.id === start)) this.chooseStart((resort.starts.filter((s) => s.drop > 600).at(-1) ?? resort.starts[0]).id)
-    this.set({ screen: 'map', ride: null, rideResult: null })
+    this.set({ screen: 'map', ride: null })
   }
   chooseStart = (start: string) => this.saveWith({ start })
-  /** 從選好的起點出發；結算或暫停時再呼叫一次就是重滑。 */
+  /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
     if (!this.resort || !start || this.state.screen === 'playing') return
-    this.rested = 0
     this.stage.spray.clear()
-    this.resort.begin(start, this.state.save.jumpMode)
-    this.set({ screen: 'playing', ride: this.resort.rider.snapshot(), rideResult: null })
+    this.depart(start)
+    this.set({ screen: 'playing', ride: this.resort.snapshot() })
+  }
+  private depart(start: Start) {
+    const { jumpMode, traces, times, farthest } = this.state.save
+    const trace = traces[start.id]
+    // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
+    const rival: Rival | null = trace ? { trace, best: isBest(trace, times[start.id]) } : null
+    this.resort!.begin(start, jumpMode, rival)
+    this.resort!.rider.farthest = farthest
+  }
+  /** 滑到一半打開或收起大地圖。 */
+  toggleAtlas = () => {
+    const { screen } = this.state
+    if (!this.away || (screen !== 'playing' && screen !== 'atlas')) return
+    const open = screen === 'playing'
+    this.resort!.rider.release()
+    this.resort!.unfold(open)
+    if (open) this.stage.audio.ambience(0, 0, 0)
+    this.set({ screen: open ? 'atlas' : 'playing' })
+  }
+  /** 坐上旁邊的纜車。 */
+  board = () => {
+    if (!this.away || this.state.screen !== 'playing' || !this.resort!.board()) return
+    this.stage.audio.board()
+    this.stage.spray.clear()
+    this.set({ ride: this.resort!.snapshot() })
   }
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {
-    if (!this.away || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
+    if (!this.away || this.resort!.ascent || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
     this.freeRide!.returnToRun()
     this.resume()
   }
@@ -212,14 +239,16 @@ export class Engine {
     if (this.resort) this.resort.sky = sky
     this.saveWith({ sky })
   }
-  /** 地圖的左邊和下面被面板蓋住多少像素。 */
-  coverMap = (left: number, bottom: number) => { this.mapCover = { left, bottom } }
+  /** 地圖的左邊、下面和右邊被面板蓋住多少像素。 */
+  coverMap = (left: number, bottom: number, right = 0) => { this.mapCover = { left, bottom, right } }
   turnMap = (amount: number) => this.resort?.turnMap(amount)
   /** 起點在畫面上的位置，讓標籤貼在山上。 */
   projectStart = (id: string) => {
     const start = this.place?.starts.find((s) => s.id === id)
     return start ? this.resort!.project(start) : null
   }
+  /** 雪地上某個位置在地圖畫面上的哪裡。 */
+  projectSpot = (spot: { x: number; z: number }) => this.resort!.project(spot)
 
   private leaveResort() {
     this.away = false
@@ -227,11 +256,17 @@ export class Engine {
     this.atmosphere.enter(false)
     this.stage.spray.ground = groundHeight
   }
-  private finishRide() {
-    const { save } = this.state
-    const result = this.resort!.result(save.times[save.start])
-    this.saveWith({ times: { ...save.times, [result.startId]: result.best } })
-    this.set({ screen: 'over', rideResult: result })
+  /** 過終點線的那一刻記下成績。 */
+  private recordRide() {
+    const { times, traces, farthest } = this.state.save
+    const { rider } = this.resort!
+    if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
+    const { id } = this.freeRide!.start
+    const result = this.resort!.settle(times[id])
+    if (!result) return
+    // 留最佳那一趟的分段時間；還沒有的話先留這一趟
+    const keep = !result.isBest && traces[id] && isBest(traces[id], times[id])
+    this.saveWith({ times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace } })
   }
 
   // ---- 設定與換裝 ----
@@ -248,6 +283,7 @@ export class Engine {
     }
     this.saveWith({ jumpMode })
   }
+  setHud = (hud: HudStyle) => this.saveWith({ hud })
   /** 在主畫面選擇玩法。 */
   setMode = (mode: Mode) => {
     if (this.state.screen !== 'menu' || mode === this.state.save.mode) return
@@ -321,13 +357,21 @@ export class Engine {
   private get skiers() { return this.away && this.resort ? [this.resort.rider] : this.riders }
 
   private keyDown = (e: KeyboardEvent) => {
-    if (e.code === 'KeyM' && !e.repeat) this.toggleMute()
+    if (e.code === 'KeyM' && !e.repeat) {
+      if (this.away) this.toggleAtlas()
+      else this.toggleMute()
+    }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
       if (this.state.screen === 'playing') this.pause()
+      else if (this.state.screen === 'atlas') this.toggleAtlas()
       else this.resume()
     }
-    if (this.state.screen !== 'playing') return
+    if (this.state.screen !== 'playing' && this.state.screen !== 'atlas') return
     if (e.code === 'KeyR' && !e.repeat) this.backToRun()
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && this.away) {
+      this.board()
+      e.preventDefault()
+    }
     this.keys.forEach((map, i) => {
       const action = map[e.code]
       if (!action) return
@@ -350,7 +394,11 @@ export class Engine {
     this.last = ms
     this.adaptQuality(raw)
     if (this.state.screen === 'paused') this.step = 0
-    else this.advance(clamp(raw, 0, 0.05))
+    else if (this.state.screen === 'atlas') {
+      // 只有地圖會動，遊戲停在原地
+      this.step = clamp(raw, 0, 0.05)
+      this.resort!.turnMap(-this.resort!.rider.readInput().steer * MAP_SPIN * this.step)
+    } else this.advance(clamp(raw, 0, 0.05))
     this.draw()
   }
 
@@ -385,26 +433,26 @@ export class Engine {
   }
 
   private advanceRide(dt: number) {
-    const { rider, sky } = this.resort!
-    const { screen } = this.state
+    const resort = this.resort!, { rider } = resort
     this.step = dt
     this.time += dt
-    if (screen === 'map') return
-    const playing = screen === 'playing'
-    rider.sim.update(dt, rider.readInput())
-    rider.jumpTapped = false
-    rider.handleEvents()
-    rider.animate(dt, this.time, lookOf(sky))
+    if (this.state.screen !== 'playing') return
+    const top = resort.advance(dt, this.time)
+    this.recordRide()
+    if (top) {
+      // 到站了，從山上接著滑，並記成新的一趟
+      this.stage.audio.arrive()
+      this.depart(top)
+      rider.animate(0, this.time, lookOf(resort.sky))
+      this.chooseStart(top.id)
+    }
     this.stage.spray.update(dt)
-    this.stage.audio.ambience(Math.abs(rider.sim.speed), rider.carving, 0)
+    this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0)
     rider.ageToasts(dt)
     this.hudClock += dt
-    if (!playing) return
-    if (rider.sim.finishTime !== null) this.rested += dt
-    if (this.rested > REST_TIME) this.finishRide()
-    else if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {
+    if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {
       this.hudClock = 0
-      this.set({ ride: rider.snapshot() })
+      this.set({ ride: resort.snapshot() })
     }
   }
 
@@ -469,7 +517,7 @@ export class Engine {
     const { renderer, riders, atmosphere } = this
     if (this.away) {
       const { scene } = this.stage
-      if (this.state.screen === 'map') this.resort!.drawMap(renderer, scene, atmosphere, this.time, this.step, this.mapCover)
+      if (this.state.screen === 'map' || this.state.screen === 'atlas') this.resort!.drawMap(renderer, scene, atmosphere, this.time, this.step, this.mapCover)
       else this.resort!.drawRide(renderer, scene, atmosphere, this.snowfall, this.time)
       return
     }

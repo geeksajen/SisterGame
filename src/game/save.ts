@@ -5,6 +5,9 @@ import { THEMES, type ThemeId } from './themes'
 /** solo：雪崩山路一人玩；duo：兩人比賽；resort：真實雪場自由滑。 */
 export type Mode = 'solo' | 'duo' | 'resort'
 
+/** 雪場滑行畫面的儀表：simple 只有時速、路牌和地圖；pro 再加上坡度、海拔和前方路況。 */
+export type HudStyle = 'simple' | 'pro'
+
 export interface SaveData {
   best: number
   bestDistance: number
@@ -21,15 +24,23 @@ export interface SaveData {
   start: string
   /** 每個起點的最佳時間（秒） */
   times: Record<string, number>
+  /** 每個起點拿來比較的分段時間，最後一項是抵達終點的時間 */
+  traces: Record<string, number[]>
+  /** 在雪場跳得最遠的一次（公尺） */
+  farthest: number
+  hud: HudStyle
 }
 
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  mode: 'solo', sky: 'dawn', start: '', times: {},
+  mode: 'solo', sky: 'dawn', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
+/** 分段時間一定從 0 開始、越來越大 */
+const isTrace = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length > 2 && v.length < 300 && v[0] === 0 && v.every((t, i) => typeof t === 'number' && Number.isFinite(t) && (!i || t >= v[i - 1]))
 const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort'
 
 /** 存檔可能不存在、損壞或來自舊版，逐欄檢查後才採用。 */
@@ -44,6 +55,7 @@ export function parseSave(raw: string | null): SaveData {
   const owned = OUTFITS.filter((o) => o.price === 0 || saved.includes(o.id)).map((o) => o.id)
   const times = Object.entries(data.times && typeof data.times === 'object' ? data.times : {})
     .filter(([, t]) => typeof t === 'number' && Number.isFinite(t) && t > 0)
+  const traces = Object.entries(data.traces && typeof data.traces === 'object' ? data.traces : {}).filter(([, t]) => isTrace(t))
   return {
     best: count(data.best),
     bestDistance: count(data.bestDistance),
@@ -57,6 +69,9 @@ export function parseSave(raw: string | null): SaveData {
     sky: THEMES.find((t) => t.id === data.sky)?.id ?? DEFAULTS.sky,
     start: typeof data.start === 'string' ? data.start : DEFAULTS.start,
     times: Object.fromEntries(times),
+    traces: Object.fromEntries(traces),
+    farthest: count(data.farthest),
+    hud: data.hud === 'simple' ? 'simple' : DEFAULTS.hud,
   }
 }
 

@@ -1,0 +1,134 @@
+import type { CSSProperties } from 'react'
+import type { RideState } from '../game/mountain-rider'
+import { AHEAD_STEP } from '../game/resort'
+import { number } from './format'
+
+/** 滑行畫面上的儀表。外圈是固定的圖形，數字一更新就由 CSS 補間，看起來才順。 */
+
+const MAX_SPEED = 180
+/** 坡度分三級：初級滑道大多在 15 度以下，超過 25 度的多半是高級 */
+const STEEP = [
+  { name: '緩', from: -90, color: '#ffe9b0' },
+  { name: '中', from: 15, color: '#ffb93b' },
+  { name: '陡', from: 25, color: '#ff6a2b' },
+]
+const steepness = (degrees: number) => STEEP.findLast((s) => degrees >= s.from)!
+
+const polar = (r: number, degrees: number) => {
+  const a = (degrees * Math.PI) / 180
+  return `${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}`
+}
+const arc = (r: number, from: number, to: number) => `M${polar(r, from)}A${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} ${to > from ? 1 : 0} ${polar(r, to)}`
+const dial = (speed: number) => 135 + 270 * Math.min(1, speed / MAX_SPEED)
+const SPEED_ARC = arc(108, 135, 405), BOOST_ARC = arc(108, 123, 57)
+const TICKS = [0, 30, 60, 90, 120, 150, 180]
+const fill = (part: number): CSSProperties => ({ strokeDasharray: `${part} 2` })
+
+/** 時速表。下面缺口的黃色是加速能量，白色刻度是這一趟的最高時速。 */
+export function Gauge({ ride, pro }: { ride: RideState; pro: boolean }) {
+  const { speed, topSpeed } = ride
+  return (
+    <svg className={`gauge ${pro ? 'dark' : ''} ${ride.boosting ? 'boosting' : ''}`} viewBox="-125 -125 250 250" role="img" aria-label={`時速 ${speed} 公里`}>
+      <circle r="122" className="face" />
+      <path d={SPEED_ARC} className="ring back" />
+      <path d={SPEED_ARC} className="ring now" pathLength="1" style={fill(Math.min(1, speed / MAX_SPEED))} />
+      {pro && topSpeed > 0 && <path d={`M${polar(118, dial(topSpeed))}L${polar(97, dial(topSpeed))}`} className="tick top" />}
+      {TICKS.map((v) => <path key={v} d={`M${polar(97, dial(v))}L${polar(92, dial(v))}`} className="tick" />)}
+      {pro && TICKS.filter((v) => v % 60 === 0).map((v) => {
+        const [x, y] = polar(76, dial(v)).split(' ')
+        return <text key={v} x={x} y={Number(y) + 5} className="scale">{v}</text>
+      })}
+      <text y="16" className="big">{speed}</text>
+      <text y="42" className="unit">公里／時</text>
+      <path d={BOOST_ARC} className="ring back" />
+      <path d={BOOST_ARC} className="ring energy" pathLength="1" style={fill(ride.boost)} />
+      <text y="88" className="unit">加速 ↑</text>
+    </svg>
+  )
+}
+
+/** 腳下的坡度。右邊是前進方向，所以上坡時線往右上走。 */
+export function Slope({ degrees }: { degrees: number }) {
+  const W = 118, H = 82, rise = Math.min(H, Math.tan((Math.min(80, Math.abs(degrees)) * Math.PI) / 180) * W)
+  const [left, right] = degrees < 0 ? [0, -rise] : [-rise, 0]
+  const { name, color } = steepness(degrees)
+  return (
+    <div className="panel-dark slope">
+      <svg viewBox="-6 -84 132 92" aria-hidden="true">
+        <path d={`M0 ${left}L${W} ${right}V0H0Z`} fill={color} />
+        <path d={`M0 ${left}L${W} ${right}`} className="line" />
+      </svg>
+      <p><b>{Math.abs(degrees)}°</b>{degrees < 0 ? '上坡' : `坡度・${name}`}</p>
+    </div>
+  )
+}
+
+/** 海拔尺，像飛機的高度表：中間是現在的海拔，刻度跟著捲動。 */
+export function Tape({ altitude, drop }: { altitude: number; drop: number }) {
+  const first = Math.ceil((altitude - 100) / 10) * 10
+  return (
+    <svg className="tape" viewBox="0 -252 150 504" role="img" aria-label={`海拔 ${altitude} 公尺，還要下降 ${drop} 公尺`}>
+      <rect y="-250" width="124" height="500" rx="18" />
+      <text x="62" y="-224" className="cap">海拔</text>
+      {Array.from({ length: 21 }, (_, i) => first + i * 10).filter((a) => a <= altitude + 100).map((a) => {
+        const y = (altitude - a) * 2, major = a % 50 === 0
+        return (
+          <g key={a}>
+            <path d={`M0 ${y}h${major ? 22 : 12}`} strokeWidth={major ? 3 : 2} />
+            {major && Math.abs(y) > 34 && <text x="32" y={y + 6} className="mark">{number(a)}</text>}
+          </g>
+        )
+      })}
+      <path d="M8 0l16 -26h118q8 0 8 8v36q0 8 -8 8h-118z" className="flag" />
+      <text x="86" y="10" className="now">{number(altitude)}</text>
+      <text x="62" y="236" className="cap">↓ 還剩 {drop}</text>
+    </svg>
+  )
+}
+
+/** 前方的坡度剖面：左邊是腳下，愈往右愈遠，白線是岔路。 */
+export function Ahead({ ahead }: { ahead: RideState['ahead'] }) {
+  const W = 560, H = 58, { heights, junctions } = ahead
+  if (heights.length < 4) return null
+  const degrees = heights.slice(1).map((h, i) => (Math.atan((heights[i] - h) / AHEAD_STEP) * 180) / Math.PI)
+  // 前後各看兩格取平均，小起伏才不會讓顏色閃來閃去
+  const smooth = degrees.map((_, i) => {
+    const near = degrees.slice(Math.max(0, i - 2), i + 3)
+    return near.reduce((a, b) => a + b) / near.length
+  })
+  const high = Math.max(...heights), low = Math.min(...heights), full = 500 / AHEAD_STEP
+  // 高低差很小時不要硬拉開，平地才看得出是平的
+  const range = Math.max(60, high - low)
+  const x = (i: number) => (i / full) * W, y = (h: number) => 6 + ((high - h) / range) * (H - 18)
+  const pieces: { color: string; from: number; to: number }[] = []
+  smooth.forEach((d, i) => {
+    const { color } = steepness(d), last = pieces.at(-1)
+    if (last?.color === color) last.to = i + 1
+    else pieces.push({ color, from: i, to: i + 1 })
+  })
+  const top = Math.max(...smooth), where = smooth.indexOf(top) * AHEAD_STEP
+  return (
+    <div className="panel-dark ahead">
+      <p>
+        <span>前方 {(heights.length - 1) * AHEAD_STEP} 公尺</span>
+        <span className="scale">{STEEP.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</span>
+        <span>最陡 {Math.max(0, Math.round(top))}°，{where ? `在 ${where} 公尺處` : '就在腳下'}</span>
+      </p>
+      <svg viewBox={`0 -22 ${W} ${H + 24}`} aria-hidden="true">
+        {pieces.map((p) => (
+          <path key={p.from} fill={p.color} d={`M${x(p.from)} ${H}${heights.slice(p.from, p.to + 1).map((h, i) => `L${x(p.from + i).toFixed(1)} ${y(h).toFixed(1)}`).join('')}V${H}Z`} />
+        ))}
+        {junctions.filter((j) => j.far < 500).map((j) => {
+          const at = (j.far / 500) * W, left = at > 170
+          return (
+            <g key={j.run?.id ?? 'finish'} transform={`translate(${at.toFixed(1)} 0)`}>
+              <path d={`M0 ${H}V-8`} className="post" /><circle cy="-10" r="6" />
+              <text x={left ? -12 : 12} y="-3" textAnchor={left ? 'end' : 'start'}>{j.run?.name ?? '終點'}</text>
+            </g>
+          )
+        })}
+        <path d={`M0 -12v${H + 12}`} className="me" />
+      </svg>
+    </div>
+  )
+}

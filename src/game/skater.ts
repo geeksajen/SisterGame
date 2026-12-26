@@ -1,5 +1,6 @@
 import type { Gate, Obstacle } from './course'
 import type { Run } from './resort'
+import type { Leap } from './ride-log'
 import { clamp, damp, lerp } from './terrain'
 
 /**
@@ -39,6 +40,8 @@ export type SimEvent =
   | { type: 'boost' }
   | { type: 'caught' }
   | { type: 'finish' }
+  /** 跳起來又站穩了 */
+  | { type: 'leap'; leap: Leap }
   /** 滑進另一條滑道 */
   | { type: 'run'; run: Run }
   /** 被帶回滑道上 */
