@@ -1,0 +1,46 @@
+import type { ReactNode } from 'react'
+import { RESORTS } from '../game/resorts'
+import { useEscape } from './ready'
+
+/** 外面的網頁：網頁版開新分頁，桌面版用平常的瀏覽器打開。 */
+const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}</a>
+
+const GSI = 'https://maps.gsi.go.jp/development/ichiran.html'
+const OSM = 'https://www.openstreetmap.org/copyright'
+const ESA = 'https://esa-worldcover.org/en/data-access'
+/** 打包好的網頁版才有這些檔案 */
+const WEB = import.meta.env.MODE === 'web'
+
+/** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
+export const Credits = ({ onOpen }: { onOpen?: () => void }) => (
+  <p className="credits">
+    地形：<Out to={GSI}>国土地理院 標高タイル</Out>を加工，滑道與建築：<Out to={OSM}>© OpenStreetMap contributors</Out>，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）
+    {onOpen && <button onClick={onOpen}>關於這個遊戲</button>}
+  </p>
+)
+
+/** 關於這個遊戲：和真實雪場的關係、資料與授權。 */
+export function About({ onClose }: { onClose: () => void }) {
+  useEscape(onClose)
+  return (
+    <div className="veil">
+      <div className="panel settings about-game" role="dialog" aria-label="關於這個遊戲">
+        <h2>關於這個遊戲</h2>
+        <p>這是自己做的非官方作品，和苗場、貓魔滑雪場以及那裡的飯店都沒有關係。滑道寬度、樹和部分建築的位置是估計的，請不要拿來當實際滑雪的路線參考。</p>
+        <p>成績、金幣和造型只存在你的電腦裡，遊戲不會把資料傳出去。</p>
+        <h3>地圖資料</h3>
+        <dl>
+          <div><dt>地形高度</dt><dd><Out to={GSI}>地理院タイル（標高タイル）</Out>を加工して作成<small>国土地理院，<Out to="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0">公共データ利用規約（PDL1.0）</Out></small></dd></div>
+          <div><dt>滑道、纜車、建築</dt><dd><Out to={OSM}>© OpenStreetMap contributors</Out><small><Out to="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License（ODbL）</Out></small></dd></div>
+          <div><dt>樹林範圍</dt><dd><Out to={ESA}>© ESA WorldCover project 2021</Out> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium<small><Out to="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out></small></dd></div>
+        </dl>
+        {WEB && <p>做好的雪場檔可以下載，滑道、纜車和建築的部分同樣依 ODbL 授權：{RESORTS.map((r) => <a key={r.id} href={`./data/${r.id}.json`} download>{r.name}</a>)}</p>}
+        <h3>軟體和字型</h3>
+        <p>Three.js 和 React（MIT License），Noto Sans TC（SIL Open Font License 1.1）。{WEB && <Out to="./licenses.txt">授權全文</Out>}</p>
+        <div className="actions">
+          <button className="primary" autoFocus onClick={onClose}>關閉</button>
+        </div>
+      </div>
+    </div>
+  )
+}

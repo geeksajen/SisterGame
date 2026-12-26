@@ -66,11 +66,14 @@ export function slimFonts(preload: boolean): Plugin {
   }
 }
 
-/** 雪場檔用到 OpenStreetMap 的資料，放上網時要讓人可以拿到做好的資料庫，所以原檔也放一份。 */
-export function openData(): Plugin {
+/**
+ * 公開時授權要求附上的檔案。雪場檔用到 OpenStreetMap 的資料，要讓人拿得到做好的資料庫，所以原檔也放一份；
+ * licenses.txt 是打包進來的每個套件的授權全文。
+ */
+export function openFiles(): Plugin {
   let root = ''
   return {
-    name: 'open-data',
+    name: 'open-files',
     apply: 'build',
     configResolved(config) { root = config.root },
     generateBundle() {
@@ -78,6 +81,21 @@ export function openData(): Plugin {
       for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
         this.emitFile({ type: 'asset', fileName: `data/${file}`, source: readFileSync(path.join(dir, file)) })
       }
+      const packages = new Set([...this.getModuleIds()].map((id) => /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.replaceAll('\\', '/'))?.[1]))
+      const texts = [...packages].filter((name) => name !== undefined).sort().map((name) => {
+        const home = path.join(root, 'node_modules', name), file = readdirSync(home).find((f) => /^licen[cs]e/i.test(f))
+        if (!file) throw new Error(`${name} 沒有授權檔`)
+        return `${name}\n\n${readFileSync(path.join(home, file), 'utf8').trim()}\n`
+      })
+      this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: texts.join(`\n${'-'.repeat(60)}\n\n`) })
     },
   }
 }
+
+/** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。 */
+export const shareCard = (site: string): Plugin => ({
+  name: 'share-card',
+  transformIndexHtml: () => (site ? [['og:url', site], ['og:image', `${site}share.jpg`], ['og:image:width', '1200'], ['og:image:height', '630']] : [])
+    .map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const }))
+    .concat(site ? [{ tag: 'meta', attrs: { property: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' as const }] : []),
+})

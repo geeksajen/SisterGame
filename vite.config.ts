@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite'
 import electron from 'vite-plugin-electron/simple'
 import react from '@vitejs/plugin-react'
-import { openData, slimFonts } from './tools/web-build'
+import { SITE } from './src/site'
+import { openFiles, shareCard, slimFonts } from './tools/web-build'
 
 // 預設開桌面視窗；加上 --mode web 則只有瀏覽器版，打包到 web/。
 // --mode play 打包成獨立的試玩版，放在 play/，一邊玩一邊開發也不會互相影響
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       slimFonts(web),
-      web ? openData() : electron({
+      web ? [openFiles(), shareCard(SITE)] : electron({
         main: { entry: 'electron/main.ts', vite: { build: { outDir: play ? 'play/dist-electron' : 'dist-electron' } } },
       }),
     ],

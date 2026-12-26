@@ -4,8 +4,8 @@ import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY } from '../game/gate-ride'
 import { raceKey, type SaveData } from '../game/save'
 import { number, SKIES, stopwatch } from './format'
+import { Credits } from './About'
 import { useReady } from './ready'
-import { Credits } from './ResortMap'
 
 /** 每塊雪板適合怎麼滑 */
 const ABOUT: Record<BoardId, string> = {

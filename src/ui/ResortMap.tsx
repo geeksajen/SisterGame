@@ -3,14 +3,8 @@ import { BOARDS, findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { recordKey, type SaveData } from '../game/save'
 import { LIFT_COLORS } from '../game/view/mountain'
+import { Credits } from './About'
 import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, number, SKIES } from './format'
-
-/** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
-export const Credits = () => (
-  <p className="credits">
-    地形：国土地理院 標高タイルを加工，滑道與建築：© OpenStreetMap contributors，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）
-  </p>
-)
 
 /** 立體地圖：在山上或清單裡選一個纜車站當起點。 */
 export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) {

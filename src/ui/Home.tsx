@@ -3,9 +3,9 @@ import { findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
+import { About, Credits } from './About'
 import { CROWDS, HANDLINGS, SKIES } from './format'
 import { portraitOf } from './portraits'
-import { Credits } from './ResortMap'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 
@@ -14,6 +14,7 @@ const named = <T extends string>(list: [T, string][], id: T) => list.find(([x]) 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。 */
 export function Home({ engine, save, scenic, stranded }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean }) {
   const [settings, setSettings] = useState(false)
+  const [about, setAbout] = useState(false)
   const { name, region } = RESORTS.find((r) => r.id === engine.home)!
   const start = scenic ? engine.freeRide!.start : null
   const again = start && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
@@ -50,7 +51,8 @@ export function Home({ engine, save, scenic, stranded }: { engine: Engine; save:
         ) : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
         <button onClick={() => setSettings(true)}>設定</button>
       </nav>
-      <Credits />
+      <Credits onOpen={() => setAbout(true)} />
+      {about && <About onClose={() => setAbout(false)} />}
       {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={save.taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>
   )

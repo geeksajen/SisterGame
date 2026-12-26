@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -24,6 +24,12 @@ function createWindow() {
       win.setFullScreen(!win.isFullScreen())
       event.preventDefault()
     }
+  })
+
+  // 外面的網頁用平常的瀏覽器打開，不佔用遊戲視窗
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url)
+    return { action: 'deny' }
   })
 
   if (DEV_SERVER_URL) win.loadURL(DEV_SERVER_URL)
