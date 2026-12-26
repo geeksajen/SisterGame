@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
 import type { Start } from './resort'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import { MARK_DROP } from './ride-log'
 import type { Input, SimEvent } from './skater'
 import { createRandom } from './terrain'

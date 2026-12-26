@@ -15,6 +15,8 @@ npm run build               # tsc -b 後打包到 dist/ 與 dist-electron/
 npm start                   # 執行打包後的桌面版，要先 build
 npm run build:play          # 打包獨立的試玩版到 play/；使用者可能正開著它玩，沒被要求就不要執行
 npm run play                # 開啟上次打包的試玩版，存檔和開發版分開
+npm run build:web           # 打包網頁版到 web/（靜態檔案，可以放在子目錄）
+npm run preview:web         # 在瀏覽器看打包好的網頁版
 npm run lint
 npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 40–80 秒
@@ -94,7 +96,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店大廳（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。家具寫在 `lobby.ts` 的 `FURNITURE`，碰撞和畫面共用，不要只加在畫面上。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
-- 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：每一幀做一小段，看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
+- 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：先用 `fetchResort` 下載資料，再每一幀做一小段，下載不到時 `GameState.stranded` 是 `true`。看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
 - 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。
 
 ### 第一趟的教學
@@ -112,6 +114,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 雪場資料
 
 `src/game/resorts/*.json` 是產生出來的單行大檔（400–700 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。改 `tools/build-resort.mjs` 之後兩座都要重新產生，並確認不想動的那座沒有改變。下載的原始資料快取在 `node_modules/.cache/resort/`。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
+
+雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然兩座都會被包進去。
 
 新增雪場：加 `tools/resorts/<id>.mjs`，產生 JSON 後在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
 
@@ -157,4 +161,6 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
 - 視窗最小是 720×480，介面在這個大小也要放得下。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖也是遊戲自己拍的。
+- 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
+- `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

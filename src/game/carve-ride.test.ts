@@ -3,7 +3,7 @@ import { BOARDS } from './carve'
 import { DT, idle, open, ride } from './carve-bot'
 import { CarveRide } from './carve-ride'
 import { FreeRide } from './freeride'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import type { Input, SimEvent } from './skater'
 
 const naeba = loadResort('naeba')

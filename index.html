@@ -8,7 +8,16 @@
   </head>
   <body>
     <canvas id="stage" aria-hidden="true"></canvas>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <!-- 遊戲下載好以前先看到這個，標題的位置和首頁一樣 -->
+      <main class="menu home">
+        <img class="cover" alt="" />
+        <section class="intro">
+          <h1>雪崩快遞</h1>
+          <p class="boot" role="status">正在下載遊戲</p>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

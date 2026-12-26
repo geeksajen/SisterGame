@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
 import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH, Lobby } from './lobby'
-import { RESORTS, loadResort } from './resorts'
+import { RESORTS, loadResort } from './resorts/local'
 import type { Input } from './skater'
 import { createRandom } from './terrain'
 

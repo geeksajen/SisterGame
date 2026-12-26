@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BOARDS } from './carve'
 import { NOVICE, race, REGULAR, type Style } from './gate-bot'
 import { EVENTS, layTrack } from './gates'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 
 /** 假人只能按左右、上、下，和真人一樣。滑得完、過得了門，才代表旗門擺得合理、操控也夠用。 */
 describe.each(EVENTS)('假人滑$name', (event) => {

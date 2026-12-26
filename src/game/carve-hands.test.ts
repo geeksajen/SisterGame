@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOARDS } from './carve'
 import { open, ride } from './carve-bot'
-import { loadResort, RESORTS } from './resorts'
+import { loadResort, RESORTS } from './resorts/local'
 
 /** 每座雪場都要通過；新增雪場時會自動納入。 */
 describe.each(RESORTS)('$name用競速操控', ({ id }) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Crowd, type CrowdLevel, type Person } from './crowd'
 import { TREE_CELL } from './resort'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 
 const naeba = loadResort('naeba')
 const DT = 1 / 60

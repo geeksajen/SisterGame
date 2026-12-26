@@ -6,12 +6,13 @@ import type { SaveData } from '../game/save'
 import { CROWDS, HANDLINGS, SKIES } from './format'
 import { portraitOf } from './portraits'
 import { Credits } from './ResortMap'
+import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 
 const named = <T extends string>(list: [T, string][], id: T) => list.find(([x]) => x === id)![1]
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。 */
-export function Home({ engine, save, scenic }: { engine: Engine; save: SaveData; scenic: boolean }) {
+export function Home({ engine, save, scenic, stranded }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean }) {
   const [settings, setSettings] = useState(false)
   const { name, region } = RESORTS.find((r) => r.id === engine.home)!
   const start = scenic ? engine.freeRide!.start : null
@@ -19,12 +20,12 @@ export function Home({ engine, save, scenic }: { engine: Engine; save: SaveData;
   const race = save.handling === 'race'
   return (
     <main className="menu home">
-      <img className={scenic ? 'cover gone' : 'cover'} src={portraitOf(engine.home)} alt="" />
+      <img className={scenic ? 'cover gone' : 'cover'} src={portraitOf(engine.home)} alt="" decoding="sync" />
       <section className="intro">
         <h1>雪崩快遞</h1>
         <div className="where">
           <h2>{name}<small>日本{region}</small></h2>
-          {save.taught ? (
+          {stranded ? <Stranded /> : save.taught ? (
             <p>
               {start ? `從${start.name}出發` : '正在準備雪山'}
               <small>

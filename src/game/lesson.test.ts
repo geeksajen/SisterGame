@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
 import { Lesson, LESSON, type LessonStep } from './lesson'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import type { Input, JumpMode } from './skater'
 
 const DT = 1 / 60

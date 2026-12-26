@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EVENTS, GATE_WIDTH, layTrack, relative, through, type Spot } from './gates'
 import { TREE_CELL } from './resort'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 
 /** 每條賽道都要通過的檢查；在 EVENTS 新增賽道時會自動納入。 */
 describe.each(EVENTS)('$name', (event) => {

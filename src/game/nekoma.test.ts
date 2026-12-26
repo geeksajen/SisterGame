@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Ascent } from './ascent'
 import { Crowd } from './crowd'
 import { FreeRide } from './freeride'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import type { Input } from './skater'
 import { Wildlife } from './wildlife'
 

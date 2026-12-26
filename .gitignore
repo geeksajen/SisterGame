@@ -12,6 +12,7 @@ dist
 dist-electron
 dist-ssr
 /play
+/web
 *.local
 
 # Env files

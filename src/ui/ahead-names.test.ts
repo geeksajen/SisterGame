@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadResort, RESORTS } from '../game/resorts'
+import { loadResort, RESORTS } from '../game/resorts/local'
 import { NAMES, nameWidth, placeNames } from './ahead-names'
 import type { Place, Post } from './ahead-names'
 

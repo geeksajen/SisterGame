@@ -1,7 +1,7 @@
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import type { Start } from './resort'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import type { Input, SimEvent } from './skater'
 
 /** 只給測試用：在有人的雪場開一趟，以及一個會看路的假人。 */

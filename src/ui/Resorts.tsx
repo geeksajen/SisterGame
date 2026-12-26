@@ -28,15 +28,20 @@ export function ResortList({ engine, save }: { engine: Engine; save: SaveData })
   )
 }
 
+/** 下載不到雪場的資料時。 */
+export const Stranded = () => (
+  <p className="stranded" role="alert">下載不到雪場的資料，請檢查網路。<button onClick={() => location.reload()}>重新整理</button></p>
+)
+
 /** 準備雪場時蓋住整個視窗。 */
-export function Loading({ id, progress }: { id: ResortId; progress: number }) {
+export function Loading({ id, progress, stranded }: { id: ResortId; progress: number; stranded: boolean }) {
   const { name } = RESORTS.find((r) => r.id === id)!
   return (
     <main className="loading">
       <img src={portraitOf(id)} alt="" />
       <section role="status">
         <h1>正在前往{name}</h1>
-        <div className="bar"><i style={{ '--fill': progress.toFixed(3) } as React.CSSProperties} /></div>
+        {stranded ? <Stranded /> : <div className="bar"><i style={{ '--fill': progress.toFixed(3) } as React.CSSProperties} /></div>}
       </section>
     </main>
   )

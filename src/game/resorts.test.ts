@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { Ascent } from './ascent'
 import { FreeRide } from './freeride'
 import { AHEAD_STEP, onLift, TREE_CELL, type Dock, type Run, type Start } from './resort'
-import { loadResort, RESORTS } from './resorts'
+import { loadResort, RESORTS } from './resorts/local'
 import type { Input, SimEvent } from './skater'
 
 const idle: Input = { steer: 0, up: false, down: false, jump: false }
 const DT = 1 / 60
 
 /** 每座雪場都要通過的檢查；新增雪場時會自動納入。 */
-describe.each(RESORTS)('$name', ({ id, drop, runs, starts }) => {
+describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
   const resort = loadResort(id)
   function ride(start: Start, limit: number) {
     const f = new FreeRide(resort, start, 'instant'), events: SimEvent[] = []
@@ -22,6 +22,7 @@ describe.each(RESORTS)('$name', ({ id, drop, runs, starts }) => {
   }
 
   it('列表上的介紹和資料相符', () => {
+    expect(name).toBe(resort.name)
     expect(drop).toBe(Math.max(...resort.starts.map((s) => s.drop)))
     expect(runs).toBe(resort.runs.filter((r) => r.name && r.ja).length)
     expect(starts).toBe(resort.starts.length)

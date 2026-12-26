@@ -220,6 +220,8 @@ npm run dev
 | `npm start` | 執行打包後的桌面版（要先 build） |
 | `npm run build:play` | 打包試玩版到 `play/` |
 | `npm run play` | 開啟上次打包的試玩版 |
+| `npm run build:web` | 打包網頁版到 `web/` |
+| `npm run preview:web` | 在瀏覽器看打包好的網頁版（要先 `build:web`） |
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma` |
@@ -237,6 +239,16 @@ npm run dev
 
 重新打包前先關掉正在玩的試玩版。
 
+### 網頁版
+
+`npm run build:web` 會把整個遊戲打包到 `web/`，裡面都是靜態檔案，不需要伺服器程式，放在子目錄也能跑。
+
+第一次打開大約下載 0.9 MB：
+
+- 雪場的資料一座有幾百 KB，要去那座雪場時才下載。
+- 字型只留遊戲裡用得到的字，打包時自動整理（`tools/web-build.ts`）。玩家自己打的字不在裡面時，用電腦裡的字型顯示。
+- `web/data/` 是雪場檔的原檔，給想用資料的人下載，遊戲本身不會用到。
+
 ## 程式結構
 
 ```text
@@ -244,9 +256,12 @@ electron/main.ts      桌面視窗
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖
+├── web-build.ts      打包時整理字型、附上雪場原檔
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存在快取
 └── resorts/          每座雪場的範圍、中文名稱與修正
 src/
+├── main.ts           最先執行：放上雪場照片，同時下載遊戲和雪場資料
+├── play.tsx          建立引擎和介面
 ├── game/
 │   ├── terrain.ts    雪坡形狀；規則與畫面共用同一個高度函式
 │   ├── course.ts     賽道生成（樹石、跳台、投遞圈、金幣）
@@ -255,7 +270,7 @@ src/
 │   ├── sim.ts        雪崩模式的規則與物理，不依賴畫面
 │   ├── race.ts       兩人比賽的規則（倒數、共用雪崩、落後補償、勝負）
 │   ├── resort.ts     真實雪場：高度、滑道、樹、纜車、終點
-│   ├── resorts/      做好的雪場檔、縮圖，以及列表上的介紹
+│   ├── resorts/      做好的雪場檔、縮圖，以及列表上的介紹；要去的時候才下載
 │   ├── freeride.ts   自由滑的規則與物理，不依賴畫面
 │   ├── crowd.ts      雪場裡的其他人：安排、滑行、互相閃避、碰撞與繞過的判定
 │   ├── wildlife.ts   雪場裡的動物：待在哪裡、何時跳開、跑過滑道
@@ -271,7 +286,7 @@ src/
 │   ├── gate-bot.ts   測試用的假人，像真人一樣按按鍵過旗門
 │   ├── gate-mode.ts  競速練習的流程：選雪板、出發、結算
 │   ├── resort-mode.ts  主畫面的等待出發、選起點的地圖、自由滑、搭纜車與進出飯店的畫面流程
-│   ├── resort-shelf.ts  分段準備雪場，並留著最近去過的
+│   ├── resort-shelf.ts  下載並分段準備雪場，留著最近去過的
 │   ├── themes.ts     四種場景的配色
 │   ├── outfits.ts    造型與價格
 │   ├── audio.ts      即時合成音效

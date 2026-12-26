@@ -1,24 +1,27 @@
 import type * as THREE from 'three'
+import type { Resort } from './resort'
 import { ResortMode } from './resort-mode'
-import { loadResort, type ResortId } from './resorts'
+import { fetchResort, type ResortId } from './resorts'
 import type { Stage } from './rider'
 
 /** 最多留著幾座蓋好的雪場；換回去時不用重蓋，再多會占太多顯示卡記憶體 */
 const KEEP = 2
-/** 蓋好整座山算這麼多，剩下的是等顯示卡準備 */
+/** 下載好資料算這麼多，蓋好整座山算這麼多，剩下的是等顯示卡準備 */
+const FETCHED = 0.05
 const BUILT = 0.9
 
 interface Job {
   id: ResortId
-  steps: Generator<number, ResortMode>
+  /** 資料下載好以後才有 */
+  steps: Generator<number, ResortMode> | null
   progress: number
   /** 開始蓋以後才有，中途不蓋了要清掉 */
   resort: ResortMode | null
-  state: 'building' | 'warming' | 'ready'
+  state: 'fetching' | 'building' | 'warming' | 'ready' | 'failed'
 }
 
 /**
- * 準備雪場：一座山要蓋一兩秒，所以拆成小段，每一幀只做一點，畫面才不會停住。
+ * 準備雪場：先下載資料，再把山蓋起來。一座山要蓋一兩秒，所以拆成小段，每一幀只做一點，畫面才不會停住。
  * 最近去過的留著不丟。
  */
 export class ResortShelf {
@@ -36,6 +39,9 @@ export class ResortShelf {
     this.withoutRoad = withoutRoad
   }
 
+  /** 要準備的那座雪場下載不到資料。 */
+  get failed() { return this.job?.state === 'failed' }
+
   /** 已經準備好的雪場，還沒好就是 null。 */
   take(id: ResortId) {
     const found = this.kept.find((r) => r.resort.id === id)
@@ -49,13 +55,13 @@ export class ResortShelf {
     if (this.kept.some((r) => r.resort.id === id)) return 1
     if (this.job?.id !== id) {
       this.job?.resort?.dispose()
-      this.job = { id, steps: this.build(id), progress: 0, resort: null, state: 'building' }
+      this.job = this.begin(id)
     }
     const { job } = this
     for (const until = performance.now() + budget; job.state === 'building' && performance.now() < until;) {
-      const step = job.steps.next()
+      const step = job.steps!.next()
       if (step.done) this.warm(job, step.value)
-      else job.progress = step.value * BUILT
+      else job.progress = (FETCHED + step.value * (1 - FETCHED)) * BUILT
     }
     if (job.state !== 'ready') return job.progress
     this.job = null
@@ -64,11 +70,21 @@ export class ResortShelf {
     return 1
   }
 
-  private *build(id: ResortId): Generator<number, ResortMode> {
-    const place = loadResort(id)
-    yield 0.05
-    const resort = this.job!.resort = new ResortMode(this.stage, place)
-    for (const done of resort.grow()) yield 0.05 + done * 0.95
+  private begin(id: ResortId) {
+    const job: Job = { id, steps: null, progress: 0, resort: null, state: 'fetching' }
+    fetchResort(id).then((place) => {
+      job.steps = this.build(job, place)
+      job.state = 'building'
+    }, (error) => {
+      console.error(error)
+      job.state = 'failed'
+    })
+    return job
+  }
+
+  private *build(job: Job, place: Resort): Generator<number, ResortMode> {
+    const resort = job.resort = new ResortMode(this.stage, place)
+    yield* resort.grow()
     return resort
   }
 

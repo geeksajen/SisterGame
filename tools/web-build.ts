@@ -1,0 +1,83 @@
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import fonteditor, { type FontEditor } from 'fonteditor-core'
+import type { Plugin } from 'vite'
+
+/** 打包時用的 Vite 外掛：讓第一次打開要下載的東西愈少愈好。 */
+
+/** 遊戲裡會顯示的字：程式、雪場檔和 index.html 裡出現過的都算，不含註解和測試；英數和半形符號全留。 */
+function lettersIn(root: string) {
+  const used = new Set<number>()
+  const files = readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((f) => /\.(tsx?|json)$/.test(f) && !/(\.test|-bot)\.ts$/.test(f)).map((f) => path.join('src', f))
+  for (const file of ['index.html', ...files]) {
+    const text = readFileSync(path.join(root, file), 'utf8')
+    const shown = /\.tsx?$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '') : text
+    for (const c of shown) used.add(c.codePointAt(0)!)
+  }
+  for (let code = 0x20; code < 0x7f; code++) used.add(code)
+  return [...used].filter((code) => code >= 0x20)
+}
+
+/** 原本的字型每種粗細切成一百多段，用到的字散在二十幾段裡；把那些字抽出來合成一個檔案。 */
+function slim(dir: string, weight: string, letters: number[]) {
+  const css = readFileSync(path.join(dir, `${weight}.css`), 'utf8')
+  const slices = [...css.matchAll(/url\(\.\/files\/([^)]+\.woff2)\)[^;]*;\s*unicode-range: ([^;]+);/g)].map(([, file, range]) => ({
+    file, ranges: range.split(',').map((r) => r.trim().slice(2).split('-').map((hex) => parseInt(hex, 16))),
+  }))
+  const wanted = new Map<string, number[]>()
+  for (const code of letters) {
+    // 重複的範圍以後面的為準，和瀏覽器一樣
+    const slice = slices.findLast((s) => s.ranges.some(([from, to = from]) => code >= from && code <= to))
+    if (slice) wanted.set(slice.file, [...(wanted.get(slice.file) ?? []), code])
+  }
+  let font: FontEditor.Font | null = null
+  for (const [file, subset] of wanted) {
+    const part = fonteditor.Font.create(readFileSync(path.join(dir, 'files', file)), { type: 'woff2', subset })
+    if (!font) font = part
+    else font.merge(part, { scale: 1 })
+  }
+  return font!.write({ type: 'woff2', toBuffer: true })
+}
+
+/** 玩家自己打的字（例如名字）不在裡面時，會用系統的字型顯示。preload 是和程式一起先下載，介面出現時文字才不會閃一下。 */
+export function slimFonts(preload: boolean): Plugin {
+  let root = ''
+  return {
+    name: 'slim-fonts',
+    apply: 'build',
+    enforce: 'pre',
+    configResolved(config) { root = config.root },
+    async load(id) {
+      const weight = /@fontsource\/noto-sans-tc\/(\d+)\.css$/.exec(id)?.[1]
+      if (!weight) return null
+      await fonteditor.woff2.init()
+      const made = path.join(root, 'node_modules/.cache/fonts', `noto-${weight}.woff2`)
+      mkdirSync(path.dirname(made), { recursive: true })
+      writeFileSync(made, slim(path.dirname(id), weight, lettersIn(root)))
+      const url = path.relative(path.dirname(id), made).replaceAll('\\', '/')
+      return `@font-face { font-family: 'Noto Sans TC'; font-weight: ${weight}; font-display: swap; src: url(${url}) format('woff2'); }`
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (_, { bundle }) => Object.keys(preload && bundle ? bundle : {}).filter((file) => file.endsWith('.woff2'))
+        .map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `./${file}` }, injectTo: 'head' })),
+    },
+  }
+}
+
+/** 雪場檔用到 OpenStreetMap 的資料，放上網時要讓人可以拿到做好的資料庫，所以原檔也放一份。 */
+export function openData(): Plugin {
+  let root = ''
+  return {
+    name: 'open-data',
+    apply: 'build',
+    configResolved(config) { root = config.root },
+    generateBundle() {
+      const dir = path.join(root, 'src/game/resorts')
+      for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+        this.emitFile({ type: 'asset', fileName: `data/${file}`, source: readFileSync(path.join(dir, file)) })
+      }
+    },
+  }
+}

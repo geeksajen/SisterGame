@@ -3,7 +3,7 @@ import { BOARDS } from './carve'
 import { DT, idle } from './gate-bot'
 import { GateRide, MISS_PENALTY } from './gate-ride'
 import { EVENTS, GATE_WIDTH, layTrack, type Line } from './gates'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 import type { Input, JumpMode, SimEvent } from './skater'
 import { createRandom } from './terrain'
 

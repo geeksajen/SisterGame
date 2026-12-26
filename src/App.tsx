@@ -18,11 +18,11 @@ export default function App({ engine }: { engine: Engine }) {
   const riding = state.screen === 'playing' || state.screen === 'paused'
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
-      {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} />}
+      {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
       {state.screen === 'boards' && <Boards engine={engine} save={state.save} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}

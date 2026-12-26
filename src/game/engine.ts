@@ -5,7 +5,7 @@ import { CarveRide } from './carve-ride'
 import { GateMode, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
 import { EVENTS } from './gates'
-import { LESSON } from './lesson'
+import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
@@ -58,6 +58,8 @@ export interface GameState {
   /** 正在前往哪一座雪場、準備到哪裡（0 到 1） */
   bound: ResortId
   loading: number
+  /** 下載不到雪場的資料，可能是網路斷了 */
+  stranded: boolean
   save: SaveData
 }
 
@@ -132,7 +134,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, stranded: false, save }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -217,8 +219,7 @@ export class Engine {
   }
 
   // ---- 首頁 ----
-  /** 首頁是哪一座雪場：還沒教過的從教學那座開始，之後是上次去的。 */
-  get home() { return this.state.save.taught ? this.state.save.resort : LESSON.resort }
+  get home() { return homeOf(this.state.save) }
   private goHome() {
     this.listed = 0
     this.set({ scenic: false })
@@ -634,6 +635,7 @@ export class Engine {
   private frame = (ms: number) => {
     const raw = (ms - this.last) / 1000
     this.last = ms
+    if (this.shelf.failed !== this.state.stranded) this.set({ stranded: this.shelf.failed })
     this.adaptQuality(raw)
     if (this.state.screen === 'loading') {
       this.load()

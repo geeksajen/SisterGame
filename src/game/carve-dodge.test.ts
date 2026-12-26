@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOARDS } from './carve'
 import { careful, open, ride } from './carve-bot'
-import { loadResort } from './resorts'
+import { loadResort } from './resorts/local'
 
 const naeba = loadResort('naeba')
 
