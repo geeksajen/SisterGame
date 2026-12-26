@@ -248,7 +248,7 @@ kbd {
 .ahead .post { stroke: #fff; stroke-width: 3; }
 .ahead circle { fill: #fff; }
 .ahead .me { stroke: #ff4b36; stroke-width: 5; }
-.ahead text { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke; font-size: 17px; font-weight: 900; }
+.ahead text { fill: #fff; stroke: var(--ink); stroke-width: 5; paint-order: stroke; font-size: 16px; font-weight: 900; }
 .ahead .scale { display: flex; gap: .8em; font-weight: 500; }
 .ahead i { display: inline-block; width: 1em; height: .6em; margin-right: .3em; border-radius: 3px; }
 

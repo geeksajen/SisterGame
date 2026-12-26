@@ -184,6 +184,7 @@ src/
 │   └── view/         3D 畫面（角色、世界、雪崩、雪場、天空、特效）
 └── ui/               React 介面（選單、遊戲中、暫停、結算）
     ├── ResortHud.tsx、Instruments.tsx  苗場的滑行畫面與儀表
+    ├── ahead-names.ts  前方路況的岔路名稱怎麼排才不會重疊
     ├── Minimap.tsx、Atlas.tsx  小地圖與大地圖
     └── RideReport.tsx  纜車上的成績單
 ```

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { RideState } from '../game/mountain-rider'
 import { AHEAD_STEP } from '../game/resort'
+import { NAMES, placeNames } from './ahead-names'
 import { number } from './format'
 
 /** 滑行畫面上的儀表。外圈是固定的圖形，數字一更新就由 CSS 補間，看起來才順。 */
@@ -106,6 +107,8 @@ export function Ahead({ ahead }: { ahead: RideState['ahead'] }) {
     if (last?.color === color) last.to = i + 1
     else pieces.push({ color, from: i, to: i + 1 })
   })
+  const posts = junctions.filter((j) => j.far < 500).map((j) => ({ at: (j.far / 500) * W, name: j.run?.name ?? '終點' }))
+  const places = placeNames(posts, W)
   const top = Math.max(...smooth), where = smooth.indexOf(top) * AHEAD_STEP
   return (
     <div className="panel-dark ahead">
@@ -114,16 +117,16 @@ export function Ahead({ ahead }: { ahead: RideState['ahead'] }) {
         <span className="scale">{STEEP.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</span>
         <span>最陡 {Math.max(0, Math.round(top))}°，{where ? `在 ${where} 公尺處` : '就在腳下'}</span>
       </p>
-      <svg viewBox={`0 -22 ${W} ${H + 24}`} aria-hidden="true">
+      <svg viewBox={`0 ${-22 - NAMES.row} ${W} ${H + 24 + NAMES.row}`} aria-hidden="true">
         {pieces.map((p) => (
           <path key={p.from} fill={p.color} d={`M${x(p.from)} ${H}${heights.slice(p.from, p.to + 1).map((h, i) => `L${x(p.from + i).toFixed(1)} ${y(h).toFixed(1)}`).join('')}V${H}Z`} />
         ))}
-        {junctions.filter((j) => j.far < 500).map((j) => {
-          const at = (j.far / 500) * W, left = at > 170
+        {posts.map(({ at, name }, i) => {
+          const { side, row } = places[i], y = -10 - row * NAMES.row
           return (
-            <g key={j.run?.id ?? 'finish'} transform={`translate(${at.toFixed(1)} 0)`}>
-              <path d={`M0 ${H}V-8`} className="post" /><circle cy="-10" r="6" />
-              <text x={left ? -12 : 12} y="-3" textAnchor={left ? 'end' : 'start'}>{j.run?.name ?? '終點'}</text>
+            <g key={name} transform={`translate(${at.toFixed(1)} 0)`}>
+              <path d={`M0 ${H}V${y}`} className="post" /><circle cy={y} r={NAMES.dot} />
+              {side !== 0 && <text x={side * NAMES.gap} y={y + 6} textAnchor={side < 0 ? 'end' : 'start'}>{name}</text>}
             </g>
           )
         })}
