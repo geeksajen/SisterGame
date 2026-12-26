@@ -1,11 +1,12 @@
-import type { JumpMode } from '../game/sim'
+import type { Mode } from '../game/save'
+import type { JumpMode } from '../game/skater'
 
-const rows = (jump: JumpMode): [string[], string][] => [
+const rows = (jump: JumpMode, resort: boolean): [string[], string][] => [
   [['←', '→'], jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
   [['↑'], '加速，空中前空翻'],
   [['↓'], '煞車，空中後空翻'],
   [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
-  [['C'], '回頭看雪崩'],
+  ...(resort ? [[['R'], '卡住時回到滑道'], [['C'], '看自己的正面']] : [[['C'], '回頭看雪崩']]) as [string[], string][],
   [['Esc'], '暫停'],
 ]
 
@@ -31,11 +32,11 @@ function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
   )
 }
 
-export function Controls({ jumpMode, players }: { jumpMode: JumpMode; players: 1 | 2 }) {
-  if (players === 2) return <DuoControls jumpMode={jumpMode} />
+export function Controls({ jumpMode, mode }: { jumpMode: JumpMode; mode: Mode }) {
+  if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
   return (
     <dl className="controls">
-      {rows(jumpMode).map(([keys, label]) => (
+      {rows(jumpMode, mode === 'resort').map(([keys, label]) => (
         <div key={keys[0]}>
           <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>

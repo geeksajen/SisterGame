@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
-import type { PlayerState, Toast } from '../game/rider'
-
-const number = (n: number) => n.toLocaleString('zh-TW')
+import type { Toast } from '../game/rider'
+import type { PlayerState } from '../game/road-rider'
+import { number } from './format'
 
 export const Bar = ({ fill }: { fill: number }) => <div className="bar"><i style={{ '--fill': fill } as CSSProperties} /></div>
 

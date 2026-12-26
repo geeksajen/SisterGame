@@ -126,6 +126,7 @@ kbd {
 .buried { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; background: #f4f8ff; animation: rise .15s; }
 .buried b { font-size: 34px; }
 .shout { position: absolute; inset: 0; display: grid; place-content: start center; padding-top: 24vh; font-weight: 900; color: #fff; text-shadow: 0 4px 0 var(--ink), 0 0 26px #14284a90; font-size: clamp(44px, 6vw, 84px); line-height: 1.1; text-align: center; animation: pop .3s; }
+.shout.arrived { padding-top: 9vh; }
 .shout.number { padding-top: 9vh; font-size: clamp(110px, 15vw, 210px); }
 .progress { position: absolute; top: 15vh; bottom: 15vh; left: 50%; width: 14px; translate: -50% 0; border-radius: 9px; background: #fff; box-shadow: 0 0 0 3px var(--ink); }
 .progress .goal { position: absolute; bottom: 100%; left: 50%; translate: -50% -24px; padding: 1px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 900; white-space: nowrap; }
@@ -141,6 +142,56 @@ kbd {
 .race-result thead th.won { color: var(--red); }
 .race-result .note { margin-top: 12px; font-size: 14px; }
 .panel button:disabled { cursor: default; opacity: .6; }
+
+/* ---- 真實雪場：選起點 ---- */
+.easy { --level: #1c9c56; }
+.intermediate { --level: #dc3a2c; }
+.advanced { --level: #1f2738; }
+.map { position: fixed; inset: 0; overflow: hidden; }
+.mountain { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.mountain:active { cursor: grabbing; }
+.pin { position: absolute; top: 0; left: 0; display: flex; align-items: center; cursor: pointer; font-weight: 900; white-space: nowrap; }
+.pin b { display: grid; place-items: center; width: 32px; height: 32px; margin: -16px; border-radius: 50%; border: 3px solid #fff; background: var(--ink); color: #fff; font-size: 15px; box-shadow: 0 2px 6px #14284a80; }
+.pin span { display: none; margin-left: 22px; padding: 2px 11px; border-radius: 9px; background: #fff; box-shadow: var(--edge); font-size: 15px; }
+.pin:hover, .pin.chosen { z-index: 2; }
+.pin:hover span, .pin.chosen span { display: block; }
+.pin.chosen b { width: 42px; height: 42px; margin: -21px; background: var(--red); font-size: 19px; }
+.pin.chosen span { margin-left: 28px; }
+.chooser { position: absolute; top: 18px; bottom: 18px; left: 18px; width: min(370px, calc(100vw - 36px)); display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 20px; background: var(--paper); box-shadow: var(--edge); overflow-y: auto; }
+.chooser h1 { font-size: 34px; line-height: 1.1; }
+.chooser > p { font-size: 15px; }
+.starts { flex: 1 1 200px; min-height: 130px; margin: 0; padding: 3px; border: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.starts legend, .sky legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.starts label { position: relative; display: grid; grid-template-columns: 26px 1fr auto auto; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 11px; background: #e7eefa; cursor: pointer; font-size: 15px; }
+.starts label:hover { background: #d8e4f7; }
+.starts label:has(:checked) { background: var(--ink); color: #fff; }
+.starts label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: -1px; }
+.starts input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.starts i { display: grid; place-items: center; height: 26px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 13px; font-style: normal; font-weight: 900; }
+.starts small { width: 92px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.levels { display: flex; gap: 4px; }
+.levels em { width: 13px; height: 13px; border-radius: 50%; background: var(--level); border: 2px solid #fff; }
+.about { display: grid; gap: 8px; font-size: 15px; }
+.about ul { display: flex; flex-wrap: wrap; gap: 6px; }
+.about li { padding: 3px 11px; border-radius: 9px; background: var(--level); color: #fff; font-weight: 900; }
+.about li small, .here small { margin-left: 8px; font-weight: 500; font-size: 13px; }
+.players.sky { padding: 0; gap: 4px; background: none; box-shadow: none; }
+.players.sky label { flex: 1; min-height: 40px; padding: 4px; background: #e7eefa; font-size: 15px; }
+.players.sky label:has(:checked) { background: var(--ink); }
+.chooser .start button { flex: 1; }
+.credits { position: absolute; right: 12px; bottom: 8px; max-width: calc(100vw - 420px); padding: 2px 10px; border-radius: 7px; background: #ffffffb8; font-size: 11px; }
+
+/* ---- 真實雪場：滑行中 ---- */
+.speed { top: 18px; left: 18px; min-width: 160px; }
+.speed b { display: inline; margin-right: 7px; }
+.speed .sub { display: block; font-variant-numeric: tabular-nums; }
+.timer { top: 18px; right: 18px; min-width: 116px; text-align: right; }
+.here { top: 18px; left: 50%; translate: -50% 0; background: var(--level); color: #fff; font-size: 19px; font-weight: 900; }
+.tip { top: 60%; left: 50%; translate: -50% 0; font-size: 18px; font-weight: 900; }
+.tip kbd { color: var(--ink); }
+.minimap { position: absolute; right: 18px; bottom: 20px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 3px var(--ink), var(--edge); }
+.route { margin-top: 12px; font-size: 14px; }
+.panel .actions { row-gap: 14px; }
 
 /* ---- 暫停與結算 ---- */
 .veil { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: #14284a73; overflow-y: auto; }
@@ -173,6 +224,9 @@ kbd {
   .outfit svg { width: 40px; height: 40px; }
 }
 @media (max-width: 700px) {
+  .chooser { top: auto; bottom: 48px; max-height: 56vh; }
+  .credits { left: 12px; max-width: none; }
+  .minimap { bottom: 104px; }
   .shop ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .avalanche { top: 128px; left: 18px; right: 18px; translate: none; width: auto; }
   .toasts { top: 212px; }

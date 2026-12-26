@@ -43,6 +43,12 @@ export function treeGeometry() {
   }
 }
 
+/** 遠處的樹：只有五個側面的樹葉與雪帽，一次畫上萬棵也不吃力。 */
+export function farTreeGeometry() {
+  const cap = (r: number, h: number, y: number) => placed(new THREE.ConeGeometry(r, h, 5, 1, true), { at: [0, y, 0] })
+  return { leaves: cap(1.55, 4.4, 2.6), snow: cap(0.8, 2.1, 3.9) }
+}
+
 export function rockGeometry() {
   return {
     stone: placed(new THREE.IcosahedronGeometry(1, 0), { at: [0, 0.25, 0], size: [1, 0.85, 1], turn: [0.4, 0, 0.2] }),
@@ -186,3 +192,48 @@ export function rampGeometry(r: Ramp, baseY: number, baseZ: number) {
   deck.computeVertexNormals()
   return merged([deck, ...flags])
 }
+
+// ---- 真實雪場 ----
+/** 滑道邊緣的標示桿；白色部分會乘上難度顏色。 */
+export const poleGeometry = () => merged([
+  painted(new THREE.CylinderGeometry(0.07, 0.07, 1.9, 5), '#ffffff', { at: [0, 0.95, 0] }),
+  painted(new THREE.SphereGeometry(0.2, 7, 5), '#ffffff', { at: [0, 1.95, 0] }),
+])
+
+/** 名牌的木框與兩根腳；牌面朝 +z。 */
+export const signGeometry = () => merged([
+  painted(box(4.7, 1.95, 0.16), '#6b4a3a', { at: [0, 2.6, 0] }),
+  ...[-1.8, 1.8].map((x) => painted(box(0.2, 3.6, 0.2), '#54382f', { at: [x, 0.9, -0.06] })),
+])
+
+export const flagGeometry = (at: Vec3, turn: number, color: string) => {
+  const g = merged([
+    painted(new THREE.CylinderGeometry(0.06, 0.06, 4, 5), '#ffffff', { at: [0, 1.9, 0] }),
+    painted(box(1.5, 0.9, 0.05), color, { at: [0.78, 3.4, 0] }),
+  ])
+  return g.applyMatrix4(new THREE.Matrix4().makeRotationY(turn).setPosition(...at))
+}
+
+/** 纜車柱，高度 1，使用時以 y 縮放。 */
+export const towerGeometry = () => painted(new THREE.CylinderGeometry(0.28, 0.42, 1, 7), '#8fa3bf', { at: [0, 0.5, 0] })
+export const towerArmGeometry = () => merged([
+  painted(box(4.6, 0.32, 0.4), '#8fa3bf', { at: [0, 0.1, 0] }),
+  ...[-1.9, 1.9].map((x) => painted(box(0.3, 0.3, 1.8), '#46587a', { at: [x, -0.02, 0] })),
+])
+export function ropeGeometry(a: Vec3, b: Vec3) {
+  const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b)
+  const g = painted(new THREE.BoxGeometry(0.09, 0.09, from.distanceTo(to)), '#33415e')
+  return g.applyMatrix4(new THREE.Matrix4().lookAt(from, to, new THREE.Vector3(0, 1, 0)).setPosition(from.lerp(to, 0.5)))
+}
+/** 車廂與吊椅，原點在纜繩上。 */
+export const gondolaGeometry = () => merged([
+  painted(box(0.12, 1.3, 0.12), '#46587a', { at: [0, -0.6, 0] }),
+  painted(box(1.9, 1.7, 2.2), '#e8402f', { at: [0, -2.1, 0] }),
+  painted(box(1.94, 0.75, 2.24), '#bfe3f7', { at: [0, -1.85, 0] }),
+  painted(box(2, 0.2, 2.3), '#ffffff', { at: [0, -1.18, 0] }),
+])
+export const chairGeometry = () => merged([
+  painted(box(0.09, 2.1, 0.09), '#46587a', { at: [0, -1, 0] }),
+  painted(box(1.5, 0.12, 0.55), '#2f6fb0', { at: [0, -2.1, -0.15] }),
+  painted(box(1.5, 0.62, 0.1), '#2f6fb0', { at: [0, -1.78, 0.15] }),
+])

@@ -1,5 +1,6 @@
 import { CHUNK } from './course'
-import { avalanchePace, MAX_GAP, Sim, START_GAP, type Input, type JumpMode } from './sim'
+import { avalanchePace, MAX_GAP, Sim, START_GAP } from './sim'
+import type { Input, JumpMode } from './skater'
 import { clamp, groundHeight } from './terrain'
 
 /** 兩人比賽的規則：同一條賽道、同一場雪崩，先到終點的人贏。 */

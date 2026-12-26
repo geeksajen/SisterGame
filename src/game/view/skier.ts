@@ -11,6 +11,8 @@ export interface Pose {
   yaw: number
   pitch: number
   lean: number
+  /** 雪面左右傾斜的角度，右邊高為正 */
+  roll?: number
   crouch: number
   air: number
   spin: number
@@ -171,7 +173,7 @@ export class SkierView {
     this.root.visible = p.visible
     this.root.position.copy(p.position)
     // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡
-    this.root.rotation.set(p.pitch, p.yaw, p.lean * 0.4)
+    this.root.rotation.set(p.pitch, p.yaw, p.lean * 0.4 + (p.roll ?? 0))
 
     const t = p.tumble
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0

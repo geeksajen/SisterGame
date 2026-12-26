@@ -1,0 +1,231 @@
+import type { Gate, Obstacle } from './course'
+import type { Run } from './resort'
+import { clamp, damp, lerp } from './terrain'
+
+/**
+ * 所有模式共用的滑雪動作：起跳、空中特技、落地。
+ * 距離單位是公尺、時間是秒；heading 0 朝 -z，正值往 +x 轉。
+ */
+
+export interface Input {
+  /** -1 左 .. 1 右 */
+  steer: number
+  /** 上：地面加速／空中前空翻 */
+  up: boolean
+  /** 下：地面煞車／空中後空翻 */
+  down: boolean
+  jump: boolean
+}
+
+/**
+ * instant：按下就跳，按住跳更高；空中方向鍵輕按微調落點，按住才做特技。
+ * charge：按住蓄力，放開才跳；空中方向鍵一按就做特技。
+ */
+export type JumpMode = 'instant' | 'charge'
+
+export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building'
+
+export type SimEvent =
+  | { type: 'coin'; x: number; y: number; z: number }
+  | { type: 'deliver'; gate: Gate; points: number; combo: number }
+  | { type: 'miss' }
+  | { type: 'jump'; power: number }
+  | { type: 'ramp' }
+  | { type: 'land'; impact: number }
+  | { type: 'trick'; name: string; points: number }
+  | { type: 'near'; points: number }
+  | { type: 'crash'; kind: CrashKind }
+  | { type: 'recover' }
+  | { type: 'boost' }
+  | { type: 'caught' }
+  | { type: 'finish' }
+  /** 滑進另一條滑道 */
+  | { type: 'run'; run: Run }
+  /** 被帶回滑道上 */
+  | { type: 'return'; lost: boolean }
+
+export const GRAVITY = 22
+const SPIN_RATE = (Math.PI * 2) / 0.68
+/** 規則每一步最多前進這麼久，更新率再低也不會穿過障礙物 */
+const MAX_STEP = 1 / 90
+
+/** 以下只用於 instant 跳法 */
+const JUMP_SPEED = 8.4
+/** 按住空白鍵時，上升初期重力變小的時間與比例 */
+const JUMP_HOLD_TIME = 0.22
+const JUMP_HOLD_GRAVITY = 0.25
+/** 落地前多久內按下都算數 */
+const JUMP_BUFFER = 0.15
+/** 空中按住方向鍵超過這個時間才開始轉體 */
+const SPIN_DELAY = 0.16
+
+/** 轉到一半放開時，收到最近的整圈。 */
+const settle = (angle: number, dt: number) => damp(angle, Math.round(angle / (Math.PI * 2)) * Math.PI * 2, 9, dt)
+
+/** 上＝前空翻（-1），下＝後空翻（1），同時按或都沒按為 0。 */
+const flipDirection = (input: Input) => (input.up === input.down ? 0 : input.up ? -1 : 1)
+
+export interface Landing {
+  /** 轉到一半就落地 */
+  clumsy: boolean
+  impact: number
+  spins: number
+  flips: number
+  /** 特技名稱，沒做特技時為空字串 */
+  name: string
+}
+
+export abstract class Skater {
+  events: SimEvent[] = []
+  jumpMode: JumpMode
+
+  x = 0
+  y = 0
+  z = 0
+  speed = 12
+  heading = 0
+  steer = 0
+  vy = 0
+  airborne = false
+  airTime = 0
+  /** 蓄力 0..1 */
+  charge = 0
+  spin = 0
+  flip = 0
+  boost = 0.35
+  boosting = false
+  braking = false
+  crash = 0
+  invulnerable = 0
+  time = 0
+  tricks = 0
+
+  /** 衝出跳台後還有多久可以補按加成 */
+  protected coyote = 0
+  protected jumpBuffer = 0
+  protected jumpHeld = false
+  private jumpHold = 0
+  /** 起跳前就按著的方向鍵不算特技，放開再按才算 */
+  private carriedSteer = 0
+  private carriedFlip = 0
+  private spinHold = 0
+
+  constructor(jumpMode: JumpMode) { this.jumpMode = jumpMode }
+
+  update(dt: number, input: Input) {
+    const steps = Math.max(1, Math.ceil(dt / MAX_STEP))
+    for (let i = 0; i < steps; i++) this.step(dt / steps, input)
+  }
+  protected abstract step(dt: number, input: Input): void
+
+  protected addBoost(v: number) { this.boost = clamp(this.boost + v, 0, 1) }
+
+  /** 空中按住方向鍵轉體時，不該同時改變前進方向。 */
+  protected get spinning() { return this.spinHold > SPIN_DELAY }
+
+  /** 處理加速、煞車與跳躍鍵的狀態，每一步先呼叫。 */
+  protected readControls(dt: number, input: Input) {
+    if (input.jump && !this.jumpHeld) this.jumpBuffer = JUMP_BUFFER
+    else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
+    this.steer = damp(this.steer, input.steer, 10, dt)
+    this.braking = !this.airborne && input.down
+    const wasBoosting = this.boosting
+    this.boosting = !this.airborne && input.up && this.boost > (wasBoosting ? 0 : 0.08)
+    if (this.boosting) {
+      this.boost = Math.max(0, this.boost - dt * 0.42)
+      if (!wasBoosting) this.events.push({ type: 'boost' })
+    }
+  }
+
+  /** 在雪面上依跳法決定要不要起跳。groundVy 是雪面本身的垂直速度。 */
+  protected tryJump(dt: number, input: Input, groundVy: number) {
+    if (this.jumpMode === 'instant') {
+      this.charge = 0
+      if (this.jumpBuffer <= 0) return
+      this.jumpBuffer = 0
+      this.takeOff(groundVy + JUMP_SPEED, input)
+      this.jumpHold = JUMP_HOLD_TIME
+      this.events.push({ type: 'jump', power: 0.5 })
+    } else if (input.jump) {
+      this.charge = Math.min(1, this.charge + dt / 0.5)
+    } else if (this.jumpHeld && this.charge > 0) {
+      const power = this.charge
+      this.takeOff(groundVy + lerp(6.8, 11.5, power), input)
+      this.events.push({ type: 'jump', power })
+    }
+  }
+
+  protected takeOff(vy: number, input: Input) {
+    this.airborne = true
+    this.airTime = 0
+    this.vy = vy
+    this.charge = 0
+    this.spin = this.flip = 0
+    this.jumpHold = this.coyote = this.spinHold = 0
+    this.carriedSteer = Math.sign(input.steer)
+    this.carriedFlip = flipDirection(input)
+  }
+
+  /** 這一刻方向鍵要求的特技方向；0 代表不轉。 */
+  private trickInput(dt: number, input: Input) {
+    const steer = Math.abs(input.steer) > 0.5 ? Math.sign(input.steer) : 0
+    const flip = flipDirection(input)
+    if (this.jumpMode === 'charge') return { spin: steer, flip }
+    if (steer !== this.carriedSteer) this.carriedSteer = 0
+    if (flip !== this.carriedFlip) this.carriedFlip = 0
+    this.spinHold = steer && !this.carriedSteer ? this.spinHold + dt : 0
+    return { spin: this.spinning ? steer : 0, flip: this.carriedFlip ? 0 : flip }
+  }
+
+  /** 在空中前進一步：重力與特技。落地由各模式自己判斷。 */
+  protected fly(dt: number, input: Input) {
+    this.airTime += dt
+    let gravity = GRAVITY
+    if (this.jumpMode === 'instant') {
+      this.jumpHold = input.jump ? Math.max(0, this.jumpHold - dt) : 0
+      if (this.jumpHold > 0) gravity *= JUMP_HOLD_GRAVITY
+      this.coyote = Math.max(0, this.coyote - dt)
+      if (this.coyote > 0 && this.jumpBuffer > 0) {
+        this.vy += 3
+        this.coyote = this.jumpBuffer = 0
+        this.events.push({ type: 'jump', power: 1 })
+      }
+    }
+    this.vy -= gravity * dt
+    this.y += this.vy * dt
+
+    // 按住就轉，放開會自動收到最近的整圈
+    const trick = this.trickInput(dt, input)
+    this.spin = trick.spin ? this.spin + trick.spin * SPIN_RATE * dt : settle(this.spin, dt)
+    this.flip = trick.flip ? this.flip + trick.flip * SPIN_RATE * 0.92 * dt : settle(this.flip, dt)
+  }
+
+  /** 沒有操作時，單純落下並收回轉體。回傳是否碰到雪面。 */
+  protected fall(dt: number, ground: number) {
+    this.vy -= GRAVITY * dt
+    this.y += this.vy * dt
+    this.spin = settle(this.spin, dt)
+    this.flip = settle(this.flip, dt)
+    if (this.y > ground) return false
+    this.airborne = false
+    this.vy = this.spin = this.flip = 0
+    return true
+  }
+
+  /** 碰到雪面，結束騰空並評斷這次特技。 */
+  protected touchDown(): Landing {
+    const turns = (a: number) => Math.round(a / (Math.PI * 2))
+    const off = (a: number) => Math.abs(a - turns(a) * Math.PI * 2)
+    const spins = Math.abs(turns(this.spin))
+    const flips = Math.abs(turns(this.flip))
+    const names = []
+    if (flips) names.push((flips > 1 ? '雙' : '') + (this.flip < 0 ? '前空翻' : '後空翻'))
+    if (spins) names.push(`轉體 ${spins * 360}`)
+    // 短跳時只是輕碰方向鍵不該受罰，所以只有真的轉到一半才算摔
+    const clumsy = off(this.spin) > 1.75 || off(this.flip) > 1.35
+    this.airborne = false
+    this.vy = 0
+    this.spin = this.flip = 0
+    return { clumsy, impact: clamp(this.airTime / 1.4, 0.15, 1), spins, flips, name: names.join('＋') }
+  }
+}

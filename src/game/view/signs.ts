@@ -1,0 +1,61 @@
+import * as THREE from 'three'
+
+function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const c = canvas.getContext('2d')!
+  draw(c)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  return { texture, redraw: () => { draw(c); texture.needsUpdate = true } }
+}
+
+const FONT = '"Noto Sans TC", "Microsoft JhengHei", "Yu Gothic", sans-serif'
+
+/** 滑道名牌：左側色塊是難度，大字中文、小字是現場看得到的日文名稱。 */
+export function signTexture(name: string, ja: string, color: string) {
+  const fit = (c: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number) => {
+    c.font = `${weight} ${size}px ${FONT}`
+    const wide = c.measureText(text).width
+    if (wide > width) c.font = `${weight} ${Math.floor((size * width) / wide)}px ${FONT}`
+  }
+  const { texture, redraw } = canvasTexture(512, 192, (c) => {
+    c.fillStyle = '#ffffff'
+    c.fillRect(0, 0, 512, 192)
+    c.fillStyle = color
+    c.fillRect(0, 0, 56, 192)
+    c.fillStyle = '#14284a'
+    c.textBaseline = 'middle'
+    fit(c, name, 900, 72, 416)
+    c.fillText(name, 76, 78)
+    fit(c, ja, 500, 32, 416)
+    c.fillText(ja, 78, 148)
+  })
+  // 字型是分段下載的，載入後再畫一次
+  void Promise.all([document.fonts.load(`900 72px ${FONT}`, name), document.fonts.load(`500 32px ${FONT}`, ja)]).then(redraw, () => {})
+  return texture
+}
+
+/** 建築牆面，每格一扇窗；lit 為 true 時是夜晚發光的部分。 */
+export function windowTexture(lit: boolean) {
+  const { texture } = canvasTexture(256, 256, (c) => {
+    c.fillStyle = lit ? '#000000' : '#f0dcc6'
+    c.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        // 有些房間沒開燈
+        const dark = (i * 7 + j * 5) % 4 === 0
+        c.fillStyle = lit ? (dark ? '#1a1208' : '#ffc766') : dark ? '#5d7390' : '#7f97b5'
+        c.fillRect(i * 64 + 12, j * 64 + 14, 40, 34)
+        if (lit) continue
+        c.fillStyle = '#ffffff'
+        c.fillRect(i * 64 + 10, j * 64 + 48, 44, 5)
+      }
+    }
+  })
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1 / 4, 1 / 4)
+  return texture
+}

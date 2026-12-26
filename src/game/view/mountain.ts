@@ -1,0 +1,505 @@
+import * as THREE from 'three'
+import { TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
+import { clamp, hash2, lerp } from '../terrain'
+import type { Materials } from './atmosphere'
+import * as models from './models'
+import { signTexture, windowTexture } from './signs'
+
+/** 滑道難度的顏色，和真實雪場的標示相同。 */
+export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermediate: '#dc3a2c', advanced: '#1f2738' }
+
+/** 整座山切成大塊；玩家附近的大塊再細分成小塊，細節才夠。 */
+const BIG = 320
+const SMALL = 80
+const SPLIT = 130
+const FINE = 62
+/** 要離開這麼遠才換回粗的，避免在邊界來回切換 */
+const HYSTERESIS = 35
+
+type Detail = 'fine' | 'mid' | 'far'
+const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
+
+interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[] }
+interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean }
+/** 一條纜車的纜繩，以及上面移動的車廂。 */
+interface Line { lift: Lift; reach: number[]; length: number; mesh: THREE.InstancedMesh; first: number; count: number; gap: number }
+
+const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], WOODS = [0.56, 0.69, 0.75], FAR_WOODS = [0.45, 0.6, 0.64], ROCK = [0.62, 0.67, 0.78]
+const blend = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t))
+
+/** 矩形區塊到一點的水平距離。 */
+const distanceTo = (x: number, z: number, size: number, p: { x: number; z: number }) =>
+  Math.hypot(Math.max(x - p.x, 0, p.x - x - size), Math.max(z - p.z, 0, p.z - z - size))
+
+/** 真實雪場的畫面：整座山、樹林、滑道標示、纜車與山腳的建築。 */
+export class MountainView {
+  private readonly root = new THREE.Group()
+  private readonly resort: Resort
+  private readonly mat: Materials
+  private readonly blocks: Block[] = []
+  private readonly lines: Line[] = []
+  /** 立體地圖上的滑道線，滑行時不顯示 */
+  private readonly routes = new THREE.Group()
+  private readonly walls: THREE.MeshStandardMaterial
+  private readonly geo = {
+    tree: models.treeGeometry(),
+    farTree: models.farTreeGeometry(),
+    cabin: models.cabinGeometry(),
+  }
+  private readonly dummy = new THREE.Object3D()
+
+  constructor(scene: THREE.Scene, materials: Materials, resort: Resort) {
+    this.resort = resort
+    this.mat = materials
+    this.walls = new THREE.MeshStandardMaterial({ map: windowTexture(false), emissiveMap: windowTexture(true), emissive: '#ffffff', emissiveIntensity: 0, flatShading: true, roughness: 0.9 })
+    for (let x = -resort.halfX; x < resort.halfX; x += BIG) {
+      for (let z = -resort.halfZ; z < resort.halfZ; z += BIG) {
+        const far = this.build(x, z, BIG, 'far')
+        this.blocks.push({ x, z, far, parts: new Map(), split: false })
+      }
+    }
+    this.root.add(this.backdrop(), this.poles(), this.routes, ...this.town(), ...this.finishLine(), ...this.stations())
+    for (const run of resort.runs) this.addRun(run)
+    this.addLifts()
+    scene.add(this.root)
+  }
+
+  set visible(v: boolean) { this.root.visible = v }
+  /** 立體地圖才顯示滑道線。 */
+  set mapped(v: boolean) { this.routes.visible = v }
+
+  /** 依玩家位置調整細節。all 為 true 時一次做完，出發前使用；平常每次只做一塊，避免卡頓。 */
+  focus(at: { x: number; z: number } | null, all = false) {
+    let budget = all ? Infinity : 1
+    for (const b of this.blocks) {
+      const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity
+      if (near > SPLIT + (b.parts.size ? HYSTERESIS : 0)) {
+        if (!b.parts.size) continue
+        for (const t of b.parts.values()) this.remove(t)
+        b.parts.clear()
+        b.split = false
+        b.far.group.visible = true
+        continue
+      }
+      for (let i = 0; i < (BIG / SMALL) ** 2; i++) {
+        const x = b.x + (i % (BIG / SMALL)) * SMALL, z = b.z + Math.floor(i / (BIG / SMALL)) * SMALL
+        const old = b.parts.get(i)
+        const detail = distanceTo(x, z, SMALL, at!) < FINE + (old?.detail === 'fine' ? HYSTERESIS : 0) ? 'fine' : 'mid'
+        if (old?.detail === detail || budget <= 0) continue
+        budget--
+        if (old) this.remove(old)
+        const tile = this.build(x, z, SMALL, detail)
+        tile.group.visible = b.split
+        b.parts.set(i, tile)
+      }
+      // 全部小塊都準備好才換過去，中途不會出現破洞
+      if (!b.split && b.parts.size === (BIG / SMALL) ** 2) {
+        b.split = true
+        b.far.group.visible = false
+        for (const t of b.parts.values()) t.group.visible = true
+      }
+    }
+  }
+
+  /** 移動纜車、調整窗光。 */
+  update(time: number, lamps: number) {
+    this.walls.emissiveIntensity = lamps * 0.9
+    const { dummy } = this
+    for (const l of this.lines) {
+      const pace = l.lift.kind === 'gondola' ? 6 : 4
+      for (let i = 0; i < l.count; i++) {
+        const s = (i * l.gap + time * pace) % (l.length * 2)
+        const up = s < l.length
+        const at = up ? s : l.length * 2 - s
+        let n = 1
+        while (n < l.reach.length - 1 && l.reach[n] < at) n++
+        const a = l.lift.supports[n - 1], b = l.lift.supports[n]
+        const t = (at - l.reach[n - 1]) / Math.max(0.01, l.reach[n] - l.reach[n - 1])
+        const heading = Math.atan2(b.x - a.x, -(b.z - a.z))
+        const side = up ? 1.9 : -1.9
+        dummy.position.set(lerp(a.x, b.x, t) + Math.cos(heading) * side, lerp(a.y, b.y, t), lerp(a.z, b.z, t) + Math.sin(heading) * side)
+        dummy.rotation.set(0, -heading + (up ? 0 : Math.PI), 0)
+        dummy.scale.setScalar(1)
+        dummy.updateMatrix()
+        l.mesh.setMatrixAt(l.first + i, dummy.matrix)
+      }
+      l.mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+
+  // ---- 地形與樹林 ----
+  private remove(t: Tile) {
+    this.root.remove(t.group)
+    t.owned.forEach((o) => o.dispose())
+  }
+
+  private build(x: number, z: number, size: number, detail: Detail): Tile {
+    const group = new THREE.Group()
+    const tile: Tile = { group, detail, owned: [] }
+    const ground = new THREE.Mesh(this.terrain(x, z, size, detail), this.mat.slope)
+    ground.receiveShadow = detail !== 'far'
+    tile.owned.push(ground.geometry)
+    group.add(ground)
+
+    const trees: Tree[] = []
+    const cells = (v: number) => [Math.floor(v / TREE_CELL) - 1, Math.floor((v + size) / TREE_CELL) + 1]
+    const [i0, i1] = cells(x), [j0, j1] = cells(z)
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        // 遠處的樹只畫一半，放大一點補回來
+        if (detail === 'far' && (i + j) % 2) continue
+        const t = this.resort.treeAt(i, j)
+        if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) trees.push(t)
+      }
+    }
+    if (trees.length) this.plant(tile, trees, x + size / 2, z + size / 2, size)
+    this.root.add(group)
+    return tile
+  }
+
+  private plant(tile: Tile, trees: Tree[], cx: number, cz: number, size: number) {
+    const { dummy } = this
+    const matrix = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 16), 16)
+    let low = Infinity, high = -Infinity
+    trees.forEach((t, i) => {
+      const y = this.resort.heightAt(t.x, t.z)
+      low = Math.min(low, y)
+      high = Math.max(high, y)
+      dummy.position.set(t.x, y - 0.2 * t.scale, t.z)
+      dummy.rotation.set(0, t.rot, 0)
+      dummy.scale.setScalar(t.scale * (tile.detail === 'far' ? 1.3 : 1))
+      dummy.updateMatrix()
+      dummy.matrix.toArray(matrix.array, i * 16)
+    })
+    const sphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2 + 4, cz), Math.hypot(size * 0.71, (high - low) / 2 + 12))
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, trees.length)
+      mesh.instanceMatrix = matrix
+      mesh.boundingSphere = sphere
+      mesh.castShadow = mesh.receiveShadow = tile.detail === 'fine'
+      tile.owned.push(mesh)
+      tile.group.add(mesh)
+    }
+    const { tree, farTree } = this.geo
+    if (tile.detail === 'fine') add(tree.trunk, this.mat.trunk)
+    const shape = tile.detail === 'fine' ? tree : farTree
+    add(shape.leaves, this.mat.leaves)
+    add(shape.snow, this.mat.snow)
+  }
+
+  private colorAt(x: number, z: number, detail: Detail) {
+    const { resort } = this
+    const forest = resort.forestAt(x, z)
+    const off = clamp(resort.clearance(x, z) / 4 + 0.5, 0, 1)
+    const wild = blend(POWDER, detail === 'far' ? WOODS : SHADE, forest)
+    const steep = off > 0.5 ? clamp((resort.fallLine(x, z, 6).grade - 1.1) * 2, 0, 1) : 0
+    const color = blend(blend(SNOW, wild, off), ROCK, steep)
+    if (detail === 'far') return color
+    // 雪面深淺不一，滑過去才看得出速度
+    const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.12
+    return color.map((v, i) => v * lerp(grain, 1, i * 0.3))
+  }
+
+  /** 一塊地形。四周往下折一圈當裙邊，遮住不同細節之間的縫隙。 */
+  private terrain(x0: number, z0: number, size: number, detail: Detail) {
+    const step = STEP[detail], n = size / step, side = n + 3
+    const positions = new Float32Array(side * side * 3), colors = new Float32Array(side * side * 3)
+    const index: number[] = []
+    for (let r = 0; r < side; r++) {
+      for (let c = 0; c < side; c++) {
+        const i = clamp(c - 1, 0, n), j = clamp(r - 1, 0, n)
+        const inner = i > 0 && j > 0 && i < n && j < n
+        // 稍微打亂格點，雪面才有低多邊形的手感
+        const nudge = (salt: number) => (inner ? (hash2(Math.round(x0 / step) + i + salt, Math.round(z0 / step) + j) - 0.5) * step * 0.5 : 0)
+        const x = x0 + i * step + nudge(0), z = z0 + j * step + nudge(5231)
+        const skirt = r === 0 || c === 0 || r === side - 1 || c === side - 1 ? step * 2 : 0
+        const o = (r * side + c) * 3
+        positions[o] = x
+        positions[o + 1] = this.resort.heightAt(x, z) - skirt
+        positions[o + 2] = z
+        colors.set(this.colorAt(x, z, detail), o)
+        if (r < side - 1 && c < side - 1) {
+          const a = r * side + c, b = a + 1, d = a + side, e = d + 1
+          if ((r + c) % 2) index.push(a, d, b, b, d, e)
+          else index.push(a, e, b, a, d, e)
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    g.setIndex(index)
+    // 平面著色由材質在繪製時計算，這裡的法線只是讓光照有值
+    g.computeVertexNormals()
+    return g
+  }
+
+  /** 遊玩範圍外的真實山景。 */
+  private backdrop() {
+    const { cell, cols, rows, heights, forest } = this.resort.far
+    const halfX = ((cols - 1) * cell) / 2, halfZ = ((rows - 1) * cell) / 2
+    const positions: number[] = [], colors: number[] = [], index: number[] = []
+    const point = (c: number, r: number, drop = 0) => {
+      const i = r * cols + c
+      const slope = Math.abs(heights[i] - (heights[i + 1] ?? heights[i])) + Math.abs(heights[i] - (heights[i + cols] ?? heights[i]))
+      positions.push(c * cell - halfX, heights[i] - drop, r * cell - halfZ)
+      colors.push(...(forest[i] ? FAR_WOODS : slope > cell * 0.95 ? ROCK : SNOW))
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) point(c, r)
+    // 中間挖空的部分由近處的地形填滿
+    const hole = { c0: (halfX - this.resort.halfX) / cell, r0: (halfZ - this.resort.halfZ) / cell, c1: 0, r1: 0 }
+    hole.c1 = cols - 1 - hole.c0
+    hole.r1 = rows - 1 - hole.r0
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        if (r >= hole.r0 && r < hole.r1 && c >= hole.c0 && c < hole.c1) continue
+        const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1
+        if ((r + c) % 2) index.push(a, d, b, b, d, e)
+        else index.push(a, e, b, a, d, e)
+      }
+    }
+    // 挖空處的邊緣往下折，從裡面看不到縫
+    const edge = (c: number, r: number, c2: number, r2: number) => {
+      const base = positions.length / 3
+      point(c, r, 60)
+      point(c2, r2, 60)
+      index.push(r * cols + c, r2 * cols + c2, base, r2 * cols + c2, base + 1, base)
+    }
+    for (let c = hole.c0; c < hole.c1; c++) for (const r of [hole.r0, hole.r1]) edge(c, r, c + 1, r)
+    for (let r = hole.r0; r < hole.r1; r++) for (const c of [hole.c0, hole.c1]) edge(c, r, c, r + 1)
+
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    const mesh = new THREE.Mesh(g, this.mat.backdrop)
+    mesh.frustumCulled = false
+    return mesh
+  }
+
+  // ---- 滑道標示 ----
+  /** 滑道兩側的桿子，顏色代表難度；路口留空，不會擋在別條滑道上。 */
+  private poles() {
+    const spots: { x: number; z: number; color: string }[] = []
+    for (const run of this.resort.runs) {
+      if (!run.name) continue
+      for (let s = 12; s < run.length; s += 26) {
+        const p = this.resort.pointOn(run, s)
+        for (const side of [-1, 1]) {
+          const d = side * (run.width + 0.6)
+          const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
+          if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color: LEVEL_COLORS[run.level] })
+        }
+      }
+    }
+    const mesh = new THREE.InstancedMesh(models.poleGeometry(), this.mat.painted, spots.length)
+    const color = new THREE.Color()
+    spots.forEach((s, i) => {
+      this.dummy.position.set(s.x, this.resort.heightAt(s.x, s.z), s.z)
+      this.dummy.rotation.set(0, 0, 0)
+      this.dummy.scale.setScalar(1)
+      this.dummy.updateMatrix()
+      mesh.setMatrixAt(i, this.dummy.matrix)
+      mesh.setColorAt(i, color.set(s.color))
+    })
+    mesh.frustumCulled = false
+    return mesh
+  }
+
+  /** 滑道起點的名牌，以及立體地圖上的路線。 */
+  private addRun(run: Run) {
+    const { resort } = this
+    const count = Math.ceil(run.length / 12)
+    // 白邊在下、難度顏色在上，夜晚也看得清楚
+    for (const [width, color, order] of [[9.5, '#ffffff', 5], [6, LEVEL_COLORS[run.level], 6]] as const) {
+      const strip: number[] = [], index: number[] = []
+      for (let i = 0; i <= count; i++) {
+        const p = resort.pointOn(run, (run.length * i) / count)
+        for (const side of [-1, 1]) {
+          const x = p.x + Math.cos(p.heading) * side * width, z = p.z + Math.sin(p.heading) * side * width
+          strip.push(x, resort.heightAt(x, z) + 3, z)
+        }
+        if (i < count) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+      }
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3))
+      g.setIndex(index)
+      const line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide, depthTest: false, transparent: true }))
+      line.renderOrder = order
+      this.routes.add(line)
+    }
+    if (!run.name) return
+
+    // 名牌放在路邊，面向滑下來的人；選一側不會擋到其他滑道的
+    const p = resort.pointOn(run, 46)
+    const spots = [1, -1].map((side) => {
+      const d = side * (run.width + 1.6)
+      const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
+      return { x, z, room: resort.clearance(x, z) }
+    }).sort((a, b) => b.room - a.room)
+    const { x, z, room } = spots[0]
+    if (room < 0.5) return
+    const board = new THREE.Group()
+    const frame = new THREE.Mesh(models.signGeometry(), this.mat.painted)
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: signTexture(run.name, run.ja, LEVEL_COLORS[run.level]) }))
+    face.position.set(0, 2.6, 0.12)
+    frame.castShadow = true
+    board.add(frame, face)
+    board.position.set(x, resort.heightAt(x, z), z)
+    board.rotation.y = -p.heading
+    this.root.add(board)
+  }
+
+  /** 終點：雪地上的黑白格線，加上一排旗子。 */
+  private finishLine() {
+    const { resort } = this
+    const line = resort.finish
+    const squares: number[] = [], colors: number[] = []
+    const flags: THREE.BufferGeometry[] = []
+    const dark = new THREE.Color('#14284a')
+    let walked = 0
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i]
+      const length = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / length, dz = (bz - az) / length
+      for (let s = 0; s < length; s += 2) {
+        for (let row = 0; row < 2; row++) {
+          const corner = (u: number, v: number) => {
+            const x = ax + dx * Math.min(length, s + u * 2) - dz * (row + v - 1) * 2, z = az + dz * Math.min(length, s + u * 2) + dx * (row + v - 1) * 2
+            return [x, resort.heightAt(x, z) + 0.1, z]
+          }
+          squares.push(...corner(0, 0), ...corner(0, 1), ...corner(1, 0), ...corner(1, 0), ...corner(0, 1), ...corner(1, 1))
+          const c = (Math.round(s / 2) + row) % 2 ? [1, 1, 1] : dark.toArray()
+          for (let k = 0; k < 6; k++) colors.push(...c)
+        }
+      }
+      for (let s = (18 - (walked % 18)) % 18; s < length; s += 18) {
+        const x = ax + dx * s, z = az + dz * s
+        flags.push(models.flagGeometry([x, resort.heightAt(x, z), z], Math.atan2(-dz, dx), Math.round((walked + s) / 18) % 2 ? '#ffc531' : '#e8402f'))
+      }
+      walked += length
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(squares, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    g.computeVertexNormals()
+    const strip = new THREE.Mesh(g, this.mat.ramp)
+    const row = new THREE.Mesh(models.merged(flags), this.mat.ramp)
+    strip.receiveShadow = row.castShadow = true
+    return [strip, row]
+  }
+
+  // ---- 纜車與建築 ----
+  private stations() {
+    const { cabin } = this.geo
+    const list = this.resort.stations
+    const place = (geometry: THREE.BufferGeometry, material: THREE.Material, stations: typeof list) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, stations.length)
+      stations.forEach((s, i) => {
+        this.dummy.position.set(s.x, this.resort.heightAt(s.x, s.z) - 0.7, s.z)
+        this.dummy.rotation.set(0, s.rot, 0)
+        this.dummy.scale.setScalar(s.scale)
+        this.dummy.updateMatrix()
+        mesh.setMatrixAt(i, this.dummy.matrix)
+      })
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      return mesh
+    }
+    return [
+      ...cabin.walls.map((walls, color) => place(walls, this.mat.painted, list.filter((s) => s.color === color))),
+      place(cabin.roof, this.mat.snow, list), place(cabin.windows, this.mat.window, list), place(cabin.smoke, this.mat.smoke, list),
+    ]
+  }
+
+  private addLifts() {
+    const { resort } = this
+    const towers: { x: number; y: number; z: number; tall: number; heading: number }[] = []
+    const ropes: THREE.BufferGeometry[] = []
+    const counts = { gondola: 0, chair: 0 }
+    const plans = resort.lifts.map((lift) => {
+      const reach = [0]
+      lift.supports.forEach((s, i) => {
+        const b = lift.supports[i + 1] ?? s, a = lift.supports[i + 1] ? s : lift.supports[i - 1]
+        const heading = Math.atan2(b.x - a.x, -(b.z - a.z))
+        if (s.tower) towers.push({ x: s.x, y: s.y, z: s.z, tall: s.y - resort.heightAt(s.x, s.z), heading })
+        if (b === s) return
+        reach.push(reach[i] + Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z))
+        for (const side of [-1.9, 1.9]) {
+          const ox = Math.cos(heading) * side, oz = Math.sin(heading) * side
+          ropes.push(models.ropeGeometry([s.x + ox, s.y, s.z + oz], [b.x + ox, b.y, b.z + oz]))
+        }
+      })
+      const length = reach.at(-1)!, gap = lift.kind === 'gondola' ? 95 : 34
+      const count = Math.floor((length * 2) / gap), first = counts[lift.kind]
+      counts[lift.kind] += count
+      return { lift, reach, length, first, count, gap: (length * 2) / count }
+    })
+
+    const posts = new THREE.InstancedMesh(models.towerGeometry(), this.mat.painted, towers.length)
+    const arms = new THREE.InstancedMesh(models.towerArmGeometry(), this.mat.painted, towers.length)
+    towers.forEach((t, i) => {
+      this.dummy.rotation.set(0, -t.heading, 0)
+      this.dummy.position.set(t.x, t.y - t.tall - 1, t.z)
+      this.dummy.scale.set(1, t.tall + 1, 1)
+      this.dummy.updateMatrix()
+      posts.setMatrixAt(i, this.dummy.matrix)
+      this.dummy.position.set(t.x, t.y, t.z)
+      this.dummy.scale.setScalar(1)
+      this.dummy.updateMatrix()
+      arms.setMatrixAt(i, this.dummy.matrix)
+    })
+    const cars = {
+      gondola: new THREE.InstancedMesh(models.gondolaGeometry(), this.mat.painted, counts.gondola),
+      chair: new THREE.InstancedMesh(models.chairGeometry(), this.mat.painted, counts.chair),
+    }
+    for (const m of [posts, arms, cars.gondola, cars.chair]) {
+      m.frustumCulled = false
+      m.castShadow = true
+      this.root.add(m)
+    }
+    const rope = new THREE.Mesh(models.merged(ropes), this.mat.painted)
+    this.root.add(rope)
+    this.lines.push(...plans.map((p) => ({ ...p, mesh: cars[p.lift.kind] })))
+  }
+
+  /** 山腳的飯店與房子，形狀和位置來自真實地圖。 */
+  private town() {
+    const { resort } = this
+    const wall = { position: [] as number[], uv: [] as number[] }, roof: number[] = []
+    for (const b of resort.buildings) {
+      const ground = b.path.map(([x, z]) => resort.heightAt(x, z))
+      const low = Math.min(...ground) - 2, top = Math.max(...ground) + b.height
+      const points = b.path.map(([x, z]) => new THREE.Vector2(x, z))
+      if (THREE.ShapeUtils.isClockWise(points)) points.reverse()
+      let walked = 0
+      points.forEach((p, i) => {
+        const q = points[(i + 1) % points.length], length = p.distanceTo(q)
+        // 實際的窗戶太密，遠看會糊成一片，所以放大成兩倍
+        const u0 = walked / 8, u1 = (walked + length) / 8, v0 = (low - top) / 6.4
+        const corners: [number, number, number, number, number][] = [
+          [p.x, low, p.y, u0, v0], [p.x, top, p.y, u0, 0], [q.x, low, q.y, u1, v0],
+          [q.x, low, q.y, u1, v0], [p.x, top, p.y, u0, 0], [q.x, top, q.y, u1, 0],
+        ]
+        for (const [x, y, z, u, v] of corners) {
+          wall.position.push(x, y, z)
+          wall.uv.push(u, v)
+        }
+        walked += length
+      })
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(points, [])) {
+        for (const n of [i, k, j]) roof.push(points[n].x, top + 0.02, points[n].y)
+      }
+    }
+    const make = (position: number[], material: THREE.Material, uv?: number[]) => {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+      if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+      g.computeVertexNormals()
+      const mesh = new THREE.Mesh(g, material)
+      mesh.castShadow = mesh.receiveShadow = true
+      return mesh
+    }
+    return [make(wall.position, this.walls, wall.uv), make(roof, this.mat.snow)]
+  }
+}

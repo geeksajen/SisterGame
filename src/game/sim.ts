@@ -1,43 +1,12 @@
-import { CHUNK, Course, GATE_RADIUS, type Gate, type Obstacle, type Ramp } from './course'
+import { CHUNK, Course, GATE_RADIUS, type Obstacle, type Ramp } from './course'
+import { GRAVITY, Skater, type Input, type JumpMode } from './skater'
 import { clamp, crossSlope, damp, groundHeight, lerp, TRACK_HALF_WIDTH, trackCenter } from './terrain'
 
 /**
- * 遊戲規則，完全不碰畫面，所以可以直接在 Node 裡測試。
- * 距離單位是公尺、時間是秒；前進方向為 -z。
+ * 雪崩山路的規則，完全不碰畫面，所以可以直接在 Node 裡測試。
+ * 前進方向為 -z；跳躍與特技在 skater.ts。
  */
 
-export interface Input {
-  /** -1 左 .. 1 右 */
-  steer: number
-  /** 上：地面加速／空中前空翻 */
-  up: boolean
-  /** 下：地面煞車／空中後空翻 */
-  down: boolean
-  jump: boolean
-}
-
-/**
- * instant：按下就跳，按住跳更高；空中方向鍵輕按微調落點，按住才做特技。
- * charge：按住蓄力，放開才跳；空中方向鍵一按就做特技。
- */
-export type JumpMode = 'instant' | 'charge'
-
-export type SimEvent =
-  | { type: 'coin'; x: number; y: number; z: number }
-  | { type: 'deliver'; gate: Gate; points: number; combo: number }
-  | { type: 'miss' }
-  | { type: 'jump'; power: number }
-  | { type: 'ramp' }
-  | { type: 'land'; impact: number }
-  | { type: 'trick'; name: string; points: number }
-  | { type: 'near'; points: number }
-  | { type: 'crash'; kind: Obstacle['kind'] | 'landing' }
-  | { type: 'recover' }
-  | { type: 'boost' }
-  | { type: 'caught' }
-  | { type: 'finish' }
-
-const GRAVITY = 22
 const CRASH_TIME = 1.2
 export const START_GAP = 48
 export const MAX_GAP = 95
@@ -46,20 +15,8 @@ const BURIED_TIME = 2.2
 /** 比賽中落後很多時，滑行最多快多少 */
 const CATCH_UP_SPEED = 0.12
 const MAX_COMBO = 9
-const SPIN_RATE = (Math.PI * 2) / 0.68
-const MAX_STEP = 1 / 90
-
-/** 以下只用於 instant 跳法 */
-const JUMP_SPEED = 8.4
-/** 按住空白鍵時，上升初期重力變小的時間與比例 */
-const JUMP_HOLD_TIME = 0.22
-const JUMP_HOLD_GRAVITY = 0.25
-/** 落地前多久內按下都算數 */
-const JUMP_BUFFER = 0.15
 /** 衝出跳台後多久內按下仍有加成 */
 const COYOTE_TIME = 0.1
-/** 空中按住方向鍵超過這個時間才開始轉體 */
-const SPIN_DELAY = 0.16
 
 /** 直滑時的巡航速度，越遠越快。 */
 export const cruiseSpeed = (distance: number) => lerp(20, 33, clamp(distance / 5000, 0, 1))
@@ -71,46 +28,17 @@ export const avalancheSpeed = (distance: number) =>
 export const avalanchePace = (distance: number, gap: number) =>
   avalancheSpeed(distance) * lerp(0.86, 1, clamp(gap / 25, 0, 1))
 
-/** 轉到一半放開時，收到最近的整圈。 */
-const settle = (angle: number, dt: number) => damp(angle, Math.round(angle / (Math.PI * 2)) * Math.PI * 2, 9, dt)
-
-/** 上＝前空翻（-1），下＝後空翻（1），同時按或都沒按為 0。 */
-const flipDirection = (input: Input) => (input.up === input.down ? 0 : input.up ? -1 : 1)
-
-export class Sim {
+export class Sim extends Skater {
   readonly course: Course
-  events: SimEvent[] = []
-  jumpMode: JumpMode
-
-  x: number
-  y: number
-  z = 0
-  speed = 12
-  heading = 0
-  steer = 0
-  vy = 0
-  airborne = false
-  airTime = 0
-  /** 蓄力 0..1 */
-  charge = 0
-  spin = 0
-  flip = 0
-  boost = 0.35
-  boosting = false
-  braking = false
-  crash = 0
-  invulnerable = 0
 
   avalanche = -START_GAP
   over = false
   overTime = 0
-  time = 0
 
   coins = 0
   combo = 1
   bestCombo = 1
   deliveries = 0
-  tricks = 0
   bonus = 0
 
   /** 比賽的終點距離；null 代表一直滑到被雪崩追上。比賽中雪崩由 Race 控制 */
@@ -127,17 +55,9 @@ export class Sim {
   catchUp = 0
 
   private ramp: Ramp | null = null
-  private jumpHeld = false
-  private jumpBuffer = 0
-  private jumpHold = 0
-  private coyote = 0
-  /** 起跳前就按著的方向鍵不算特技，放開再按才算 */
-  private carriedSteer = 0
-  private carriedFlip = 0
-  private spinHold = 0
 
   constructor(seed: number, jumpMode: JumpMode = 'charge', goal: number | null = null) {
-    this.jumpMode = jumpMode
+    super(jumpMode)
     this.goal = goal
     this.course = new Course(seed)
     this.x = this.course.lane(0)
@@ -148,12 +68,7 @@ export class Sim {
   get gap() { return this.distance - this.avalanche }
   get score() { return Math.floor(this.distance) + this.bonus }
 
-  update(dt: number, input: Input) {
-    const steps = Math.max(1, Math.ceil(dt / MAX_STEP))
-    for (let i = 0; i < steps; i++) this.step(dt / steps, input)
-  }
-
-  private step(dt: number, input: Input) {
+  protected step(dt: number, input: Input) {
     this.time += dt
     if (this.goal === null) {
       // 追上之後雪牆再往前衝十幾公尺才停下
@@ -241,15 +156,7 @@ export class Sim {
     this.x += Math.sin(this.heading) * this.speed * dt
     this.z -= Math.cos(this.heading) * this.speed * dt
     const ground = groundHeight(this.x, this.z)
-    if (this.airborne) {
-      this.vy -= GRAVITY * dt
-      this.y += this.vy * dt
-      this.spin = settle(this.spin, dt)
-      this.flip = settle(this.flip, dt)
-      if (this.y > ground) return
-      this.airborne = false
-      this.vy = this.spin = this.flip = 0
-    }
+    if (this.airborne && !this.fall(dt, ground)) return
     this.y = ground
   }
 
@@ -273,24 +180,14 @@ export class Sim {
   }
 
   private stepRiding(dt: number, input: Input) {
-    if (input.jump && !this.jumpHeld) this.jumpBuffer = JUMP_BUFFER
-    else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
-    this.steer = damp(this.steer, input.steer, 10, dt)
-    this.braking = !this.airborne && input.down
-    const wasBoosting = this.boosting
-    this.boosting = !this.airborne && input.up && this.boost > (wasBoosting ? 0 : 0.08)
-    if (this.boosting) {
-      this.boost = Math.max(0, this.boost - dt * 0.42)
-      if (!wasBoosting) this.events.push({ type: 'boost' })
-    }
-
+    this.readControls(dt, input)
     const offset = this.x - trackCenter(this.z)
     const deep = Math.max(0, Math.abs(offset) - TRACK_HALF_WIDTH)
 
     if (this.airborne) {
       // instant 跳法在空中也能明顯橫移，轉體時則維持原方向
       if (this.jumpMode === 'charge') this.heading = damp(this.heading, this.steer * 0.45, 2, dt)
-      else if (this.spinHold <= SPIN_DELAY) this.heading = damp(this.heading, this.steer * 0.75, 6, dt)
+      else if (!this.spinning) this.heading = damp(this.heading, this.steer * 0.75, 6, dt)
     } else {
       this.heading = damp(this.heading, this.steer * (this.braking ? 1 : 0.82), 5.5, dt)
       const target =
@@ -333,71 +230,23 @@ export class Sim {
       return
     }
     this.y = ground + lift
-    if (this.jumpMode === 'instant') {
+    if (this.ramp && this.jumpMode === 'instant') {
       // 在跳台上按下不會提早離開，而是讓衝出去時跳得更高
-      if (!this.ramp) this.charge = 0
       if (this.jumpBuffer <= 0) return
       this.jumpBuffer = 0
-      if (this.ramp) {
-        this.charge = 1
-        return
-      }
-      this.takeOff(groundVy + JUMP_SPEED, input)
-      this.jumpHold = JUMP_HOLD_TIME
-      this.events.push({ type: 'jump', power: 0.5 })
-    } else if (input.jump) {
-      this.charge = Math.min(1, this.charge + dt / 0.5)
-    } else if (this.jumpHeld && this.charge > 0) {
-      const power = this.charge
-      this.takeOff(groundVy + lerp(6.8, 11.5, power), input)
-      this.events.push({ type: 'jump', power })
+      this.charge = 1
+      return
     }
+    this.tryJump(dt, input, groundVy)
   }
 
-  private takeOff(vy: number, input: Input) {
-    this.airborne = true
-    this.airTime = 0
-    this.vy = vy
-    this.charge = 0
+  protected takeOff(vy: number, input: Input) {
+    super.takeOff(vy, input)
     this.ramp = null
-    this.spin = this.flip = 0
-    this.jumpHold = this.coyote = this.spinHold = 0
-    this.carriedSteer = Math.sign(input.steer)
-    this.carriedFlip = flipDirection(input)
-  }
-
-  /** 這一刻方向鍵要求的特技方向；0 代表不轉。 */
-  private trickInput(dt: number, input: Input) {
-    const steer = Math.abs(input.steer) > 0.5 ? Math.sign(input.steer) : 0
-    const flip = flipDirection(input)
-    if (this.jumpMode === 'charge') return { spin: steer, flip }
-    if (steer !== this.carriedSteer) this.carriedSteer = 0
-    if (flip !== this.carriedFlip) this.carriedFlip = 0
-    this.spinHold = steer && !this.carriedSteer ? this.spinHold + dt : 0
-    return { spin: this.spinHold > SPIN_DELAY ? steer : 0, flip: this.carriedFlip ? 0 : flip }
   }
 
   private stepAir(dt: number, input: Input, ground: number) {
-    this.airTime += dt
-    let gravity = GRAVITY
-    if (this.jumpMode === 'instant') {
-      this.jumpHold = input.jump ? Math.max(0, this.jumpHold - dt) : 0
-      if (this.jumpHold > 0) gravity *= JUMP_HOLD_GRAVITY
-      this.coyote = Math.max(0, this.coyote - dt)
-      if (this.coyote > 0 && this.jumpBuffer > 0) {
-        this.vy += 3
-        this.coyote = this.jumpBuffer = 0
-        this.events.push({ type: 'jump', power: 1 })
-      }
-    }
-    this.vy -= gravity * dt
-    this.y += this.vy * dt
-
-    // 按住就轉，放開會自動收到最近的整圈
-    const trick = this.trickInput(dt, input)
-    this.spin = trick.spin ? this.spin + trick.spin * SPIN_RATE * dt : settle(this.spin, dt)
-    this.flip = trick.flip ? this.flip + trick.flip * SPIN_RATE * 0.92 * dt : settle(this.flip, dt)
-
+    this.fly(dt, input)
     // 可能落在雪地，也可能落在跳台上
     const ramp = this.rampBelow()
     const surface = ground + (ramp ? ((ramp.z - this.z) / ramp.length) * ramp.height : 0)
@@ -409,32 +258,18 @@ export class Sim {
   }
 
   private land() {
-    const turns = (a: number) => Math.round(a / (Math.PI * 2))
-    const off = (a: number) => Math.abs(a - turns(a) * Math.PI * 2)
-    const spins = Math.abs(turns(this.spin))
-    const flips = Math.abs(turns(this.flip))
-    const forward = this.flip < 0
-    // 短跳時只是輕碰方向鍵不該受罰，所以只有真的轉到一半才算摔
-    const clumsy = off(this.spin) > 1.75 || off(this.flip) > 1.35
-    const impact = clamp(this.airTime / 1.4, 0.15, 1)
-    this.airborne = false
-    this.vy = 0
-    this.spin = this.flip = 0
+    const { clumsy, impact, spins, flips, name } = this.touchDown()
     if (clumsy) {
       this.doCrash('landing')
       return
     }
     this.events.push({ type: 'land', impact })
-    if (spins + flips > 0) {
-      const names = []
-      if (flips) names.push((flips > 1 ? '雙' : '') + (forward ? '前空翻' : '後空翻'))
-      if (spins) names.push(`轉體 ${spins * 360}`)
-      const points = (spins * 150 + flips * 200) * (spins && flips ? 2 : 1) * this.combo
-      this.tricks += spins + flips
-      this.bonus += points
-      this.addBoost(0.28 * (spins + flips))
-      this.events.push({ type: 'trick', name: names.join('＋'), points })
-    }
+    if (!name) return
+    const points = (spins * 150 + flips * 200) * (spins && flips ? 2 : 1) * this.combo
+    this.tricks += spins + flips
+    this.bonus += points
+    this.addBoost(0.28 * (spins + flips))
+    this.events.push({ type: 'trick', name, points })
   }
 
   /** 空中時正下方的跳台；已經低於台面太多代表是從側面經過，不算。 */
@@ -553,5 +388,5 @@ export class Sim {
     }
   }
 
-  private addBoost(v: number) { this.boost = clamp(this.boost + v * (1 + this.catchUp), 0, 1) }
+  protected addBoost(v: number) { super.addBoost(v * (1 + this.catchUp)) }
 }

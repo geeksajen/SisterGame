@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COUNTDOWN, Race, RACE_DISTANCE } from './race'
-import type { Input, Sim, SimEvent } from './sim'
+import type { Sim } from './sim'
+import type { Input, SimEvent } from './skater'
 import { groundHeight } from './terrain'
 
 const idle: Input = { steer: 0, up: false, down: false, jump: false }

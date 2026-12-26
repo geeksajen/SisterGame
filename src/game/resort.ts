@@ -1,0 +1,335 @@
+import { clamp, hash2, lerp } from './terrain'
+
+/**
+ * 真實滑雪場的地形、滑道、纜車與樹林。規則與畫面都從這裡取高度。
+ * 座標單位是公尺：x 向東、z 向南，原點在範圍中心；y 是高於資料最低點的高度。
+ * 資料檔由 tools/build-resort.mjs 產生。
+ */
+
+export type Point = [number, number]
+export type Level = 'easy' | 'intermediate' | 'advanced'
+
+interface RunData { name: string; ja: string; level: Level; width: number; path: Point[] }
+interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
+export interface ResortData extends Grid {
+  id: string
+  name: string
+  /** y = 0 的海拔 */
+  base: number
+  /** 遊玩範圍外的低解析度遠景 */
+  far: Grid
+  runs: RunData[]
+  lifts: { name: string; kind: 'gondola' | 'chair'; path: Point[] }[]
+  starts: { id: string; name: string; ja: string; x: number; z: number; run: number; index: number; choices: number[]; height: number }[]
+  finish: Point[]
+  buildings: { height: number; path: Point[] }[]
+}
+
+export interface Run extends RunData {
+  id: number
+  /** 路線全長 */
+  length: number
+  /** 從起點到每個點的長度 */
+  reach: number[]
+  /** 最晚要在這個長度以前岔出去，之後是死路；一路通到山下的等於全長 */
+  through: number
+}
+export interface Start {
+  id: string
+  name: string
+  ja: string
+  x: number
+  z: number
+  /** 海拔與到山腳的落差 */
+  height: number
+  drop: number
+  run: Run
+  /** 出發點在 run 上的長度位置 */
+  along: number
+  /** 從這裡可以直接滑的滑道 */
+  choices: Run[]
+}
+export interface Support { x: number; y: number; z: number; tower: boolean }
+export interface Lift { name: string; kind: 'gondola' | 'chair'; supports: Support[] }
+export interface Building { height: number; path: Point[]; minX: number; maxX: number; minZ: number; maxZ: number }
+export interface Tree { x: number; z: number; scale: number; rot: number; key: number }
+export interface Post { x: number; z: number; radius: number; height: number }
+export interface Station { x: number; z: number; rot: number; scale: number; color: number }
+
+/** 某個位置相對於一條滑道的關係。 */
+export interface Nearby { run: Run; gap: number; along: number; left: number }
+
+/** 樹木格點的間距 */
+export const TREE_CELL = 6.6
+const HASH_CELL = 40
+/** 查詢附近滑道時的最大範圍 */
+export const REACH = 48
+const TOWER_GAP = 90
+
+const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+/** 解出以公寸為單位的高度。 */
+function readHeights(g: Grid) {
+  const view = new DataView(bytes(g.heights).buffer)
+  return Float32Array.from({ length: g.cols * g.rows }, (_, i) => view.getUint16(i * 2, true) / 10)
+}
+function readBits(g: Grid) {
+  const data = bytes(g.forest)
+  return Uint8Array.from({ length: g.cols * g.rows }, (_, i) => (data[i >> 3] >> (i & 7)) & 1)
+}
+/** 點到線段的距離，以及最近點在線段上的比例。 */
+function toSegment(x: number, z: number, a: Point, b: Point) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], size = dx * dx + dz * dz
+  const t = size ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / size, 0, 1) : 0
+  return { gap: Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), t }
+}
+
+export class Resort {
+  readonly id: string
+  readonly name: string
+  readonly base: number
+  readonly halfX: number
+  readonly halfZ: number
+  readonly runs: Run[]
+  readonly lifts: Lift[]
+  readonly starts: Start[]
+  readonly stations: Station[]
+  readonly finish: Point[]
+  readonly buildings: Building[]
+  readonly far: { cell: number; cols: number; rows: number; heights: Float32Array; forest: Uint8Array }
+
+  private readonly cell: number
+  private readonly cols: number
+  private readonly rows: number
+  private readonly heights: Float32Array
+  private readonly forest: Uint8Array
+  private readonly posts: Post[]
+  /** 每一格附近的滑道線段，查詢時只要看一格 */
+  private readonly hash = new Map<number, [Run, number][]>()
+
+  constructor(data: ResortData) {
+    this.id = data.id
+    this.name = data.name
+    this.base = data.base
+    this.cell = data.cell
+    this.cols = data.cols
+    this.rows = data.rows
+    this.halfX = ((data.cols - 1) * data.cell) / 2
+    this.halfZ = ((data.rows - 1) * data.cell) / 2
+    this.heights = readHeights(data)
+    this.forest = readBits(data)
+    this.far = { cell: data.far.cell, cols: data.far.cols, rows: data.far.rows, heights: readHeights(data.far), forest: readBits(data.far) }
+
+    this.runs = data.runs.map((r, id) => {
+      const reach = [0]
+      for (let i = 1; i < r.path.length; i++) reach.push(reach[i - 1] + Math.hypot(r.path[i][0] - r.path[i - 1][0], r.path[i][1] - r.path[i - 1][1]))
+      return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
+    })
+    for (const run of this.runs) this.index(run)
+
+    // 終點線兩端再延長一點，從邊緣滑下來也碰得到
+    const [first, last] = [data.finish[0], data.finish.at(-1)!]
+    this.finish = [[first[0], first[1] - 60], ...data.finish, [last[0], last[1] + 60]]
+
+    this.findThrough()
+
+    this.buildings = data.buildings.map((b) => {
+      const xs = b.path.map((p) => p[0]), zs = b.path.map((p) => p[1])
+      return { ...b, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+    })
+    this.lifts = data.lifts.map((l) => ({ name: l.name, kind: l.kind, supports: this.supports(l.path, l.kind === 'gondola' ? 15 : 10) }))
+    this.stations = this.lifts.flatMap((l, i) => this.station(l.supports.at(-1)!, i))
+    this.posts = [
+      ...this.lifts.flatMap((l) => l.supports.filter((s) => s.tower).map((s) => ({ x: s.x, z: s.z, radius: 0.6, height: 9 }))),
+      ...this.stations.map((s) => ({ x: s.x, z: s.z, radius: 2.5 * s.scale, height: 5 * s.scale })),
+    ]
+
+    const foot = Math.min(...this.finish.map(([x, z]) => this.heightAt(x, z)))
+    this.starts = data.starts.map((s) => {
+      const run = this.runs[s.run]
+      return {
+        id: s.id, name: s.name, ja: s.ja, x: s.x, z: s.z, height: s.height, run, along: run.reach[s.index],
+        drop: Math.round(this.heightAt(s.x, s.z) - foot), choices: s.choices.map((i) => this.runs[i]),
+      }
+    })
+  }
+
+  // ---- 地形 ----
+  /** 雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  heightAt(x: number, z: number) {
+    const { cols, rows, heights } = this
+    const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
+    const a0 = (1 - a) ** 3 / 6, a1 = (4 - 6 * a * a + 3 * a ** 3) / 6, a3 = a ** 3 / 6, a2 = 1 - a0 - a1 - a3
+    const b0 = (1 - b) ** 3 / 6, b1 = (4 - 6 * b * b + 3 * b ** 3) / 6, b3 = b ** 3 / 6, b2 = 1 - b0 - b1 - b3
+    const i0 = Math.max(0, i - 1), i2 = Math.min(cols - 1, i + 1), i3 = Math.min(cols - 1, i + 2)
+    const row = (r: number) => {
+      const o = clamp(r, 0, rows - 1) * cols
+      return heights[o + i0] * a0 + heights[o + i] * a1 + heights[o + i2] * a2 + heights[o + i3] * a3
+    }
+    return row(j - 1) * b0 + row(j) * b1 + row(j + 1) * b2 + row(j + 2) * b3
+  }
+
+  /** 沿著 heading 方向往前走一公尺會下降多少；負值代表上坡。 */
+  gradeAlong(x: number, z: number, heading: number, span = 3) {
+    const dx = Math.sin(heading) * span, dz = -Math.cos(heading) * span
+    return (this.heightAt(x - dx, z - dz) - this.heightAt(x + dx, z + dz)) / (span * 2)
+  }
+
+  /** 最陡的下坡方向與坡度。 */
+  fallLine(x: number, z: number, span = 5) {
+    const dx = this.heightAt(x - span, z) - this.heightAt(x + span, z)
+    const dz = this.heightAt(x, z - span) - this.heightAt(x, z + span)
+    return { heading: Math.atan2(dx, -dz), grade: Math.hypot(dx, dz) / (span * 2) }
+  }
+
+  /** 超出遊玩範圍的距離，負值代表還在裡面。 */
+  outside(x: number, z: number) { return Math.max(Math.abs(x) - this.halfX, Math.abs(z) - this.halfZ) }
+
+  // ---- 滑道 ----
+  private index(run: Run) {
+    for (let i = 1; i < run.path.length; i++) {
+      const [a, b] = [run.path[i - 1], run.path[i]]
+      const cell = (v: number) => Math.floor(v / HASH_CELL)
+      for (let cx = cell(Math.min(a[0], b[0]) - REACH); cx <= cell(Math.max(a[0], b[0]) + REACH); cx++) {
+        for (let cz = cell(Math.min(a[1], b[1]) - REACH); cz <= cell(Math.max(a[1], b[1]) + REACH); cz++) {
+          const key = cx * 4096 + cz
+          const list = this.hash.get(key)
+          if (list) list.push([run, i])
+          else this.hash.set(key, [[run, i]])
+        }
+      }
+    }
+  }
+  private segments(x: number, z: number) {
+    return this.hash.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []
+  }
+
+  /** 附近的每一條滑道，各取最近的位置。 */
+  near(x: number, z: number): Nearby[] {
+    const found = new Map<Run, Nearby>()
+    for (const [run, i] of this.segments(x, z)) {
+      const { gap, t } = toSegment(x, z, run.path[i - 1], run.path[i])
+      if (gap > REACH || gap >= (found.get(run)?.gap ?? Infinity)) continue
+      const along = lerp(run.reach[i - 1], run.reach[i], t)
+      found.set(run, { run, gap, along, left: run.length - along })
+    }
+    return [...found.values()]
+  }
+
+  /** 從山腳往回推，標出每條滑道滑到哪裡之前都還通得到山下。 */
+  private findThrough() {
+    const exits = (x: number, z: number, own: Run, reach: number) =>
+      this.near(x, z).some((n) => n.run !== own && n.gap < reach && n.run.through - n.along > 40)
+    for (let changed = true; changed;) {
+      changed = false
+      for (const run of this.runs) {
+        for (let s = run.length; s > run.through; s -= 10) {
+          const p = this.pointOn(run, s)
+          const end = s === run.length
+          if (!(end && this.toFinish(p.x, p.z).gap < 60) && !exits(p.x, p.z, run, end ? REACH : 12)) continue
+          run.through = s
+          changed = true
+          break
+        }
+      }
+    }
+  }
+
+  /** 離整理過的滑道邊緣多遠；0 以下代表在滑道上，附近沒有滑道時是 Infinity。 */
+  clearance(x: number, z: number) {
+    let best = Infinity
+    for (const [run, i] of this.segments(x, z)) best = Math.min(best, toSegment(x, z, run.path[i - 1], run.path[i]).gap - run.width)
+    return best
+  }
+
+  /** 滑道上某個長度位置的座標與前進方向。 */
+  pointOn(run: Run, along: number) {
+    const s = clamp(along, 0, run.length)
+    let i = 1
+    while (i < run.path.length - 1 && run.reach[i] < s) i++
+    const a = run.path[i - 1], b = run.path[i]
+    const t = (s - run.reach[i - 1]) / Math.max(0.001, run.reach[i] - run.reach[i - 1])
+    return { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), heading: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }
+  }
+
+  /** 到終點線最近的點。 */
+  toFinish(x: number, z: number) {
+    let best = { gap: Infinity, x: 0, z: 0 }
+    for (let i = 1; i < this.finish.length; i++) {
+      const a = this.finish[i - 1], b = this.finish[i]
+      const { gap, t } = toSegment(x, z, a, b)
+      if (gap < best.gap) best = { gap, x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) }
+    }
+    return best
+  }
+
+  // ---- 樹木、纜車與建築 ----
+  /** 樹林密度 0..1。 */
+  forestAt(x: number, z: number) {
+    const { cols, rows, forest } = this
+    const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
+    const i = Math.floor(u), j = Math.floor(v), o = j * cols + i
+    return lerp(lerp(forest[o], forest[o + 1], u - i), lerp(forest[o + cols], forest[o + cols + 1], u - i), v - j)
+  }
+
+  /** 樹木格點上的樹；同一格永遠得到同一棵，碰撞與畫面才會一致。 */
+  treeAt(i: number, j: number): Tree | null {
+    const x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
+    const luck = hash2(i, j + 6151)
+    // 樹林裡幾乎每格都有，開闊處偶爾才有一棵
+    if (luck > lerp(0.016, 0.93, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
+    if (this.clearance(x, z) < 2 || this.outside(x, z) > -2 || this.toFinish(x, z).gap < 14) return null
+    if (this.buildingAt(x, z, 4) || this.posts.some((p) => Math.hypot(p.x - x, p.z - z) < p.radius + 3)) return null
+    const size = hash2(i + 104729, j)
+    return { x, z, scale: 1 + size * size * 1.1, rot: size * 40, key: i * 8192 + j }
+  }
+
+  /** 柱子、纜車站這類不會倒的東西。 */
+  postAt(x: number, z: number, margin: number) {
+    return this.posts.find((p) => Math.hypot(p.x - x, p.z - z) < p.radius + margin) ?? null
+  }
+
+  buildingAt(x: number, z: number, margin = 0): Building | null {
+    for (const b of this.buildings) {
+      if (x < b.minX - margin || x > b.maxX + margin || z < b.minZ - margin || z > b.maxZ + margin) continue
+      if (margin > 0) return b
+      let within = false
+      for (let i = 0, j = b.path.length - 1; i < b.path.length; j = i++) {
+        const [ax, az] = b.path[i], [bx, bz] = b.path[j]
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) within = !within
+      }
+      if (within) return b
+    }
+    return null
+  }
+
+  /** 纜車每隔一段立一根柱子；會擋在滑道中間的就不立，只讓纜繩經過。 */
+  private supports(path: Point[], tall: number): Support[] {
+    const out: Support[] = []
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]]
+      const count = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / TOWER_GAP))
+      for (let n = i === 1 ? 0 : 1; n <= count; n++) {
+        const x = lerp(a[0], b[0], n / count), z = lerp(a[1], b[1], n / count)
+        const end = (i === 1 && n === 0) || (i === path.length - 1 && n === count)
+        out.push({ x, y: this.heightAt(x, z) + (end ? 5.5 : tall), z, tower: this.clearance(x, z) > 1 })
+      }
+    }
+    return out
+  }
+
+  /** 在纜車終點附近，找不擋滑道又平坦的地方蓋一間小站房；四周都是滑道就不蓋。 */
+  private station(top: Support, i: number): Station[] {
+    let best = { x: 0, z: 0, score: -Infinity }
+    for (let n = 0; n < 48; n++) {
+      const a = (n / 12) * Math.PI * 2, d = 12 + Math.floor(n / 12) * 5
+      const x = top.x + Math.sin(a) * d, z = top.z + Math.cos(a) * d
+      const room = this.clearance(x, z)
+      if (room < 4) continue
+      const score = Math.min(room, 12) - d / 3 - Math.abs(this.heightAt(x, z) - this.heightAt(top.x, top.z)) * 1.5
+      if (score > best.score) best = { x, z, score }
+    }
+    if (best.score === -Infinity) return []
+    return [{ x: best.x, z: best.z, rot: Math.atan2(top.x - best.x, top.z - best.z), scale: 1.15, color: i % 4 }]
+  }
+}

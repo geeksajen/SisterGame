@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react'
 import type { GameState } from '../game/engine'
 import { RACE_DISTANCE } from '../game/race'
-import type { PlayerState } from '../game/rider'
+import type { PlayerState } from '../game/road-rider'
+import { number } from './format'
 import { Bar, Toasts } from './Hud'
 
-const number = (n: number) => n.toLocaleString('zh-TW')
 /** 差距在這以內算並駕齊驅，名次才不會一直跳 */
 const EVEN = 1
 

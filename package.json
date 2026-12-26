@@ -11,6 +11,7 @@
     "start": "electron .",
     "test": "vitest run",
     "lint": "eslint .",
+    "resort": "node tools/build-resort.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

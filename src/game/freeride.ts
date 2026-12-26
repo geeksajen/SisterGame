@@ -1,0 +1,317 @@
+import { TREE_CELL, type Nearby, type Resort, type Run, type Start } from './resort'
+import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
+import { clamp, damp, lerp } from './terrain'
+
+/**
+ * 真實滑雪場的自由滑：可以往任何方向滑，選自己的路線到山腳。
+ * 沒有雪崩；放開方向鍵時會順著腳下的滑道，離開滑道則順著山坡。
+ */
+
+const CRASH_TIME = 1.1
+const MAX_SPEED = 36
+/** 平地上靠滑步維持的速度，才不會卡在平緩的路段 */
+const SKATING = 8
+/** 坡度每增加 1（45 度）快多少 */
+const SPEED_PER_GRADE = 48
+/** 終點線的感應距離 */
+const FINISH_GAP = 3
+/** 離滑道這麼遠就提示可以回去，再遠就直接帶回去 */
+const FAR_HINT = 90
+const FAR_LIMIT = 330
+/** 在一條滑道上滑超過這麼久才算滑過，路口擦過去不算 */
+const SETTLE_TIME = 0.7
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+export type Hint = 'stuck' | 'far' | null
+
+export class FreeRide extends Skater {
+  readonly resort: Resort
+  readonly start: Start
+
+  /** 目前跟著的滑道；離開滑道時為 null */
+  run: Run | null
+  /** 滑過的滑道，依先後順序 */
+  readonly visited: Run[] = []
+  hint: Hint = null
+  /** 離滑道邊緣多遠，0 以下代表在滑道上 */
+  clearance = 0
+  travelled = 0
+  topSpeed = 0
+  finishTime: number | null = null
+  coasting = false
+
+  private slideVy = 0
+  private settled = 0
+  private candidate: Run | null = null
+  private slow = 0
+  /** 最後一次在滑道上的位置 */
+  private safe: { run: Run; along: number }
+  private away = 0
+  /** 正從哪棵樹旁邊擦過 */
+  private graze: number | null = null
+
+  constructor(resort: Resort, start: Start, jumpMode: JumpMode) {
+    super(jumpMode)
+    this.resort = resort
+    this.start = start
+    this.run = start.run
+    this.safe = { run: start.run, along: Math.min(start.along + 8, start.run.length - 20) }
+    this.speed = 7
+    this.boost = 0.6
+    this.place()
+  }
+
+  /** 站到最後一次在滑道上的位置，面向下坡。 */
+  private place() {
+    const p = this.resort.pointOn(this.safe.run, this.safe.along)
+    this.x = p.x
+    this.z = p.z
+    this.y = this.resort.heightAt(p.x, p.z)
+    this.heading = p.heading
+    this.run = this.candidate = this.safe.run
+    this.airborne = false
+    this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
+    this.crash = this.charge = this.slow = this.away = this.clearance = 0
+    this.graze = this.hint = null
+  }
+
+  /** 迷路或卡住時回到滑道。lost 為 true 代表是滑出範圍被帶回來的。 */
+  returnToRun(lost = false) {
+    if (this.coasting) return
+    this.place()
+    this.speed = 6
+    this.invulnerable = 2
+    this.events.push({ type: 'return', lost })
+  }
+
+  /** 高於山腳多少公尺。 */
+  get altitude() { return this.resort.base + this.y }
+
+  protected step(dt: number, input: Input) {
+    if (this.coasting) {
+      this.coast(dt)
+      return
+    }
+    this.time += dt
+    this.invulnerable = Math.max(0, this.invulnerable - dt)
+    this.addBoost(0.045 * dt)
+    if (this.crash > 0) this.stepCrashed(dt)
+    else this.stepRiding(dt, input)
+    if (this.crash > 0) return
+    this.topSpeed = Math.max(this.topSpeed, this.speed)
+    if (this.resort.toFinish(this.x, this.z).gap < FINISH_GAP) {
+      this.finishTime = this.time
+      this.coasting = true
+      this.boosting = this.braking = false
+      this.charge = 0
+      this.hint = null
+      this.events.push({ type: 'finish' })
+    }
+  }
+
+  update(dt: number, input: Input) {
+    super.update(dt, input)
+    if (!this.coasting && dt > 0) this.keepTrack(dt)
+  }
+
+  /** 每次更新檢查一次：在哪條滑道上、有沒有迷路或卡住。 */
+  private keepTrack(dt: number) {
+    if (this.run && this.clearance <= 0) {
+      const here = this.resort.near(this.x, this.z).find((n) => n.run === this.run)
+      if (here) this.safe = { run: here.run, along: Math.min(here.along, here.run.length - 8) }
+      this.away = 0
+      this.settled = this.candidate === this.run ? this.settled + dt : 0
+      this.candidate = this.run
+      if (this.settled > SETTLE_TIME && this.run.name && this.visited.at(-1) !== this.run) {
+        this.visited.push(this.run)
+        this.events.push({ type: 'run', run: this.run })
+      }
+    } else {
+      this.settled = 0
+      const p = this.resort.pointOn(this.safe.run, this.safe.along)
+      this.away = this.clearance < Infinity ? 0 : Math.hypot(this.x - p.x, this.z - p.z)
+    }
+    this.slow = this.speed < 2.2 && this.crash <= 0 && !this.braking && !this.airborne ? this.slow + dt : 0
+    this.hint = this.slow > 1.6 ? 'stuck' : this.away > FAR_HINT ? 'far' : null
+    if (this.away > FAR_LIMIT || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
+  }
+
+  /** 選出現在該跟著哪條滑道：離得近、方向一致、前面還有路。 */
+  private follow(steering: boolean): Nearby | null {
+    let best: Nearby | null = null, bestScore = Infinity
+    for (const n of this.resort.near(this.x, this.z)) {
+      if (n.left < 18 || n.gap > n.run.width + 20) continue
+      const deadEnd = n.run.through - n.along < 22
+      const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
+      // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
+      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) + (deadEnd ? 60 : 0)
+      if (score < bestScore) {
+        best = n
+        bestScore = score
+      }
+    }
+    return best
+  }
+
+  /** 放開方向鍵時慢慢轉向的目標與力道。 */
+  private guide(here: Nearby | null) {
+    if (here) {
+      const p = this.resort.pointOn(here.run, here.along + 16 + this.speed * 0.45)
+      return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 1.9 }
+    }
+    const goal = this.resort.toFinish(this.x, this.z)
+    if (goal.gap < 130) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: 1.2 }
+    const fall = this.resort.fallLine(this.x, this.z, 9)
+    return { heading: fall.heading, pull: clamp(fall.grade * 5, 0, 1.1) }
+  }
+
+  private stepRiding(dt: number, input: Input) {
+    const { resort } = this
+    this.readControls(dt, input)
+    this.clearance = resort.clearance(this.x, this.z)
+    const steering = Math.abs(input.steer) > 0.1
+    const here = this.follow(steering)
+    this.run = here?.run ?? null
+
+    const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1)
+    if (this.airborne) {
+      if (!this.spinning) this.heading += this.steer * (this.jumpMode === 'instant' ? 0.95 : 0.45) * dt
+    } else {
+      const { heading, pull } = this.guide(here)
+      const off = wrap(heading - this.heading)
+      // 已經快橫過來時越轉越慢，按住不放會變成斜滑，而不是原地打轉
+      const across = clamp((-off * Math.sign(this.steer) - 0.85) / 0.55, 0, 1)
+      this.heading += this.steer * nimble * lerp(1, this.braking ? 0.5 : 0.14, across) * dt
+      if (!steering) this.heading += clamp(off * pull, -1.5, 1.5) * (1 - Math.min(1, Math.abs(this.steer))) * dt
+      this.accelerate(dt, steering)
+    }
+
+    const before = resort.heightAt(this.x, this.z)
+    this.move(dt)
+    const ground = resort.heightAt(this.x, this.z)
+    const groundVy = (ground - before) / dt
+    if (this.airborne) {
+      this.fly(dt, input)
+      if (this.y <= ground) this.land(ground)
+    } else if (this.crestAhead(ground)) {
+      this.takeOff(this.slideVy, input)
+      this.fly(dt, input)
+    } else {
+      this.y = ground
+      this.slideVy = damp(this.slideVy, groundVy, 18, dt)
+      this.tryJump(dt, input, groundVy)
+    }
+    this.jumpHeld = input.jump
+    this.collide()
+  }
+
+  private accelerate(dt: number, steering: boolean) {
+    const grade = this.resort.gradeAlong(this.x, this.z, this.heading)
+    // 滑道外的雪比較深，樹林裡更深
+    const deep = clamp(this.clearance / 7, 0, 1) * lerp(0.24, 0.5, this.resort.forestAt(this.x, this.z))
+    let target = clamp(SKATING + SPEED_PER_GRADE * grade, grade > -0.3 ? 3 : 0, MAX_SPEED) * (1 - deep)
+    if (steering) target *= 0.94
+    if (this.boosting) target = target * 1.25 + 6
+    if (this.braking) target *= 0.32
+    const losing = this.braking ? 1.8 : 0.42 + deep * 2.2 + Math.max(0, -grade) * 4
+    this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 2.4 : 0.85) : losing, dt)
+  }
+
+  private move(dt: number) {
+    this.x += Math.sin(this.heading) * this.speed * dt
+    this.z -= Math.cos(this.heading) * this.speed * dt
+    this.travelled += Math.abs(this.speed) * dt
+  }
+
+  /** 前方雪面突然變陡，照原本的方向會離開雪面一段高度，就順勢飛出去。 */
+  private crestAhead(ground: number) {
+    if (this.speed < 14) return false
+    const t = 0.34, reach = this.speed * t
+    const ahead = this.resort.heightAt(this.x + Math.sin(this.heading) * reach, this.z - Math.cos(this.heading) * reach)
+    return ground + this.slideVy * t - (GRAVITY * t * t) / 2 - ahead > 0.7
+  }
+
+  private land(ground: number) {
+    this.y = ground
+    const { clumsy, impact, spins, flips, name } = this.touchDown()
+    this.slideVy = -this.resort.gradeAlong(this.x, this.z, this.heading) * this.speed
+    if (clumsy) {
+      this.doCrash('landing')
+      return
+    }
+    this.events.push({ type: 'land', impact })
+    if (!name) return
+    this.tricks += spins + flips
+    this.addBoost(0.3 * (spins + flips))
+    this.events.push({ type: 'trick', name, points: 0 })
+  }
+
+  private collide() {
+    const { resort, x, z } = this
+    if (this.invulnerable > 0) return
+    const above = this.y - resort.heightAt(x, z)
+    let beside: number | null = null
+    const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
+    for (let a = i - 1; a <= i + 1; a++) {
+      for (let b = j - 1; b <= j + 1; b++) {
+        const tree = resort.treeAt(a, b)
+        if (!tree || above > 4.4 * tree.scale) continue
+        const gap = Math.hypot(tree.x - x, tree.z - z) - 0.5 * tree.scale - 0.35
+        if (gap < 0) {
+          this.doCrash('tree')
+          return
+        }
+        if (gap < 1.05 && this.speed > 13) beside = tree.key
+      }
+    }
+    if (this.graze !== null && beside === null) {
+      this.addBoost(0.07)
+      this.events.push({ type: 'near', points: 0 })
+    }
+    this.graze = beside
+    const post = resort.postAt(x, z, 0.35)
+    if (post && above < post.height) this.doCrash('tower')
+    else if (above < 12 && resort.buildingAt(x, z)) this.doCrash('building')
+  }
+
+  private doCrash(kind: CrashKind) {
+    this.crash = CRASH_TIME
+    this.speed *= kind === 'landing' ? 0.25 : -0.24
+    this.vy = 5
+    this.airborne = false
+    this.boosting = this.braking = false
+    this.charge = this.jumpBuffer = 0
+    this.graze = null
+    this.events.push({ type: 'crash', kind })
+  }
+
+  private stepCrashed(dt: number) {
+    this.crash -= dt
+    this.speed = damp(this.speed, 0, 3.5, dt)
+    this.move(dt)
+    const ground = this.resort.heightAt(this.x, this.z)
+    this.vy -= GRAVITY * dt
+    this.y = Math.max(ground, this.y + this.vy * dt)
+    if (this.y === ground) this.vy = 0
+    if (this.crash > 0) return
+    this.crash = 0
+    this.y = ground
+    this.spin = this.flip = this.steer = this.slideVy = 0
+    // 爬起來時面向該去的方向，不會對著同一棵樹
+    this.heading = this.guide(this.follow(false)).heading
+    this.speed = 7
+    this.invulnerable = 2
+    this.events.push({ type: 'recover' })
+  }
+
+  /** 過終點後自己煞車停下。 */
+  private coast(dt: number) {
+    this.speed = damp(this.speed, 0, 1.7, dt)
+    this.steer = damp(this.steer, 0, 4, dt)
+    this.move(dt)
+    const ground = this.resort.heightAt(this.x, this.z)
+    if (this.airborne && !this.fall(dt, ground)) return
+    this.y = ground
+  }
+}

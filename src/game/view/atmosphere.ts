@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { createRandom, lerp } from '../terrain'
-import { nightAt, themeAt, type Theme } from '../themes'
+import { nightOf, type Look, type Theme } from '../themes'
 
 const standard = (options: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, ...options })
@@ -9,6 +9,9 @@ const standard = (options: THREE.MeshStandardMaterialParameters = {}) =>
 export function createMaterials() {
   return {
     snow: standard(),
+    /** 真實地形：雪的深淺與遠處的樹林寫在頂點顏色裡 */
+    slope: standard({ vertexColors: true }),
+    backdrop: standard({ vertexColors: true, side: THREE.DoubleSide }),
     leaves: standard(),
     rock: standard(),
     trunk: standard({ color: '#6b4a3a' }),
@@ -70,6 +73,10 @@ export class Atmosphere {
   private readonly auroraGroup = new THREE.Group()
   private readonly disc: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>
   private readonly stars: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
+  /** 太陽相對於玩家的方向 */
+  private readonly sunFrom = new THREE.Vector3()
+  /** 在真實雪場：看得很遠，遠山是真的地形 */
+  private open = false
   private readonly a = new THREE.Color()
   private readonly b = new THREE.Color()
 
@@ -119,6 +126,22 @@ export class Atmosphere {
     this.sky.add(dome, this.disc, this.stars, this.auroraGroup)
     this.sky.traverse((o) => { o.frustumCulled = false })
     this.buildMountains()
+    this.enter(false)
+  }
+
+  /** 切換場地：雪崩山路，或看得到整座山的真實雪場。 */
+  enter(open: boolean) {
+    this.open = open
+    this.mountains.visible = !open
+    this.fog.near = 45
+    this.fog.far = 350
+    // 天空放大到比真實地形更遠，太陽轉到山腳的方向
+    this.sky.scale.setScalar(open ? 12 : 1)
+    this.sky.rotation.y = open ? -2.07 : 0
+    if (open) this.sunFrom.set(30, 50, 25)
+    else this.sunFrom.set(-26, 34, 9)
+    this.sun.shadow.camera.far = open ? 180 : 130
+    this.sun.shadow.camera.updateProjectionMatrix()
   }
 
   private buildMountains() {
@@ -165,13 +188,22 @@ export class Atmosphere {
     return target.copy(this.a.set(from[key])).lerp(this.b.set(to[key]), t)
   }
 
-  update(distance: number, focus: THREE.Vector3, camera: THREE.Camera, time: number) {
-    const { current: f, next: n, blend: t } = themeAt(distance)
+  /** 從遠處看整座山時空氣要更清澈。 */
+  set haze(near: number) {
+    this.fog.near = near
+    this.fog.far = near + 6000
+  }
+
+  /** distance 只用來讓山路的遠山慢慢移動。 */
+  update(look: Look, focus: THREE.Vector3, camera: THREE.Camera, time: number, distance = 0) {
+    const { current: f, next: n, blend: t } = look
     const m = this.materials
     this.mix(this.skyColors.top.value, f, n, t, 'top')
     const horizon = this.mix(this.skyColors.horizon.value, f, n, t, 'horizon')
     this.fog.color.copy(horizon)
     this.mix(m.snow.color, f, n, t, 'snow')
+    m.slope.color.copy(m.snow.color)
+    m.backdrop.color.copy(m.snow.color)
     this.mix(m.leaves.color, f, n, t, 'tree')
     this.mix(m.rock.color, f, n, t, 'rock')
     m.trail.color.copy(m.snow.color).lerp(this.skyColors.top.value, 0.34)
@@ -185,7 +217,7 @@ export class Atmosphere {
     this.sun.intensity = lerp(f.sunPower, n.sunPower, t)
     this.disc.material.opacity = lerp(f.discOpacity, n.discOpacity, t)
     this.lamps = lerp(f.lamps, n.lamps, t)
-    const night = nightAt(distance)
+    const night = nightOf(look)
     this.stars.material.opacity = night
     this.stars.visible = this.auroraGroup.visible = night > 0.01
     this.aurora.strength.value = night
@@ -197,9 +229,10 @@ export class Atmosphere {
 
     // 陰影範圍跟著玩家走，並對齊貼圖格點避免邊緣閃爍
     const step = 88 / 2048 * 8
-    const x = Math.round(focus.x / step) * step, z = Math.round((focus.z - 16) / step) * step
-    const y = z * 0.3
+    const snap = (v: number) => Math.round(v / step) * step
+    const x = snap(focus.x), z = snap(focus.z - (this.open ? 0 : 16))
+    const y = this.open ? snap(focus.y) : z * 0.3
     this.sun.target.position.set(x, y, z)
-    this.sun.position.set(x - 26, y + 34, z + 9)
+    this.sun.position.set(x, y, z).add(this.sunFrom)
   }
 }

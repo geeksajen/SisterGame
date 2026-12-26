@@ -2,10 +2,14 @@ import * as THREE from 'three'
 import { groundHeight } from '../terrain'
 import type { Materials } from './atmosphere'
 
+export type Ground = (x: number, z: number) => number
+
 interface Flake { p: THREE.Vector3; v: THREE.Vector3; size: number; life: number; span: number }
 
 /** 雪屑：轉彎、落地、摔倒和雪崩都共用這個粒子池。 */
 export class SnowSpray {
+  /** 目前場地的雪面高度，雪屑落到這裡就消失 */
+  ground: Ground = groundHeight
   private readonly pool: Flake[] = []
   private readonly mesh: THREE.InstancedMesh
   private readonly dummy = new THREE.Object3D()
@@ -31,10 +35,12 @@ export class SnowSpray {
     f.life = f.span = span
   }
 
-  burst(x: number, y: number, z: number, count: number, power: number, forward: number) {
+  /** forward 是往 heading 方向帶的速度。 */
+  burst(x: number, y: number, z: number, count: number, power: number, forward: number, heading = 0) {
+    const dx = Math.sin(heading) * forward, dz = -Math.cos(heading) * forward
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * power
-      this.emit(x + Math.cos(a) * 0.4, y + 0.15, z + Math.sin(a) * 0.4, Math.cos(a) * r, Math.random() * power * 0.9 + 1, Math.sin(a) * r - forward, 0.05 + Math.random() * 0.13, 0.5 + Math.random() * 0.5)
+      this.emit(x + Math.cos(a) * 0.4, y + 0.15, z + Math.sin(a) * 0.4, Math.cos(a) * r + dx, Math.random() * power * 0.9 + 1, Math.sin(a) * r + dz, 0.05 + Math.random() * 0.13, 0.5 + Math.random() * 0.5)
     }
   }
 
@@ -46,7 +52,7 @@ export class SnowSpray {
         f.life -= dt
         f.v.y -= 14 * dt
         f.p.addScaledVector(f.v, dt)
-        const floor = groundHeight(f.p.x, f.p.z)
+        const floor = this.ground(f.p.x, f.p.z)
         if (f.p.y < floor) f.life = 0
       }
       const k = f.life > 0 ? f.size * Math.min(1, (f.life / f.span) * 2.2) : 0
@@ -67,8 +73,10 @@ export class SkiTrail {
   private readonly geometry = new THREE.BufferGeometry()
   private cursor = 0
   private last: { x: number; z: number } | null = null
+  private readonly ground: Ground
 
-  constructor(scene: THREE.Scene, materials: Materials) {
+  constructor(scene: THREE.Scene, materials: Materials, ground: Ground) {
+    this.ground = ground
     const quads = SkiTrail.SEGMENTS * 2
     const normals = new Float32Array(quads * 12)
     const index: number[] = []
@@ -101,13 +109,17 @@ export class SkiTrail {
       return
     }
     const from = this.last
-    if (Math.hypot(x - from.x, z - from.z) < 0.45) return
+    const length = Math.hypot(x - from.x, z - from.z)
+    if (length < 0.45) return
+    // 往前進方向的右邊一公尺
+    const rx = (from.z - z) / length, rz = (x - from.x) / length
     for (const ski of [-0.28, 0.28]) {
       const o = this.cursor * 4 * 3
-      const corners = [[from.x + ski - 0.11, from.z], [from.x + ski + 0.11, from.z], [x + ski - 0.11, z], [x + ski + 0.11, z]]
+      const beside = (p: { x: number; z: number }, d: number) => [p.x + rx * d, p.z + rz * d]
+      const corners = [beside(from, ski - 0.11), beside(from, ski + 0.11), beside({ x, z }, ski - 0.11), beside({ x, z }, ski + 0.11)]
       corners.forEach(([cx, cz], i) => {
         this.positions[o + i * 3] = cx
-        this.positions[o + i * 3 + 1] = groundHeight(cx, cz) + 0.06
+        this.positions[o + i * 3 + 1] = this.ground(cx, cz) + 0.06
         this.positions[o + i * 3 + 2] = cz
       })
       this.cursor = (this.cursor + 1) % (SkiTrail.SEGMENTS * 2)

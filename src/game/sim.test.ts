@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHUNK, Course, LOG_HEIGHT } from './course'
-import { Sim, type Input, type JumpMode, type SimEvent } from './sim'
+import { Sim } from './sim'
+import type { Input, JumpMode, SimEvent } from './skater'
 import { groundHeight } from './terrain'
 
 const idle: Input = { steer: 0, up: false, down: false, jump: false }

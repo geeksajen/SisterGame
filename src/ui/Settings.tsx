@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Engine } from '../game/engine'
 import type { SaveData } from '../game/save'
-import type { JumpMode } from '../game/sim'
+import type { JumpMode } from '../game/skater'
 
 const JUMPS: { id: JumpMode; name: string; detail: string }[] = [
   { id: 'instant', name: '立即跳', detail: '按下跳躍鍵馬上跳，按住跳更高。空中輕按左右可調整落點，按住才轉體。' },

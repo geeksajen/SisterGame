@@ -57,8 +57,10 @@ export const THEMES: Theme[] = [
 export const THEME_LENGTH = 500
 const BLEND_LENGTH = 110
 
-/** 某距離所在的場景，以及往下一個場景過渡的比例。 */
-export function themeAt(distance: number) {
+/** 目前的場景，以及往下一個場景過渡的比例。 */
+export interface Look { current: Theme; next: Theme; blend: number }
+
+export function themeAt(distance: number): Look {
   const d = Math.max(0, distance)
   const n = Math.floor(d / THEME_LENGTH)
   const into = d - n * THEME_LENGTH
@@ -69,8 +71,11 @@ export function themeAt(distance: number) {
   }
 }
 
-/** 夜晚程度 0..1，讓角色在暗處仍然清楚。 */
-export function nightAt(distance: number) {
-  const { current, next, blend } = themeAt(distance)
-  return lerp(current.aurora, next.aurora, blend)
+/** 固定在同一個場景，不隨距離改變。 */
+export function lookOf(id: ThemeId): Look {
+  const theme = THEMES.find((t) => t.id === id) ?? THEMES[0]
+  return { current: theme, next: theme, blend: 0 }
 }
+
+/** 夜晚程度 0..1，讓角色在暗處仍然清楚。 */
+export const nightOf = ({ current, next, blend }: Look) => lerp(current.aurora, next.aurora, blend)
