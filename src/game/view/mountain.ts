@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import type { Crowd } from '../crowd'
 import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
+import type { Wildlife } from '../wildlife'
+import { AnimalsView } from './animals'
 import type { Materials } from './atmosphere'
 import * as models from './models'
 import { PeopleView } from './people'
@@ -48,6 +50,7 @@ export class MountainView {
   /** 搭車處上方的箭頭，會上下飄動 */
   private readonly arrows: THREE.Mesh[] = []
   private readonly people: PeopleView
+  private readonly animals: AnimalsView
   private lastTime = 0
   private readonly walls: THREE.MeshStandardMaterial
   private readonly geo = {
@@ -72,6 +75,7 @@ export class MountainView {
     this.addLifts()
     this.addLiftRoutes()
     this.people = new PeopleView(this.root, resort)
+    this.animals = new AnimalsView(this.root, resort)
     scene.add(this.root)
   }
 
@@ -113,10 +117,13 @@ export class MountainView {
   }
 
   /**
-   * 移動纜車、調整窗光，並畫出玩家附近的人。
+   * 移動纜車、調整窗光，並畫出玩家附近的人和動物。
    * ride 是玩家正在搭的纜車，整條線配合玩家的位置移動；crowd 為 null 時雪場裡沒有別人。
    */
-  update(time: number, lamps: number, night: number, eye: { x: number; y: number; z: number }, crowd: Crowd | null, ride?: { lift: Lift; along: number } | null) {
+  update(
+    time: number, lamps: number, night: number, eye: { x: number; y: number; z: number },
+    { crowd, wildlife }: { crowd: Crowd | null; wildlife: Wildlife | null }, ride?: { lift: Lift; along: number } | null,
+  ) {
     const dt = clamp(time - this.lastTime, 0, 0.1)
     this.lastTime = time
     this.walls.emissiveIntensity = lamps * 0.9
@@ -125,8 +132,9 @@ export class MountainView {
       a.rotation.y = time * 1.4
     })
     const { dummy, people } = this
-    // 整座山的地圖上，人小到看不見
+    // 整座山的地圖上，人和動物小到看不見
     const guests = this.routes.visible ? null : crowd
+    this.animals.update(this.routes.visible ? null : wildlife, eye, time, night)
     people.begin(eye, time, night)
     if (guests) people.crowd(guests)
     this.lines.forEach((l, line) => {

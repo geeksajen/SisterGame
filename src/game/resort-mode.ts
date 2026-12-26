@@ -12,6 +12,7 @@ import { lookOf, nightOf, type ThemeId } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { MountainView } from './view/mountain'
+import { Wildlife, type Species } from './wildlife'
 
 export interface RideResult {
   startId: string
@@ -38,6 +39,8 @@ export interface RideResult {
   trace: number[]
   /** 有禮貌地繞過幾個人、撞到幾次；清場時為 null */
   manners: { passed: number; bumps: number } | null
+  /** 遇到幾隻動物 */
+  animals: Readonly<Record<Species, number>>
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -54,7 +57,9 @@ export class ResortMode {
   /** 正在坐的纜車；在滑雪時為 null */
   ascent: Ascent | null = null
   /** 雪場裡的其他人；清場時為 null。搭車上山後還是同一群人 */
-  private crowd: Crowd | null = null
+  crowd: Crowd | null = null
+  /** 山上的動物；不管人潮選哪一種都有 */
+  wildlife: Wildlife | null = null
   private lastResult: RideResult | null = null
   private cut = 0
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
@@ -101,6 +106,9 @@ export class ResortMode {
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
     this.crowd?.clear(sim.x, sim.z)
     sim.crowd = this.crowd
+    if (fresh || !this.wildlife) this.wildlife = new Wildlife(this.resort, (Math.random() * 2 ** 31) | 0)
+    this.wildlife.clear(sim.x, sim.z)
+    sim.wildlife = this.wildlife
     this.rider.reset(sim, rival)
     this.jump()
   }
@@ -135,6 +143,7 @@ export class ResortMode {
     const { shot } = ascent
     ascent.update(dt)
     this.crowd?.update(dt, ascent.car)
+    this.wildlife?.update(dt, ascent.car, null, this.crowd?.near)
     if (rider.jumpTapped) ascent.skip()
     rider.jumpTapped = false
     if (ascent.done) return ascent.dock.start
@@ -182,7 +191,7 @@ export class ResortMode {
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
-      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
+      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met }, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
   }
@@ -227,7 +236,7 @@ export class ResortMode {
   private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number) {
     const look = lookOf(this.sky)
     atmosphere.update(look, focus, camera, time)
-    this.view.update(time, atmosphere.lamps, nightOf(look), focus, this.crowd, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
+    this.view.update(time, atmosphere.lamps, nightOf(look), focus, this, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
     renderer.setViewport(0, 0, innerWidth, innerHeight)
     renderer.setScissorTest(false)
     renderer.render(scene, camera)

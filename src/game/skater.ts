@@ -3,6 +3,7 @@ import type { GroupKind } from './crowd'
 import type { Run } from './resort'
 import type { Leap } from './ride-log'
 import { clamp, damp, lerp } from './terrain'
+import type { Species } from './wildlife'
 
 /**
  * 所有模式共用的滑雪動作：起跳、空中特技、落地。
@@ -47,6 +48,8 @@ export type SimEvent =
   | { type: 'run'; run: Run }
   /** 從別人旁邊滑過去；streak 是連續第幾次保持距離，太靠近則為 0 */
   | { type: 'pass'; kind: GroupKind; streak: number }
+  /** 遇到動物；first 代表這一趟第一次遇到這一種 */
+  | { type: 'animal'; kind: Species; count: number; first: boolean }
   /** 被帶回滑道上 */
   | { type: 'return'; lost: boolean }
 

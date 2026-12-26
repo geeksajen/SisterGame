@@ -7,6 +7,7 @@ import { AHEAD_STEP } from './resort'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
+import { SPECIES } from './wildlife'
 
 /** 介面需要知道的自由滑狀態。 */
 export interface RideState {
@@ -170,6 +171,11 @@ export class MountainRider extends Rider {
         if (e.streak) audio.polite()
         this.toast(e.streak ? `${e.kind === 'lesson' ? '繞過滑雪教室' : '漂亮繞過'}${e.streak > 1 ? ` ×${e.streak}` : ''}` : '離別人太近了', 'good')
         break
+      case 'animal':
+        audio.critter()
+        // 同一種只在這一趟第一次遇到時說
+        if (e.first) this.toast(`遇到${SPECIES[e.kind]}了！`, 'place')
+        break
       case 'leap': {
         const far = Math.round(e.leap.distance), record = far > this.farthest
         if (record) this.farthest = far
@@ -237,6 +243,8 @@ export class MountainRider extends Rider {
         0.04 + Math.random() * 0.11, 0.45 + Math.random() * 0.4,
       )
     }
+    // 動物跑過時踢起的雪
+    for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
     this.moveCamera(dt, time)
   }
 

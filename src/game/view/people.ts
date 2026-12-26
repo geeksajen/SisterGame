@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Crowd, Person } from '../crowd'
 import type { Resort } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
+import { addGlow, Batch, glowAt } from './batch'
 import { merged, placed, type Place } from './models'
 
 /**
@@ -115,35 +116,6 @@ const distant = () => merged([
   part('hat', new THREE.OctahedronGeometry(0.32), { at: [0, 1.68, -0.06] }), box('gear', [0.5, 0.06, 1.8], [0, 0.05, -0.1]),
 ])
 
-/** 一種部位的所有人。 */
-class Batch {
-  readonly mesh: THREE.InstancedMesh
-  private readonly look: THREE.InstancedBufferAttribute
-  private readonly limit: number
-  private count = 0
-
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, limit: number, shadow: boolean) {
-    this.limit = limit
-    this.look = new THREE.InstancedBufferAttribute(new Float32Array(limit), 1).setUsage(THREE.DynamicDrawUsage)
-    geometry.setAttribute('look', this.look)
-    this.mesh = new THREE.InstancedMesh(geometry, material, limit)
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.mesh.frustumCulled = false
-    this.mesh.castShadow = this.mesh.receiveShadow = shadow
-  }
-  add(matrix: THREE.Matrix4, look: number) {
-    if (this.count >= this.limit) return
-    this.mesh.setMatrixAt(this.count, matrix)
-    this.look.setX(this.count++, look)
-  }
-  flush() {
-    this.mesh.count = this.count
-    this.mesh.visible = this.count > 0
-    this.mesh.instanceMatrix.needsUpdate = this.look.needsUpdate = true
-    this.count = 0
-  }
-}
-
 export class PeopleView {
   private readonly glow = { value: 0 }
   private readonly lower: Record<LowerKind, Batch>
@@ -162,7 +134,7 @@ export class PeopleView {
     this.root.rotation.order = this.waist.rotation.order = 'YXZ'
     const material = this.material()
     const batch = (geometry: THREE.BufferGeometry, limit: number, shadow = true) => {
-      const b = new Batch(geometry, material, limit, shadow)
+      const b = new Batch(geometry, material, limit, { shadow, looks: true })
       parent.add(b.mesh)
       return b
     }
@@ -179,14 +151,11 @@ export class PeopleView {
     const looks = LOOKS.flat().map((c) => new THREE.Color(c))
     const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, vertexColors: true })
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { looks: { value: looks }, glow: this.glow })
+      shader.uniforms.looks = { value: looks }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nattribute float slot; attribute float look; uniform vec3 looks[${looks.length}];`)
         .replace('#include <color_vertex>', `#include <color_vertex>\nif (slot > 0.5) vColor.rgb = looks[int(look + 0.5) * ${SLOTS} + int(slot + 0.5) - 1];`)
-      // 自己帶一點亮度，夜裡也看得到人在哪裡
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float glow;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * glow;')
+      addGlow(shader, this.glow)
     }
     return material
   }
@@ -195,7 +164,7 @@ export class PeopleView {
   begin(eye: { x: number; y: number; z: number }, time: number, night: number) {
     this.eye.set(eye.x, eye.y, eye.z)
     this.time = time
-    this.glow.value = 0.06 + night * 0.3
+    this.glow.value = glowAt(night)
   }
   end() {
     for (const b of [...Object.values(this.lower), this.poles, this.free, this.far]) b.flush()

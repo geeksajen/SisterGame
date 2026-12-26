@@ -18,7 +18,7 @@ export function placed(geometry: THREE.BufferGeometry, { at = [0, 0, 0], turn = 
   return g
 }
 
-function painted(geometry: THREE.BufferGeometry, color: string, place?: Place) {
+export function painted(geometry: THREE.BufferGeometry, color: string, place?: Place) {
   const g = placed(geometry, place)
   const c = new THREE.Color(color)
   const n = g.attributes.position.count

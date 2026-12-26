@@ -1,6 +1,7 @@
 import type { RideResult } from '../game/resort-mode'
 import type { Level } from '../game/resort'
 import { LEVEL_COLORS } from '../game/view/mountain'
+import { SPECIES, type Species } from '../game/wildlife'
 import { clock, LEVEL_NAMES, number } from './format'
 
 const W = 560
@@ -50,6 +51,7 @@ export function RideReport({ result }: { result: RideResult }) {
     ['落差', number(top - foot), '公尺'], ['最高時速', String(result.topSpeed), '公里'],
     ['平均時速', String(result.average), '公里'], ['最陡坡度', `${steepest.degrees}°`, ''],
   ]
+  const animals = (Object.keys(SPECIES) as Species[]).filter((k) => result.animals[k]).map((k) => `${SPECIES[k]} ${result.animals[k]} 隻`)
   const pins = [{ at: steepest.at, text: `最陡 ${steepest.degrees}°` }]
   if (farthest) pins.push({ at: farthest.at, text: `飛了 ${Math.round(farthest.distance)} 公尺` })
   return (
@@ -75,6 +77,7 @@ export function RideReport({ result }: { result: RideResult }) {
           {result.manners.passed > 0 && `有禮貌地繞過 ${result.manners.passed} 人，`}{result.manners.bumps ? `撞到人 ${result.manners.bumps} 次` : '沒有撞到人！'}
         </p>
       )}
+      {animals.length > 0 && <p className="route">遇到 {animals.join('、')}</p>}
       {result.runs.length > 0 && <p className="route">滑過 {result.runs.join('、')}{result.tricks > 0 && `，空中特技 ${result.tricks} 圈`}</p>}
     </section>
   )

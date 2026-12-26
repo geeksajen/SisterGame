@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。三種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 苗場自由滑。
+
+玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
+
+## 指令
+
+```bash
+npm run dev                 # 開桌面視窗（Vite + Electron）
+npm run dev:web             # 只開瀏覽器版
+npm run build               # tsc -b 後打包到 dist/ 與 dist-electron/
+npm start                   # 執行打包後的桌面版，要先 build
+npm run lint
+npx tsc -b                  # 只做型別檢查
+npm test                    # 全部測試，約 30–60 秒
+npx vitest run src/game/sim.test.ts                      # 單一檔案
+npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
+npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）
+```
+
+Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
+
+開發模式下主控台有 `window.engine`：`engine.sim` 是玩家 1 在雪崩山路的狀態，`engine.freeRide` 是雪場裡的狀態，`engine.place` 是雪場資料，`engine.advance(dt)` 可以手動推進時間。
+
+## 架構
+
+### 規則與畫面分開
+
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`ride-log`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
+- **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
+- **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
+
+### 兩個平行的場地
+
+| | 雪崩山路（solo、duo） | 苗場（resort） |
+| :-- | :-- | :-- |
+| 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife` |
+| 玩家畫面 | `RoadRider extends Rider` | `MountainRider extends Rider` |
+| 世界畫面 | `WorldView`，隨距離產生與回收區塊 | `MountainView`，依距離切換細節 |
+| 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車） |
+
+`Skater` 放兩邊共用的起跳、特技、落地。改它會同時影響三種玩法和兩種跳法（`instant`、`charge`），兩種跳法都要維持可玩，測試也兩種都跑。
+
+兩個場地共用同一個 `Scene`、材質、`Atmosphere` 和 `SnowSpray`。`Engine.away` 代表人在雪場；切換時要 `bench()`／`hide()` 另一邊、呼叫 `atmosphere.enter()`，並換掉 `spray.ground`。兩人比賽時每位玩家各有一份 `WorldView`，畫誰的畫面前才切換 `visible`。
+
+### 座標與單位
+
+公尺、秒。`heading` 0 朝 -z，正值往 +x 轉。
+- 山路：下坡是 -z，`distance = -z`。
+- 雪場：x 向東、z 向南，原點在範圍中心；`y` 是高於 `resort.base` 的高度，海拔要用 `base + y`。
+
+### 事件
+
+規則不直接播音效或顯示提示，而是把 `SimEvent` 推進 `sim.events`，由 `Rider.handleEvents()` 每幀取出。新增一種事件：在 `skater.ts` 的 `SimEvent` 加型別 → 規則裡 `events.push` → 在 `RoadRider` 或 `MountainRider` 的 `handle` 處理（兩邊共通的放 `handleMotion`）。
+
+`Skater.update` 會把每幀切成最多 1/90 秒的小步呼叫 `step`，避免穿過障礙物。`Crowd` 和 `Wildlife` 則在 `FreeRide.update` 每幀只更新一次。
+
+### Engine 與 React
+
+`Engine`（`engine.ts`）在 React 之外，只有一個，負責主迴圈、輸入、存檔與畫面切換。React 用 `useSyncExternalStore` 訂閱 `getState()`，按鈕呼叫 `engine` 的方法，不自己保存遊戲狀態。
+
+- `Screen` 狀態：`menu`、`map`（選起點）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
+- 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
+- 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
+
+### 存檔
+
+`SaveData` 存在 `localStorage` 的 `avalanche-express/v1`。玩家已經有舊存檔，所以加欄位時要改三處：型別、`DEFAULTS`、`parseSave` 的逐欄檢查，並更新 `save.test.ts`。
+
+雪場成績以起點 id 為鍵，有人潮時加上 `+people`（`recordKey`）。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
+
+### 雪場資料
+
+`src/game/resorts/naeba.json` 是產生出來的單行大檔（約 420 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/naeba.mjs` 再執行 `npm run resort -- naeba`。下載的原始資料快取在 `node_modules/.cache/resort/`。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
+
+新增雪場：加 `tools/resorts/<id>.mjs`，產生 JSON 後在 `src/game/resorts/index.ts` 加載入函式。目前 `Engine` 固定載入苗場。
+
+地圖資料來源的標示（`ResortMap.tsx` 與 README）是授權要求，不能拿掉。
+
+## 測試守住的設計原則
+
+改雪場的人和動物時，這些是刻意的設計，測試會檢查：
+
+- 撞到人是兩個人都跌坐再爬起來，沒有人受傷；獎勵保持距離繞過，不獎勵貼近。
+- 滑道上永遠留著一條過得去的路；有在看路的假人（`dodge-bot.ts` 的 `careful`）幾乎不會撞到人。
+- 動物永遠撞不到，也不影響滑行成績。
+- 從每個起點放開方向鍵，都會順著滑道到山腳。
+- 人和動物不會在玩家眼前憑空出現。
+
+## 慣例
+
+- 註解、介面文字、測試名稱、README 和 commit 訊息都用繁體中文；commit 用 `feat:` 這類前綴。
+- 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
+- `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
+- 視窗最小是 720×480，介面在這個大小也要放得下。
+- 模型、貼圖、音效都由程式產生，不加外部美術或音檔。
+- 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

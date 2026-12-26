@@ -3,6 +3,7 @@ import { TREE_CELL, type Dock, type Nearby, type Resort, type Run, type Start } 
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
+import type { Species, Wildlife } from './wildlife'
 
 /**
  * 真實滑雪場的自由滑：可以往任何方向滑，選自己的路線到山腳。
@@ -49,6 +50,9 @@ export class FreeRide extends Skater {
   hint: Hint = null
   /** 雪場裡的其他人；清場時為 null */
   crowd: Crowd | null = null
+  /** 雪場裡的動物，以及這一趟遇到了幾隻 */
+  wildlife: Wildlife | null = null
+  readonly met: Record<Species, number> = { hare: 0, fox: 0, serow: 0 }
   /** 有禮貌地繞過了幾個人、撞到幾次人，以及連續繞過幾群 */
   passed = 0
   bumps = 0
@@ -139,6 +143,17 @@ export class FreeRide extends Skater {
     if (dt <= 0) return
     this.keepTrack(dt)
     if (this.crowd && !this.finished) this.greet(this.crowd)
+    if (this.wildlife) this.watch(this.wildlife, dt)
+  }
+
+  /** 動物看著玩家的新位置行動，所以一定來得及跳開。 */
+  private watch(wildlife: Wildlife, dt: number) {
+    wildlife.update(dt, this, this, this.crowd?.near)
+    for (const { kind, animals } of wildlife.meet()) {
+      if (this.finished) continue
+      this.events.push({ type: 'animal', kind, count: animals.length, first: !this.met[kind] })
+      this.met[kind] += animals.length
+    }
   }
 
   /** 保持距離繞過別人有獎勵，擦得太近則提醒一下。 */

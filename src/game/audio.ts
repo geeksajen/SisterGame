@@ -124,6 +124,8 @@ export class GameAudio {
   /** 撞到人：比撞樹輕，後面兩聲像在說對不起 */
   bump() { this.thud(800, 0.3, 0.55); [440, 349].forEach((f, i) => this.tone(f, 0.12 + i * 0.16, 0.2, 0.12, 'sine')) }
   polite() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.16, 0.07, 'sine')) }
+  /** 遇到動物：輕快的三個高音 */
+  critter() { [1319, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.06, 0.1, 0.05, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }
   caught() { this.thud(500, 2.2, 1.6) }
   tick() { this.tone(520, 0, 0.18, 0.2) }
