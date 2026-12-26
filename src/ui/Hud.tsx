@@ -1,9 +1,24 @@
 import type { CSSProperties } from 'react'
-import type { GameState } from '../game/engine'
+import type { PlayerState, Toast } from '../game/rider'
 
 const number = (n: number) => n.toLocaleString('zh-TW')
 
-export function Hud({ state }: { state: GameState }) {
+export const Bar = ({ fill }: { fill: number }) => <div className="bar"><i style={{ '--fill': fill } as CSSProperties} /></div>
+
+export function Toasts({ toasts }: { toasts: Toast[] }) {
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.tone}`}>
+          {t.text}
+          {t.points !== undefined && <b>+{number(t.points)}</b>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Hud({ player: state }: { player: PlayerState }) {
   const { gap } = state
   const danger = Math.max(0, Math.min(1, 1 - gap / 95))
   const close = gap < 28
@@ -20,7 +35,7 @@ export function Hud({ state }: { state: GameState }) {
 
       <div className={`card avalanche ${close ? 'close' : ''}`}>
         <span>{close ? '雪崩快追上了！' : '雪崩距離'} {gap} 公尺</span>
-        <div className="bar"><i style={{ '--fill': danger } as CSSProperties} /></div>
+        <Bar fill={danger} />
       </div>
 
       <div className="card combo" key={state.combo}>
@@ -28,18 +43,11 @@ export function Hud({ state }: { state: GameState }) {
         <b>×{state.combo}</b>
       </div>
 
-      <div className="toasts" aria-live="polite">
-        {state.toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.tone}`}>
-            {t.text}
-            {t.points !== undefined && <b>+{number(t.points)}</b>}
-          </div>
-        ))}
-      </div>
+      <Toasts toasts={state.toasts} />
 
       <div className={`card boost ${state.boosting ? 'active' : ''}`}>
         <span>加速 <kbd>↑</kbd></span>
-        <div className="bar"><i style={{ '--fill': state.boost } as CSSProperties} /></div>
+        <Bar fill={state.boost} />
       </div>
     </div>
   )

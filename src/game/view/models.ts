@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ramp } from '../course'
-import { groundHeight } from '../terrain'
+import { groundHeight, TRACK_HALF_WIDTH, trackCenter } from '../terrain'
 
 type Vec3 = [number, number, number]
 export interface Place { at?: Vec3; turn?: Vec3; size?: number | Vec3 }
@@ -109,6 +109,33 @@ export function gateGeometry() {
       placed(box(0.42, 0.7, 0.42), { at: [0, 0.65, 0], turn: [0, Math.PI / 4, 0] }),
     ]),
   }
+}
+
+/** 比賽終點：橫跨雪道的黑白格拱門，雪地上也畫一條格線。座標相對於 (0, baseY, z)。 */
+export function finishGeometry(z: number, baseY: number) {
+  const center = trackCenter(z)
+  const half = TRACK_HALF_WIDTH + 1
+  const top = groundHeight(center, z) - baseY + 7
+  const checker = (i: number) => (i % 2 ? '#ffffff' : '#14284a')
+  const parts = [-1, 1].flatMap((s) => {
+    const x = center + s * half
+    const foot = groundHeight(x, z) - baseY
+    const height = top - foot + 2
+    return [
+      painted(box(0.7, height, 0.7), '#e8402f', { at: [x, foot + height / 2 - 0.5, 0] }),
+      painted(new THREE.SphereGeometry(0.62, 10, 8), '#ffc531', { at: [x, foot + height - 0.2, 0] }),
+    ]
+  })
+  const columns = half * 2 - 1
+  for (let c = 0; c < columns; c++) {
+    const x = center - half + 1 + c
+    for (let r = 0; r < 2; r++) {
+      parts.push(painted(box(1, 1, 0.3), checker(c + r), { at: [x, top + 0.5 - r, 0] }))
+      const rowZ = r * 0.9 - 0.45
+      parts.push(painted(box(1, 0.1, 0.9), checker(c + r), { at: [x, groundHeight(x, z + rowZ) - baseY + 0.06, rowZ] }))
+    }
+  }
+  return merged(parts)
 }
 
 /** 跳台要貼合所在位置的地形，因此每座各自產生。座標相對於 (0, baseY, baseZ)。 */

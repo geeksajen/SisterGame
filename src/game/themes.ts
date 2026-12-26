@@ -1,4 +1,4 @@
-import { clamp } from './terrain'
+import { clamp, lerp } from './terrain'
 
 export type ThemeId = 'dawn' | 'ice' | 'dusk' | 'night'
 
@@ -67,4 +67,10 @@ export function themeAt(distance: number) {
     next: THEMES[(n + 1) % THEMES.length],
     blend: clamp((into - (THEME_LENGTH - BLEND_LENGTH)) / BLEND_LENGTH, 0, 1),
   }
+}
+
+/** 夜晚程度 0..1，讓角色在暗處仍然清楚。 */
+export function nightAt(distance: number) {
+  const { current, next, blend } = themeAt(distance)
+  return lerp(current.aurora, next.aurora, blend)
 }

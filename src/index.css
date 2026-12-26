@@ -25,7 +25,7 @@ button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 button.primary { background: var(--red); color: #fff; font-size: 22px; min-height: 58px; padding: 10px 34px; box-shadow: 0 5px 0 #8f1d11; }
 button.primary:hover { background: #e8402f; }
-button.small { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+button.secondary { background: var(--paper); font-size: 18px; min-height: 58px; padding: 10px 24px; }
 
 kbd {
   display: inline-block; min-width: 28px; padding: 2px 7px; border-radius: 7px; text-align: center;
@@ -57,6 +57,30 @@ kbd {
 .outfit:disabled { cursor: not-allowed; color: #4b5b78; background: #eef2f9; box-shadow: none; }
 .outfit:disabled svg { opacity: .55; }
 
+.players { display: flex; gap: 6px; margin: 0; padding: 6px; border: 0; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
+.players legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.players label { position: relative; min-height: 46px; padding: 8px 22px; display: grid; place-items: center; border-radius: 11px; font-size: 19px; font-weight: 900; cursor: pointer; }
+.players label:hover { background: #dfe8f7; }
+.players label:has(:checked) { background: var(--ink); color: #fff; }
+.players label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: 2px; }
+.players input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.controls.duo { display: table; border-spacing: 0; }
+.duo th, .duo td { padding: 4px 18px 4px 0; text-align: left; font-weight: 500; white-space: nowrap; }
+.duo thead th { font-weight: 900; }
+.duo kbd + kbd { margin-left: 4px; }
+
+/* ---- 設定 ---- */
+.start { display: flex; gap: 14px; }
+.settings.panel { width: min(520px, 100%); }
+.settings fieldset { margin: 0 0 18px; padding: 0; border: 0; display: grid; gap: 10px; }
+.settings legend { padding: 0; margin-bottom: 8px; font-weight: 900; }
+.choice { display: grid; grid-template-columns: 24px 1fr; gap: 2px 12px; align-items: center; padding: 12px 16px; border-radius: 14px; background: #eaf0fa; cursor: pointer; }
+.choice:hover { background: #dfe8f7; }
+.choice:has(:checked) { background: var(--ink); color: #fff; }
+.choice:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: 2px; }
+.choice input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+.choice small { grid-column: 2; font-size: 14px; line-height: 1.5; }
+
 /* ---- 遊戲中 ---- */
 .hud { position: fixed; inset: 0; pointer-events: none; }
 .card { position: absolute; padding: 10px 16px; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); font-size: 14px; }
@@ -83,6 +107,40 @@ kbd {
 .toast.trick b { color: #97190c; }
 .toast.bad { background: var(--red); }
 .toast.place { background: #fff; color: var(--ink); font-size: 25px; }
+
+/* ---- 兩人比賽 ---- */
+.half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.half.right { left: 50%; }
+.divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; translate: -50% 0; background: #fff; }
+.rank { top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.left .rank { left: 16px; }
+.right .rank { right: 16px; text-align: right; }
+.rank b { font-size: 26px; }
+.rank.first { background: var(--gold); }
+.half .boost { width: min(70%, 300px); }
+.half .toasts { top: 122px; }
+.half .toast, .half .toast.trick, .half .toast.place { font-size: 20px; }
+.alarm { top: 16px; background: var(--red); color: #fff; font-size: 15px; font-weight: 900; animation: throb .5s infinite alternate; }
+.left .alarm { right: 58px; }
+.right .alarm { left: 58px; }
+.buried { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; background: #f4f8ff; animation: rise .15s; }
+.buried b { font-size: 34px; }
+.shout { position: absolute; inset: 0; display: grid; place-content: start center; padding-top: 24vh; font-weight: 900; color: #fff; text-shadow: 0 4px 0 var(--ink), 0 0 26px #14284a90; font-size: clamp(44px, 6vw, 84px); line-height: 1.1; text-align: center; animation: pop .3s; }
+.shout.number { padding-top: 9vh; font-size: clamp(110px, 15vw, 210px); }
+.progress { position: absolute; top: 15vh; bottom: 15vh; left: 50%; width: 14px; translate: -50% 0; border-radius: 9px; background: #fff; box-shadow: 0 0 0 3px var(--ink); }
+.progress .goal { position: absolute; bottom: 100%; left: 50%; translate: -50% -24px; padding: 1px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 900; white-space: nowrap; }
+.marker { position: absolute; bottom: calc(var(--at) * 100%); width: 30px; height: 30px; margin-bottom: -15px; display: grid; place-items: center; border-radius: 50%; border: 3px solid #fff; background: var(--color); box-shadow: 0 0 0 2px var(--ink); color: #fff; font-size: 15px; font-style: normal; font-weight: 900; line-height: 1; text-shadow: 0 0 3px var(--ink), 0 0 3px var(--ink); transition: bottom .1s linear; }
+.marker.one { right: 50%; }
+.marker.two { left: 50%; }
+.panel.race-result { width: min(480px, 100%); }
+.race-result table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.race-result th, .race-result td { padding: 7px 0; text-align: right; }
+.race-result tbody tr { border-top: 1px solid #14284a1f; }
+.race-result tbody th { text-align: left; font-weight: 500; }
+.race-result tbody td { font-weight: 900; }
+.race-result thead th.won { color: var(--red); }
+.race-result .note { margin-top: 12px; font-size: 14px; }
+.panel button:disabled { cursor: default; opacity: .6; }
 
 /* ---- 暫停與結算 ---- */
 .veil { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: #14284a73; overflow-y: auto; }

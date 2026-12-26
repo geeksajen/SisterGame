@@ -123,5 +123,8 @@ export class GameAudio {
   crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }
   caught() { this.thud(500, 2.2, 1.6) }
+  tick() { this.tone(520, 0, 0.18, 0.2) }
+  go() { this.tone(1040, 0, 0.5, 0.22) }
+  win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
 }

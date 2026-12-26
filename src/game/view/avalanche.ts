@@ -38,9 +38,9 @@ export class AvalancheView {
     mesh.setMatrixAt(i, this.dummy.matrix)
   }
 
-  update(front: number, visible: boolean, time: number, spray: SnowSpray) {
-    this.group.visible = visible
-    if (!visible) return
+  set visible(v: boolean) { this.group.visible = v }
+
+  update(front: number, time: number, spray: SnowSpray) {
     const center = trackCenter(front)
     const height = (u: number) => 11 + 3.2 * Math.sin(u * 7 + time * 0.5) + 2 * Math.sin(u * 17 + 1)
 

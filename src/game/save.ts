@@ -1,4 +1,5 @@
 import { OUTFITS } from './outfits'
+import type { JumpMode } from './sim'
 
 export interface SaveData {
   best: number
@@ -7,10 +8,13 @@ export interface SaveData {
   owned: string[]
   outfit: string
   muted: boolean
+  jumpMode: JumpMode
+  /** 主畫面上次選的人數 */
+  players: 1 | 2
 }
 
 const KEY = 'avalanche-express/v1'
-const DEFAULTS: SaveData = { best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false }
+const DEFAULTS: SaveData = { best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant', players: 1 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
@@ -31,6 +35,8 @@ export function parseSave(raw: string | null): SaveData {
     owned,
     outfit: owned.includes(data.outfit as string) ? (data.outfit as string) : DEFAULTS.outfit,
     muted: data.muted === true,
+    jumpMode: data.jumpMode === 'charge' ? 'charge' : DEFAULTS.jumpMode,
+    players: data.players === 2 ? 2 : 1,
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CHUNK, Course } from './course'
-import { Sim, type Input, type SimEvent } from './sim'
+import { CHUNK, Course, LOG_HEIGHT } from './course'
+import { Sim, type Input, type JumpMode, type SimEvent } from './sim'
 import { groundHeight } from './terrain'
 
 const idle: Input = { steer: 0, up: false, down: false, jump: false }
@@ -13,6 +13,17 @@ function autopilot(sim: Sim): Input {
   const i = Math.floor(sim.distance / CHUNK)
   const log = [i, i + 1].flatMap((n) => sim.course.chunk(n).obstacles).find((o) => o.kind === 'log' && sim.z > o.z && sim.z - o.z < 18)
   return { steer: sim.airborne ? steer * 0.45 : steer, up: false, down: false, jump: !!log && sim.z - log.z > 6 }
+}
+
+/** 起跳後離地的最高點與滯空時間。 */
+function measureJump(sim: Sim, hold: number) {
+  let top = 0, air = 0
+  run(sim, 2.4, (s) => {
+    top = Math.max(top, s.y - groundHeight(s.x, s.z))
+    if (s.airborne) air += DT
+    return { ...idle, jump: s.time > 0.3 && s.time < 0.3 + hold }
+  })
+  return { top, air }
 }
 
 function run(sim: Sim, seconds: number, drive: (s: Sim) => Input) {
@@ -109,6 +120,97 @@ describe('操作', () => {
   })
 })
 
+describe('立即跳', () => {
+  const instant = (seed = 1) => new Sim(seed, 'instant')
+
+  it('按下的那一刻就離地，不用等放開', () => {
+    const sim = instant()
+    run(sim, 0.3, () => idle)
+    sim.update(DT, { ...idle, jump: true })
+    expect(sim.airborne).toBe(true)
+  })
+
+  it('輕按就能穩穩越過橫木，按住跳更高，一直按著不會連跳', () => {
+    const tap = measureJump(instant(), 0.03), hold = measureJump(instant(), 0.4)
+    expect(tap.top).toBeGreaterThan(LOG_HEIGHT + 0.4)
+    expect(hold.top).toBeGreaterThan(tap.top + 0.8)
+    const sim = instant()
+    const events = run(sim, 2.4, (s) => ({ ...idle, jump: s.time > 0.3 }))
+    expect(events.filter((e) => e.type === 'jump')).toHaveLength(1)
+  })
+
+  /** 先跳一次，在第二次落地前 early 秒輕按。 */
+  const tapBeforeLanding = (early: number) => {
+    const landing = (() => {
+      const s = instant()
+      run(s, 0.3, () => idle)
+      s.update(DT, { ...idle, jump: true })
+      while (s.airborne) s.update(DT, idle)
+      return s.time
+    })()
+    const sim = instant()
+    run(sim, 0.3, () => idle)
+    sim.update(DT, { ...idle, jump: true })
+    const events = run(sim, 1.1, (s) => ({ ...idle, jump: s.time >= landing - early && s.time < landing - early + 0.04 }))
+    return events.filter((e) => e.type === 'jump').length
+  }
+  it('落地前一點點按下會在落地時補跳，太早按則不會', () => {
+    expect(tapBeforeLanding(0.1)).toBe(2)
+    expect(tapBeforeLanding(0.4)).toBe(1)
+  })
+
+  const airborneWith = (before: Partial<Input>, during: (t: number) => Partial<Input>) => {
+    const sim = instant()
+    run(sim, 0.3, () => ({ ...idle, ...before }))
+    const start = sim.time
+    sim.update(DT, { ...idle, ...before, jump: true })
+    const x = sim.x
+    const events: SimEvent[] = []
+    let spin = 0
+    while (sim.airborne) {
+      sim.update(DT, { ...idle, jump: true, ...during(sim.time - start) })
+      spin = Math.max(spin, Math.abs(sim.spin), Math.abs(sim.flip))
+    }
+    events.push(...sim.events)
+    return { spin, moved: sim.x - x, types: events.map((e) => e.type) }
+  }
+  it('空中輕按左右只移動不轉體', () => {
+    const still = airborneWith({}, () => ({}))
+    const nudge = airborneWith({}, (t) => ({ steer: t > 0.1 && t < 0.22 ? 1 : 0 }))
+    expect(nudge.spin).toBe(0)
+    expect(nudge.moved).toBeGreaterThan(still.moved + 0.4)
+  })
+  it('空中重新按住才做特技，起跳前就按著的方向鍵不會', () => {
+    expect(airborneWith({}, (t) => ({ steer: t > 0.1 ? 1 : 0 })).types).toContain('trick')
+    expect(airborneWith({}, (t) => ({ down: t > 0.1 && t < 0.8 })).types).toContain('trick')
+    expect(airborneWith({ steer: 1 }, () => ({ steer: 1 })).spin).toBe(0)
+    expect(airborneWith({ up: true }, () => ({ up: true })).spin).toBe(0)
+  })
+
+  /** 對準某座跳台滑過去，回傳衝出後的最高離地高度。 */
+  const overRamp = (mode: JumpMode, jumpAt: (toLip: number, s: Sim) => boolean) => {
+    const sim = new Sim(5, mode)
+    const ramp = sim.course.chunk(1).ramps[0]
+    sim.x = ramp.x
+    sim.z = ramp.z + 6
+    const lip = ramp.z - ramp.length
+    let top = 0
+    const events = run(sim, 2, (s) => {
+      if (s.z < lip) top = Math.max(top, s.y - groundHeight(s.x, s.z))
+      return { ...idle, jump: jumpAt(s.z - lip, s) }
+    })
+    return { top, ramps: events.filter((e) => e.type === 'ramp').length }
+  }
+  it('在跳台上或剛衝出去時按下，都會跳得更高', () => {
+    const plain = overRamp('instant', () => false).top
+    expect(overRamp('instant', (d) => d < 3 && d > 1).top).toBeGreaterThan(plain + 1)
+    expect(overRamp('instant', (d) => d < -0.4 && d > -1.4).top).toBeGreaterThan(plain + 1)
+  })
+  it('在跳台前起跳會落在台面上，再從末端衝出去', () => {
+    for (const mode of ['instant', 'charge'] as const) expect(overRamp(mode, (d) => d < 9 && d > 8).ramps, mode).toBe(1)
+  })
+})
+
 describe('平衡', () => {
   it('完全不操作會被雪崩追上', () => {
     for (const seed of SEEDS) {
@@ -118,9 +220,9 @@ describe('平衡', () => {
     }
   })
 
-  it('沿安全路線滑能存活兩分鐘、經過四種場景，並持續送達', () => {
+  it.each(['instant', 'charge'] as const)('沿安全路線滑能存活兩分鐘、經過四種場景，並持續送達（%s）', (mode) => {
     for (const seed of SEEDS) {
-      const sim = new Sim(seed)
+      const sim = new Sim(seed, mode)
       const events = run(sim, 125, autopilot)
       const count = (t: SimEvent['type']) => events.filter((e) => e.type === t).length
       expect(sim.over, `種子 ${seed} 在 ${sim.distance.toFixed(0)}m 被追上，摔 ${count('crash')} 次`).toBe(false)
@@ -142,9 +244,9 @@ describe('平衡', () => {
     expect(sim.over).toBe(true)
   })
 
-  it('任何操作組合都不會產生 NaN 或掉到地底', () => {
+  it.each(['instant', 'charge'] as const)('任何操作組合都不會產生 NaN 或掉到地底（%s）', (mode) => {
     for (const seed of SEEDS) {
-      const sim = new Sim(seed)
+      const sim = new Sim(seed, mode)
       let n = seed
       const next = () => (n = (n * 16807) % 2147483647) / 2147483647
       let input = idle

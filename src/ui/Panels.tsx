@@ -1,19 +1,23 @@
-import type { Engine, Result } from '../game/engine'
+import { useEffect, useRef, useState } from 'react'
+import type { Engine, RaceResult, Result } from '../game/engine'
 import type { SaveData } from '../game/save'
 import { Controls } from './Controls'
+import { Settings } from './Settings'
 
 const number = (n: number) => n.toLocaleString('zh-TW')
 
-export function PausePanel({ engine, muted }: { engine: Engine; muted: boolean }) {
+export function PausePanel({ engine, save }: { engine: Engine; save: SaveData }) {
+  const [settings, setSettings] = useState(false)
+  if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
   return (
     <div className="veil">
       <div className="panel" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls />
+        <Controls jumpMode={save.jumpMode} players={save.players} />
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>繼續滑</button>
-          <button onClick={engine.toggleMute}>{muted ? '開啟聲音' : '關閉聲音'}</button>
-          <button onClick={engine.toMenu}>結束這趟</button>
+          <button onClick={() => setSettings(true)}>設定</button>
+          <button onClick={engine.toMenu}>{save.players === 2 ? '結束比賽' : '結束這趟'}</button>
         </div>
       </div>
     </div>
@@ -40,6 +44,50 @@ export function ResultPanel({ engine, result, save }: { engine: Engine; result: 
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.start}>再滑一趟</button>
           <button onClick={engine.toMenu}>回更衣室</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function RaceResultPanel({ engine, result }: { engine: Engine; result: RaceResult }) {
+  const again = useRef<HTMLButtonElement>(null)
+  // 跳躍鍵剛好也是按鈕的確認鍵，等手離開後才讓按鈕可以用，免得比完立刻又開始
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const id = setTimeout(() => setReady(true), 900)
+    return () => clearTimeout(id)
+  }, [])
+  useEffect(() => { if (ready) again.current?.focus() }, [ready])
+
+  const { winner, players } = result
+  const [a, b] = players
+  const margin = a.time !== null && b.time !== null
+    ? `快了 ${Math.abs(a.time - b.time).toFixed(1)} 秒`
+    : `領先 ${number(Math.max(a.remaining, b.remaining))} 公尺`
+  const rows: [string, (p: RaceResult['players'][number]) => string][] = [
+    ['時間', (p) => (p.time === null ? `還差 ${number(p.remaining)} 公尺` : `${p.time.toFixed(1)} 秒`)],
+    ['送達包裹', (p) => `${p.deliveries} 件`],
+    ['空中特技', (p) => `${p.tricks} 圈`],
+    ['撿到金幣', (p) => number(p.coins)],
+  ]
+  return (
+    <div className="veil result">
+      <div className="panel race-result" role="dialog" aria-label="比賽結果" onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
+        <h2>{winner === null ? '平手！' : `玩家 ${winner + 1} 贏了！`}</h2>
+        <p className="best">{winner === null ? '兩個人同時抵達終點' : margin}</p>
+        <table>
+          <thead><tr><td />{players.map((_, i) => <th key={i} className={winner === i ? 'won' : ''}>玩家 {i + 1}</th>)}</tr></thead>
+          <tbody>
+            {rows.map(([name, value]) => (
+              <tr key={name}><th scope="row">{name}</th>{players.map((p, i) => <td key={i}>{value(p)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="note">兩個人撿到的金幣都存進更衣室了</p>
+        <div className="actions">
+          <button ref={again} className="primary" disabled={!ready} onClick={engine.start}>再比一場</button>
+          <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
         </div>
       </div>
     </div>

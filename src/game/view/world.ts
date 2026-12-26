@@ -27,7 +27,7 @@ interface ChunkView {
 /** 把賽道資料變成看得到的雪坡；隨玩家前進新增與回收區塊。 */
 export class WorldView {
   private readonly views = new Map<number, ChunkView>()
-  private readonly scene: THREE.Scene
+  private readonly root = new THREE.Group()
   private readonly mat: Materials
   private readonly geo = {
     tree: models.treeGeometry(),
@@ -42,16 +42,35 @@ export class WorldView {
   private readonly lamps = [0, 1, 2].map(() => new THREE.PointLight('#ffb347', 0, 17, 1.8))
   private readonly dummy = new THREE.Object3D()
   private course: Course | null = null
+  private finish: THREE.Mesh | null = null
 
   constructor(scene: THREE.Scene, materials: Materials) {
-    this.scene = scene
     this.mat = materials
-    scene.add(...this.lamps)
+    this.root.add(...this.lamps)
+    scene.add(this.root)
   }
 
-  reset(course: Course) {
-    for (const i of [...this.views.keys()]) this.remove(i)
+  /** 兩人比賽時每位玩家各有一份世界，畫誰的畫面就只顯示誰的。 */
+  set visible(v: boolean) { this.root.visible = v }
+
+  reset(course: Course, goal: number | null) {
+    this.clear()
     this.course = course
+    if (goal === null) return
+    const baseY = -goal * 0.3
+    this.finish = new THREE.Mesh(models.finishGeometry(-goal, baseY), this.mat.painted)
+    this.finish.position.set(0, baseY, -goal)
+    this.finish.castShadow = this.finish.receiveShadow = true
+    this.root.add(this.finish)
+  }
+
+  clear() {
+    for (const i of [...this.views.keys()]) this.remove(i)
+    this.course = null
+    if (!this.finish) return
+    this.root.remove(this.finish)
+    this.finish.geometry.dispose()
+    this.finish = null
   }
 
   update(distance: number, time: number, dt: number, lampPower: number) {
@@ -80,7 +99,7 @@ export class WorldView {
   private remove(index: number) {
     const v = this.views.get(index)
     if (!v) return
-    this.scene.remove(v.group)
+    this.root.remove(v.group)
     v.owned.forEach((o) => o.dispose())
     this.views.delete(index)
   }
@@ -157,7 +176,7 @@ export class WorldView {
       group.add(holder)
       view.gate = { gate: g, group: holder, arrow, age: 0 }
     }
-    this.scene.add(group)
+    this.root.add(group)
     return view
   }
 

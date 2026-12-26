@@ -1,18 +1,43 @@
-const ROWS: [string[], string][] = [
-  [['←', '→'], '轉向，空中轉體'],
+import type { JumpMode } from '../game/sim'
+
+const rows = (jump: JumpMode): [string[], string][] => [
+  [['←', '→'], jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
   [['↑'], '加速，空中前空翻'],
   [['↓'], '煞車，空中後空翻'],
-  [['空白鍵'], '按住蓄力，放開跳躍'],
+  [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
   [['C'], '回頭看雪崩'],
   [['Esc'], '暫停'],
 ]
 
-export function Controls() {
+/** 兩人比賽：兩組按鍵並排，做的事情一樣。 */
+const duoRows = (jump: JumpMode): [string[], string[], string][] => [
+  [['A', 'D'], ['←', '→'], '轉向'],
+  [['W'], ['↑'], '加速'],
+  [['S'], ['↓'], '煞車'],
+  [['空白鍵'], ['Enter'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
+]
+const Keys = ({ keys }: { keys: string[] }) => <>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</>
+
+function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
+  return (
+    <table className="controls duo">
+      <thead><tr><th>玩家 1（左）</th><th>玩家 2（右）</th><td /></tr></thead>
+      <tbody>
+        {duoRows(jumpMode).map(([one, two, label]) => (
+          <tr key={label}><td><Keys keys={one} /></td><td><Keys keys={two} /></td><th scope="row">{label}</th></tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export function Controls({ jumpMode, players }: { jumpMode: JumpMode; players: 1 | 2 }) {
+  if (players === 2) return <DuoControls jumpMode={jumpMode} />
   return (
     <dl className="controls">
-      {ROWS.map(([keys, label]) => (
-        <div key={label}>
-          <dt>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt>
+      {rows(jumpMode).map(([keys, label]) => (
+        <div key={keys[0]}>
+          <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>
         </div>
       ))}

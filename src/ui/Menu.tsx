@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import type { Engine } from '../game/engine'
 import { OUTFITS, type Outfit } from '../game/outfits'
 import type { SaveData } from '../game/save'
 import { Controls } from './Controls'
+import { Settings } from './Settings'
 
 function OutfitIcon({ o }: { o: Outfit }) {
   return (
@@ -20,26 +22,44 @@ function OutfitIcon({ o }: { o: Outfit }) {
   )
 }
 
+const MODES = [
+  { players: 1, name: '1 人玩', go: '出發送貨', about: '雪崩來了，包裹還是要準時送到。穿過金色投遞圈送貨，別讓身後的雪牆追上你。' },
+  { players: 2, name: '2 人比賽', go: '開始比賽', about: '左右各一個畫面，先滑到 2000 公尺的人贏。送貨和特技會補充加速，被雪崩追上會被埋住一下。' },
+] as const
+
 export function Menu({ engine, save }: { engine: Engine; save: SaveData }) {
+  const [settings, setSettings] = useState(false)
+  const mode = MODES[save.players - 1]
   return (
     <main className="menu">
       <section className="intro">
         <h1>雪崩快遞</h1>
-        <p>雪崩來了，包裹還是要準時送到。穿過金色投遞圈送貨，別讓身後的雪牆追上你。</p>
-        <button className="primary" autoFocus onClick={engine.start}>出發送貨</button>
-        <p className="best">
+        <fieldset className="players">
+          <legend>幾個人玩</legend>
+          {MODES.map((m) => (
+            <label key={m.players}>
+              <input type="radio" name="players" checked={m === mode} onChange={() => engine.setPlayers(m.players)} />
+              {m.name}
+            </label>
+          ))}
+        </fieldset>
+        <p>{mode.about}</p>
+        <div className="start">
+          <button className="primary" autoFocus onClick={engine.start}>{mode.go}</button>
+          <button className="secondary" onClick={() => setSettings(true)}>設定</button>
+        </div>
+        {save.players === 1 && <p className="best">
           {save.best > 0
             ? <>最高得分 <b>{save.best.toLocaleString('zh-TW')}</b>，最遠 <b>{save.bestDistance.toLocaleString('zh-TW')}</b> 公尺</>
             : '還沒有紀錄，滑出你的第一趟吧'}
-        </p>
-        <Controls />
+        </p>}
+        <Controls jumpMode={save.jumpMode} players={save.players} />
       </section>
 
       <section className="shop">
         <header>
           <h2>更衣室</h2>
           <span className="wallet"><i className="coin" />{save.coins.toLocaleString('zh-TW')}</span>
-          <button className="small" onClick={engine.toggleMute}>{save.muted ? '開啟聲音' : '關閉聲音'}</button>
         </header>
         <ul>
           {OUTFITS.map((o) => {
@@ -60,6 +80,7 @@ export function Menu({ engine, save }: { engine: Engine; save: SaveData }) {
           })}
         </ul>
       </section>
+      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} />}
     </main>
   )
 }

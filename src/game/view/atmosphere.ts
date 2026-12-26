@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { createRandom, lerp } from '../terrain'
-import { themeAt, type Theme } from '../themes'
+import { nightAt, themeAt, type Theme } from '../themes'
 
 const standard = (options: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, ...options })
@@ -59,8 +59,6 @@ export class Atmosphere {
   readonly sun = new THREE.DirectionalLight()
   /** 目前窗光強度，給小屋燈光使用 */
   lamps = 0
-  /** 夜晚程度，讓角色在暗處仍然清楚 */
-  night = 0
 
   private readonly materials: Materials
   private readonly fog = new THREE.Fog('#ffffff', 45, 350)
@@ -187,10 +185,10 @@ export class Atmosphere {
     this.sun.intensity = lerp(f.sunPower, n.sunPower, t)
     this.disc.material.opacity = lerp(f.discOpacity, n.discOpacity, t)
     this.lamps = lerp(f.lamps, n.lamps, t)
-    this.night = lerp(f.aurora, n.aurora, t)
-    this.stars.material.opacity = this.night
-    this.stars.visible = this.auroraGroup.visible = this.night > 0.01
-    this.aurora.strength.value = this.night
+    const night = nightAt(distance)
+    this.stars.material.opacity = night
+    this.stars.visible = this.auroraGroup.visible = night > 0.01
+    this.aurora.strength.value = night
     this.aurora.time.value = time
 
     this.sky.position.copy(camera.position)
