@@ -121,6 +121,9 @@ export class GameAudio {
   trick() { [784, 988, 1175].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 0.14)) }
   near() { this.tone(1400, 0, 0.09, 0.06, 'sine') }
   crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }
+  /** 撞到人：比撞樹輕，後面兩聲像在說對不起 */
+  bump() { this.thud(800, 0.3, 0.55); [440, 349].forEach((f, i) => this.tone(f, 0.12 + i * 0.16, 0.2, 0.12, 'sine')) }
+  polite() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.16, 0.07, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }
   caught() { this.thud(500, 2.2, 1.6) }
   tick() { this.tone(520, 0, 0.18, 0.2) }

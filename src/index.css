@@ -73,6 +73,8 @@ kbd {
 .start { display: flex; gap: 14px; }
 .settings.panel { width: min(760px, 100%); }
 .settings fieldset { margin: 0 0 18px; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
+.settings .three { grid-template-columns: repeat(3, 1fr); }
+.settings legend small { margin-left: 8px; font-size: 14px; font-weight: 500; }
 .settings legend { padding: 0; margin-bottom: 8px; font-weight: 900; }
 .choice { display: grid; grid-template-columns: 24px 1fr; gap: 2px 12px; align-items: center; align-content: start; padding: 12px 16px; border-radius: 14px; background: #eaf0fa; cursor: pointer; }
 .choice:hover { background: #dfe8f7; }
@@ -182,6 +184,8 @@ kbd {
 .players.sky { padding: 0; gap: 4px; background: none; box-shadow: none; }
 .players.sky label { flex: 1; min-height: 40px; padding: 4px; background: #e7eefa; font-size: 15px; }
 .players.sky label:has(:checked) { background: var(--ink); }
+.sky.crowd { align-items: center; }
+.sky.crowd::before { content: '人潮'; margin-right: 6px; font-size: 15px; }
 .chooser .start button { flex: 1; }
 .credits { position: absolute; right: 12px; bottom: 8px; max-width: calc(100vw - 420px); padding: 2px 10px; border-radius: 7px; background: #ffffffb8; font-size: 11px; }
 
@@ -347,6 +351,12 @@ kbd {
 /* 視窗小到字不能再縮時，先收起最占位置的儀表 */
 @media (max-width: 991px) {
   .ahead { display: none; }
+}
+/* 選起點的面板放不下時，讓「出發」留在畫面裡 */
+@media (max-height: 610px), (max-width: 700px) {
+  .chooser { gap: 8px; }
+  .chooser > p { display: none; }
+  .starts { min-height: 88px; }
 }
 @media (max-height: 557px) {
   .chooser .key, .tape, .curves { display: none; }

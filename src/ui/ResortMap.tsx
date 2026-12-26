@@ -1,9 +1,9 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
-import type { SaveData } from '../game/save'
+import { recordKey, type SaveData } from '../game/save'
 import type { ThemeId } from '../game/themes'
 import { LIFT_COLORS } from '../game/view/mountain'
-import { clock, LEVEL_NAMES, number } from './format'
+import { clock, CROWDS, LEVEL_NAMES, number } from './format'
 
 const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
 
@@ -14,6 +14,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   const pins = useRef(new Map<string, HTMLLabelElement>())
   const drag = useRef<number | null>(null)
   const chosen = place.starts.find((s) => s.id === save.start) ?? place.starts[0]
+  const best = save.times[recordKey(chosen.id, save.crowd !== 'empty')]
 
   // 標籤每一幀跟著山移動，直接改樣式，不經過 React
   useEffect(() => {
@@ -80,7 +81,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           ))}
         </fieldset>
         <div className="about">
-          <p>海拔 {number(chosen.height)} 公尺，最佳時間 <b>{save.times[chosen.id] ? clock(save.times[chosen.id]) : '還沒有'}</b></p>
+          <p>海拔 {number(chosen.height)} 公尺，{save.crowd === 'empty' ? '清場' : '有人'}時的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
           <ul>
             {chosen.choices.filter((r) => r.name).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
           </ul>
@@ -89,6 +90,12 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           <legend>天色</legend>
           {SKIES.map(([id, name]) => (
             <label key={id}><input type="radio" name="sky" checked={save.sky === id} onChange={() => engine.setSky(id)} />{name}</label>
+          ))}
+        </fieldset>
+        <fieldset className="players sky crowd">
+          <legend>人潮</legend>
+          {CROWDS.map(([id, name]) => (
+            <label key={id}><input type="radio" name="crowd" checked={save.crowd === id} onChange={() => engine.setCrowd(id)} />{name}</label>
           ))}
         </fieldset>
         <div className="start">

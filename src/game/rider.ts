@@ -111,6 +111,13 @@ export abstract class Rider {
         spray.burst(sim.x, sim.y, sim.z, 16 + e.impact * 40, 3 + e.impact * 4, sim.speed * 0.6, forward)
         break
       case 'crash':
+        if (e.kind === 'person') {
+          audio.bump()
+          this.shake = 0.4
+          spray.burst(sim.x, sim.y, sim.z, 40, 4, 1, forward)
+          this.toast('撞到人了，對不起！', 'bad')
+          break
+        }
         audio.crash()
         this.shake = 1
         spray.burst(sim.x, sim.y + 0.5, sim.z, 80, 8, 4, forward)

@@ -339,6 +339,9 @@ export class Resort {
     return end ? [...forks, end] : forks
   }
 
+  /** 滑道的盡頭：接到下一條，或到了終點（run 為 null）；死路則是 null。 */
+  ending(run: Run) { return this.junctions.get(run)!.find((j) => j.side === 0) ?? null }
+
   /** 從滑道上某個位置往前看 reach 公尺，滑道接到下一條時跟著接過去，到終點為止。 */
   outlook(run: Run, along: number, reach: number): Outlook {
     const heights: number[] = [], junctions: Outlook['junctions'] = []
@@ -377,8 +380,13 @@ export class Resort {
   /** 滑道上某個長度位置的座標與前進方向。 */
   pointOn(run: Run, along: number) {
     const s = clamp(along, 0, run.length)
-    let i = 1
-    while (i < run.path.length - 1 && run.reach[i] < s) i++
+    // 第一個長度不小於 s 的點，用二分搜尋；每一幀要查上百次
+    let i = 1, last = run.path.length - 1
+    while (i < last) {
+      const mid = (i + last) >> 1
+      if (run.reach[mid] < s) i = mid + 1
+      else last = mid
+    }
     const a = run.path[i - 1], b = run.path[i]
     const t = (s - run.reach[i - 1]) / Math.max(0.001, run.reach[i] - run.reach[i - 1])
     return { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), heading: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }

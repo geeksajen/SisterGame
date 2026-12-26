@@ -1,3 +1,4 @@
+import type { CrowdLevel } from './crowd'
 import { OUTFITS } from './outfits'
 import type { JumpMode } from './skater'
 import { THEMES, type ThemeId } from './themes'
@@ -22,19 +23,24 @@ export interface SaveData {
   sky: ThemeId
   /** 雪場上次選的起點，空字串代表還沒選過 */
   start: string
-  /** 每個起點的最佳時間（秒） */
+  /** 每個起點的最佳時間（秒），用 recordKey 取得 */
   times: Record<string, number>
   /** 每個起點拿來比較的分段時間，最後一項是抵達終點的時間 */
   traces: Record<string, number[]>
   /** 在雪場跳得最遠的一次（公尺） */
   farthest: number
   hud: HudStyle
+  /** 雪場裡有多少其他人 */
+  crowd: CrowdLevel
 }
+
+/** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。 */
+export const recordKey = (start: string, crowded: boolean) => (crowded ? `${start}+people` : start)
 
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  mode: 'solo', sky: 'dawn', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro',
+  mode: 'solo', sky: 'dawn', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -72,6 +78,7 @@ export function parseSave(raw: string | null): SaveData {
     traces: Object.fromEntries(traces),
     farthest: count(data.farthest),
     hud: data.hud === 'simple' ? 'simple' : DEFAULTS.hud,
+    crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
   }
 }
 

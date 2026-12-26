@@ -8,7 +8,8 @@ import type { Start } from './resort'
 import { loadNaeba } from './resorts'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
-import { loadSave, writeSave, type HudStyle, type Mode, type SaveData } from './save'
+import type { CrowdLevel } from './crowd'
+import { loadSave, recordKey, writeSave, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -201,15 +202,16 @@ export class Engine {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
     if (!this.resort || !start || this.state.screen === 'playing') return
     this.stage.spray.clear()
-    this.depart(start)
+    this.depart(start, true)
     this.set({ screen: 'playing', ride: this.resort.snapshot() })
   }
-  private depart(start: Start) {
-    const { jumpMode, traces, times, farthest } = this.state.save
-    const trace = traces[start.id]
+  /** fresh 代表從地圖出發，雪場裡換一批人；搭車上山接著滑則還是同一批。 */
+  private depart(start: Start, fresh: boolean) {
+    const { jumpMode, traces, times, farthest, crowd } = this.state.save
+    const key = recordKey(start.id, crowd !== 'empty'), trace = traces[key]
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
-    const rival: Rival | null = trace ? { trace, best: isBest(trace, times[start.id]) } : null
-    this.resort!.begin(start, jumpMode, rival)
+    const rival: Rival | null = trace ? { trace, best: isBest(trace, times[key]) } : null
+    this.resort!.begin(start, jumpMode, crowd, fresh, rival)
     this.resort!.rider.farthest = farthest
   }
   /** 滑到一半打開或收起大地圖。 */
@@ -261,7 +263,7 @@ export class Engine {
     const { times, traces, farthest } = this.state.save
     const { rider } = this.resort!
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
-    const { id } = this.freeRide!.start
+    const { start, crowd } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id])
     if (!result) return
     // 留最佳那一趟的分段時間；還沒有的話先留這一趟
@@ -284,6 +286,8 @@ export class Engine {
     this.saveWith({ jumpMode })
   }
   setHud = (hud: HudStyle) => this.saveWith({ hud })
+  /** 下次出發時生效，同一趟的成績才有得比。 */
+  setCrowd = (crowd: CrowdLevel) => this.saveWith({ crowd })
   /** 在主畫面選擇玩法。 */
   setMode = (mode: Mode) => {
     if (this.state.screen !== 'menu' || mode === this.state.save.mode) return
@@ -442,7 +446,7 @@ export class Engine {
     if (top) {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()
-      this.depart(top)
+      this.depart(top, false)
       rider.animate(0, this.time, lookOf(resort.sky))
       this.chooseStart(top.id)
     }

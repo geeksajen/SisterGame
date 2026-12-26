@@ -1,4 +1,5 @@
 import type { Gate, Obstacle } from './course'
+import type { GroupKind } from './crowd'
 import type { Run } from './resort'
 import type { Leap } from './ride-log'
 import { clamp, damp, lerp } from './terrain'
@@ -24,7 +25,7 @@ export interface Input {
  */
 export type JumpMode = 'instant' | 'charge'
 
-export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building'
+export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building' | 'person'
 
 export type SimEvent =
   | { type: 'coin'; x: number; y: number; z: number }
@@ -44,6 +45,8 @@ export type SimEvent =
   | { type: 'leap'; leap: Leap }
   /** 滑進另一條滑道 */
   | { type: 'run'; run: Run }
+  /** 從別人旁邊滑過去；streak 是連續第幾次保持距離，太靠近則為 0 */
+  | { type: 'pass'; kind: GroupKind; streak: number }
   /** 被帶回滑道上 */
   | { type: 'return'; lost: boolean }
 

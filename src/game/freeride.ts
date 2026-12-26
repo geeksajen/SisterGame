@@ -1,3 +1,4 @@
+import type { Crowd } from './crowd'
 import { TREE_CELL, type Dock, type Nearby, type Resort, type Run, type Start } from './resort'
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
@@ -27,6 +28,9 @@ const FOOT_SPEED = 9
 /** 在一條滑道上滑超過這麼久才算滑過，路口擦過去不算 */
 const SETTLE_TIME = 0.7
 
+/** 保持距離繞過別人時補充的加速能量 */
+const POLITE_BOOST = 0.08
+
 /** 騰空超過這麼久才報告這一跳，雪面小起伏不算 */
 const LEAP_TIME = 0.5
 
@@ -43,6 +47,14 @@ export class FreeRide extends Skater {
   /** 滑過的滑道，依先後順序 */
   readonly visited: Run[] = []
   hint: Hint = null
+  /** 雪場裡的其他人；清場時為 null */
+  crowd: Crowd | null = null
+  /** 有禮貌地繞過了幾個人、撞到幾次人，以及連續繞過幾群 */
+  passed = 0
+  bumps = 0
+  private streak = 0
+  /** 這次摔倒是為什麼 */
+  fell: CrashKind | null = null
   /** 離滑道邊緣多遠，0 以下代表在滑道上 */
   clearance = 0
   travelled = 0
@@ -122,8 +134,24 @@ export class FreeRide extends Skater {
   }
 
   update(dt: number, input: Input) {
+    if (dt > 0) this.crowd?.update(dt, this, this)
     super.update(dt, input)
-    if (dt > 0) this.keepTrack(dt)
+    if (dt <= 0) return
+    this.keepTrack(dt)
+    if (this.crowd && !this.finished) this.greet(this.crowd)
+  }
+
+  /** 保持距離繞過別人有獎勵，擦得太近則提醒一下。 */
+  private greet(crowd: Crowd) {
+    for (const p of crowd.passed(this)) {
+      if (this.crash > 0 || this.speed < 5) continue
+      this.streak = p.nice ? this.streak + 1 : 0
+      if (p.nice) {
+        this.passed += p.people
+        this.addBoost(POLITE_BOOST)
+      }
+      this.events.push({ type: 'pass', kind: p.kind, streak: this.streak })
+    }
   }
 
   /** 每次更新檢查一次：在哪條滑道上、有沒有迷路或卡住。 */
@@ -301,12 +329,18 @@ export class FreeRide extends Skater {
     const post = resort.postAt(x, z, 0.35)
     if (post && above < post.height) this.doCrash('tower')
     else if (above < 12 && resort.buildingAt(x, z)) this.doCrash('building')
+    else if (!this.finished && this.crowd?.hit(this, above)) {
+      this.bumps++
+      this.streak = 0
+      this.doCrash('person')
+    }
   }
 
   private doCrash(kind: CrashKind) {
     this.crash = CRASH_TIME
-    this.speed *= kind === 'landing' ? 0.25 : -0.24
-    this.vy = 5
+    this.fell = kind
+    this.speed *= kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24
+    this.vy = kind === 'person' ? 2 : 5
     this.airborne = false
     this.boosting = this.braking = false
     this.charge = this.jumpBuffer = 0

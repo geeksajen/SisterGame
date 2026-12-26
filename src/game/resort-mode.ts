@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Ascent } from './ascent'
+import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { boardingOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Level, Resort, Start } from './resort'
@@ -7,7 +8,7 @@ import type { Leap, Spot } from './ride-log'
 import type { Stage } from './rider'
 import type { JumpMode } from './skater'
 import { clamp } from './terrain'
-import { lookOf, type ThemeId } from './themes'
+import { lookOf, nightOf, type ThemeId } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { MountainView } from './view/mountain'
@@ -35,6 +36,8 @@ export interface RideResult {
   share: Readonly<Record<Level | 'off', number>>
   /** 分段時間，最後一項是抵達終點的時間 */
   trace: number[]
+  /** 有禮貌地繞過幾個人、撞到幾次；清場時為 null */
+  manners: { passed: number; bumps: number } | null
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -50,6 +53,8 @@ export class ResortMode {
   sky: ThemeId
   /** 正在坐的纜車；在滑雪時為 null */
   ascent: Ascent | null = null
+  /** 雪場裡的其他人；清場時為 null。搭車上山後還是同一群人 */
+  private crowd: Crowd | null = null
   private lastResult: RideResult | null = null
   private cut = 0
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
@@ -86,12 +91,17 @@ export class ResortMode {
     this.rider.hide()
   }
 
-  /** rival 是拿來比較快慢的一趟。 */
-  begin(start: Start, jumpMode: JumpMode, rival: Rival | null = null) {
+  /** rival 是拿來比較快慢的一趟；從地圖出發時 fresh 為 true，換一批新的人。 */
+  begin(start: Start, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.ascent = this.lastResult = null
-    this.rider.reset(new FreeRide(this.resort, start, jumpMode), rival)
+    const sim = new FreeRide(this.resort, start, jumpMode)
+    if (crowd === 'empty') this.crowd = null
+    else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
+    this.crowd?.clear(sim.x, sim.z)
+    sim.crowd = this.crowd
+    this.rider.reset(sim, rival)
     this.jump()
   }
 
@@ -124,6 +134,7 @@ export class ResortMode {
     }
     const { shot } = ascent
     ascent.update(dt)
+    this.crowd?.update(dt, ascent.car)
     if (rider.jumpTapped) ascent.skip()
     rider.jumpTapped = false
     if (ascent.done) return ascent.dock.start
@@ -171,7 +182,7 @@ export class ResortMode {
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
-      farthest: log.farthest, share: log.share, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
+      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
   }
@@ -214,8 +225,9 @@ export class ResortMode {
   }
 
   private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number) {
-    atmosphere.update(lookOf(this.sky), focus, camera, time)
-    this.view.update(time, atmosphere.lamps, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
+    const look = lookOf(this.sky)
+    atmosphere.update(look, focus, camera, time)
+    this.view.update(time, atmosphere.lamps, nightOf(look), focus, this.crowd, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
     renderer.setViewport(0, 0, innerWidth, innerHeight)
     renderer.setScissorTest(false)
     renderer.render(scene, camera)

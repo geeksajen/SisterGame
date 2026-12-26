@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { Engine } from '../game/engine'
+import { CROWDS } from './format'
 import type { HudStyle, SaveData } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
@@ -49,6 +50,15 @@ export function Settings({ engine, save, onClose }: { engine: Engine; save: Save
               <input type="radio" name="hud" value={h.id} checked={save.hud === h.id} onChange={() => engine.setHud(h.id)} />
               <b>{h.name}</b>
               <small>{h.detail}</small>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="three">
+          <legend>雪場人潮 <small>下次出發時生效，有人和清場的最佳時間分開記</small></legend>
+          {CROWDS.map(([id, name]) => (
+            <label key={id} className="choice">
+              <input type="radio" name="crowd" value={id} checked={save.crowd === id} onChange={() => engine.setCrowd(id)} />
+              <b>{name}</b>
             </label>
           ))}
         </fieldset>

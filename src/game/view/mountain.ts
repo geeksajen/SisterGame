@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import type { Crowd } from '../crowd'
 import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Resort, type Run, type Tree } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Materials } from './atmosphere'
 import * as models from './models'
+import { PeopleView } from './people'
 import { signTexture, windowTexture } from './signs'
 
 /** 滑道難度的顏色，和真實雪場的標示相同。 */
@@ -45,6 +47,7 @@ export class MountainView {
   private readonly routes = new THREE.Group()
   /** 搭車處上方的箭頭，會上下飄動 */
   private readonly arrows: THREE.Mesh[] = []
+  private readonly people: PeopleView
   private lastTime = 0
   private readonly walls: THREE.MeshStandardMaterial
   private readonly geo = {
@@ -68,6 +71,7 @@ export class MountainView {
     for (const run of resort.runs) this.addRun(run)
     this.addLifts()
     this.addLiftRoutes()
+    this.people = new PeopleView(this.root, resort)
     scene.add(this.root)
   }
 
@@ -108,8 +112,11 @@ export class MountainView {
     }
   }
 
-  /** 移動纜車、調整窗光。ride 是玩家正在搭的纜車，整條線配合玩家的位置移動。 */
-  update(time: number, lamps: number, ride?: { lift: Lift; along: number } | null) {
+  /**
+   * 移動纜車、調整窗光，並畫出玩家附近的人。
+   * ride 是玩家正在搭的纜車，整條線配合玩家的位置移動；crowd 為 null 時雪場裡沒有別人。
+   */
+  update(time: number, lamps: number, night: number, eye: { x: number; y: number; z: number }, crowd: Crowd | null, ride?: { lift: Lift; along: number } | null) {
     const dt = clamp(time - this.lastTime, 0, 0.1)
     this.lastTime = time
     this.walls.emissiveIntensity = lamps * 0.9
@@ -117,8 +124,12 @@ export class MountainView {
       a.position.y = a.userData.y + Math.sin(time * 2.6 + i) * 0.55
       a.rotation.y = time * 1.4
     })
-    const { dummy } = this
-    for (const l of this.lines) {
+    const { dummy, people } = this
+    // 整座山的地圖上，人小到看不見
+    const guests = this.routes.visible ? null : crowd
+    people.begin(eye, time, night)
+    if (guests) people.crowd(guests)
+    this.lines.forEach((l, line) => {
       const { length } = l.lift
       if (l.lift === ride?.lift) l.phase = ride.along
       else l.phase = (l.phase + (l.lift.kind === 'gondola' ? 6 : 4) * dt) % (length * 2)
@@ -130,9 +141,12 @@ export class MountainView {
         dummy.scale.setScalar(1)
         dummy.updateMatrix()
         l.mesh.setMatrixAt(l.first + i, dummy.matrix)
+        // 只有上山的才坐人；玩家自己那一台留給玩家
+        if (guests && up && !(l.lift === ride?.lift && i === 0)) people.riders(l.lift.kind, p, line * 997 + i, guests.level === 'busy')
       }
       l.mesh.instanceMatrix.needsUpdate = true
-    }
+    })
+    people.end()
   }
 
   // ---- 地形與樹林 ----

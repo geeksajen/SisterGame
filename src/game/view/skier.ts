@@ -19,6 +19,8 @@ export interface Pose {
   flip: number
   /** 摔倒進度 0..1，沒摔為 0 */
   tumble: number
+  /** 跌坐在雪地上的程度 0..1 */
+  sit?: number
   speed: number
   visible: boolean
 }
@@ -55,6 +57,7 @@ export class SkierView {
   private readonly materials: Record<Slot, THREE.MeshStandardMaterial>
   private crouch = 0
   private air = 0
+  private sit = 0
   private packScale = 1
   private readonly hip = new THREE.Vector3()
   private readonly knee = new THREE.Vector3()
@@ -177,14 +180,17 @@ export class SkierView {
 
     const t = p.tumble
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0
-    this.pivot.rotation.set(p.flip - tumble, -p.spin, 0)
+    // 跌坐時整個人往後倒、腰放低，雪板前端翹起來
+    this.sit = damp(this.sit, p.sit ?? 0, 11, dt)
+    this.pivot.rotation.set(p.flip - tumble + this.sit * 0.95, -p.spin, 0)
+    this.pivot.position.y = PIVOT - this.sit * 0.55
 
-    this.crouch = damp(this.crouch, p.crouch, 14, dt)
+    this.crouch = damp(this.crouch, Math.max(p.crouch, this.sit), 14, dt)
     this.air = damp(this.air, Math.max(p.air, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
     const c = this.crouch
     this.upper.position.set(-p.lean * 0.12, 0.92 - 0.3 * c, 0.1 + 0.06 * c)
     this.upper.rotation.z = p.lean * 0.75
-    this.upper.rotation.x = -0.42 * c + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1)
+    this.upper.rotation.x = -0.42 * c - 0.35 * this.sit + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1)
     this.arms.forEach((arm, i) => {
       const s = i ? 1 : -1
       arm.rotation.z = s * (this.air * 1.05 + Math.sin(time * 11 + i) * 0.1 * this.air)

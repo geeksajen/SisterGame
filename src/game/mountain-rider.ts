@@ -166,6 +166,10 @@ export class MountainRider extends Rider {
         audio.near()
         this.toast('擦身而過', 'good')
         break
+      case 'pass':
+        if (e.streak) audio.polite()
+        this.toast(e.streak ? `${e.kind === 'lesson' ? '繞過滑雪教室' : '漂亮繞過'}${e.streak > 1 ? ` ×${e.streak}` : ''}` : '離別人太近了', 'good')
+        break
       case 'leap': {
         const far = Math.round(e.leap.distance), record = far > this.farthest
         if (record) this.farthest = far
@@ -212,7 +216,9 @@ export class MountainRider extends Rider {
       crouch: cheering ? 0 : clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
       air: sim.airborne || cheering ? 1 : 0,
       spin: sim.spin, flip: sim.flip,
-      tumble: sim.crash > 0 ? 1 - sim.crash / 1.1 : 0,
+      tumble: sim.crash > 0 && sim.fell !== 'person' ? 1 - sim.crash / 1.1 : 0,
+      // 撞到人只是跌坐在雪地上
+      sit: sim.crash > 0.15 && sim.fell === 'person' ? 1 : 0,
       speed: Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
     }, time, dt, nightOf(look))

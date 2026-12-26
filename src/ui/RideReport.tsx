@@ -70,6 +70,11 @@ export function RideReport({ result }: { result: RideResult }) {
           <span key={p.id} style={{ flex: p.part, background: p.color }}>{p.part > 0.16 && `${p.name} ${Math.round(p.part * 100)}%`}</span>
         ))}
       </div>
+      {result.manners && (
+        <p className="route">
+          {result.manners.passed > 0 && `有禮貌地繞過 ${result.manners.passed} 人，`}{result.manners.bumps ? `撞到人 ${result.manners.bumps} 次` : '沒有撞到人！'}
+        </p>
+      )}
       {result.runs.length > 0 && <p className="route">滑過 {result.runs.join('、')}{result.tricks > 0 && `，空中特技 ${result.tricks} 圈`}</p>}
     </section>
   )
