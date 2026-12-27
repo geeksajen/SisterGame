@@ -60,8 +60,6 @@ export class CarveRide extends FreeRide implements Glide {
     this.stance = this.board.sport === 'board' ? stance : null
     this.switched = false
   }
-  /** 前刃在哪一邊：左腳在前時，腳尖朝右。 */
-  get toe() { return this.stance ? (this.stance === 'regular' ? 1 : -1) : 0 }
   /** 雪板現在朝哪個方向。 */
   get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
   protected get pop() { return this.board.pop }

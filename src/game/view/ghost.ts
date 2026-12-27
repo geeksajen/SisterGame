@@ -3,12 +3,12 @@ import { findBoard, type BoardId } from '../carve'
 import { Ghost, type Route } from '../ghost'
 import { findOutfit } from '../outfits'
 import type { Resort } from '../resort'
-import { GRAVITY } from '../skater'
+import { GRAVITY, type Stance } from '../skater'
 import { clamp, damp } from '../terrain'
 import { USUAL_LENGTH, SkierView } from './skier'
 
-/** 影子是誰的、怎麼滑。board 是 null 代表輕鬆操控。 */
-export interface Shade { name: string; route: Route; outfit: string; board: BoardId | null }
+/** 影子是誰的、怎麼滑。board 是 null 代表輕鬆操控；stance 是滑單板時哪隻腳在前，雙板是 null。 */
+export interface Shade { name: string; route: Route; outfit: string; board: BoardId | null; stance: Stance | null }
 
 /** 平常多濃；離自己這麼近就慢慢變淡，近到 GONE 就看不見，才不會擋住自己 */
 const SOLID = 0.5
@@ -78,6 +78,7 @@ export class GhostView {
       lean: shade.board ? 0 : -this.lean * 0.5, crouch: 0.4 + tuck * 0.5 + Math.abs(this.lean) * 0.25, air: airborne ? (shade.board ? 0.5 : 1) : 0,
       spin: 0, flip: 0, tumble: 0, speed, visible: near > 0,
       race: shade.board ? { length: findBoard(shade.board).length / USUAL_LENGTH, tilt: this.lean * 1.15, lean: this.lean, twist: 0, tuck } : undefined,
+      board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
     }, time, dt, night)
     this.at.y = y + TAG_HEIGHT
   }

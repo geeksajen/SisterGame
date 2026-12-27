@@ -387,6 +387,7 @@ src/
 | 競速的抓地力、風阻、蹲低、甩尾、煞車 | `carve.ts` 開頭的常數 |
 | 九塊雪板的差別：彎的半徑、換刃多快、抓地力、浮力、跳多高 | `carve.ts` 的 `BOARDS` |
 | 單板和雙板在平路上差多少、單板橫過來煞車有多快 | `carve.ts` 的 `SPORTS`、`SWEEP`、`SCRAPE` |
+| 單板的形狀和花紋、兩隻腳站多寬、固定器的角度 | `view/snowboard.ts` 的 `DECKS` |
 | 雪場的競速操控放開多久才順著滑道、離邊緣多近開始幫忙 | `carve-ride.ts` 開頭的常數 |
 | 旗門插在哪條滑道、隔多遠、偏離中線多少 | `gates.ts` 的 `EVENTS`；兩支旗之間多寬是 `GATE_WIDTH` |
 | 每日賽道有哪些場地、每種項目的旗門隔多遠 | `daily.ts` 的 `VENUES` 與 `RULES`，改了要把 `EDITION` 加一；旗門一段緊一段鬆的程度是 `gates.ts` 的 `RHYTHM` |

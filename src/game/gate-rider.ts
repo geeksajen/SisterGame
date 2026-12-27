@@ -150,7 +150,7 @@ export class GateRider extends Rider {
 
   animate(dt: number, time: number, look: Look) {
     const { sim, track: { resort } } = this
-    const { style } = this, ski = sim.heading + sim.slip
+    const { style } = this, ski = sim.pointing, { id } = sim.board
     style.update(dt, time, sim)
     this.carving = style.carving
     this.skidding = style.skidding
@@ -160,7 +160,7 @@ export class GateRider extends Rider {
 
     // 站在起點時半側身面對鏡頭，賽道就在身後
     this.turnAround = damp(this.turnAround, sim.waiting ? 1 : 0, 7, dt)
-    const turned = Math.PI * 0.82 * this.turnAround
+    const turned = this.turnBy(Math.PI * 0.82, this.turnAround, id)
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
     this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
     const grip = sim.airborne ? 0.35 : 1, { buzz } = style
@@ -178,7 +178,7 @@ export class GateRider extends Rider {
       tumble: sim.crash > 0 ? 1 - sim.crash / 1.1 : 0,
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
       visible: sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
-      race: style.pose(sim),
+      race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 
     style.scatter(dt, sim, this.stage, this.trail, this.slope)

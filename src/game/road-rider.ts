@@ -165,25 +165,26 @@ export class RoadRider extends Rider {
     // 角色
     this.turnAround = damp(this.turnAround, active ? 0 : 1, 7, dt)
     const pitch = slopePitch(sim.x, sim.z)
-    const facing = Math.PI * 0.86 * this.turnAround
+    const facing = this.turnBy(Math.PI * 0.86, this.turnAround), swing = this.swing(dt)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
     this.at.set(sim.x, sim.y + 0.06, sim.z)
     this.skier.update({
       position: this.at,
-      yaw: -sim.heading * 1.15 + facing + (active ? 0 : Math.sin(time * 0.6) * 0.12),
-      pitch: -pitch * Math.cos(facing) * (sim.airborne ? 0.35 : 1),
+      yaw: -sim.heading * 1.15 - swing + facing + (active ? 0 : Math.sin(time * 0.6) * 0.12),
+      pitch: -pitch * Math.cos(facing - swing) * (sim.airborne ? 0.35 : 1), roll: sim.toe ? -pitch * Math.sin(facing - swing) * (sim.airborne ? 0.35 : 1) : 0,
       lean: -sim.steer * (sim.airborne ? 0.12 : 0.34) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
       crouch: active && !this.cheering ? clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1) : 0,
       air: sim.airborne || this.cheering ? 1 : 0,
       spin: sim.spin, flip: sim.flip,
       tumble: sim.crash > 0 ? 1 - sim.crash / 1.2 : 0,
       speed: active && !m.waiting ? sim.speed : 3,
-      visible: !buried && !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0),
+      visible: !buried && !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0), board: this.stand(swing, this.turnAround),
     }, time, dt, nightOf(themeAt(sim.distance)))
 
     // 雪痕與雪花
     if (active && !m.waiting && !sim.over && !buried) {
       if (sim.airborne || sim.crash > 0) this.trail.lift()
+      else if (sim.toe) this.trail.mark(sim.x, sim.z + 0.4, 0.11, 0.11)
       else this.trail.mark(sim.x, sim.z + 0.4)
       const amount = this.carving * sim.speed * dt * 5 + (sim.boosting ? 90 * dt : 0)
       for (let n = Math.floor(amount + Math.random()); n > 0; n--) {

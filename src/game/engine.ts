@@ -665,11 +665,13 @@ export class Engine {
     this.saveWith({ stance })
     this.equip()
   }
-  /** 看得到角色的時候，馬上換成選好的板。 */
+  /** 看得到角色的時候，馬上換成選好的板；正在滑的這一趟不變。 */
   private equip() {
-    const { screen, save: { board, stance } } = this.state
+    const { screen, scenic, save: { board, stance } } = this.state
     if (screen === 'boards') this.gates!.equip(board, stance, this.against)
-    else for (const { sim } of this.riders) sim.stance = this.stance
+    else if (screen === 'menu' && scenic) this.stageHome()
+    else if (!this.away) for (const { sim } of this.riders) sim.stance = this.stance
+    this.dress()
   }
   /** 從起點出發；滑到一半或滑完時呼叫就是重來一趟。 */
   launch = () => {
@@ -772,13 +774,14 @@ export class Engine {
     this.riders[0].skier.popPack()
   }
 
-  /** 玩家 2 目前自動穿上和玩家 1 顏色差很多的造型，方便辨認。 */
+  /** 穿上選好的造型、帶上選好的雪板。玩家 2 目前自動穿上和玩家 1 顏色差很多的造型，方便辨認。 */
   private dress() {
-    const { outfit } = this.state.save
+    const { outfit, board } = this.state.save
     this.riders[0].wear(findOutfit(outfit))
-    this.resort?.wear(findOutfit(outfit))
+    this.resort?.wear(findOutfit(outfit), board)
     this.gates?.rider.wear(findOutfit(outfit))
     this.riders[1]?.wear(findOutfit(outfit === 'courier' || outfit === 'sakura' ? 'mint' : 'courier'))
+    for (const r of this.riders) r.deck = board
   }
 
   /** 準備一條新賽道，玩家站在起點。 */

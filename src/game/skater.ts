@@ -152,6 +152,8 @@ export abstract class Skater {
   }
   /** 習慣哪隻腳在前；雙板是 null。 */
   get natural() { return this.switched && this.stance ? other(this.stance) : this.stance }
+  /** 單板的前刃（腳尖）在哪一邊：1 右（左腳在前）、-1 左；雙板是 0。 */
+  get toe() { return this.stance ? (this.stance === 'regular' ? 1 : -1) : 0 }
   /** 重新站好，習慣的那隻腳在前。 */
   protected faceForward() { if (this.switched) this.turnRound() }
   /** 轉多少算站得穩：雙板要整圈，單板頭尾都能往前滑，半圈就可以。 */

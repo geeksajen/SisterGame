@@ -255,7 +255,9 @@ export class MountainRider extends Rider {
   animate(dt: number, time: number, look: Look) {
     const { sim, resort, style, carver } = this
     const { spray } = this.stage
-    const board = sim instanceof CarveRide ? sim : null, ski = sim.heading + (board?.slip ?? 0)
+    const board = sim instanceof CarveRide ? sim : null, id = board?.board.id ?? this.deck
+    // 輕鬆操控沒有側滑，但是單板煞車時還是會橫過來
+    const swing = this.swing(dt), ski = (board ? board.pointing : sim.heading) + (carver ? 0 : swing)
     if (board) style.update(dt, time, board)
     this.carving = carver ? style.carving : sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0)
     this.skidding = carver ? style.skidding : 0
@@ -263,7 +265,7 @@ export class MountainRider extends Rider {
     const cheering = this.rest > 0 && this.rest < CHEER_TIME, { waiting } = this
     this.posing = damp(this.posing, waiting ? 1 : 0, 3.2, dt)
     this.turnAround = damp(this.turnAround, waiting ? 1 : 0, 7, dt)
-    const turned = Math.PI * 0.82 * this.turnAround
+    const turned = this.turnBy(Math.PI * 0.82, this.turnAround, id)
 
     // 角色貼合雪面的前後與左右坡度
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
@@ -285,7 +287,7 @@ export class MountainRider extends Rider {
       sit: sim.crash > 0.15 && sim.fell === 'person' ? 1 : 0,
       speed: waiting ? 3 : Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
-      race: board ? style.pose(board) : undefined,
+      race: board ? style.pose(board) : undefined, board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 
     if (carver) style.scatter(dt, carver, this.stage, this.trail, this.slope)
@@ -300,6 +302,7 @@ export class MountainRider extends Rider {
     const { sim } = this, { spray } = this.stage
     const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
     if (sim.airborne || sim.crash > 0 || sim.speed < 0.5) this.trail.lift()
+    else if (sim.toe) this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, 0.11, 0.11)
     else this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4)
     const amount = (this.carving * sim.speed * 5 + (sim.boosting ? 90 : 0)) * dt
     for (let n = Math.floor(amount + Math.random()); n > 0; n--) {
@@ -323,9 +326,11 @@ export class MountainRider extends Rider {
     // 吊椅要往前坐一點，雪板才會懸在外面；車廂裡要往後站，雪板才不會穿出去
     const forward = gondola ? -0.32 : 0.42
     this.at.set(car.x + sin * forward, car.y - (gondola ? 3.86 : 3.36), car.z + cos * forward)
+    // 坐著面向前方，單板就橫在腳下
+    const id = this.sim instanceof CarveRide ? this.sim.board.id : this.deck
     this.skier.update({
-      position: this.at, yaw: -car.heading, pitch: 0, lean: Math.sin(time * 1.1 + along * 0.02) * 0.04,
-      crouch: 1, air: 0, spin: 0, flip: 0, tumble: 0, speed: 0, visible: true,
+      position: this.at, yaw: -car.heading + this.turnBy(0, 1, id), pitch: 0, lean: Math.sin(time * 1.1 + along * 0.02) * 0.04,
+      crouch: 1, air: 0, spin: 0, flip: 0, tumble: 0, speed: 0, visible: true, board: this.stand(0, 1, id),
     }, time, dt, nightOf(look))
     this.trail.lift()
 

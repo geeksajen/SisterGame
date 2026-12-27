@@ -124,9 +124,11 @@ export class ResortMode {
     const { view, room, camera, stage: { ghost } } = this
     return Promise.all([view.compile(renderer, scene, camera), ghost.compile(renderer, scene, camera), room?.compile(renderer)])
   }
-  wear(outfit: Outfit) {
+  /** board 是玩家選的雪板：輕鬆操控滑單板時的樣子，以及飯店架子上放的那一塊。 */
+  wear(outfit: Outfit, board: BoardId) {
     this.rider.wear(outfit)
-    this.room?.wear(outfit)
+    this.rider.deck = board
+    this.room?.wear(outfit, board)
   }
 
   hide() {

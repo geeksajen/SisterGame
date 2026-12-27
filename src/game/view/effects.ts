@@ -66,7 +66,7 @@ export class SnowSpray {
   }
 }
 
-/** 兩道滑行雪痕。以環狀緩衝區循環使用固定數量的線段。 */
+/** 兩道滑行雪痕；單板的兩道會併成一道。以環狀緩衝區循環使用固定數量的線段。 */
 export class SkiTrail {
   private static readonly SEGMENTS = 240
   private readonly positions = new Float32Array(SkiTrail.SEGMENTS * 2 * 4 * 3)
@@ -74,7 +74,7 @@ export class SkiTrail {
   readonly mesh: THREE.Mesh
   private cursor = 0
   /** 上一點，以及上一段尾端的四個角 */
-  private last: { x: number; z: number; half: number; ends: number[][] | null } | null = null
+  private last: { x: number; z: number; half: number; apart: number; ends: number[][] | null } | null = null
   private readonly ground: Ground
 
   constructor(scene: THREE.Scene, materials: Materials, ground: Ground) {
@@ -105,11 +105,11 @@ export class SkiTrail {
   /** 離地時呼叫，讓雪痕中斷。 */
   lift() { this.last = null }
 
-  /** half 是每一道雪痕的一半寬：乾淨的刻滑很細，打滑時很寬。 */
-  mark(x: number, z: number, half = 0.11) {
+  /** half 是每一道雪痕的一半寬：乾淨的刻滑很細，打滑時很寬。apart 是每一道離中間多遠；和 half 一樣時，兩道會合成一道。 */
+  mark(x: number, z: number, half = 0.11, apart = 0.28) {
     const from = this.last
     if (!from) {
-      this.last = { x, z, half, ends: null }
+      this.last = { x, z, half, apart, ends: null }
       return
     }
     const length = Math.hypot(x - from.x, z - from.z)
@@ -117,9 +117,9 @@ export class SkiTrail {
     // 往前進方向的右邊一公尺
     const rx = (from.z - z) / length, rz = (x - from.x) / length
     /** 站在 p，兩道雪痕的左右兩側在哪裡 */
-    const sides = (p: { x: number; z: number }, wide: number) => [-0.28 - wide, -0.28 + wide, 0.28 - wide, 0.28 + wide].map((d) => [p.x + rx * d, p.z + rz * d])
+    const sides = (p: { x: number; z: number; half: number; apart: number }) => [-p.apart - p.half, -p.apart + p.half, p.apart - p.half, p.apart + p.half].map((d) => [p.x + rx * d, p.z + rz * d])
     // 接著上一段的尾端畫，轉彎時中間才不會有縫
-    const starts = from.ends ?? sides(from, from.half), ends = sides({ x, z }, half)
+    const starts = from.ends ?? sides(from), ends = sides({ x, z, half, apart })
     for (const ski of [0, 2]) {
       const o = this.cursor * 4 * 3
       const corners = [starts[ski], starts[ski + 1], ends[ski], ends[ski + 1]]
@@ -131,7 +131,7 @@ export class SkiTrail {
       this.cursor = (this.cursor + 1) % (SkiTrail.SEGMENTS * 2)
     }
     this.geometry.attributes.position.needsUpdate = true
-    this.last = { x, z, half, ends }
+    this.last = { x, z, half, apart, ends }
   }
 }
 

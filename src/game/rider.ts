@@ -1,12 +1,15 @@
 import * as THREE from 'three'
 import type { GameAudio } from './audio'
+import { BROADSIDE, type BoardId } from './carve'
 import type { Outfit } from './outfits'
 import type { Input, SimEvent, Skater } from './skater'
+import { damp, lerp } from './terrain'
 import type { Materials } from './view/atmosphere'
 import { discard } from './view/discard'
 import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
 import type { GhostView } from './view/ghost'
-import { SkierView } from './view/skier'
+import { SkierView, type BoardPose } from './view/skier'
+import { mountOf } from './view/snowboard'
 
 export interface Toast { id: number; text: string; points?: number; badge?: string; tone: 'good' | 'trick' | 'bad' | 'place' }
 
@@ -16,6 +19,8 @@ export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'look'
 export interface Stage { scene: THREE.Scene; materials: Materials; spray: SnowSpray; audio: GameAudio; ghost: GhostView }
 
 const TOAST_LIFE = 1.7
+/** 轉過身面對鏡頭時，板頭至少側這麼多（弧度），才看得出是哪一種板 */
+const SHOW_BOARD = 1.05
 let toastId = 0
 
 /** 一位玩家的角色、鏡頭、按鍵和提示。各場地怎麼滑、鏡頭怎麼跟，由子類別決定。 */
@@ -31,6 +36,10 @@ export abstract class Rider {
   /** 給聲音用的刻滑程度，以及競速操控時雪板打滑刮雪的程度 */
   carving = 0
   skidding = 0
+  /** 滑單板時，沒有指定雪板的玩法（輕鬆操控、雪崩山路）畫哪一塊 */
+  deck: BoardId = 'all'
+  /** 輕鬆操控的單板煞車時，板子橫過來幾成 */
+  private broad = 0
 
   protected readonly stage: Stage
   protected readonly trail: SkiTrail
@@ -137,6 +146,24 @@ export abstract class Rider {
         audio.boost()
         break
     }
+  }
+
+  /** 輕鬆操控的單板煞車時，把板子橫過來。回傳板頭比前進方向往右偏多少。 */
+  protected swing(dt: number) {
+    const { toe, braking } = this.sim
+    this.broad = damp(this.broad, toe && braking ? 1 : 0, 14, dt)
+    return -toe * this.broad * BROADSIDE
+  }
+  /** 滑單板的站姿；滑雙板時沒有。away 是板頭比前進方向往右偏多少，posing 是轉過身面對鏡頭的程度 0..1。 */
+  protected stand(away: number, posing: number, id = this.deck): BoardPose | undefined {
+    const { toe, switched } = this.sim
+    return toe ? { id, toe, switched, look: lerp(away, -toe * Math.max(SHOW_BOARD, mountOf(id).facing), posing) } : undefined
+  }
+  /** 轉身面對鏡頭 angle 這麼多，轉到 posing 這個程度；單板要再多轉一點，面對鏡頭的才會是身體，不是板頭。 */
+  protected turnBy(angle: number, posing: number, id = this.deck) {
+    const { toe } = this.sim, all = toe ? angle + toe * Math.max(SHOW_BOARD, mountOf(id).facing) : angle
+    // 走比較近的那一邊轉回來
+    return (all > Math.PI ? all - Math.PI * 2 : all) * posing
   }
 
   protected setFov(fov: number) {

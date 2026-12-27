@@ -68,7 +68,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 每種玩法都能滑單板。輕鬆操控和雪崩山路的單板只有樣子不同，以及空中轉半圈也站得穩；速度和轉向和雙板完全一樣，成績才能一起比。
 - `Skater.stance` 是現在哪隻腳在前，`null` 就是雙板；習慣的那隻存在 `save.stance`。空中轉半圈落地會換腳，`switched` 變成 `true`（倒著滑），`natural` 是習慣的那隻。重新站好用 `faceForward()`。
 - 競速操控的單板和雙板用同一套 `glide`，不同的地方只有：後刃抓得少一點（`heel`）、平路推得慢（`SPORTS`）、鬆雪裡看 `float`，以及煞車是整塊板橫過來（`sweep`，和 `slip` 分開算，才不會影響接下來的刻滑）。**改單板時，雙板的算式要一個數字都不變。**
-- `CarveRide.toe` 是前刃在哪一邊。畫雪板的方向用 `pointing`，不要自己加 `heading + slip`。
+- `Skater.toe` 是前刃在哪一邊（1 右、-1 左、雙板 0）。畫競速操控的雪板方向用 `pointing`，不要自己加 `heading + slip`。
+- 畫面：`view/snowboard.ts` 的 `DECKS` 是六塊板的樣子和兩隻腳站的位置。`SkierView` 看 `Pose.board`：有值是側身站（`sideways`），沒有就是雙板和走路（`forwards`）。`Rider.stand()` 做出站姿；轉身面對鏡頭要多轉的角度用 `turnBy()`。輕鬆操控和雪崩山路沒有選板，畫 `Rider.deck` 那一塊；煞車時板子橫過來（`swing`）只是樣子，規則裡沒有變。
 - 只有公園板（`tricks`）自己跳起來時會做特技，被地形彈起來不會；競速練習一律不做。
 
 ### 競速練習

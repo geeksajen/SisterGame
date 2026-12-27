@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { sportOf, type BoardId } from '../carve'
 import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH, type FurnitureKind, type Lobby } from '../lobby'
 import type { Outfit } from '../outfits'
 import { clamp, createRandom, damp, lerp } from '../terrain'
@@ -8,6 +9,7 @@ import { discard } from './discard'
 import { merged, painted, placed } from './models'
 import { signTexture } from './signs'
 import { SkierView } from './skier'
+import { deckParts } from './snowboard'
 
 /**
  * 飯店大廳的畫面，自己一個場景，所以燈光不會影響雪場。
@@ -26,7 +28,7 @@ const VIEW_ASPECT = 3.2
 /** 拍窗外的山時，上下看得到多寬（度）；要裝得下山腳到山頂 */
 const VIEW_FOV = 52
 
-const WOOD = '#8a5a3c', DARK_WOOD = '#5d3b2a', CREAM = '#f3e3c8', STONE = '#9a8f8c'
+const WOOD = '#8a5a3c', DARK_WOOD = '#5d3b2a', CREAM = '#f3e3c8', STONE = '#9a8f8c', DARK = '#26324d'
 
 const box = (color: string, size: Vec3, at: Vec3, turn?: Vec3) => painted(new THREE.BoxGeometry(...size), color, { at, turn })
 const tube = (color: string, top: number, bottom: number, height: number, at: Vec3, sides = 10, turn?: Vec3) => painted(new THREE.CylinderGeometry(top, bottom, height, sides), color, { at, turn })
@@ -116,7 +118,10 @@ export class LobbyView {
   private readonly flames: THREE.Mesh[] = []
   private readonly bulbs: THREE.MeshBasicMaterial[] = []
   private readonly doors: THREE.Mesh[] = []
-  private readonly ownSkis = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 })
+  /** 玩家的雪板靠在架子上，顏色跟著造型 */
+  private readonly own = new THREE.Group()
+  private readonly ownColors = Object.fromEntries((['accent', 'trim', 'dark'] as const).map((slot) => [slot, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, color: DARK })])) as Record<'accent' | 'trim' | 'dark', THREE.MeshStandardMaterial>
+  private hung: BoardId | null = null
   private readonly picture = { map: { value: null as THREE.Texture | null } }
   private readonly flakes: THREE.InstancedMesh
   private readonly at = new THREE.Vector3()
@@ -219,9 +224,10 @@ export class LobbyView {
     }
     this.add(merged(parts), this.paint)
 
-    // 玩家的雪板靠在架子上，顏色跟著造型
     const rack = FURNITURE.find((f) => f.kind === 'rack')!
-    this.add(merged([-0.55, -0.25].map((dz) => placed(new THREE.BoxGeometry(0.05, 2.1, 0.17), { at: [rack.x - 0.12, 1.06, rack.z + dz + 0.9], turn: [0, 0, 0.12] }))), this.ownSkis)
+    this.own.position.set(rack.x - 0.12, 1.06, rack.z + 0.5)
+    this.own.rotation.z = 0.12
+    this.root.add(this.own)
 
     // 玻璃拉門，走近會自己打開
     for (const s of [-1, 1]) {
@@ -287,9 +293,25 @@ export class LobbyView {
     return mesh
   }
 
-  wear(outfit: Outfit) {
+  wear(outfit: Outfit, board: BoardId) {
     this.skier.wear(outfit)
-    this.ownSkis.color.set(outfit.accent)
+    this.ownColors.accent.color.set(outfit.accent)
+    this.ownColors.trim.color.set(outfit.trim)
+    if (board === this.hung) return
+    this.hung = board
+    for (const mesh of [...this.own.children] as THREE.Mesh[]) {
+      mesh.geometry.dispose()
+      this.own.remove(mesh)
+    }
+    // 單板的板面朝外、板頭朝上
+    const parts = sportOf(board) === 'board'
+      ? deckParts(board).map(({ slot, geometry }) => ({ slot, geometry: placed(placed(geometry, { turn: [Math.PI / 2, 0, 0], size: 1.12 }), { turn: [0, Math.PI / 2, 0] }) }))
+      : [{ slot: 'accent' as const, geometry: merged([-0.15, 0.15].map((z) => placed(new THREE.BoxGeometry(0.05, 2.1, 0.17), { at: [0, 0, z] }))) }]
+    for (const { slot, geometry } of parts) {
+      const mesh = new THREE.Mesh(geometry, this.ownColors[slot])
+      mesh.castShadow = mesh.receiveShadow = true
+      this.own.add(mesh)
+    }
   }
 
   dispose() {

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import type { BoardId } from '../carve'
 import type { Outfit } from '../outfits'
 import { clamp, damp } from '../terrain'
 import { merged, placed, type Place } from './models'
+import { deckParts, mountOf, SOLE } from './snowboard'
 
 type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark'
 type Vec3 = [number, number, number]
@@ -18,6 +20,17 @@ export interface RacePose {
   twist: number
   /** 蹲低減少風阻 0..1 */
   tuck: number
+}
+
+/** 滑單板：兩腳踩在同一塊板上，側著身體。 */
+export interface BoardPose {
+  id: BoardId
+  /** 腳尖朝哪一邊：1 右（左腳在前）、-1 左 */
+  toe: number
+  /** 倒著滑：板尾在前 */
+  switched: boolean
+  /** 頭看哪裡，也就是往哪裡滑：從板頭往左轉多少（弧度），0 是看著板頭 */
+  look: number
 }
 
 export interface Pose {
@@ -40,6 +53,8 @@ export interface Pose {
   /** 脫下雪板走路時才有：stride 是走了幾步，pace 0..1 是走多快 */
   walk?: { stride: number; pace: number }
   race?: RacePose
+  /** 滑單板時才有 */
+  board?: BoardPose
 }
 
 const FIXED: Partial<Record<Slot, string>> = {
@@ -50,6 +65,10 @@ export const USUAL_LENGTH = 193
 const BONE = 0.36
 const PIVOT = 1.05
 const UP = new THREE.Vector3(0, 1, 0)
+/** 腳踝比靴底高多少 */
+const ANKLE = 0.255
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 const box = (w: number, h: number, d: number, at: Vec3, turn?: Vec3) => placed(new THREE.BoxGeometry(w, h, d), { at, turn })
 const ball = (r: number, at: Vec3, detail = 1) => placed(new THREE.IcosahedronGeometry(r, detail), { at })
@@ -72,12 +91,17 @@ export class SkierView {
   private readonly arms: THREE.Group[] = []
   private readonly head = new THREE.Group()
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; boot: THREE.Mesh; ski: THREE.Mesh }[] = []
-  /** 雪板、雪杖和包裹：在室內收起來 */
+  /** 雙板的雪板和雪杖；滑單板和走路時收起來 */
   private readonly gear: THREE.Object3D[] = []
+  /** 單板；第一次用到哪一塊才做哪一塊 */
+  private readonly base = new THREE.Group()
+  private readonly decks = new Map<BoardId, THREE.Group>()
   /** 戴著的雪鏡；在室內推到額頭上，露出眼睛 */
   private readonly goggles = new THREE.Group()
   private readonly eyes: THREE.Object3D
   private readonly scarf: THREE.Mesh[] = []
+  /** 圍巾掛在這裡，側著身體滑時才會往後飄 */
+  private readonly wake = new THREE.Group()
   private readonly hats: Record<Outfit['hatShape'], THREE.Group>
   private readonly materials: Record<Slot, THREE.MeshStandardMaterial>
   private crouch = 0
@@ -86,10 +110,20 @@ export class SkierView {
   private packScale = 1
   /** 自己多亮一點，影子才看得清楚 */
   private glow = 0
+  /** 影子才有：只記深度的材質 */
+  private depth: THREE.Material | null = null
+  /** 滑單板時腳尖朝哪一邊（0 是還沒站上單板）、是不是倒著滑，以及身體從板頭往左轉了多少 */
+  private toe = 0
+  private switched = false
+  private face = 0
+  /** 空中伸手抓板的程度 0..1 */
+  private grab = 0
   private readonly hip = new THREE.Vector3()
   private readonly knee = new THREE.Vector3()
   private readonly ankle = new THREE.Vector3()
   private readonly dir = new THREE.Vector3()
+  private readonly gaze = new THREE.Quaternion()
+  private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ')
 
   constructor() {
     const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark']
@@ -104,7 +138,8 @@ export class SkierView {
     const body = new THREE.Group()
     body.position.y = -PIVOT
     this.pivot.add(body)
-    body.add(this.upper)
+    body.add(this.upper, this.base)
+    this.upper.add(this.wake)
 
     // 上半身；原點在髖部，蹲下時整組移動
     this.add(this.upper, 'jacket', [limb([0, 0.05, 0], [0, 0.42, -0.2], 0.27)])
@@ -159,14 +194,15 @@ export class SkierView {
       const ski = this.add(body, 'accent', [box(0.17, 0.05, 1.9, [0, 0.05, -0.1]), box(0.17, 0.05, 0.34, [0, 0.12, -1.18], [0.5, 0, 0])])
       ski.position.x = s * 0.22
       this.gear.push(ski)
-      this.legs.push({ side: s, thigh: leg(), shin: leg(), boot: this.add(body, 'trim', [box(0.21, 0.27, 0.38, [0, -0.12, -0.02])]), ski })
+      const boot = this.add(body, 'trim', [box(0.21, 0.27, 0.38, [0, -0.12, -0.02])])
+      boot.rotation.order = 'ZYX'
+      this.legs.push({ side: s, thigh: leg(), shin: leg(), boot, ski })
     }
 
     // 包裹
     this.pack.position.set(0, 0.36, 0.28)
     this.pack.rotation.x = -0.36
     this.upper.add(this.pack)
-    this.gear.push(this.pack)
     this.add(this.pack, 'box', [box(0.72, 0.62, 0.46, [0, 0, 0])])
     this.add(this.pack, 'trim', [box(0.13, 0.635, 0.475, [0, 0, 0])])
     this.add(this.pack, 'tape', [box(0.735, 0.07, 0.485, [0, -0.05, 0])])
@@ -175,7 +211,7 @@ export class SkierView {
     for (let i = 0; i < 7; i++) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.24), this.materials[i % 2 ? 'trim' : 'accent'])
       m.castShadow = true
-      this.upper.add(m)
+      this.wake.add(m)
       this.scarf.push(m)
     }
   }
@@ -184,7 +220,28 @@ export class SkierView {
     const mesh = new THREE.Mesh(merged(parts), this.materials[slot])
     mesh.castShadow = mesh.receiveShadow = true
     parent.add(mesh)
+    if (this.depth) this.shade(mesh, this.depth)
     return mesh
+  }
+
+  /** 踩著哪一塊單板；沒有的話全部收起來。 */
+  private mount(board: BoardPose | undefined) {
+    this.base.visible = !!board
+    if (!board) {
+      this.toe = 0
+      return
+    }
+    let deck = this.decks.get(board.id)
+    if (!deck) {
+      deck = new THREE.Group()
+      for (const { slot, geometry } of deckParts(board.id)) this.add(deck, slot, [geometry])
+      this.base.add(deck)
+      this.decks.set(board.id, deck)
+    }
+    for (const d of this.decks.values()) d.visible = d === deck
+    // 倒著滑時板尾在前，前刃還是在腳尖那邊
+    deck.rotation.y = board.switched ? Math.PI : 0
+    deck.scale.x = board.switched ? -board.toe : board.toe
   }
 
   wear(o: Outfit) {
@@ -195,18 +252,19 @@ export class SkierView {
 
   /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
   haunt() {
-    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })
+    const depth = this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })
     const parts: THREE.Mesh[] = []
     this.root.traverse((o) => { if (o instanceof THREE.Mesh) parts.push(o) })
-    for (const part of parts) {
-      const under = new THREE.Mesh(part.geometry, depth)
-      under.renderOrder = 20
-      part.renderOrder = 21
-      part.castShadow = part.receiveShadow = false
-      part.add(under)
-    }
+    for (const part of parts) this.shade(part, depth)
     for (const m of Object.values(this.materials)) m.transparent = true
     this.glow = 0.3
+  }
+  private shade(part: THREE.Mesh, depth: THREE.Material) {
+    const under = new THREE.Mesh(part.geometry, depth)
+    under.renderOrder = 20
+    part.renderOrder = 21
+    part.castShadow = part.receiveShadow = false
+    part.add(under)
   }
   set opacity(v: number) { for (const m of Object.values(this.materials)) m.opacity = v }
 
@@ -223,28 +281,50 @@ export class SkierView {
     // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡
     this.root.rotation.set(p.pitch, p.yaw, p.lean * 0.4 + (p.roll ?? 0))
 
-    const { walk } = p
-    const { length = 1, tilt = 0, lean = 0, twist = 0, tuck = 0 }: Partial<RacePose> = p.race ?? {}
-    for (const o of this.gear) o.visible = !walk
+    const { walk } = p, board = walk ? undefined : p.board
+    for (const o of this.gear) o.visible = !walk && !board
+    this.pack.visible = !walk
+    this.mount(board)
     this.eyes.visible = !!walk
     this.goggles.position.set(0, walk ? 0.2 : 0, walk ? -0.03 : 0)
 
     const t = p.tumble
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0
-    // 跌坐時整個人往後倒、腰放低，雪板前端翹起來
+    // 跌坐時整個人往後倒、腰放低，雪板前端翹起來；滑單板是往背後倒，腳尖那邊翹起來
     this.sit = damp(this.sit, p.sit ?? 0, 11, dt)
-    this.pivot.rotation.set(p.flip - tumble + this.sit * 0.95, -p.spin, 0)
+    const back = this.sit * 0.95
+    this.pivot.rotation.set(p.flip - tumble + (board ? 0 : back), -p.spin, board ? board.toe * back : 0)
     this.pivot.position.y = PIVOT - this.sit * 0.55
 
     this.crouch = damp(this.crouch, Math.max(p.crouch, this.sit), 14, dt)
     this.air = damp(this.air, Math.max(p.air, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
-    const c = this.crouch
+    if (board) this.sideways(p, board, time, dt)
+    else this.forwards(p, time)
+
+    this.packScale = damp(this.packScale, 1, 7, dt)
+    this.pack.scale.setScalar(Math.max(0.001, this.packScale))
+
+    const wind = clamp(p.speed / 22, 0.12, 1.2)
+    this.scarf.forEach((m, i) => {
+      const wave = Math.sin(time * (4 + wind * 6) - i * 0.9) * 0.022 * i
+      // 靜止時垂下，加速後往後飄
+      m.position.set(0.24 + i * 0.045 * wind, 0.68 - i * 0.19 * (1 - Math.min(1, wind)) + wave, -0.05 + i * 0.2 * Math.min(1.05, 0.2 + wind))
+      m.rotation.x = 1.2 * (1 - Math.min(1, wind)) + Math.cos(time * (4 + wind * 6) - i * 0.9) * 0.13
+    })
+  }
+
+  /** 面向前方：滑雙板，或是走路。 */
+  private forwards(p: Pose, time: number) {
+    const { walk } = p, c = this.crouch
+    const { length = 1, tilt = 0, lean = 0, twist = 0, tuck = 0 }: Partial<RacePose> = p.race ?? {}
+    this.upper.rotation.order = 'XYZ'
+    this.wake.rotation.y = 0
     const tall = 0.92 - 0.3 * c, sideways = Math.sin(lean), upright = Math.cos(lean)
     this.upper.position.set(-p.lean * 0.12 + tall * sideways, tall * upright, 0.1 + 0.06 * c)
     this.upper.rotation.z = p.lean * 0.75 - lean * 0.5
     this.upper.rotation.y = twist
     this.upper.rotation.x = -0.42 * c - 0.35 * this.sit + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1) - tuck * 0.62
-    this.head.rotation.x = tuck * 0.75
+    this.head.rotation.set(tuck * 0.75, 0, 0)
     // 走路時站直，手腳交替擺動；停下來會輕輕呼吸
     const swing = walk ? Math.sin(walk.stride * Math.PI) * walk.pace : 0, stand = walk ? 0.07 : 0
     if (walk) this.upper.position.y += stand + Math.abs(Math.cos(walk.stride * Math.PI)) * 0.035 * walk.pace + Math.sin(time * 2.2) * 0.006
@@ -261,7 +341,8 @@ export class SkierView {
       this.hip.set(s * 0.14 - p.lean * 0.12 + hip * sideways, hip * upright, 0.12 + 0.06 * c)
       this.ankle.set(s * 0.22 + Math.sin(tilt) * 0.32, Math.cos(tilt) * 0.32, 0.02)
       leg.ski.scale.z = length
-      leg.ski.rotation.z = leg.boot.rotation.z = -tilt
+      leg.ski.rotation.z = -tilt
+      leg.boot.rotation.set(0, 0, -tilt)
       if (walk) {
         // 往前跨的那隻腳離地
         this.ankle.x = s * 0.15
@@ -277,17 +358,71 @@ export class SkierView {
       this.stretch(leg.thigh, this.hip, this.knee)
       this.stretch(leg.shin, this.knee, this.ankle)
     }
+  }
 
-    this.packScale = damp(this.packScale, 1, 7, dt)
-    this.pack.scale.setScalar(Math.max(0.001, this.packScale))
+  /** 側著身體：滑單板。 */
+  private sideways(p: Pose, { id, toe, switched, look }: BoardPose, time: number, dt: number) {
+    const mount = mountOf(id), want = -toe * mount.facing
+    // 輕鬆操控只有整個人的傾斜，板子也要跟著立刃
+    const { tilt = -p.lean * 1.25, lean = -p.lean * 0.5, tuck = 0 }: Partial<RacePose> = p.race ?? {}
+    if (!this.toe) this.face = want
+    // 空中轉了半圈落地，人沒有動，只是換另一頭當板頭；身體再慢慢轉到面向前方
+    else if (this.switched !== switched) this.face = wrap(this.face + Math.PI)
+    this.toe = toe
+    this.switched = switched
+    this.face += wrap(want - this.face) * (1 - Math.exp(-9 * dt))
 
-    const wind = clamp(p.speed / 22, 0.12, 1.2)
-    this.scarf.forEach((m, i) => {
-      const wave = Math.sin(time * (4 + wind * 6) - i * 0.9) * 0.022 * i
-      // 靜止時垂下，加速後往後飄
-      m.position.set(0.24 + i * 0.045 * wind, 0.68 - i * 0.19 * (1 - Math.min(1, wind)) + wave, -0.05 + i * 0.2 * Math.min(1.05, 0.2 + wind))
-      m.rotation.x = 1.2 * (1 - Math.min(1, wind)) + Math.cos(time * (4 + wind * 6) - i * 0.9) * 0.13
+    // 前刃的彎站得高、腰往前推；後刃的彎像坐在椅子上
+    const { face, sit, air } = this, inside = lean * toe, heel = clamp(-inside / 0.6, 0, 1), toes = clamp(inside / 0.6, 0, 1)
+    const c = clamp(this.crouch + heel * 0.3 - toes * 0.1 + air * 0.35, 0, 1.15)
+    const fx = -Math.sin(face), fz = -Math.cos(face), sideways = Math.sin(lean), upright = Math.cos(lean)
+    // 立刃時板子抬高一點，才不會插進雪裡；跳起來時收腳
+    const lift = Math.abs(Math.sin(tilt)) * mount.waist + air * 0.24
+    this.base.position.y = lift
+    this.base.rotation.z = -tilt
+
+    const seat = 0.1 + 0.1 * c + 0.16 * heel - 0.12 * toes, centre = (mount.front.z + mount.rear.z) / 2
+    const place = (target: THREE.Vector3, height: number) => target.set(height * sideways - fx * seat, height * upright + lift * 0.6, centre - fz * seat)
+    place(this.upper.position, 0.91 - 0.3 * c)
+    this.upper.rotation.order = 'ZYX'
+    this.upper.rotation.set(
+      -0.34 * c - 0.3 * heel + 0.16 * toes - 0.3 * sit + 0.1 * air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1) - tuck * 0.5,
+      face * 0.88 + look * 0.2, p.lean * 0.6 - lean * 0.55,
+    )
+    // 頭一直看著要去的地方，不跟著身體歪
+    const turn = this.upper.rotation.y + clamp(wrap(look - this.upper.rotation.y), -1.45, 1.45)
+    this.head.quaternion.copy(this.gaze.copy(this.upper.quaternion).invert()).multiply(this.gaze.setFromEuler(this.angles.set(-0.04, turn, p.lean * 0.3 - lean * 0.2)))
+    this.wake.rotation.y = look - this.upper.rotation.y
+
+    // 轉體或空翻時，後手往下抓住板子
+    this.grab = damp(this.grab, air > 0.4 && Math.abs(p.spin) + Math.abs(p.flip) > 0.7 ? 1 : 0, 12, dt)
+    this.arms.forEach((arm, i) => {
+      const s = i ? 1 : -1, front = s * toe < 0, hold = front ? 0 : this.grab
+      arm.rotation.z = s * ((front ? 0.42 : 0.3) + air * 0.55 + Math.sin(time * 11 + i) * 0.1 * air) * (1 - hold) - s * hold * 0.25
+      arm.rotation.y = -s * ((front ? 0.35 : 0.6) * (1 - tuck * 0.8)) * (1 - hold)
+      arm.rotation.x = 0.2 * c + tuck * 0.4 - hold * 0.9
     })
+
+    for (const leg of this.legs) {
+      const s = leg.side, foot = s * toe < 0 ? mount.front : mount.rear
+      // 髖部的左右跟著身體的方向
+      place(this.hip, 0.88 - 0.3 * c)
+      this.hip.x += s * 0.13 * Math.cos(face)
+      this.hip.z -= s * 0.13 * Math.sin(face)
+      const up = SOLE + ANKLE
+      this.ankle.set(Math.sin(tilt) * up, lift + Math.cos(tilt) * up, foot.z)
+      leg.boot.position.copy(this.ankle)
+      const turned = toe * (foot.turn - Math.PI / 2)
+      leg.boot.rotation.set(0, turned, -tilt)
+      const half = this.hip.distanceTo(this.ankle) / 2, bend = Math.sqrt(Math.max(0.004, BONE * BONE - half * half))
+      // 膝蓋往腳尖的方向彎
+      const knee = (turned + face) / 2
+      this.knee.addVectors(this.hip, this.ankle).multiplyScalar(0.5)
+      this.knee.x -= Math.sin(knee) * bend
+      this.knee.z -= Math.cos(knee) * bend
+      this.stretch(leg.thigh, this.hip, this.knee)
+      this.stretch(leg.shin, this.knee, this.ankle)
+    }
   }
 
   private stretch(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
