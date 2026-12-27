@@ -56,12 +56,20 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 雪場有兩套滑行手感：輕鬆（`FreeRide` 自己的加速和轉向）和競速（刻滑）。競速練習只有競速。**輕鬆的手感要留給想輕鬆滑的人**，調競速時不要動它；改到 `FreeRide` 或 `Skater` 就要確認兩種手感都沒有跑掉。
 
-- `carve.ts` 是滑行物理（`glide`、`soar`）和三塊雪板 `BOARDS`。
+- `carve.ts` 是滑行物理（`glide`、`soar`）和九塊雪板 `BOARDS`：雙板三塊、單板六塊，`sportOf(id)` 知道是哪一種。
 - `CarveRide extends FreeRide` 沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`；沒有加速條和特技。過了終點線或放手滑向車站時，改回 `super.stepRiding` 才停得好。`homing` 是放開左右時順著滑道的部分。
 - `GateRide extends CarveRide` 是競速練習，再加上倒數、過門和漏門；它的 `homing` 只在快滑出滑道時幫忙。
 - `CarveLook` 是立刃、傾斜、雪痕和雪屑，`MountainRider` 和 `GateRider` 共用。
-- 選了哪種存在 `save.handling`；雪板 `save.board` 兩種玩法共用。`ResortMode.begin` 的 `board` 是 `null` 就是輕鬆。
+- 選了哪種存在 `save.handling`；雪板 `save.board` 兩種玩法共用。`save.spare` 是另一種運動上次用的板，換板一律用 `takeBoard`，兩個才不會變成同一種運動。`ResortMode.begin` 的 `board` 是 `null` 就是輕鬆。
 - 介面要讀刻滑的狀態用 `engine.carver`（競速練習和雪場都適用，沒有在刻滑時是 `null`）；`RideState.board` 有值代表雪場正在用競速操控。
+
+### 單板
+
+- 每種玩法都能滑單板。輕鬆操控和雪崩山路的單板只有樣子不同，以及空中轉半圈也站得穩；速度和轉向和雙板完全一樣，成績才能一起比。
+- `Skater.stance` 是現在哪隻腳在前，`null` 就是雙板；習慣的那隻存在 `save.stance`。空中轉半圈落地會換腳，`switched` 變成 `true`（倒著滑），`natural` 是習慣的那隻。重新站好用 `faceForward()`。
+- 競速操控的單板和雙板用同一套 `glide`，不同的地方只有：後刃抓得少一點（`heel`）、平路推得慢（`SPORTS`）、鬆雪裡看 `float`，以及煞車是整塊板橫過來（`sweep`，和 `slip` 分開算，才不會影響接下來的刻滑）。**改單板時，雙板的算式要一個數字都不變。**
+- `CarveRide.toe` 是前刃在哪一邊。畫雪板的方向用 `pointing`，不要自己加 `heading + slip`。
+- 只有公園板（`tricks`）自己跳起來時會做特技，被地形彈起來不會；競速練習一律不做。
 
 ### 競速練習
 
@@ -79,7 +87,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `RideLog.recorder` 每 0.2 秒記一次位置，得到 `Route`；`Ghost`（`ghost.ts`）重播它，朝向、速度和傾斜都從路線的彎度算，不另外存。
 - `GhostView` 只有一個，放在 `Stage.ghost`，所有玩法共用：`begin(影子或 null)` 換人，出發後每幀 `update`。離開那個畫面時要 `begin(null)`。半透明的著色器由 `ResortMode.compile` 一起先編譯。
 - 一趟的成績和路線用 `challenge.ts` 寫成一串字（挑戰碼，約 300–1600 字）。存檔的 `ghosts` 也是這種字串。
-- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
+- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一，而且舊的要照樣讀得出來（版本 1 沒有寫哪隻腳在前，都是雙板）。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
 - `main.ts` 會 import `challenge.ts`（要先知道去哪座雪場、是誰挑戰），所以它和 `gates.ts` 不要 import 滑行規則，不然第一次打開要下載的東西會變多。
 
 ### 朋友的挑戰
@@ -154,12 +162,18 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 從每個起點放開方向鍵，都會順著滑道到山腳。
 - 人和動物不會在玩家眼前憑空出現。
 
-雪場的競速操控（`carve-ride`、`carve-hands`、`carve-dodge`）守住這些：
+雪場的競速操控（`carve-ride`、`carve-hands`、`board-hands`、`carve-dodge`）守住這些：
 
 - 每個起點、每塊雪板，放開方向鍵都會到山腳，而且不撞到東西。
 - 剛放開左右時不會被拉走，連續換邊才不會被干涉。
 - 人潮和輕鬆操控用同一套；知道雪板轉不急的假人（`carve-bot.ts` 的 `careful`）幾乎不會撞到人。
 - 過了終點線放著不管，會停在搭車的地方。
+
+單板（`snowboard`、`carve`、`board-rides`）守住這些：
+
+- 輕鬆操控的單板和雙板，同樣的按法滑到同樣的地方。
+- 空中轉半圈站得穩、換腳在前；整塊板橫著落地會摔。爬起來、回到滑道時重新站好。
+- 六塊單板各有擅長；每一種項目的競速板都比全能板快，但差不到兩成。
 
 第一趟的教學（`lesson.test.ts`）守住這些：
 
@@ -167,13 +181,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 沒照著做就一直提醒，不會自己跳過；兩種跳法照著提示按，都在山腳前學完。
 - 以前玩過的存檔不會被帶進教學。
 
-競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`、`daily`、`daily-rides`）守住這些：
+競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`、`daily`、`daily-rides`、`board-rides`）守住這些：
 
 - 極限前放開是乾淨的刻滑，一直按住會打滑、掉更多速度；放開就回正。
-- 三塊雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。
+- 雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。每種項目最拿手的板寫在 `gate-bot.ts` 的 `NATURAL`。
 - 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
-- 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有一塊拿手的雪板（`daily-rides.test.ts`）。
-- 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技。
+- 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有拿手的雪板（雙板在 `daily-rides.test.ts`，單板在 `board-rides.test.ts`）。
+- 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技（公園板在雪場自己跳起來時除外）。
 - 過終點後會自己停下來，不再聽按鍵。
 
 ## 慣例

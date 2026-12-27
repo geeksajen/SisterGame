@@ -75,7 +75,7 @@ describe('雪場的競速操控', () => {
     expect(low.speed).toBeGreaterThan(tall.speed + 0.5)
   })
 
-  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，空中按方向鍵不會變成特技', (jumpMode) => {
+  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，除了公園板，空中按方向鍵不會變成特技', (jumpMode) => {
     const f = new CarveRide(naeba, start, 'gs', jumpMode)
     while (f.speed < 16 || f.clearance > -8 || f.airborne) f.update(DT, idle)
     f.events = []

@@ -1,7 +1,7 @@
-import { findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
+import { BROADSIDE, findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
 import { FreeRide } from './freeride'
 import type { Nearby, Resort, Run, Start } from './resort'
-import type { CrashKind, Input, JumpMode } from './skater'
+import type { CrashKind, Input, JumpMode, Stance } from './skater'
 import { clamp, damp } from './terrain'
 
 /** 側滑超過這個角度（弧度）就算打滑 */
@@ -25,17 +25,18 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /**
  * 雪場自由滑的競速操控：雪場的規則和 FreeRide 一樣，滑行換成 carve.ts 的物理。
- * 沒有加速條和特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
+ * 沒有加速條，除了公園板也沒有特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
  * 競速練習也是以它為基礎（GateRide）。
  */
 export class CarveRide extends FreeRide implements Glide {
-  board: Board
+  board!: Board
   slip = 0
   edge = 0
   tuck = 0
   load = 0
   bite = 0
   scrub = 0
+  sweep = 0
   /** 壓著刃乾淨刻滑，以及打滑，各滑了幾秒 */
   carved = 0
   skidded = 0
@@ -43,13 +44,29 @@ export class CarveRide extends FreeRide implements Glide {
   private here: Nearby | null = null
   /** 放開左右鍵多久了 */
   private loose = 0
+  /** 是自己按跳躍跳起來的，不是被地形彈起來 */
+  private leapt = false
 
   /** lead 是站在起點往前幾公尺。 */
   constructor(resort: Resort, start: Start, board: BoardId, jumpMode: JumpMode, lead?: number) {
     super(resort, start, jumpMode, lead)
-    this.board = findBoard(board)
+    this.equip(board)
     this.boost = 0
   }
+
+  /** 換一塊板。stance 是滑單板時哪隻腳在前，雙板用不到。 */
+  equip(board: BoardId, stance: Stance = 'regular') {
+    this.board = findBoard(board)
+    this.stance = this.board.sport === 'board' ? stance : null
+    this.switched = false
+  }
+  /** 前刃在哪一邊：左腳在前時，腳尖朝右。 */
+  get toe() { return this.stance ? (this.stance === 'regular' ? 1 : -1) : 0 }
+  /** 雪板現在朝哪個方向。 */
+  get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
+  protected get pop() { return this.board.pop }
+  /** 這一跳可以做特技。 */
+  protected get playful() { return this.board.tricks && this.leapt }
 
   /** 轉彎時有多少是乾淨的刻滑 0..1。 */
   get clean() { return this.carved / Math.max(0.1, this.carved + this.skidded) }
@@ -69,7 +86,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.clearance = resort.clearance(x, z)
     this.run = this.choose(input)
     const before = resort.heightAt(x, z)
-    if (this.airborne) soar(this, this.board, dt, input.steer)
+    if (this.airborne) soar(this, this.board, dt, this.playful ? 0 : input.steer)
     else this.slide(dt, input)
     this.travelled += Math.hypot(this.x - x, this.z - z)
     this.contour(dt, input, before)
@@ -128,15 +145,23 @@ export class CarveRide extends FreeRide implements Glide {
     this.flatten()
   }
   /** 雪板放平，重新開始。 */
-  protected flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = this.loose = 0 }
+  protected flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = this.sweep = this.loose = 0 }
   /** 雪板慢慢放平，換成輕鬆的滑法。 */
   private relax(dt: number) {
-    for (const k of ['slip', 'edge', 'tuck', 'load', 'bite', 'scrub'] as const) this[k] = damp(this[k], 0, 7, dt)
+    for (const k of ['slip', 'edge', 'tuck', 'load', 'bite', 'scrub', 'sweep'] as const) this[k] = damp(this[k], 0, 7, dt)
     this.loose = 0
   }
 
   /** 只靠地形和技巧加速。 */
   protected addBoost() {}
+  protected takeOff(vy: number, input: Input) {
+    super.takeOff(vy, input)
+    this.leapt = false
+  }
+  protected tryJump(dt: number, input: Input, groundVy: number) {
+    super.tryJump(dt, input, groundVy)
+    this.leapt = this.airborne
+  }
   /** 壓刃和低姿的按鍵在空中不該變成特技，不然過一個起伏就會摔。 */
-  protected fly(dt: number, input: Input) { super.fly(dt, { ...input, steer: 0, up: false, down: false }) }
+  protected fly(dt: number, input: Input) { super.fly(dt, this.playful ? input : { ...input, steer: 0, up: false, down: false }) }
 }

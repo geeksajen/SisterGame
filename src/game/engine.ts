@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GameAudio } from './audio'
-import type { BoardId } from './carve'
+import { sportOf, type BoardId, type Sport } from './carve'
 import { CarveRide } from './carve-ride'
 import { cleanName, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
@@ -20,9 +20,9 @@ import { traceOf } from './ride-log'
 import type { Action, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { hasCarved, loadSave, raceKey, recordKey, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
+import { hasCarved, loadSave, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
-import type { Input, JumpMode } from './skater'
+import type { Input, JumpMode, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
 import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
@@ -76,10 +76,8 @@ export interface GameState {
   save: SaveData
 }
 
-/** 自由滑一趟的條件：用哪塊雪板（輕鬆操控是 null）、有多少人、和誰比。 */
-interface Terms { board: BoardId | null; crowd: CrowdLevel; rival: Challenge | null }
-/** 教學時清場，並且用輕鬆操控 */
-const LEARNING: Terms = { board: null, crowd: 'empty', rival: null }
+/** 自由滑一趟的條件：用哪塊雪板（輕鬆操控是 null）、單板時哪隻腳在前（雙板是 null）、有多少人、和誰比。 */
+interface Terms { board: BoardId | null; stance: Stance | null; crowd: CrowdLevel; rival: Challenge | null }
 
 const WASD: Record<string, Action> = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' }
 const ARROWS: Record<string, Action> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
@@ -263,7 +261,7 @@ export class Engine {
       return
     }
     this.event = findEvent(challenge.course.event)!
-    this.saveWith({ board: challenge.board! })
+    this.saveWith(takeBoard(this.state.save, challenge.board!))
     this.set({ rival: challenge })
     this.travel(this.event.resort, this.openBoards)
   }
@@ -278,7 +276,7 @@ export class Engine {
     this.saveWith({ challenge: '' })
     this.set({ challenge: null, rival: null })
     if (this.state.screen === 'menu') this.goHome()
-    else if (this.state.screen === 'boards') this.gates!.equip(this.state.save.board, this.against)
+    else if (this.state.screen === 'boards') this.equip()
   }
   clearTrouble = () => this.set({ trouble: null })
   /** 自由滑和朋友比時，直接回到起點再比一次。 */
@@ -380,7 +378,7 @@ export class Engine {
         return
       }
       this.depart(start, true, this.termsOf(invitation))
-    } else if (lesson) this.depart(resort.starts.find((s) => s.id === LESSON.start)!, true, LEARNING)
+    } else if (lesson) this.depart(resort.starts.find((s) => s.id === LESSON.start)!, true, { ...this.usualTerms, board: null, crowd: 'empty' })
     else this.depart(this.usual(resort), true)
     ready.wait(lesson)
     this.measure()
@@ -522,22 +520,24 @@ export class Engine {
   /** 平常照玩家的設定。 */
   private get usualTerms(): Terms {
     const { handling, board, crowd } = this.state.save
-    return { board: handling === 'race' ? board : null, crowd, rival: null }
+    return { board: handling === 'race' ? board : null, stance: this.stance, crowd, rival: null }
   }
+  /** 現在滑單板的話，是哪隻腳在前；滑雙板是 null。 */
+  private get stance() { return stanceOn(this.state.save.board, this.state.save.stance) }
   /** 和朋友比時，操控、雪板和有沒有人都照對方的才公平；玩家自己的設定不變。 */
   private termsOf(rival: Challenge): Terms {
-    const { crowd } = this.state.save, crowded = 'resort' in rival.course && rival.course.crowded
-    return { board: rival.board, crowd: !crowded ? 'empty' : crowd === 'empty' ? 'normal' : crowd, rival }
+    const { crowd, stance } = this.state.save, crowded = 'resort' in rival.course && rival.course.crowded
+    return { board: rival.board, stance: rival.board ? stanceOn(rival.board, stance) : this.stance, crowd: !crowded ? 'empty' : crowd === 'empty' ? 'normal' : crowd, rival }
   }
   /** fresh 代表從地圖或首頁出發，雪場裡換一批人；搭車上山接著滑則還是同一批。 */
-  private depart(start: Start, fresh: boolean, { board, crowd, rival }: Terms = this.usualTerms) {
+  private depart(start: Start, fresh: boolean, { board, stance, crowd, rival }: Terms = this.usualTerms) {
     const { jumpMode, traces, times, farthest, shadow } = this.state.save, { resort } = this.resort!
     const key = recordKey(start.id, crowd !== 'empty', board), trace = traces[key]
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const other: Rival | null = rival ? { trace: traceOf(rival.route, rival.time, resort), name: rival.name }
       : trace ? { trace, name: isBest(trace, times[key]) ? '最佳' : '上次' } : null
     // 輕鬆操控不放自己的影子，風景留給想慢慢滑的人
-    this.resort!.begin(start, board, jumpMode, crowd, fresh, other, rival ?? (board && shadow ? this.recall(key) : null))
+    this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest
     this.set({ rival })
   }
@@ -598,7 +598,7 @@ export class Engine {
     const { times, traces, farthest } = this.state.save
     const { rider } = this.resort!
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
-    const { start, crowd, log } = this.freeRide!, board = this.carver?.board.id ?? null, id = recordKey(start.id, !!crowd, board)
+    const { start, crowd, log, natural } = this.freeRide!, board = this.carver?.board.id ?? null, id = recordKey(start.id, !!crowd, board)
     const result = this.resort!.settle(times[id], this.state.rival)
     if (!result) return
     this.settleDuel(result.time)
@@ -608,7 +608,7 @@ export class Engine {
     const course = { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: !!crowd }
     this.saveWith({
       times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace },
-      ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board, course, time: result.time, missed: 0, splits: [] }, log.recorder.route),
+      ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board, stance: natural, course, time: result.time, missed: 0, splits: [] }, log.recorder.route),
     })
   }
 
@@ -652,8 +652,24 @@ export class Engine {
     this.draw()
   }
   chooseBoard = (board: BoardId) => {
-    this.saveWith({ board })
-    if (this.state.screen === 'boards') this.gates!.equip(board, this.against)
+    this.saveWith(takeBoard(this.state.save, board))
+    this.equip()
+  }
+  /** 在雙板和單板之間切換，換成那一種上次用的板。 */
+  setSport = (sport: Sport) => {
+    const { board, spare } = this.state.save
+    if (sportOf(board) !== sport) this.chooseBoard(spare)
+  }
+  /** 滑單板時哪隻腳在前。 */
+  setStance = (stance: Stance) => {
+    this.saveWith({ stance })
+    this.equip()
+  }
+  /** 看得到角色的時候，馬上換成選好的板。 */
+  private equip() {
+    const { screen, save: { board, stance } } = this.state
+    if (screen === 'boards') this.gates!.equip(board, stance, this.against)
+    else for (const { sim } of this.riders) sim.stance = this.stance
   }
   /** 從起點出發；滑到一半或滑完時呼叫就是重來一趟。 */
   launch = () => {
@@ -663,10 +679,10 @@ export class Engine {
     this.set({ screen: 'playing', gate: this.gates.snapshot(), gateResult: null })
   }
   private lineUp(go: boolean) {
-    const { board, jumpMode } = this.state.save
+    const { board, stance, jumpMode } = this.state.save
     this.stage.audio.ambience(0, 0, 0)
     this.stage.spray.clear()
-    this.gates!.lineUp(board, jumpMode, this.against, go)
+    this.gates!.lineUp(board, stance, jumpMode, this.against, go)
     this.measure()
     this.set({ gate: this.gates!.snapshot(), gateResult: null })
   }
@@ -690,10 +706,10 @@ export class Engine {
     rider.ageToasts(dt)
     const result = gates.settle()
     if (result) {
-      const { record, isBest } = result, { races, streak } = this.state.save, { event } = gates.track, board = rider.sim.board.id, key = raceKey(event.id, board), day = dayIn(event.id)
+      const { record, isBest } = result, { races, streak } = this.state.save, { event } = gates.track, { board: { id: board }, natural: stance } = rider.sim, key = raceKey(event.id, board), day = dayIn(event.id)
       this.saveWith({
         races: isBest ? { ...races, [key]: record } : races, streak: day === null ? streak : extend(streak, day, this.today),
-        ghosts: this.withGhost(key, { board, course: { event: event.id }, ...record }, rider.sim.log.recorder.route),
+        ghosts: this.withGhost(key, { board, stance, course: { event: event.id }, ...record }, rider.sim.log.recorder.route),
       })
       this.settleDuel(record.time)
     }
@@ -775,6 +791,7 @@ export class Engine {
     this.riders = this.pool.slice(0, players)
     this.pool.slice(players).forEach((r) => r.bench())
     const sims = this.race?.sims ?? [new Sim(seed, jumpMode)]
+    sims.forEach((s) => { s.stance = this.stance })
     this.riders.forEach((r, i) => r.reset(sims[i]))
     this.dress()
     this.stage.spray.clear()

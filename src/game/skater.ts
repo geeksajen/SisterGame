@@ -26,6 +26,10 @@ export interface Input {
  */
 export type JumpMode = 'instant' | 'charge'
 
+/** 單板哪隻腳在前：regular 是左腳，身體朝右；goofy 是右腳，身體朝左。 */
+export type Stance = 'regular' | 'goofy'
+const other = (stance: Stance): Stance => (stance === 'regular' ? 'goofy' : 'regular')
+
 export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building' | 'person'
 
 export type SimEvent =
@@ -72,8 +76,8 @@ const JUMP_BUFFER = 0.15
 /** 空中按住方向鍵超過這個時間才開始轉體 */
 const SPIN_DELAY = 0.16
 
-/** 轉到一半放開時，收到最近的整圈。 */
-const settle = (angle: number, dt: number) => damp(angle, Math.round(angle / (Math.PI * 2)) * Math.PI * 2, 9, dt)
+/** 轉到一半放開時，收到最近的整圈；unit 是轉多少算站得穩。 */
+const settle = (angle: number, dt: number, unit = Math.PI * 2) => damp(angle, Math.round(angle / unit) * unit, 9, dt)
 
 /** 上＝前空翻（-1），下＝後空翻（1），同時按或都沒按為 0。 */
 const flipDirection = (input: Input) => (input.up === input.down ? 0 : input.up ? -1 : 1)
@@ -82,6 +86,7 @@ export interface Landing {
   /** 轉到一半就落地 */
   clumsy: boolean
   impact: number
+  /** 轉了幾圈；單板可以是半圈 */
   spins: number
   flips: number
   /** 特技名稱，沒做特技時為空字串 */
@@ -112,6 +117,10 @@ export abstract class Skater {
   invulnerable = 0
   time = 0
   tricks = 0
+  /** 單板現在哪隻腳在前；雙板是 null */
+  stance: Stance | null = null
+  /** 單板倒著滑：空中轉了半圈，換成不習慣的那隻腳在前 */
+  switched = false
 
   /** 衝出跳台後還有多久可以補按加成 */
   protected coyote = 0
@@ -132,6 +141,21 @@ export abstract class Skater {
   protected abstract step(dt: number, input: Input): void
 
   protected addBoost(v: number) { this.boost = clamp(this.boost + v, 0, 1) }
+
+  /** 跳多高的倍率，競速操控依雪板決定。 */
+  protected get pop() { return 1 }
+
+  /** 換另一隻腳在前。 */
+  private turnRound() {
+    this.stance = this.stance && other(this.stance)
+    this.switched = !this.switched
+  }
+  /** 習慣哪隻腳在前；雙板是 null。 */
+  get natural() { return this.switched && this.stance ? other(this.stance) : this.stance }
+  /** 重新站好，習慣的那隻腳在前。 */
+  protected faceForward() { if (this.switched) this.turnRound() }
+  /** 轉多少算站得穩：雙板要整圈，單板頭尾都能往前滑，半圈就可以。 */
+  private get unit() { return this.stance ? Math.PI : Math.PI * 2 }
 
   /** 空中按住方向鍵轉體時，不該同時改變前進方向。 */
   protected get spinning() { return this.spinHold > SPIN_DELAY }
@@ -156,14 +180,14 @@ export abstract class Skater {
       this.charge = 0
       if (this.jumpBuffer <= 0) return
       this.jumpBuffer = 0
-      this.takeOff(groundVy + JUMP_SPEED, input)
+      this.takeOff(groundVy + JUMP_SPEED * this.pop, input)
       this.jumpHold = JUMP_HOLD_TIME
       this.events.push({ type: 'jump', power: 0.5 })
     } else if (input.jump) {
       this.charge = Math.min(1, this.charge + dt / 0.5)
     } else if (this.jumpHeld && this.charge > 0) {
       const power = this.charge
-      this.takeOff(groundVy + lerp(6.8, 11.5, power), input)
+      this.takeOff(groundVy + lerp(6.8, 11.5, power) * this.pop, input)
       this.events.push({ type: 'jump', power })
     }
   }
@@ -207,9 +231,9 @@ export abstract class Skater {
     this.vy -= gravity * dt
     this.y += this.vy * dt
 
-    // 按住就轉，放開會自動收到最近的整圈
+    // 按住就轉，放開會自動收到最近的整圈；單板收到最近的半圈
     const trick = this.trickInput(dt, input)
-    this.spin = trick.spin ? this.spin + trick.spin * SPIN_RATE * dt : settle(this.spin, dt)
+    this.spin = trick.spin ? this.spin + trick.spin * SPIN_RATE * dt : settle(this.spin, dt, this.unit)
     this.flip = trick.flip ? this.flip + trick.flip * SPIN_RATE * 0.92 * dt : settle(this.flip, dt)
   }
 
@@ -217,25 +241,29 @@ export abstract class Skater {
   protected fall(dt: number, ground: number) {
     this.vy -= GRAVITY * dt
     this.y += this.vy * dt
-    this.spin = settle(this.spin, dt)
+    this.spin = settle(this.spin, dt, this.unit)
     this.flip = settle(this.flip, dt)
     if (this.y > ground) return false
     this.airborne = false
+    if (this.halves % 2) this.turnRound()
     this.vy = this.spin = this.flip = 0
     return true
   }
 
+  /** 已經轉了幾個半圈；雙板一定是偶數。 */
+  private get halves() { return Math.abs(Math.round(this.spin / this.unit)) * (this.stance ? 1 : 2) }
+
   /** 碰到雪面，結束騰空並評斷這次特技。 */
   protected touchDown(): Landing {
-    const turns = (a: number) => Math.round(a / (Math.PI * 2))
-    const off = (a: number) => Math.abs(a - turns(a) * Math.PI * 2)
-    const spins = Math.abs(turns(this.spin))
-    const flips = Math.abs(turns(this.flip))
+    const off = (a: number, unit = Math.PI * 2) => Math.abs(a - Math.round(a / unit) * unit)
+    const { halves } = this, spins = halves / 2
+    const flips = Math.abs(Math.round(this.flip / (Math.PI * 2)))
     const names = []
     if (flips) names.push((flips > 1 ? '雙' : '') + (this.flip < 0 ? '前空翻' : '後空翻'))
     if (spins) names.push(`轉體 ${spins * 360}`)
-    // 短跳時只是輕碰方向鍵不該受罰，所以只有真的轉到一半才算摔
-    const clumsy = off(this.spin) > 1.75 || off(this.flip) > 1.35
+    // 短跳時只是輕碰方向鍵不該受罰，所以只有真的轉到一半才算摔；單板則是整塊板橫著落地才會
+    const clumsy = off(this.spin, this.unit) > (this.stance ? 1.25 : 1.75) || off(this.flip) > 1.35
+    if (halves % 2 && !clumsy) this.turnRound()
     this.airborne = false
     this.vy = 0
     this.spin = this.flip = 0

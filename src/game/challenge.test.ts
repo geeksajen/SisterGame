@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BitReader, BitWriter } from './bits'
-import { BOARDS } from './carve'
+import { BOARDS, boardsOf } from './carve'
 import { idle, open, ride } from './carve-bot'
 import { cleanName, findChallenge, LINK, markOf, outcome, pending, readChallenge, resortOf, SOMEONE, startOf, weakest, writeChallenge, type Challenge } from './challenge'
 import { EDITION } from './daily'
@@ -26,7 +26,7 @@ const [event] = EVENTS, track = layTrack(loadResort(event.resort), event)
 const { ride: done } = race(track, 'gs', NOVICE)
 const splits = done.splits.map(hundredths)
 const sample: Challenge = {
-  name: '小美', outfit: 'mint', board: 'gs', course: { event: event.id }, time: splits.at(-1)!, missed: done.missed, splits, route: again(done.log.recorder.route!),
+  name: '小美', outfit: 'mint', board: 'gs', stance: null, course: { event: event.id }, time: splits.at(-1)!, missed: done.missed, splits, route: again(done.log.recorder.route!),
 }
 const code = writeChallenge(sample)
 
@@ -148,7 +148,7 @@ describe('挑戰', () => {
     ride(carving, 200)
     for (const [f, board, crowded] of [[easy, null, true], [carving, 'sl', false]] as const) {
       const challenge: Challenge = {
-        name: '爸爸', outfit: 'bear', board, course: { resort: 'naeba', start: markOf(start.id), crowded },
+        name: '爸爸', outfit: 'bear', board, stance: null, course: { resort: 'naeba', start: markOf(start.id), crowded },
         time: hundredths(f.finishTime!), missed: 0, splits: [], route: again(f.log.recorder.route!),
       }
       const text = writeChallenge(challenge)
@@ -156,6 +156,28 @@ describe('挑戰', () => {
       expect(text.length).toBeLessThan(1900)
     }
     expect(Math.max(...easy.log.recorder.route!.lift)).toBeGreaterThan(0.8)
+  })
+
+  it('單板會寫哪塊板、哪隻腳在前；輕鬆操控也看得出是單板', () => {
+    const easy: Challenge = { ...sample, board: null, missed: 0, splits: [], time: hundredths(done.finishTime!), course: { resort: 'nekoma', start: 1, crowded: false } }
+    for (const stance of ['regular', 'goofy'] as const) {
+      for (const run of [{ ...easy, stance }, ...boardsOf('board').map((b) => ({ ...sample, board: b.id, stance }))]) expect(readChallenge(writeChallenge(run))).toEqual(run)
+    }
+    // 板和站法對不起來就不收
+    expect(readChallenge(writeChallenge({ ...sample, stance: 'goofy' }))).toBe('broken')
+    expect(readChallenge(writeChallenge({ ...sample, board: 'hh' }))).toBe('broken')
+  })
+
+  it('加上單板以前做的挑戰和影子還讀得出來', () => {
+    const still = [0, 0, 0, 0, 0, 0]
+    expect(readChallenge('BFMDFm4JChuWwj-e-jgAr4CCi4K8QDQAAF_QAEAACfzgAAAAAAYn6a')).toEqual({
+      name: '小美', outfit: 'mint', board: 'gs', stance: null, course: { event: 'naeba-gs' }, time: 7.02, missed: 1, splits: [2.4, 7.02],
+      route: { gap: 0.4, x: [0, 1.5, 3, 4.5, 6, 7.5], z: [0, -6, -12, -18, -24, -30], lift: still },
+    })
+    expect(readChallenge('BtFvqp-AAHoxgAAaQAACAaAAAv_AAEAAB_0AAAARzEov22Ja')).toEqual({
+      name: SOMEONE, outfit: 'courier', board: null, stance: null, course: { resort: 'naeba', start: 43679, crowded: true }, time: 2.1, missed: 0, splits: [],
+      route: { gap: 0.4, x: [0, 2, 4, 6, 8, 10], z: [0, 3, 6, 9, 12, 15], lift: [0, 0, 1.2, 0.8, 0, 0] },
+    })
   })
 
   it('少一個字、錯一個字都看得出來，不會讓遊戲出錯', () => {
@@ -176,7 +198,7 @@ describe('挑戰', () => {
   })
 
   it('新版遊戲做的、或賽道已經拿掉的，會分開說明', () => {
-    expect(readChallenge('C' + code.slice(1))).toBe('newer')
+    expect(readChallenge('D' + code.slice(1))).toBe('newer')
     expect(readChallenge(writeChallenge({ ...sample, course: { event: 'moon-gs' } }))).toBe('gone')
     expect(readChallenge(writeChallenge({ ...sample, board: 'tray' as 'gs' }))).toBe('gone')
     // 造型不認得沒關係，換成預設的

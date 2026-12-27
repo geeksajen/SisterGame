@@ -1,11 +1,12 @@
 import { BitReader, BitWriter } from './bits'
-import { BOARDS, type BoardId } from './carve'
+import { BOARDS, sportOf, type BoardId } from './carve'
 import { dailyEvent, dayIn, EDITION } from './daily'
 import { EVENTS, findEvent, MISS_PENALTY } from './gates'
 import { readRoute, writeRoute, type Route } from './ghost'
 import { findOutfit, OUTFITS } from './outfits'
 import type { Resort } from './resort'
 import { RESORTS, type ResortId } from './resorts'
+import type { Stance } from './skater'
 
 /**
  * 挑戰：把一趟的成績和路線寫成一串字，放進網址就能傳給朋友，不用架伺服器。
@@ -21,6 +22,8 @@ export interface Challenge {
   outfit: string
   /** 用哪塊雪板；雪場的輕鬆操控是 null */
   board: BoardId | null
+  /** 滑單板時哪隻腳在前；雙板是 null */
+  stance: Stance | null
   course: Course
   /** 成績（秒），算到百分之一秒，包含漏門加的時間 */
   time: number
@@ -30,8 +33,8 @@ export interface Challenge {
   route: Route
 }
 
-/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新 */
-const VERSION = 1
+/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新。2：加上單板 */
+const VERSION = 2
 /** 名字最多幾個字 */
 export const NAME_LENGTH = 12
 /** 沒有留名字的人 */
@@ -42,6 +45,8 @@ export const LINK = '#c='
 const EVENT = 0, DAILY = 1, RIDE = 2
 const MARK = 16
 const CHECK = 18
+/** 腳下踩什麼，依序是雙板、左腳在前的單板、右腳在前的單板 */
+const STANCES: (Stance | null)[] = [null, 'regular', 'goofy']
 /** 最後固定加一個英文字母。有些聊天軟體會把網址結尾的符號切掉 */
 const TAIL = 'a'
 
@@ -57,7 +62,7 @@ export const cleanName = (text: string) => [...text.normalize('NFC').replace(/\p
 
 const hundredths = (t: number) => Math.round(t * 100)
 
-export function writeChallenge({ name, outfit, board, course, time, missed, splits, route }: Challenge) {
+export function writeChallenge({ name, outfit, board, stance, course, time, missed, splits, route }: Challenge) {
   const to = new BitWriter()
   to.raw(VERSION, 6)
   if ('event' in course) {
@@ -78,6 +83,7 @@ export function writeChallenge({ name, outfit, board, course, time, missed, spli
     to.raw(course.crowded ? 1 : 0, 1)
   }
   to.raw(board ? markOf(board) : 0, MARK)
+  to.raw(STANCES.indexOf(stance), 2)
   to.raw(markOf(outfit), MARK)
   const letters = new TextEncoder().encode(cleanName(name))
   to.raw(letters.length, 6)
@@ -102,8 +108,8 @@ const known = <T extends { id: string }>(list: readonly T[], mark: number) => li
 /** 讀一段挑戰碼，後面多了別的字也沒關係。 */
 export function readChallenge(code: string): Challenge | Trouble {
   try {
-    const from = new BitReader(code)
-    if (from.raw(6) > VERSION) return 'newer'
+    const from = new BitReader(code), version = from.raw(6)
+    if (version > VERSION) return 'newer'
     const kind = from.raw(2)
     let course: Course | null
     if (kind === EVENT) {
@@ -117,7 +123,10 @@ export function readChallenge(code: string): Challenge | Trouble {
       const resort = known(RESORTS, from.raw(MARK)), start = from.raw(MARK), crowded = from.raw(1) === 1
       course = resort ? { resort: resort.id, start, crowded } : null
     } else return 'broken'
-    const boardMark = from.raw(MARK), board = known(BOARDS, boardMark)?.id ?? null, outfit = known(OUTFITS, from.raw(MARK))
+    const boardMark = from.raw(MARK), board = known(BOARDS, boardMark)?.id ?? null
+    // 最早的寫法還沒有單板
+    const stance = version < 2 ? null : STANCES[from.raw(2)]
+    const outfit = known(OUTFITS, from.raw(MARK))
     const letters = Uint8Array.from({ length: from.raw(6) }, () => from.raw(8))
     const total = from.raw(20), missed = from.raw(7)
     let lap = 0, at = 0
@@ -127,12 +136,13 @@ export function readChallenge(code: string): Challenge | Trouble {
     if (check !== markOf(code.slice(0, length), CHECK)) return 'broken'
     if (!course || (boardMark && !board)) return 'gone'
 
+    if (stance === undefined || (board && (sportOf(board) === 'board') !== !!stance)) return 'broken'
     const gates = 'event' in course, time = total / 100, slid = time - missed * MISS_PENALTY, recorded = (route.x.length - 1) * route.gap
     if (gates !== splits.length > 1 || (gates && !board) || missed > Math.max(0, splits.length - 1)) return 'broken'
     if (splits.some((t, i) => t <= (splits[i - 1] ?? 0)) || (gates && splits.at(-1) !== time)) return 'broken'
     // 路線要和成績一樣長，影子才會準時抵達
     if (slid <= 0 || recorded > slid + 0.1 || recorded < slid - route.gap - 0.1) return 'broken'
-    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, outfit: (outfit ?? findOutfit('')).id, board, course, time, missed, splits, route }
+    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, outfit: (outfit ?? findOutfit('')).id, board, stance, course, time, missed, splits, route }
   } catch (error) {
     if (error instanceof RangeError) return 'broken'
     throw error

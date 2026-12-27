@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
-import { BOARDS, findBoard } from '../game/carve'
+import { boardsOf, findBoard, sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { recordKey, type SaveData } from '../game/save'
 import { LIFT_COLORS } from '../game/view/mountain'
@@ -98,7 +98,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
         {race && (
           <fieldset className="players sky named" data-name="雪板">
             <legend>雪板</legend>
-            {BOARDS.map((b) => (
+            {boardsOf(sportOf(save.board)).map((b) => (
               <label key={b.id}><input type="radio" name="board" checked={save.board === b.id} onChange={() => engine.chooseBoard(b.id)} />{b.name}</label>
             ))}
           </fieldset>

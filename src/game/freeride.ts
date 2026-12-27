@@ -119,6 +119,7 @@ export class FreeRide extends Skater {
     this.log?.land(0, false)
     this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
+    this.faceForward()
     this.graze = this.hint = null
   }
 
@@ -140,6 +141,7 @@ export class FreeRide extends Skater {
     this.leaving = true
     this.indoors = this.airborne = this.boosting = this.braking = false
     this.speed = this.steer = this.spin = this.flip = this.vy = this.slideVy = this.slow = this.charge = 0
+    this.faceForward()
     this.events = []
   }
 
@@ -428,6 +430,7 @@ export class FreeRide extends Skater {
     this.crash = 0
     this.y = ground
     this.spin = this.flip = this.steer = this.slideVy = 0
+    this.faceForward()
     // 爬起來時面向該去的方向，不會對著同一棵樹
     this.heading = this.guide(this.follow(false)).heading
     this.speed = 7

@@ -122,6 +122,7 @@ export class Sim extends Skater {
     this.x = this.course.lane(this.z)
     this.y = groundHeight(this.x, this.z)
     this.heading = this.steer = 0
+    this.faceForward()
     this.speed = 12
     this.invulnerable = 2.4
     this.events.push({ type: 'recover' })
@@ -173,6 +174,7 @@ export class Sim extends Skater {
       this.y = ground
       this.airborne = false
       this.spin = this.flip = this.heading = this.steer = this.charge = 0
+      this.faceForward()
       this.speed = 9
       this.invulnerable = 1.8
       this.events.push({ type: 'recover' })

@@ -1,10 +1,10 @@
-import { BOARDS, type BoardId } from './carve'
+import { BOARDS, sportOf, type BoardId } from './carve'
 import { cleanName } from './challenge'
 import type { CrowdLevel } from './crowd'
 import type { Streak } from './daily'
 import { OUTFITS } from './outfits'
 import { RESORTS, type ResortId } from './resorts'
-import type { JumpMode } from './skater'
+import type { JumpMode, Stance } from './skater'
 import { THEMES, type ThemeId } from './themes'
 
 /** solo：雪崩山路一人玩；duo：兩人比賽；resort：真實雪場自由滑；gates：競速練習。 */
@@ -55,8 +55,12 @@ export interface SaveData {
   /** 雪場裡有多少其他人 */
   crowd: CrowdLevel
   handling: Handling
-  /** 上次用的雪板，競速練習和雪場的競速操控共用 */
+  /** 上次用的雪板，競速練習和雪場的競速操控共用。滑雙板還是單板也看它，輕鬆操控也一樣 */
   board: BoardId
+  /** 另一種運動上次用的板，在雙板和單板之間切換時換回來 */
+  spare: BoardId
+  /** 滑單板時習慣哪隻腳在前 */
+  stance: Stance
   /** 競速練習的最佳成績，用 raceKey 取得 */
   races: Record<string, RaceRecord>
   /** 每日賽道連續滑了幾天 */
@@ -80,11 +84,16 @@ export const raceKey = (event: string, board: BoardId) => `${event}+${board}`
 export const hasCarved = ({ times, races }: SaveData, board: BoardId | null = null) =>
   [...Object.keys(races), ...Object.keys(times)].some((key) => BOARDS.some((b) => (!board || b.id === board) && key.endsWith(`+${b.id}`)))
 
+/** 換成這塊板。換到另一種運動時，把原本那塊留著，下次換回來還是它。 */
+export const takeBoard = ({ board, spare }: Pick<SaveData, 'board' | 'spare'>, next: BoardId) => ({ board: next, spare: sportOf(next) === sportOf(board) ? spare : board })
+/** 用這塊板時哪隻腳在前；雙板是 null。 */
+export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (sportOf(board) === 'board' ? stance : null)
+
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-  handling: 'easy', board: 'gs', races: {}, streak: { day: 0, count: 0 }, shadow: true, ghosts: {}, name: '', challenge: '',
+  handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, ghosts: {}, name: '', challenge: '',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -122,6 +131,7 @@ export function parseSave(raw: string | null): SaveData {
   const ghosts = Object.entries(data.ghosts && typeof data.ghosts === 'object' ? data.ghosts : {}).filter(([, code]) => isCode(code))
   // 加入教學以前就玩過的人，不用再從頭教
   const played = count(data.best) + count(data.coins) + times.length + races.length > 0 || owned.length > 1
+  const board = BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board
   return {
     best: count(data.best),
     bestDistance: count(data.bestDistance),
@@ -142,7 +152,10 @@ export function parseSave(raw: string | null): SaveData {
     hud: data.hud === 'simple' ? 'simple' : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
     handling: data.handling === 'race' ? 'race' : DEFAULTS.handling,
-    board: BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board,
+    board,
+    // 一定是另一種運動的板
+    spare: BOARDS.find((b) => b.id === data.spare && b.sport !== sportOf(board))?.id ?? (sportOf(board) === 'ski' ? DEFAULTS.spare : DEFAULTS.board),
+    stance: data.stance === 'goofy' ? 'goofy' : DEFAULTS.stance,
     races: Object.fromEntries(races),
     streak: { day: count(data.streak?.day), count: count(data.streak?.count) },
     shadow: data.shadow !== false,

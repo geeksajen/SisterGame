@@ -31,7 +31,7 @@ export function careful(f: CarveRide): Input {
   let best = KEYS[0], low = Infinity
   for (const keys of KEYS) {
     if (keys.down && f.speed < 7) continue
-    const me: Glide = { x: f.x, z: f.z, speed: f.speed, heading: f.heading, slip: f.slip, edge: f.edge, tuck: f.tuck, load: 0, bite: 0, scrub: 0 }
+    const me: Glide = { x: f.x, z: f.z, speed: f.speed, heading: f.heading, slip: f.slip, edge: f.edge, tuck: f.tuck, load: 0, bite: 0, scrub: 0, sweep: f.sweep, toe: f.toe }
     let bad = (keys.down ? 1.5 : 0) + (keys.steer ? 0.3 : 0), out = Math.max(0, f.clearance)
     for (let i = 1; i <= STEPS && bad < low; i++) {
       const t = i * THINK

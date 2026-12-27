@@ -1,4 +1,4 @@
-import { BOARDS, carveLimit, findBoard, type BoardId } from '../game/carve'
+import { boardsOf, carveLimit, findBoard, sportOf, type BoardId } from '../game/carve'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import type { Engine } from '../game/engine'
@@ -15,6 +15,12 @@ const ABOUT: Record<BoardId, string> = {
   sl: '最短、轉得最快，小彎很俐落。速度一快就抓不住雪。',
   gs: '轉彎和速度最平衡，沒把握就先選這塊。',
   dh: '最長、最穩，直線最快。轉得慢，要提早壓刃。',
+  psl: '硬鞋的競速板，換刃最快，密密的旗門就選這塊。',
+  pgs: '最長、最穩的單板，速度快也抓得牢。換刃慢，要提早壓。',
+  hh: '板頭是方的，刃最長，能把彎刻得又深又圓。後刃比較弱，換刃也慢。',
+  all: '什麼地形都滑得順，沒把握就先選這塊。',
+  park: '最短、最靈活，跳得最高。速度一快就抓不住雪。',
+  pow: '板頭又寬又翹，在滑道外的鬆雪上浮得起來。壓過的雪道上比較鈍。',
 }
 /** 每種項目的旗門怎麼擺 */
 const SETTING: Record<Discipline, string> = {
@@ -59,7 +65,7 @@ export function Boards({ engine, save, rival }: { engine: Engine; save: SaveData
         </p>
         <fieldset className="skis">
           <legend>雪板</legend>
-          {BOARDS.map((b) => {
+          {boardsOf(sportOf(save.board)).map((b) => {
             const best = save.races[raceKey(event.id, b.id)]
             return (
               <label key={b.id}>

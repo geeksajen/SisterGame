@@ -12,7 +12,7 @@ import type { Level, Resort, Start } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
 import type { Rider, Stage } from './rider'
-import type { JumpMode } from './skater'
+import type { JumpMode, Stance } from './skater'
 import { clamp } from './terrain'
 import { lookOf, nightOf, type ThemeId } from './themes'
 import type { Atmosphere } from './view/atmosphere'
@@ -153,12 +153,13 @@ export class ResortMode {
     this.stage.ghost.begin(null)
   }
 
-  /** board 是競速操控用的雪板，輕鬆操控則是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
-  begin(start: Start, board: BoardId | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
+  /** board 是競速操控用的雪板，輕鬆操控則是 null。stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
+  begin(start: Start, board: BoardId | null, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.ascent = this.lobby = this.lesson = this.lastResult = null
     const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
+    sim.stance = stance
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
     this.crowd?.clear(sim.x, sim.z)

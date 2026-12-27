@@ -5,7 +5,7 @@ import { manner, margin, messageFor, placeOf, squares } from './invite'
 
 const line = Array.from({ length: 51 }, (_, i) => i)
 const race: Challenge = {
-  name: '小美', outfit: 'courier', board: 'gs', course: { event: EVENTS[0].id }, time: 15, missed: 1, splits: [2, 9, 15],
+  name: '小美', outfit: 'courier', board: 'gs', stance: null, course: { event: EVENTS[0].id }, time: 15, missed: 1, splits: [2, 9, 15],
   route: { gap: 0.2, x: line.map((v) => Math.round(Math.sin(v / 3) * 80) / 10 + 0), z: line.map((v) => v * -2 + 0), lift: line.map(() => 0) },
 }
 const ride: Challenge = { ...race, board: null, course: { resort: 'nekoma', start: 77, crowded: true }, time: 10, missed: 0, splits: [] }

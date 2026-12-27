@@ -1,4 +1,4 @@
-import { findBoard, type BoardId } from './carve'
+import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
 import { MISS_PENALTY, relative, through, type Spot, type Track } from './gates'
 import type { Input, JumpMode } from './skater'
@@ -48,8 +48,6 @@ export class GateRide extends CarveRide {
     this.speed = 0
   }
 
-  /** 站在起點時換一塊雪板。 */
-  equip(board: BoardId) { this.board = findBoard(board) }
   /** 開始倒數。 */
   go() {
     this.waiting = false
@@ -100,7 +98,8 @@ export class GateRide extends CarveRide {
       if (!gate) {
         this.finishTime = at
         this.splits.push(this.total)
-        this.stopping = Math.max(STOP, this.speed / STOP_WITHIN) * (this.edge < 0 ? -1 : 1)
+        // 單板用後刃停，身體剛好面向山下
+        this.stopping = Math.max(STOP, this.speed / STOP_WITHIN) * (-this.toe || (this.edge < 0 ? -1 : 1))
         this.charge = 0
         this.invulnerable = Infinity
         this.hint = null
@@ -127,6 +126,8 @@ export class GateRide extends CarveRide {
   }
   /** 比賽不踏步，慢下來就是慢了。 */
   protected push() {}
+  /** 也不做特技。 */
+  protected get playful() { return false }
 
   /** 雪板橫過來刮雪，人照原本的方向滑到停。 */
   private pullUp(dt: number) {
@@ -134,6 +135,7 @@ export class GateRide extends CarveRide {
     this.slip = damp(this.slip, side * ACROSS, 7, dt)
     this.edge = damp(this.edge, side * 0.6, 7, dt)
     this.tuck = damp(this.tuck, 0, 7, dt)
+    this.sweep = damp(this.sweep, 0, 7, dt)
     this.scrub = Math.abs(this.stopping * Math.sin(this.slip))
     this.speed = Math.max(0, this.speed - this.scrub * dt)
     this.load = 0

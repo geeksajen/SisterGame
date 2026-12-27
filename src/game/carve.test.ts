@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { BOARDS, carveLimit, findBoard, glide, sharpest, soar, type Board, type Glide } from './carve'
+import { BOARDS, boardsOf, carveLimit, findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
 
 const DT = 1 / 90
 const nothing = { steer: 0, up: false, down: false }
 type Keys = Partial<typeof nothing>
 /** 面向正下坡時的雪面；grade 是每往前一公尺降低多少，deep 是鬆雪有多深 */
 const slope = (grade: number, deep = 0) => ({ east: 0, south: grade, deep })
-const fresh = (speed: number): Glide => ({ x: 0, z: 0, speed, heading: 0, slip: 0, edge: 0, tuck: 0, load: 0, bite: 0, scrub: 0 })
+/** toe 是單板的前刃在哪一邊；雙板是 0 */
+const standing = (speed: number, toe = 0): Glide => ({ x: 0, z: 0, speed, heading: 0, slip: 0, edge: 0, tuck: 0, load: 0, bite: 0, scrub: 0, sweep: 0, toe })
 /** 按住同一組按鍵滑 seconds 秒；most 記下雪板最橫的時候橫了多少。 */
 function hold(s: Glide, b: Board, seconds: number, keys: Keys = {}, ground = slope(0)) {
   let most = 0
@@ -19,7 +20,7 @@ function hold(s: Glide, b: Board, seconds: number, keys: Keys = {}, ground = slo
 
 describe.each(BOARDS)('$name', (b) => {
   /** 高速：刃一直壓著一定會超過抓地極限 */
-  const fast = carveLimit(b)
+  const fast = carveLimit(b), toe = b.sport === 'board' ? 1 : 0, fresh = (speed: number) => standing(speed, toe)
 
   it('左右按愈久，刃壓得愈深，轉得愈急', () => {
     const s = fresh(10), turned = [0, 0, 0].map(() => {
@@ -61,7 +62,8 @@ describe.each(BOARDS)('$name', (b) => {
     const after = (keys: Keys, deep = 0) => hold(fresh(15), b, 1.2, keys, slope(0.35, deep)).speed
     expect(after({})).toBeGreaterThan(16)
     expect(after({ down: true })).toBeLessThan(9)
-    expect(after({}, 1)).toBeLessThan(after({}) - 1.5)
+    // 浮得起來的板，在鬆雪裡也不會慢太多
+    expect(after({}, 1)).toBeLessThan(after({}) - (b.float === 1 ? 0.5 : 1.5))
   })
 
   it('煞車加左右是甩尾：雪板轉得比刻滑快', () => {
@@ -69,8 +71,8 @@ describe.each(BOARDS)('$name', (b) => {
     expect(ski({ steer: 1, down: true })).toBeGreaterThan(ski({ steer: 1 }))
   })
 
-  it('往左和往右完全對稱', () => {
-    const left = hold(fresh(20), b, 1.3, { steer: -1 }, slope(0.3)), right = hold(fresh(20), b, 1.3, { steer: 1 }, slope(0.3))
+  it('往左和往右完全對稱；單板是左腳在前往左，和右腳在前往右一樣', () => {
+    const left = hold(standing(20, toe), b, 1.3, { steer: -1 }, slope(0.3)), right = hold(standing(20, -toe), b, 1.3, { steer: 1 }, slope(0.3))
     expect(left.heading).toBeCloseTo(-right.heading, 10)
     expect(left.x).toBeCloseTo(-right.x, 8)
     expect(left.speed).toBeCloseTo(right.speed, 10)
@@ -85,8 +87,8 @@ describe.each(BOARDS)('$name', (b) => {
   })
 })
 
-describe('三塊雪板各有擅長', () => {
-  const [sl, gs, dh] = (['sl', 'gs', 'dh'] as const).map(findBoard)
+describe('三塊雙板各有擅長', () => {
+  const [sl, gs, dh] = (['sl', 'gs', 'dh'] as const).map(findBoard), fresh = (speed: number) => standing(speed)
   it('短的小彎轉得最急，長的高速時抓得最牢', () => {
     const slow = [sl, gs, dh].map((b) => sharpest(b, 8)), quick = [sl, gs, dh].map((b) => sharpest(b, 32))
     expect(slow[0]).toBeGreaterThan(slow[1] * 1.5)
@@ -97,5 +99,65 @@ describe('三塊雪板各有擅長', () => {
   it('愈長的直線愈快，在鬆雪上也愈不會陷下去', () => {
     const straight = [sl, gs, dh].map((b) => hold(fresh(15), b, 6, {}, slope(0.35)).speed), powder = [sl, gs, dh].map((b) => hold(fresh(15), b, 2, {}, slope(0.3, 1)).speed)
     for (const speeds of [straight, powder]) expect(speeds).toEqual([...speeds].sort((a, c) => a - c))
+  })
+})
+
+describe('單板和雙板不同的地方', () => {
+  const boards = boardsOf('board')
+  it.each(boards)('$name：後刃抓得比前刃少，同樣的速度轉得比較開', (b) => {
+    const speed = carveLimit(b) * 1.1, toeside = hold(standing(speed, 1), b, 0.8, { steer: 1 }), heelside = hold(standing(speed, 1), b, 0.8, { steer: -1 })
+    expect(-heelside.heading).toBeGreaterThan(toeside.heading * 0.8)
+    expect(-heelside.heading).toBeLessThan(toeside.heading * 0.995)
+    // 右腳在前的人，前刃在左邊
+    expect(hold(standing(speed, -1), b, 0.8, { steer: -1 }).heading).toBeCloseTo(-toeside.heading, 10)
+  })
+
+  it.each(boards)('$name：煞車是整塊板橫過來，人照原本的方向滑，放開馬上轉回去接著刻', (b) => {
+    const s = standing(20, 1)
+    hold(s, b, 0.6, { down: true }, slope(0.3))
+    expect(s.sweep).toBe(1)
+    expect(s.speed).toBeLessThan(17)
+    expect(Math.abs(s.heading) + Math.abs(s.x)).toBeLessThan(0.01)
+    hold(s, b, 0.2, {}, slope(0.3))
+    expect(s.sweep).toBe(0)
+    // 不管接著往哪邊轉，都不會因為剛煞車就打滑
+    for (const steer of [1, -1]) {
+      const next = hold({ ...s, speed: carveLimit(b) * 0.8 }, b, 0.3, { steer }, slope(0.3))
+      expect(next.heading * steer).toBeGreaterThan(0.02)
+      expect(next.most).toBeLessThan(0.05)
+    }
+  })
+
+  it('沒有雪杖，平路上滑得比雙板慢，但是不會停住', () => {
+    const flat = (id: BoardId, toe: number) => hold(standing(6, toe), findBoard(id), 20).speed
+    expect(flat('all', 1)).toBeLessThan(flat('gs', 0) - 0.5)
+    expect(flat('all', 1)).toBeGreaterThan(6)
+  })
+})
+
+describe('六塊單板各有擅長', () => {
+  const [psl, pgs, hh, all, park, pow] = (['psl', 'pgs', 'hh', 'all', 'park', 'pow'] as const).map(findBoard)
+  const best = (score: (b: Board) => number) => [...boardsOf('board')].sort((a, b) => score(b) - score(a))[0].id
+  it('競速板抓得牢：平行迴轉板換刃最快，平行大迴轉板高速時轉得最急、直線也最快', () => {
+    expect(best((b) => b.quick)).toBe(psl.id)
+    expect(best((b) => sharpest(b, 28))).toBe(pgs.id)
+    expect(best((b) => hold(standing(15, 1), b, 6, {}, slope(0.35)).speed)).toBe(pgs.id)
+    expect(sharpest(hh, 20)).toBeGreaterThan(sharpest(all, 20) * 1.3)
+  })
+  it('公園板最靈活、跳得最高，也只有它能在空中做特技', () => {
+    expect(best((b) => b.pivot)).toBe(park.id)
+    expect(best((b) => b.pop)).toBe(park.id)
+    expect(boardsOf('board').filter((b) => b.tricks)).toEqual([park])
+  })
+  it('粉雪板在滑道外的鬆雪上最快，也抓得最牢；在壓過的雪道上反而不突出', () => {
+    const deep = slope(0.3, 1)
+    expect(best((b) => hold(standing(15, 1), b, 3, {}, deep).speed)).toBe(pow.id)
+    // 一直按著轉彎，雪面最多能把人往彎內推多大力
+    const firmest = (ground: ReturnType<typeof slope>) => best((b) => {
+      const s = standing(16, 1)
+      return Math.max(...Array.from({ length: 90 }, () => { glide(s, b, DT, { ...nothing, steer: 1 }, 0, ground); return s.bite }))
+    })
+    expect(firmest(deep)).toBe(pow.id)
+    expect(firmest(slope(0.3))).toBe(psl.id)
   })
 })

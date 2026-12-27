@@ -7,7 +7,7 @@ import { layTrack, type RaceEvent, type Track } from './gates'
 import type { ResortMode } from './resort-mode'
 import type { Stage } from './rider'
 import type { RaceRecord } from './save'
-import type { JumpMode } from './skater'
+import type { JumpMode, Stance } from './skater'
 import { lookOf, nightOf } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
@@ -61,8 +61,9 @@ export class GateMode {
   }
 
   /** 站上起點。go 為 true 就直接倒數，否則先等玩家選雪板。 */
-  lineUp(board: BoardId, jumpMode: JumpMode, against: Against, go: boolean) {
+  lineUp(board: BoardId, stance: Stance, jumpMode: JumpMode, against: Against, go: boolean) {
     const ride = new GateRide(this.track, board, jumpMode)
+    ride.equip(board, stance)
     this.lastResult = null
     this.rest = 0
     this.cut++
@@ -72,8 +73,8 @@ export class GateMode {
     if (go) ride.go()
   }
   /** 還站在起點時換一塊雪板，或換一個對手。 */
-  equip(board: BoardId, against: Against) {
-    this.rider.sim.equip(board)
+  equip(board: BoardId, stance: Stance, against: Against) {
+    this.rider.sim.equip(board, stance)
     this.face(against)
   }
   private face(against: Against) {

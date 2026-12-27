@@ -1,6 +1,6 @@
-import { findBoard, glide, gripAt, tightest, type BoardId, type Glide } from './carve'
+import { findBoard, glide, gripAt, tightest, type Board, type BoardId, type Glide, type Sport } from './carve'
 import { GateRide } from './gate-ride'
-import { centreOf, GATE_WIDTH, type Track } from './gates'
+import { centreOf, GATE_WIDTH, type Discipline, type Track } from './gates'
 import type { Input, JumpMode, SimEvent } from './skater'
 import { clamp } from './terrain'
 
@@ -24,6 +24,9 @@ export interface Style {
 export const NOVICE: Style = { react: 0.32, horizon: 1, margin: 0.75, track: 0.06, plain: true }
 /** 滑過幾趟的人：會短按、會蹲低 */
 export const REGULAR: Style = { react: 0.18, horizon: 1.1, margin: 0.9, track: 0.12, plain: false }
+
+/** 每種項目最拿手的雪板 */
+export const NATURAL: Record<Sport, Record<Discipline, BoardId>> = { ski: { sl: 'sl', gs: 'gs', sg: 'dh' }, board: { sl: 'psl', gs: 'pgs', sg: 'pgs' } }
 
 export const DT = 1 / 60
 export const idle: Input = { steer: 0, up: false, down: false, jump: false }
@@ -80,13 +83,12 @@ export const straight = link(1.5, (t) => t)
 /** 會挑線的人：用圓滑的弧線連過去，貼著內側的旗子過。 */
 export const curved = link(1, (t) => (1 - Math.cos(Math.PI * t)) / 2)
 
-/** 每一點最快能多快：先看彎有多急，再往回推煞車要多遠。 */
-function limits(path: Path, id: BoardId, margin: number) {
-  const b = findBoard(id)
-  const fast = path.curve.map((_, i) => {
+/** 每一點最快能多快：先看彎有多急，再往回推煞車要多遠。toe 是單板的前刃在哪一邊，往另一邊轉要慢一點。 */
+function limits(path: Path, b: Board, margin: number, toe: number) {
+  const fast = path.curve.map((bend, i) => {
     const near = path.curve.slice(Math.max(0, i - 2), i + 3)
     const curve = Math.max(1e-4, near.reduce((sum, k) => sum + Math.abs(k), 0) / near.length)
-    const share = 0.96 * (curve > tightest(b) ? 0.55 : 1)
+    const share = 0.96 * (curve > tightest(b) ? 0.55 : 1) * (bend * toe < 0 ? b.heel : 1)
     let v = 60
     while (v > 4 && v * v * curve > gripAt(b, v) * share) v -= 0.5
     return v * margin
@@ -104,12 +106,12 @@ for (const t of [0.11, 0.25, 0.5]) {
   for (const long of [0.35, 0.75]) SKILLED.push([1, -1, t, t + long], [-1, 1, t, t + long], [0, 1, t, t + long], [0, -1, t, t + long])
 }
 
-const copy = (s: Glide): Glide => ({ x: s.x, z: s.z, speed: s.speed, heading: s.heading, slip: s.slip, edge: s.edge, tuck: s.tuck, load: 0, bite: 0, scrub: 0 })
+const copy = (s: Glide): Glide => ({ x: s.x, z: s.z, speed: s.speed, heading: s.heading, slip: s.slip, edge: s.edge, tuck: s.tuck, load: 0, bite: 0, scrub: 0, sweep: s.sweep, toe: s.toe })
 
 /** 滑完一趟，回傳最後的狀態和路上發生的事。 */
 export function race(track: Track, board: BoardId, style: Style, { jumpMode = 'instant' as JumpMode, limit = 150, path = null as Path | null, lane = laneOf(track), watch = null as ((r: GateRide, input: Input) => void) | null } = {}) {
-  const line = path ?? straight(track, lane), fast = limits(line, board, style.margin), b = findBoard(board)
   const ride = new GateRide(track, board, jumpMode), events: SimEvent[] = []
+  const line = path ?? straight(track, lane), b = findBoard(board), fast = limits(line, b, style.margin, ride.toe)
   const step = (input: Input) => {
     ride.update(DT, input)
     events.push(...ride.events)

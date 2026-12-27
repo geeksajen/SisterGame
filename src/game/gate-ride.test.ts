@@ -87,7 +87,8 @@ describe('過門', () => {
       expect(out, id).toBeLessThan(8)
       expect(events.filter((e) => e.type === 'crash' || e.type === 'return'), id).toEqual([])
       expect(ride.missed, id).toBeGreaterThan(10)
-      expect(ride.total, id).toBeGreaterThan(100)
+      // 剛開始玩的人認真過門，用最慢的板大約 86 秒（gate-rides.test.ts 的新手）
+      expect(ride.total, id).toBeGreaterThan(92)
       expect(ride.splits, id).toHaveLength(gates.length + 1)
       expect(ride.splits, id).toEqual([...ride.splits].sort((a, b) => a - b))
       expect(ride.splits.at(-1), id).toBe(ride.total)
