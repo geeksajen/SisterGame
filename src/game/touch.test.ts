@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Action } from './rider'
-import { Fingers, REACH, type Pad } from './touch'
+import { Fingers, HOP, PUSH, REACH, TAP, Thumb, TURN, type Pad } from './touch'
 
 /** 和直拿手機時的排法一樣：左手 ← →，右手由上到下是 ↑、跳、↓ */
 const pad = (action: Action, hand: Pad['hand'], left: number, top: number, width: number, height: number): Pad => ({ action, hand, left, top, right: left + width, bottom: top + height })
@@ -104,6 +104,135 @@ describe('手指按著哪個按鈕', () => {
     expect(held.size).toBe(0)
     move(1, ...middle('right'))
     fingers.up(1)
+    expect(held.size).toBe(0)
+  })
+})
+
+describe('單手滑', () => {
+  let held: Set<Action>, log: string[], thumb: Thumb
+  const make = (even = false) => {
+    held = new Set()
+    log = []
+    thumb = new Thumb((a) => { held.add(a); log.push(`按${a}`) }, (a) => { held.delete(a); log.push(`放${a}`) }, even)
+  }
+  beforeEach(() => make())
+  /** 從現在的位置慢慢滑 dx、dy */
+  const slide = (dx: number, dy: number) => {
+    const { x, y } = thumb.spot!
+    for (let i = 1; i <= 40; i++) thumb.move(1, x + (dx * i) / 40, y + (dy * i) / 40)
+  }
+
+  it('按在哪裡都一樣，往左右滑就轉彎，離開就放開', () => {
+    for (const [x, y] of [[40, 600], [350, 200]]) {
+      thumb.down(1, x, y, 0)
+      expect(held.size).toBe(0)
+      slide(-TURN - 4, 0)
+      expect([...held]).toEqual(['left'])
+      thumb.up(1, 900)
+      expect(held.size).toBe(0)
+    }
+    expect(log).not.toContain('按jump')
+  })
+
+  it('滑得再遠，換邊也只要往回滑一點點', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(-150, 0)
+    slide(40, 0)
+    expect([...held]).toEqual(['right'])
+  })
+
+  it('往上是加速、往下是煞車，要滑得比轉彎遠', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(0, -PUSH + 4)
+    expect(held.size).toBe(0)
+    slide(0, -10)
+    expect([...held]).toEqual(['up'])
+    slide(0, 100)
+    expect([...held]).toEqual(['down'])
+  })
+
+  it('拇指左右滑畫出弧線，不會誤觸加速和煞車', () => {
+    thumb.down(1, 200, 600, 0)
+    for (let i = 0; i < 400; i++) {
+      const a = Math.sin(i / 20) * 0.55
+      // 拇指根部在下方，指尖離它 110 像素
+      thumb.move(1, 200 + Math.sin(a) * 110, 600 + (1 - Math.cos(a)) * 110)
+    }
+    expect(new Set(log)).toEqual(new Set(['按left', '放left', '按right', '放right']))
+  })
+
+  it('大致往上推不會歪掉，斜著推才是邊轉彎邊加速', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(10, -60)
+    expect([...held]).toEqual(['up'])
+    slide(40, 0)
+    expect([...held].sort()).toEqual(['right', 'up'])
+  })
+
+  it('手指在界線上抖，不會一直換', () => {
+    thumb.down(1, 200, 600, 0)
+    for (let i = 0; i < 40; i++) thumb.move(1, 200 + TURN + (i % 2 ? 2 : -2), 600)
+    expect(log).toEqual(['按right'])
+  })
+
+  it('點一下就跳，過一下自己放開', () => {
+    thumb.down(1, 200, 600, 1000)
+    thumb.move(1, 203, 602)
+    thumb.up(1, 1080)
+    expect([...held]).toEqual(['jump'])
+    thumb.tick(1080 + HOP - 1)
+    expect([...held]).toEqual(['jump'])
+    thumb.tick(1080 + HOP)
+    expect(held.size).toBe(0)
+  })
+
+  it('按太久、滑過，或被手機收走，都不算點一下', () => {
+    thumb.down(1, 200, 600, 0)
+    thumb.up(1, TAP + 1)
+    thumb.down(1, 200, 600, 1000)
+    slide(TURN + 2, 0)
+    slide(-TURN - 2, 0)
+    thumb.up(1, 1100)
+    thumb.down(1, 200, 600, 2000)
+    thumb.cancel(1, 2050)
+    expect(log).not.toContain('按jump')
+    expect(held.size).toBe(0)
+  })
+
+  it('轉彎時另一根手指碰一下就跳，方向不會斷，按多久算多久', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(-30, 0)
+    thumb.down(2, 60, 300, 1000)
+    thumb.tick(1900)
+    expect([...held].sort()).toEqual(['jump', 'left'])
+    thumb.up(2, 2000)
+    expect([...held]).toEqual(['left'])
+    expect(log).toEqual(['按left', '按jump', '放jump'])
+  })
+
+  it('跳起來以後馬上再按住滑，可以做特技', () => {
+    thumb.down(1, 200, 600, 0)
+    thumb.up(1, 80)
+    thumb.down(1, 210, 600, 160)
+    slide(0, -50)
+    expect([...held].sort()).toEqual(['jump', 'up'])
+  })
+
+  it('在飯店裡走路，上下和左右一樣近就算', () => {
+    make(true)
+    thumb.down(1, 200, 600, 0)
+    slide(0, TURN + 2)
+    expect([...held]).toEqual(['down'])
+  })
+
+  it('收起來時全部放開，之後同一根手指再動也不算', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(-30, -60)
+    thumb.down(2, 60, 300, 100)
+    thumb.clear()
+    expect(held.size).toBe(0)
+    thumb.move(1, 300, 600)
+    thumb.up(1, 200)
     expect(held.size).toBe(0)
   })
 })

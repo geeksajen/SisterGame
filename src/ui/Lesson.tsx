@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Challenge } from '../game/challenge'
+import type { Engine } from '../game/engine'
 import type { LessonState, LessonStep } from '../game/lesson'
 import type { RideResult } from '../game/resort-mode'
 import type { JumpMode } from '../game/skater'
@@ -13,12 +14,20 @@ const TIPS: Record<LessonStep, (jump: JumpMode, key: string) => ReactNode> = {
   free: () => <>都學會了！想快一點就按 <kbd>↑</kbd></>,
 }
 
+/** 單手滑的說法，兩種跳法都是點一下 */
+const THUMB_TIPS: Record<LessonStep, string> = {
+  turn: '按住畫面，往左右滑就轉彎',
+  brake: '按住往下滑，煞車',
+  jump: '點一下畫面，跳起來',
+  free: '都學會了！想快一點就按住往上滑',
+}
+
 /** 第一趟邊滑邊教的提示，下面的點是三招學會了幾招。 */
-export function LessonTip({ lesson: { step, at, praised }, jumpMode, touch }: { lesson: LessonState; jumpMode: JumpMode; touch: boolean }) {
+export function LessonTip({ lesson: { step, at, praised }, jumpMode, grip }: { lesson: LessonState; jumpMode: JumpMode; grip: Engine['grip'] }) {
   const learned = at + (praised ? 1 : 0)
   return (
     <div className={`card lesson ${praised ? 'praised' : ''}`} role="status" key={`${step}${praised}`}>
-      <span>{praised ? '學會了！' : TIPS[step](jumpMode, touch ? '跳' : '空白鍵')}</span>
+      <span>{praised ? '學會了！' : grip === 'thumb' ? THUMB_TIPS[step] : TIPS[step](jumpMode, grip === 'pads' ? '跳' : '空白鍵')}</span>
       <i>{[0, 1, 2].map((n) => <em key={n} className={n < learned ? 'done' : ''} />)}</i>
     </div>
   )

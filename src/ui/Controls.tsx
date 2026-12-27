@@ -1,4 +1,5 @@
 import { findBoard, type Board, type BoardId } from '../game/carve'
+import type { Engine } from '../game/engine'
 import type { Handling, Mode } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
@@ -33,6 +34,9 @@ const duoRows = (jump: JumpMode): [string[], string[], string][] => [
   [['S'], ['↓'], '煞車'],
   [['空白鍵'], ['Enter'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
 ]
+/** 單手滑時，前幾項動作各是什麼手勢 */
+const GESTURES = ['左右滑', '往上滑', '往下滑', '點一下']
+
 const Keys = ({ keys }: { keys: string[] }) => <>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</>
 
 function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
@@ -48,12 +52,13 @@ function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
   )
 }
 
-/** handling 是雪場自由滑的操控，board 是競速時用的雪板；其他玩法不受影響。用手指玩時只說明畫面上有的按鈕。 */
-export function Controls({ jumpMode, mode, handling, board, touch }: { jumpMode: JumpMode; mode: Mode; handling: Handling; board: BoardId; touch: boolean }) {
+/** handling 是雪場自由滑的操控，board 是競速時用的雪板；其他玩法不受影響。用手指玩時只說明滑行的動作。 */
+export function Controls({ jumpMode, mode, handling, board, grip }: { jumpMode: JumpMode; mode: Mode; handling: Handling; board: BoardId; grip: Engine['grip'] }) {
   if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
   const resort = mode === 'resort', race = mode === 'gates' || (resort && handling === 'race')
   const all = race ? raceRows(jumpMode, resort, findBoard(board)) : rows(jumpMode, resort)
-  const shown = touch ? all.slice(0, MOVES).map(([keys, label]): Row => [keys.map((k) => (k === '空白鍵' ? '跳' : k)), label]) : all
+  const shown = grip === 'keys' ? all : all.slice(0, MOVES).map(([keys, label], i): Row => (grip === 'pads' ? [keys.map((k) => (k === '空白鍵' ? '跳' : k)), label]
+    : [[GESTURES[i]], i === MOVES - 1 ? '跳躍；轉彎時，另一隻手指點也可以' : label]))
   return (
     <dl className="controls">
       {shown.map(([keys, label]) => (

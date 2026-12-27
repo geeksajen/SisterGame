@@ -85,7 +85,7 @@ function LobbyHud({ engine, lobby: { hotel, room, action, resting } }: { engine:
       {action && <button className="card tip board" {...tapped(engine.visit)} style={{ background: color }}><kbd>Enter</kbd> {text}</button>}
       {(resting || !touch) && (
         <div className="card strolling">
-          <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> {resting ? RISES[resting] : '走路'}</span>
+          <span>{engine.grip === 'thumb' ? '按住往旁邊滑，' : <><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> </>}{resting ? RISES[resting] : '走路'}</span>
           {!resting && <><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span></>}
         </div>
       )}
@@ -95,7 +95,7 @@ function LobbyHud({ engine, lobby: { hotel, room, action, resting } }: { engine:
 
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
 function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
-  const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch, keys = touch ? '按鈕' : '方向鍵'
+  const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch, keys = { keys: '方向鍵', pads: '按鈕', thumb: '手指' }[engine.grip]
   return (
     <>
       <GhostTag engine={engine} />
@@ -111,8 +111,8 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
           {full && <Ahead ahead={ride.ahead} />}
         </div>
       )}
-      {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} touch={touch} />}
-      {board && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks />}
+      {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
+      {board && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

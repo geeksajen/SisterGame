@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
 import type { Engine, GameState } from '../game/engine'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
-import { Fingers, type Pad } from '../game/touch'
+import { Fingers, Thumb, type Pad } from '../game/touch'
 import { still, tapped } from './taps'
 
 /** 坐纜車時，手指滑過一像素轉多少（弧度） */
@@ -60,6 +60,55 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
   )
 }
 
+/** 單手滑：整個畫面都能按。圓圈平常在下面，提醒怎麼滑；按住時移到手指底下。walking 是在飯店裡。 */
+function OneHand({ engine, up, down, power, teach, walking = false }: { engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; walking?: boolean }) {
+  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = layer.current!, circle = ring.current!, knob = circle.querySelector<HTMLElement>('.knob')!
+    const arrows = [...circle.querySelectorAll<HTMLElement>('[data-action]')]
+    const thumb = new Thumb(engine.press, engine.lift, walking), free = still(el)
+    const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
+    on('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId)
+      thumb.down(e.pointerId, e.clientX, e.clientY, e.timeStamp)
+    })
+    on('pointermove', (e) => thumb.move(e.pointerId, e.clientX, e.clientY))
+    on('pointerup', (e) => thumb.up(e.pointerId, e.timeStamp))
+    on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
+
+    let id = 0
+    const show = () => {
+      id = requestAnimationFrame(show)
+      thumb.tick(performance.now())
+      const { spot } = thumb
+      circle.toggleAttribute('data-live', !!spot)
+      circle.style.left = spot ? `${spot.cx}px` : ''
+      circle.style.top = spot ? `${spot.cy}px` : ''
+      knob.style.transform = spot ? `translate(${spot.x - spot.cx}px, ${spot.y - spot.cy}px)` : ''
+      for (const a of arrows) a.toggleAttribute('data-on', engine.holding(a.dataset.action as Action))
+    }
+    show()
+    return () => {
+      cancelAnimationFrame(id)
+      free()
+      thumb.clear()
+    }
+  }, [engine, walking])
+
+  const mark = (action: Action, sign: string, label?: string) => (
+    <span className={`${action} ${teach && TEACH[teach].includes(action) ? 'teach' : ''}`} data-action={action}><b>{sign}</b>{label && <small>{label}</small>}</span>
+  )
+  return (
+    <div className="pads field" ref={layer} aria-hidden="true">
+      <div className="halo" ref={ring}>
+        {power !== undefined && <i style={{ '--fill': power } as CSSProperties} />}
+        {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
+        <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>點一下</small><b>跳</b></span>
+      </div>
+    </div>
+  )
+}
+
 /** 坐在纜車上沒有東西要按，拖曳畫面就能轉頭看風景。 */
 function Scenery({ engine }: { engine: Engine }) {
   const from = useRef<number | null>(null)
@@ -82,12 +131,14 @@ function Scenery({ engine }: { engine: Engine }) {
 export function Touch({ engine, state: { ride, gate, players } }: { engine: Engine; state: GameState }) {
   if (ride?.ascent) return <Scenery engine={engine} />
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
-  if (ride?.lobby) return <Pads engine={engine} />
-  const { lesson } = ride ?? {}
+  const thumb = engine.grip === 'thumb'
+  if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking /> : <Pads engine={engine} />
+  const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : undefined
+  if (thumb) return <OneHand engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車" power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} />
   return (
     <Pads
-      engine={engine} up={gate || ride?.board ? '蹲低' : '加速'} down="煞車"
-      power={gate ? gate.tuck : ride ? ride.boost : players[0]?.boost} teach={lesson && !lesson.praised ? lesson.step : undefined}
+      engine={engine} up={carving ? '蹲低' : '加速'} down="煞車"
+      power={gate ? gate.tuck : ride ? ride.boost : players[0]?.boost} teach={teach}
     />
   )
 }

@@ -15,6 +15,11 @@ const HUDS: { id: HudStyle; name: string; detail: string; small: string }[] = [
   { id: 'pro', name: '專業', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。', small: '再加上和最佳時間的差距。' },
 ]
 
+const GRIPS = [
+  { oneHand: true, name: '單手滑', detail: '按住往左右滑是轉彎，往上加速、往下煞車，點一下跳。' },
+  { oneHand: false, name: '按鈕', detail: '兩隻手按畫面上的按鈕，和橫拿一樣。' },
+]
+
 /** onTeach 是重新看教學；滑到一半時沒有這個選項。 */
 export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; save: SaveData; onClose: () => void; onTeach?: () => void }) {
   useEscape(onClose)
@@ -38,6 +43,18 @@ export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; s
             </label>
           ))}
         </fieldset>
+        {engine.touch && (
+          <fieldset>
+            <legend>直拿手機時</legend>
+            {GRIPS.map((g) => (
+              <label key={g.name} className="choice">
+                <input type="radio" name="grip" checked={save.oneHand === g.oneHand} onChange={() => engine.setOneHand(g.oneHand)} />
+                <b>{g.name}</b>
+                <small>{g.detail}</small>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <fieldset>
           <legend>雪場的滑行畫面</legend>
           {HUDS.map((h) => (

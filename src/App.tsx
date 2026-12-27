@@ -1,5 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
-import type { Engine } from './game/engine'
+import { UPRIGHT, type Engine } from './game/engine'
 import { Atlas } from './ui/Atlas'
 import { Boards, GateResultPanel } from './ui/Boards'
 import { GateHud } from './ui/GateHud'
@@ -15,12 +15,24 @@ import { Road } from './ui/Road'
 import { Share } from './ui/Share'
 import { PauseButton, Touch } from './ui/Touch'
 
+/** 手機轉向時，按鈕和單手滑要換過來 */
+const watchTurn = (tell: () => void) => {
+  UPRIGHT.addEventListener('change', tell)
+  return () => UPRIGHT.removeEventListener('change', tell)
+}
+
 export default function App({ engine }: { engine: Engine }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
   const riding = state.screen === 'playing' || state.screen === 'paused'
   const { touch } = state, pads = touch && state.screen === 'playing' && !state.sharing
-  // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」
-  useLayoutEffect(() => { document.documentElement.classList.toggle('touch', touch) }, [touch])
+  useSyncExternalStore(watchTurn, () => UPRIGHT.matches)
+  const thumb = engine.grip === 'thumb'
+  // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」和「單手滑」
+  useLayoutEffect(() => {
+    const { classList } = document.documentElement
+    classList.toggle('touch', touch)
+    classList.toggle('thumb', thumb)
+  }, [touch, thumb])
   return (
     <>
       {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} />}

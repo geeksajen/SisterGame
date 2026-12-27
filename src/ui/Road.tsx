@@ -36,7 +36,7 @@ export function Road({ engine, save }: { engine: Engine; save: SaveData }) {
             ? <>最高得分 <b>{number(save.best)}</b>，最遠 <b>{number(save.bestDistance)}</b> 公尺</>
             : '還沒有紀錄，滑出你的第一趟吧'}
         </p>}
-        <Controls jumpMode={save.jumpMode} mode={way.mode} handling="easy" board={save.board} touch={touch} />
+        <Controls jumpMode={save.jumpMode} mode={way.mode} handling="easy" board={save.board} grip={engine.grip} />
       </section>
     </main>
   )

@@ -88,6 +88,8 @@ const SOLO_KEYS: Record<string, Action>[] = [{ ...WASD, ...ARROWS, Space: 'jump'
 const DUO_KEYS: Record<string, Action>[] = [{ ...WASD, Space: 'jump' }, { ...ARROWS, Enter: 'jump', NumpadEnter: 'jump' }]
 
 const HUD_INTERVAL = 0.08
+/** 螢幕是不是直的 */
+export const UPRIGHT = matchMedia('(orientation: portrait)')
 /** 按住左右鍵時，大地圖每秒轉多少 */
 const MAP_SPIN = 1.1
 const INTRO_TIME = 1.25
@@ -211,6 +213,8 @@ export class Engine {
   }
   getState = () => this.state
   get touch() { return this.state.touch }
+  /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
+  get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
   private set(patch: Partial<GameState>) {
     this.state = { ...this.state, ...patch }
@@ -765,6 +769,7 @@ export class Engine {
     this.saveWith({ jumpMode })
   }
   setHud = (hud: HudStyle) => this.saveWith({ hud })
+  setOneHand = (oneHand: boolean) => this.saveWith({ oneHand })
   /** 下次出發時生效。 */
   setShadow = (shadow: boolean) => this.saveWith({ shadow })
   /** 下次出發時生效，同一趟的成績才有得比。 */

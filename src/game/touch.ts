@@ -1,6 +1,6 @@
 import type { Action } from './rider'
 
-/** 用手指玩：每根手指算按著哪個按鈕。只算位置，不碰畫面。 */
+/** 用手指玩：手指在螢幕上的位置，算成按著哪些動作。只算位置，不碰畫面。Fingers 是按鈕，Thumb 是單手滑。 */
 
 /** 螢幕上的一個按鈕：哪隻手按，以及它在畫面上的範圍（像素）。 */
 export interface Pad { action: Action; hand: 'left' | 'right'; left: number; top: number; right: number; bottom: number }
@@ -63,4 +63,111 @@ export class Fingers {
     if (pad && !held) this.press(pad.action)
   }
   private holding(action: Action) { return [...this.on.values()].some((p) => p?.action === action) }
+}
+
+/** 單手滑：從中心往左右滑這麼遠就轉彎（像素） */
+export const TURN = 12
+/** 往上下要滑得更遠才算加速、煞車；拇指左右滑時會畫弧線，太近會誤觸 */
+export const PUSH = 34
+/** 手指離中心最遠這麼多，再遠中心就跟著走，所以換邊只要往回滑一點點 */
+const LEAD = { side: 26, up: 46 }
+/** 推得愈高，左右也要偏得愈多才算，直直往上推才不會歪掉 */
+const SLANT = 0.2
+/** 碰到螢幕後這麼快就離開，而且沒有滑動，就是點一下（毫秒） */
+export const TAP = 250
+/** 點一下算按住跳躍多久（毫秒），大約是跳得最高的按法 */
+export const HOP = 240
+
+const pull = (centre: number, at: number, lead: number) => Math.min(at + lead, Math.max(at - lead, centre))
+/** 往哪一邊：0 是中間。已經在某一邊時，要退回一半才算離開，手抖才不會一直換。 */
+const side = (offset: number, need: number, now: number) => (Math.abs(offset) > need ? Math.sign(offset) : offset * now > need / 2 ? now : 0)
+
+/**
+ * 直拿手機的單手玩法：手指按在哪裡，哪裡就是中心。往左右滑是轉彎，往上下滑是加速和煞車，點一下是跳。
+ * 已經有一根手指按著時，另一根手指碰到螢幕就跳，按多久算多久。
+ * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
+ */
+export class Thumb {
+  /** 正在控制方向的手指：中心和手指的位置；沒有就是 null */
+  spot: { cx: number; cy: number; x: number; y: number } | null = null
+  private lead: { id: number; x: number; y: number; since: number; slid: boolean } | null = null
+  private steer = 0
+  private push = 0
+  private readonly others = new Set<number>()
+  private hopEnd = 0
+  private jumping = false
+  private readonly press: (action: Action) => void
+  private readonly lift: (action: Action) => void
+  /** 在飯店裡走路，上下和左右一樣近就算 */
+  private readonly even: boolean
+
+  constructor(press: (action: Action) => void, lift: (action: Action) => void, even = false) {
+    this.press = press
+    this.lift = lift
+    this.even = even
+  }
+
+  down(id: number, x: number, y: number, now: number) {
+    if (this.lead) {
+      this.others.add(id)
+      this.jump()
+      return
+    }
+    this.lead = { id, x, y, since: now, slid: false }
+    this.spot = { cx: x, cy: y, x, y }
+  }
+  move(id: number, x: number, y: number) {
+    const { lead, spot } = this
+    if (!lead || !spot || lead.id !== id) return
+    if (Math.hypot(x - lead.x, y - lead.y) > TURN) lead.slid = true
+    Object.assign(spot, { x, y, cx: pull(spot.cx, x, LEAD.side), cy: pull(spot.cy, y, LEAD.up) })
+    const dx = x - spot.cx, dy = y - spot.cy
+    this.aim(side(dx, this.even ? TURN : TURN + Math.abs(dy) * SLANT, this.steer), side(dy, this.even ? TURN : PUSH, this.push))
+  }
+  up(id: number, now: number) {
+    if (this.others.delete(id)) this.tick(now)
+    if (this.lead?.id !== id) return
+    const { since, slid } = this.lead
+    this.drop()
+    if (slid || now - since > TAP) return
+    this.hopEnd = now + HOP
+    this.jump()
+  }
+  /** 手機把這次觸控收走了，例如往上滑回主畫面，不算點一下。 */
+  cancel(id: number, now: number) {
+    if (this.others.delete(id)) this.tick(now)
+    if (this.lead?.id === id) this.drop()
+  }
+  tick(now: number) {
+    if (!this.jumping || this.others.size || now < this.hopEnd) return
+    this.jumping = false
+    this.lift('jump')
+  }
+  /** 要收起來了，全部放開。 */
+  clear() {
+    this.others.clear()
+    this.drop()
+    this.tick(Infinity)
+  }
+
+  private drop() {
+    this.lead = this.spot = null
+    this.aim(0, 0)
+  }
+  private jump() {
+    if (this.jumping) return
+    this.jumping = true
+    this.press('jump')
+  }
+  private aim(steer: number, push: number) {
+    const turn = (n: number): Action => (n < 0 ? 'left' : 'right'), pace = (n: number): Action => (n < 0 ? 'up' : 'down')
+    const before = [this.steer, this.push]
+    this.steer = steer
+    this.push = push
+    for (const [was, is, name] of [[before[0], steer, turn], [before[1], push, pace]] as const) {
+      if (was === is) continue
+      if (was) this.lift(name(was))
+      if (is) this.press(name(is))
+    }
+  }
 }

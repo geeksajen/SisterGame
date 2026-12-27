@@ -86,14 +86,14 @@ export function Grip({ engine }: { engine: Engine }) {
   )
 }
 
-/** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。tricks 是在雪場，公園板可以做特技。 */
-export const Coach = ({ ride: { board, toe }, tricks = false }: { ride: CarveRide; tricks?: boolean }) => (
+/** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。tricks 是在雪場，公園板可以做特技；thumb 是單手滑。 */
+export const Coach = ({ ride: { board, toe }, tricks = false, thumb }: { ride: CarveRide; tricks?: boolean; thumb: boolean }) => (
   <div className="card coach">
-    <span>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</span>
+    <span>{thumb ? '按住往左右滑，壓刃轉彎' : <>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</>}</span>
     <span>快到紅線就放開</span>
     {toe !== 0 && <span>往{toe > 0 ? '左' : '右'}是後刃，抓得比較少</span>}
-    <span>直線按 <kbd>↑</kbd> 蹲低更快</span>
-    {tricks && board.tricks && <span>跳起來按方向鍵做特技</span>}
+    <span>{thumb ? '直線往上滑，蹲低更快' : <>直線按 <kbd>↑</kbd> 蹲低更快</>}</span>
+    {tricks && board.tricks && <span>跳起來{thumb ? '按住再滑' : '按方向鍵'}做特技</span>}
     <small>{board.name}：{GUIDE[board.id].skill}</small>
   </div>
 )
