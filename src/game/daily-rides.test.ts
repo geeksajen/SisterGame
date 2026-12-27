@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { boardsOf } from './carve'
 import { dailyEvent } from './daily'
-import { curved, laneOf, NATURAL, NOVICE, race, REGULAR } from './gate-bot'
-import { layTrack } from './gates'
+import { curved, laneOf, NOVICE, race, REGULAR } from './gate-bot'
+import { layTrack, NATURAL } from './gates'
 import { loadResort } from './resorts/local'
 
 const trackOn = (day: number) => {

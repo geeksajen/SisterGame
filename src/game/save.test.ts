@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARDS } from './carve'
+import { BOARDS, boardsOf, findBoard } from './carve'
 import { hasCarved, parseSave, recordKey, stanceOn, takeBoard } from './save'
 
 describe('存檔', () => {
@@ -91,7 +91,8 @@ describe('存檔', () => {
     expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true)]: 60 } })).toBe(false)
     expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true, 'dh')]: 60 } })).toBe(true)
     const raced = { ...save, races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5], marks: '' } } }
-    expect([hasCarved(raced), hasCarved(raced, 'sl'), hasCarved(raced, 'dh'), hasCarved(raced, 'psl')]).toEqual([true, true, false, false])
+    expect([hasCarved(raced), hasCarved(raced, [findBoard('sl')]), hasCarved(raced, [findBoard('dh')]), hasCarved(raced, [findBoard('psl')])]).toEqual([true, true, false, false])
+    expect([hasCarved(raced, boardsOf('ski')), hasCarved(raced, boardsOf('board'))]).toEqual([true, false])
   })
 
   it('競速成績只留合理的：時間愈來愈大，最後一項就是成績', () => {

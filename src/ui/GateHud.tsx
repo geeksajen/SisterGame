@@ -30,7 +30,7 @@ export function GateHud({ engine, gate, coach, rival }: { engine: Engine; gate: 
         : finished ? <div className="shout arrived">抵達終點！</div>
           : time < 0.8 && <div className="shout launch">出發！</div>}
       {gate.hint ? <div className="card tip">{gate.hint === 'stuck' ? '卡住了嗎？' : '離賽道有點遠了，'}按 <kbd>R</kbd> 重新出發</div>
-        : coach && !finished && gate.passed < 3 && <Coach />}
+        : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} />}
     </div>
   )
 }

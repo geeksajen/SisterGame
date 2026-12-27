@@ -1,27 +1,17 @@
-import { boardsOf, carveLimit, findBoard, sportOf, type BoardId } from '../game/carve'
+import { boardsOf, carveLimit, findBoard } from '../game/carve'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import type { Engine } from '../game/engine'
 import type { GateResult } from '../game/gate-mode'
-import { MISS_PENALTY, type Discipline } from '../game/gates'
+import { MISS_PENALTY, NATURAL, type Discipline } from '../game/gates'
 import { raceKey, type SaveData } from '../game/save'
 import { DISCIPLINES, number, SKIES, stopwatch } from './format'
 import { Credits } from './About'
+import { GUIDE } from './guide'
 import { manner, margin, VERDICTS } from './invite'
+import { Pick, SportPick } from './Pick'
 import { useReady } from './ready'
 
-/** 每塊雪板適合怎麼滑 */
-const ABOUT: Record<BoardId, string> = {
-  sl: '最短、轉得最快，小彎很俐落。速度一快就抓不住雪。',
-  gs: '轉彎和速度最平衡，沒把握就先選這塊。',
-  dh: '最長、最穩，直線最快。轉得慢，要提早壓刃。',
-  psl: '硬鞋的競速板，換刃最快，密密的旗門就選這塊。',
-  pgs: '最長、最穩的單板，速度快也抓得牢。換刃慢，要提早壓。',
-  hh: '板頭是方的，刃最長，能把彎刻得又深又圓。後刃比較弱，換刃也慢。',
-  all: '什麼地形都滑得順，沒把握就先選這塊。',
-  park: '最短、最靈活，跳得最高。速度一快就抓不住雪。',
-  pow: '板頭又寬又翹，在滑道外的鬆雪上浮得起來。壓過的雪道上比較鈍。',
-}
 /** 每種項目的旗門怎麼擺 */
 const SETTING: Record<Discipline, string> = {
   sl: '旗門很密，轉得快的板吃香',
@@ -31,7 +21,9 @@ const SETTING: Record<Discipline, string> = {
 
 /** 競速練習：站在起點選賽道和雪板。rival 是接受挑戰後正在比的朋友。 */
 export function Boards({ engine, save, rival }: { engine: Engine; save: SaveData; rival: Challenge | null }) {
-  const { event, gates, length, start, run } = engine.track!, { streak, today } = engine, board = findBoard(save.board), daily = dayIn(event.id)
+  const { event, gates, length, start, run } = engine.track!, { streak, today } = engine, daily = dayIn(event.id)
+  const board = findBoard(save.board), { good, weak, skill, match } = GUIDE[board.id], solo = board.sport === 'board', regular = save.stance === 'regular'
+  const fastest = (id: typeof save.board) => save.races[raceKey(event.id, id)]?.time
   return (
     <main className="map">
       <section className="chooser boards">
@@ -61,28 +53,38 @@ export function Boards({ engine, save, rival }: { engine: Engine; save: SaveData
         )}
         <p>
           {daily !== null && rival && `${dateOf(daily)} 的每日賽道，`}{engine.place!.name}的{run.name}，{DISCIPLINES[event.kind]}：{SETTING[event.kind]}。
-          {gates.length} 道旗門，長 {number(Math.round(length))} 公尺，落差 {start.drop} 公尺，漏一門加 {MISS_PENALTY} 秒。
+          <span className="extent">{gates.length} 道旗門，長 {number(Math.round(length))} 公尺，落差 {start.drop} 公尺，漏一門加 {MISS_PENALTY} 秒。</span>
         </p>
-        <fieldset className="skis">
+        <SportPick engine={engine} save={save} />
+        <fieldset className={solo ? 'skis solo' : 'skis'}>
           <legend>雪板</legend>
-          {boardsOf(sportOf(save.board)).map((b) => {
-            const best = save.races[raceKey(event.id, b.id)]
+          {boardsOf(board.sport).map((b) => {
+            const best = fastest(b.id)
             return (
               <label key={b.id}>
-                <input type="radio" name="board" checked={save.board === b.id} onChange={() => engine.chooseBoard(b.id)} />
+                <input type="radio" name="board" checked={b === board} onChange={() => engine.chooseBoard(b.id)} />
+                {b.id === NATURAL[b.sport][event.kind] && <em title="最適合這條賽道">適合</em>}
                 <b>{b.name}</b>
-                <span>{best ? stopwatch(best.time) : '還沒滑過'}</span>
+                <span>{best ? stopwatch(best) : '還沒滑過'}</span>
               </label>
             )
           })}
         </fieldset>
-        <p>{ABOUT[board.id]}<small className="spec">長 {board.length} 公分，彎的半徑 {board.radius} 公尺，時速 {Math.round(carveLimit(board) * 3.6)} 公里以內抓得最牢</small></p>
-        <fieldset className="players sky">
-          <legend>天色</legend>
-          {SKIES.map(([id, name]) => (
-            <label key={id}><input type="radio" name="sky" checked={save.sky === id} onChange={() => engine.setSky(id)} />{name}</label>
-          ))}
-        </fieldset>
+        <div className="guide">
+          <p>{good}<span>{weak}</span></p>
+          <dl>
+            <div><dt>怎麼滑</dt><dd>{skill}</dd></div>
+            <div><dt>搭配</dt><dd>{match}</dd></div>
+            {solo && (
+              <div className="feet">
+                <dt>站法</dt>
+                <dd>{regular ? '左' : '右'}腳在前，往{regular ? '左' : '右'}轉是後刃<button onClick={() => engine.setStance(regular ? 'goofy' : 'regular')}>換腳</button></dd>
+              </div>
+            )}
+          </dl>
+          <small>長 {board.length} 公分，彎的半徑 {board.radius} 公尺，時速 {Math.round(carveLimit(board) * 3.6)} 公里以內抓得最牢</small>
+        </div>
+        <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
         <div className="start">
           <button className="primary" autoFocus onClick={engine.launch}>出發</button>
           {engine.canShare && !rival && <button className="secondary" onClick={engine.share}>向朋友挑戰</button>}

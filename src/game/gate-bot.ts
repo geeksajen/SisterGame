@@ -1,6 +1,6 @@
-import { findBoard, glide, gripAt, tightest, type Board, type BoardId, type Glide, type Sport } from './carve'
+import { findBoard, glide, gripAt, tightest, type Board, type BoardId, type Glide } from './carve'
 import { GateRide } from './gate-ride'
-import { centreOf, GATE_WIDTH, type Discipline, type Track } from './gates'
+import { centreOf, GATE_WIDTH, type Track } from './gates'
 import type { Input, JumpMode, SimEvent } from './skater'
 import { clamp } from './terrain'
 
@@ -24,9 +24,6 @@ export interface Style {
 export const NOVICE: Style = { react: 0.32, horizon: 1, margin: 0.75, track: 0.06, plain: true }
 /** 滑過幾趟的人：會短按、會蹲低 */
 export const REGULAR: Style = { react: 0.18, horizon: 1.1, margin: 0.9, track: 0.12, plain: false }
-
-/** 每種項目最拿手的雪板 */
-export const NATURAL: Record<Sport, Record<Discipline, BoardId>> = { ski: { sl: 'sl', gs: 'gs', sg: 'dh' }, board: { sl: 'psl', gs: 'pgs', sg: 'pgs' } }
 
 export const DT = 1 / 60
 export const idle: Input = { steer: 0, up: false, down: false, jump: false }

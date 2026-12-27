@@ -17,7 +17,7 @@ export function PausePanel({ engine, save, aside, beginner, rival }: { engine: E
     <div className="veil">
       <div className="panel pause" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} />
+        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} />
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>

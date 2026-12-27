@@ -1,10 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { SKID } from '../game/carve-ride'
+import { SKID, type CarveRide } from '../game/carve-ride'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import { AHEAD_STEP } from '../game/resort'
 import { NAMES, placeNames } from './ahead-names'
 import { number } from './format'
+import { GUIDE } from './guide'
 
 /** 滑行畫面上的儀表。外圈是固定的圖形，數字一更新就由 CSS 補間，看起來才順。 */
 
@@ -53,9 +54,9 @@ export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideStat
 /** 抓地力表的兩端代表用掉幾成；紅線在 1 */
 const FULL = 1.2
 
-/** 抓地力用掉多少：往左或往右壓得愈深愈長，過了紅線就會打滑。反應要快，所以每一幀直接改樣式，不經過 React。 */
+/** 抓地力用掉多少：往左或往右壓得愈深愈長，過了紅線就會打滑；單板會標出哪一邊是前刃、哪一邊是後刃。反應要快，所以每一幀直接改樣式，不經過 React。 */
 export function Grip({ engine }: { engine: Engine }) {
-  const card = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null), toe = engine.carver?.toe ?? 0
   useEffect(() => {
     let id = 0
     const follow = () => {
@@ -71,19 +72,26 @@ export function Grip({ engine }: { engine: Engine }) {
     return () => cancelAnimationFrame(id)
   }, [engine])
   return (
-    <div className="panel-dark grip" ref={card} style={{ '--limit': 1 / FULL } as CSSProperties} aria-hidden="true">
-      <p><span>抓地力</span><b>打滑！</b></p>
+    <div className={`panel-dark grip ${toe ? 'solo' : ''}`} ref={card} style={{ '--limit': 1 / FULL } as CSSProperties} aria-hidden="true">
+      <p>
+        {toe !== 0 && <em>{toe > 0 ? '後刃' : '前刃'}</em>}
+        <span>抓地力</span><b>打滑！</b>
+        {toe !== 0 && <em>{toe > 0 ? '前刃' : '後刃'}</em>}
+      </p>
       <div><i /></div>
     </div>
   )
 }
 
-/** 第一次用競速操控時，提醒怎麼按。 */
-export const Coach = () => (
+/** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。tricks 是在雪場，公園板可以做特技。 */
+export const Coach = ({ ride: { board, toe }, tricks = false }: { ride: CarveRide; tricks?: boolean }) => (
   <div className="card coach">
     <span>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</span>
     <span>快到紅線就放開</span>
+    {toe !== 0 && <span>往{toe > 0 ? '左' : '右'}是後刃，抓得比較少</span>}
     <span>直線按 <kbd>↑</kbd> 蹲低更快</span>
+    {tricks && board.tricks && <span>跳起來按方向鍵做特技</span>}
+    <small>{board.name}：{GUIDE[board.id].skill}</small>
   </div>
 )
 

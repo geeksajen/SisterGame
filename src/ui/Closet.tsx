@@ -1,7 +1,9 @@
+import { sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { OUTFITS, type Outfit } from '../game/outfits'
 import type { SaveData } from '../game/save'
-import { number } from './format'
+import { number, STANCES } from './format'
+import { Pick, SportPick } from './Pick'
 
 function OutfitIcon({ o }: { o: Outfit }) {
   return (
@@ -20,13 +22,18 @@ function OutfitIcon({ o }: { o: Outfit }) {
   )
 }
 
-/** 更衣室：用在雪崩山路撿到的金幣換造型，每種玩法都穿得到。 */
+/** 更衣室：選雙板或單板，用在雪崩山路撿到的金幣換造型，每種玩法都跟著換。 */
 export function Closet({ engine, save }: { engine: Engine; save: SaveData }) {
   return (
     <main className="menu closet">
       <section className="intro">
         <h1>更衣室</h1>
         <p>在雪崩山路撿金幣，就能換新造型。去哪裡滑都會穿著。</p>
+        <div className="kit">
+          <SportPick engine={engine} save={save} kind="" />
+          {sportOf(save.board) === 'board' && <Pick name="stance" legend="哪隻腳在前" options={STANCES} value={save.stance} onPick={engine.setStance} kind="" />}
+        </div>
+        {sportOf(save.board) === 'board' && <p className="hint">不知道選哪一邊？想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。</p>}
         <button className="secondary" autoFocus onClick={engine.toMenu}>回主畫面</button>
       </section>
       <section className="shop">

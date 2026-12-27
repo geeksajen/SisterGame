@@ -35,7 +35,7 @@ export function Welcome({ result, hotel, waiting }: { result: RideResult; hotel?
         <li><b>到山上會自動接著滑</b>路口看路牌和標竿，綠色初級、紅色中級、黑色高級</li>
         <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>
         {hotel && <li><b>山腳的橘色箭頭</b>是{hotel}，可以走進去</li>}
-        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>{waiting ? `接受${waiting.name}的挑戰` : '還有另一座雪場、競速練習和雪崩山路'}</li>
+        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>{waiting ? `接受${waiting.name}的挑戰` : '可以換成單板，還有另一座雪場、競速練習和雪崩山路'}</li>
       </ul>
     </section>
   )

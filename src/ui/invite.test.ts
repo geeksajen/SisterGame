@@ -32,6 +32,9 @@ describe('傳給朋友的訊息', () => {
     expect(placeOf(ride)).toBe('貓魔，滑到山腳')
     expect(manner(ride)).toBe('輕鬆操控，雪場裡有其他人')
     expect(manner({ ...ride, board: 'sl', course: { resort: 'nekoma', start: 77, crowded: false } })).toBe('競速操控、迴轉板，清場')
+    // 滑單板的話要寫出來，光看板名認不出來
+    expect(manner({ ...race, board: 'hh', stance: 'goofy' })).toBe('單板（錘頭板），漏了 1 門')
+    expect(manner({ ...ride, stance: 'regular' })).toBe('輕鬆操控、單板，雪場裡有其他人')
   })
 
   it('每日賽道寫日期和地點，每一門一個方塊', () => {

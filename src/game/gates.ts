@@ -1,3 +1,4 @@
+import type { BoardId, Sport } from './carve'
 import { dailyEvent, dayIn } from './daily'
 import type { Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
@@ -7,6 +8,8 @@ import { clamp, createRandom } from './terrain'
 
 /** 競速的項目。旗門愈密，彎愈小、速度愈慢：迴轉最密，超級大迴轉最開。 */
 export type Discipline = 'sl' | 'gs' | 'sg'
+/** 每種項目最拿手的雪板；測試會確認它真的最快 */
+export const NATURAL: Record<Sport, Record<Discipline, BoardId>> = { ski: { sl: 'sl', gs: 'gs', sg: 'dh' }, board: { sl: 'psl', gs: 'pgs', sg: 'pgs' } }
 
 /** 一場比賽的設定。 */
 export interface RaceEvent {

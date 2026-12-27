@@ -1,15 +1,16 @@
+import { findBoard, type Board, type BoardId } from '../game/carve'
 import type { Handling, Mode } from '../game/save'
 import type { JumpMode } from '../game/skater'
 
 type Row = [string[], string]
 const RESORT: Row[] = [[['Enter'], '搭纜車、進出飯店'], [['M'], '大地圖'], [['R'], '卡住時回到滑道'], [['C'], '看自己的正面']]
 
-/** 競速的左右和上下意思不一樣，空中也不做特技。 */
-const raceRows = (jump: JumpMode, resort: boolean): Row[] => [
+/** 競速的左右和上下意思不一樣；只有公園板在雪場可以做特技。 */
+const raceRows = (jump: JumpMode, resort: boolean, { sport, tricks }: Board): Row[] => [
   [['←', '→'], '壓刃轉彎，按愈久彎愈小'],
   [['↑'], '蹲低，風阻減半'],
-  [['↓'], '煞車，加左右是甩尾'],
-  [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
+  [['↓'], sport === 'board' ? '橫過板子煞車，加左右是甩尾' : '煞車，加左右是甩尾'],
+  [['空白鍵'], `${jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'}${tricks && resort ? '；空中按方向鍵做特技' : ''}`],
   ...(resort ? RESORT : [[['R'], '重新出發'], [['C'], '看自己的正面'], [['M'], '開關聲音']] as Row[]),
   [['Esc'], '暫停'],
 ]
@@ -44,13 +45,13 @@ function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
   )
 }
 
-/** handling 是雪場自由滑的操控，其他玩法不受影響。 */
-export function Controls({ jumpMode, mode, handling }: { jumpMode: JumpMode; mode: Mode; handling: Handling }) {
+/** handling 是雪場自由滑的操控，board 是競速時用的雪板；其他玩法不受影響。 */
+export function Controls({ jumpMode, mode, handling, board }: { jumpMode: JumpMode; mode: Mode; handling: Handling; board: BoardId }) {
   if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
   const resort = mode === 'resort', race = mode === 'gates' || (resort && handling === 'race')
   return (
     <dl className="controls">
-      {(race ? raceRows : rows)(jumpMode, resort).map(([keys, label]) => (
+      {(race ? raceRows(jumpMode, resort, findBoard(board)) : rows(jumpMode, resort)).map(([keys, label]) => (
         <div key={keys[0]}>
           <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>

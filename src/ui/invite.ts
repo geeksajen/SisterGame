@@ -1,10 +1,9 @@
-import { findBoard } from '../game/carve'
 import { LINK, resortOf, writeChallenge, type Challenge, type Outcome } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import { findEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
-import { DISCIPLINES, stopwatch } from './format'
+import { DISCIPLINES, gear, rig, stopwatch } from './format'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React，手機的說明頁也用得到。 */
 
@@ -19,9 +18,9 @@ export function placeOf(run: Challenge, start?: string) {
 }
 
 /** 用什麼滑、滑得怎樣。 */
-export function manner({ board, course, missed }: Challenge) {
-  if ('event' in course) return `${findBoard(board!).name}，${missed ? `漏了 ${missed} 門` : '每一門都過了'}`
-  return `${board ? `競速操控、${findBoard(board).name}` : '輕鬆操控'}，${course.crowded ? '雪場裡有其他人' : '清場'}`
+export function manner({ board, stance, course, missed }: Challenge) {
+  if ('event' in course) return `${gear(board!)}，${missed ? `漏了 ${missed} 門` : '每一門都過了'}`
+  return `${rig(board, !!stance)}，${course.crowded ? '雪場裡有其他人' : '清場'}`
 }
 
 /** 比完以後的大標題。 */

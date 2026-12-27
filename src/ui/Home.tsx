@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { findBoard } from '../game/carve'
+import { sportOf } from '../game/carve'
 import type { Challenge, Trouble } from '../game/challenge'
 import type { Engine } from '../game/engine'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { About, Credits } from './About'
-import { CROWDS, HANDLINGS, SKIES, stopwatch } from './format'
+import { CROWDS, rig, SKIES, stopwatch } from './format'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
 import { Stranded } from './Resorts'
@@ -29,7 +29,7 @@ function Place({ engine, save, start, stranded }: { engine: Engine; save: SaveDa
         <p>
           {start ? `從${start}出發` : '正在準備雪山'}
           <small>
-            {save.handling === 'race' ? `競速操控、${findBoard(save.board).name}` : `${named(HANDLINGS, 'easy')}操控`}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}
+            {rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}
           </small>
         </p>
       ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
@@ -56,7 +56,7 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
 export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
-  const { invitation } = engine, { taught } = save
+  const { invitation } = engine, { taught } = save, solo = sportOf(save.board) === 'board'
   const start = scenic ? engine.freeRide!.start : null
   const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
   return (
@@ -73,7 +73,12 @@ export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engi
           <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
           {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
             : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
-              : taught && <button className="secondary" onClick={engine.openStarts}>換起點</button>}
+              : taught && (
+                <>
+                  <button className="secondary" onClick={engine.openStarts}>換起點</button>
+                  <button className="secondary" onClick={() => engine.setSport(solo ? 'ski' : 'board')}>換成{solo ? '雙板' : '單板'}</button>
+                </>
+              )}
         </div>
       </section>
       <nav aria-label="其他">

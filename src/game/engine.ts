@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GameAudio } from './audio'
-import { sportOf, type BoardId, type Sport } from './carve'
+import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
 import { CarveRide } from './carve-ride'
 import { cleanName, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
@@ -363,8 +363,8 @@ export class Engine {
     this.set({ scenic: false })
     this.stageHome()
   }
-  /** 讓玩家站在要出發的地方當首頁的背景。雪場還沒準備好就什麼都不做，由 frame 接著準備。 */
-  private stageHome() {
+  /** 讓玩家站在要出發的地方當首頁的背景。雪場還沒準備好就什麼都不做，由 frame 接著準備。fresh 是換一批人。 */
+  private stageHome(fresh = true) {
     const ready = this.shelf.take(this.home)
     if (!ready) return
     this.enter(ready)
@@ -379,7 +379,7 @@ export class Engine {
       }
       this.depart(start, true, this.termsOf(invitation))
     } else if (lesson) this.depart(resort.starts.find((s) => s.id === LESSON.start)!, true, { ...this.usualTerms, board: null, crowd: 'empty' })
-    else this.depart(this.usual(resort), true)
+    else this.depart(this.usual(resort), fresh)
     ready.wait(lesson)
     this.measure()
     this.advanceHome(ready, 0)
@@ -669,7 +669,7 @@ export class Engine {
   private equip() {
     const { screen, scenic, save: { board, stance } } = this.state
     if (screen === 'boards') this.gates!.equip(board, stance, this.against)
-    else if (screen === 'menu' && scenic) this.stageHome()
+    else if (screen === 'menu' && scenic) this.stageHome(false)
     else if (!this.away) for (const { sim } of this.riders) sim.stance = this.stance
     this.dress()
   }
@@ -688,10 +688,12 @@ export class Engine {
     this.measure()
     this.set({ gate: this.gates!.snapshot(), gateResult: null })
   }
-  /** 用競速操控滑完過至少一趟，不用再提醒按鍵。 */
+  /** 用競速操控滑完過至少一趟。 */
   get seasoned() { return hasCarved(this.state.save) }
+  /** 用競速操控滑過現在這種板（雙板或單板），不用再提醒按鍵。 */
+  get trained() { return hasCarved(this.state.save, boardsOf(this.carver!.board.sport)) }
   /** 用現在這塊雪板滑完過一趟。 */
-  get practised() { return hasCarved(this.state.save, this.state.save.board) }
+  get practised() { return hasCarved(this.state.save, [findBoard(this.state.save.board)]) }
   /** 用現在這塊雪板在這條賽道的最佳成績。 */
   private get fastest() { return this.state.save.races[this.course] ?? null }
   /** 這條賽道、這塊雪板的紀錄存在哪裡。 */

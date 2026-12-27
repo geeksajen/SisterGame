@@ -71,6 +71,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `Skater.toe` 是前刃在哪一邊（1 右、-1 左、雙板 0）。畫競速操控的雪板方向用 `pointing`，不要自己加 `heading + slip`。
 - 畫面：`view/snowboard.ts` 的 `DECKS` 是六塊板的樣子和兩隻腳站的位置。`SkierView` 看 `Pose.board`：有值是側身站（`sideways`），沒有就是雙板和走路（`forwards`）。`Rider.stand()` 做出站姿；轉身面對鏡頭要多轉的角度用 `turnBy()`。輕鬆操控和雪崩山路沒有選板，畫 `Rider.deck` 那一塊；煞車時板子橫過來（`swing`）只是樣子，規則裡沒有變。
 - 只有公園板（`tricks`）自己跳起來時會做特技，被地形彈起來不會；競速練習一律不做。
+- 介面：換板一律呼叫 `engine.setSport`、`setStance`、`chooseBoard`，畫面上的角色由 `Engine.equip` 換好；在首頁換的時候留著同一批人和動物（`stageHome(false)`）。每塊板的說明寫在 `ui/guide.ts`，每一項要一行放得下。要把「用什麼滑」寫成文字時用 `format.ts` 的 `gear` 和 `rig`，光寫板名看不出是單板。
 
 ### 競速練習
 
@@ -185,7 +186,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`、`daily`、`daily-rides`、`board-rides`）守住這些：
 
 - 極限前放開是乾淨的刻滑，一直按住會打滑、掉更多速度；放開就回正。
-- 雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。每種項目最拿手的板寫在 `gate-bot.ts` 的 `NATURAL`。
+- 雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。每種項目最拿手的板寫在 `gates.ts` 的 `NATURAL`，選雪板時標「適合」的也是它。
 - 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
 - 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有拿手的雪板（雙板在 `daily-rides.test.ts`，單板在 `board-rides.test.ts`）。
 - 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技（公園板在雪場自己跳起來時除外）。
@@ -196,7 +197,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 註解、介面文字、測試名稱、README 和 commit 訊息都用繁體中文；commit 用 `feat:` 這類前綴。
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
-- 視窗最小是 720×480，介面在這個大小也要放得下。
+- 視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
 - `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。用手機打開時改成 `handheld.ts`（純 DOM，不載入 React）請人用電腦玩，不下載遊戲。

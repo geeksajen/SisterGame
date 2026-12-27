@@ -95,7 +95,7 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
         </div>
       )}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} />}
-      {board && !engine.seasoned && ride.elapsed < COACH_TIME && <Coach />}
+      {board && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks />}
       {pro && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

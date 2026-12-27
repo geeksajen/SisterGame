@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BoardId } from './carve'
 import { dailyEvent } from './daily'
-import { curved, laneOf, NATURAL, race, REGULAR } from './gate-bot'
-import { layTrack } from './gates'
+import { curved, laneOf, race, REGULAR } from './gate-bot'
+import { layTrack, NATURAL } from './gates'
 import { loadResort } from './resorts/local'
 
 /** 會挑線的人用每塊單板滑同一天的賽道。公園板和粉雪板本來就不是拿來比賽的，不用試。雙板在 daily-rides.test.ts。 */

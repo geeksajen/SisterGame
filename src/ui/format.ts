@@ -1,7 +1,9 @@
+import { findBoard, type BoardId, type Sport } from '../game/carve'
 import type { CrowdLevel } from '../game/crowd'
 import type { Discipline } from '../game/gates'
 import type { Handling } from '../game/save'
 import type { Level } from '../game/resort'
+import type { Stance } from '../game/skater'
 import type { ThemeId } from '../game/themes'
 
 export const number = (n: number) => n.toLocaleString('zh-TW')
@@ -21,6 +23,16 @@ export const LEVEL_NAMES: Record<Level, string> = { easy: '初級', intermediate
 export const DISCIPLINES: Record<Discipline, string> = { sl: '迴轉', gs: '大迴轉', sg: '超級大迴轉' }
 /** 雪場的天色 */
 export const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
+/** 滑什麼；滑單板時哪隻腳在前 */
+export const SPORTS: [Sport, string][] = [['ski', '雙板'], ['board', '單板']]
+export const STANCES: [Stance, string][] = [['regular', '左腳在前'], ['goofy', '右腳在前']]
+/** 用哪一塊雪板。光看名字認不出是單板，所以要寫出來。 */
+export const gear = (id: BoardId) => {
+  const { name, sport } = findBoard(id)
+  return sport === 'board' ? `單板（${name}）` : name
+}
+/** 在雪場怎麼滑：board 是競速操控用的雪板，輕鬆操控是 null，這時只分是不是單板。 */
+export const rig = (board: BoardId | null, solo: boolean) => (board ? `競速操控、${gear(board)}` : `輕鬆操控${solo ? '、單板' : ''}`)
 /** 雪場自由滑的兩種操控 */
 export const HANDLINGS: [Handling, string][] = [['easy', '輕鬆'], ['race', '競速']]
 /** 雪場人潮的三種選擇 */

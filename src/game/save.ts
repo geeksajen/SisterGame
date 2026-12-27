@@ -1,4 +1,4 @@
-import { BOARDS, sportOf, type BoardId } from './carve'
+import { BOARDS, sportOf, type Board, type BoardId } from './carve'
 import { cleanName } from './challenge'
 import type { CrowdLevel } from './crowd'
 import type { Streak } from './daily'
@@ -80,9 +80,9 @@ export const recordKey = (start: string, crowded: boolean, board: BoardId | null
 /** 每塊雪板的最佳成績分開記，才看得出哪一塊適合這條賽道。 */
 export const raceKey = (event: string, board: BoardId) => `${event}+${board}`
 
-/** 在雪場或競速練習，用競速操控滑完過至少一趟；board 是只看某一塊雪板。 */
-export const hasCarved = ({ times, races }: SaveData, board: BoardId | null = null) =>
-  [...Object.keys(races), ...Object.keys(times)].some((key) => BOARDS.some((b) => (!board || b.id === board) && key.endsWith(`+${b.id}`)))
+/** 在雪場或競速練習，用這幾塊雪板的競速操控滑完過至少一趟。 */
+export const hasCarved = ({ times, races }: SaveData, boards: Board[] = BOARDS) =>
+  [...Object.keys(races), ...Object.keys(times)].some((key) => boards.some((b) => key.endsWith(`+${b.id}`)))
 
 /** 換成這塊板。換到另一種運動時，把原本那塊留著，下次換回來還是它。 */
 export const takeBoard = ({ board, spare }: Pick<SaveData, 'board' | 'spare'>, next: BoardId) => ({ board: next, spare: sportOf(next) === sportOf(board) ? spare : board })

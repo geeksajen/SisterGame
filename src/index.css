@@ -44,7 +44,9 @@ kbd {
 .intro .best { padding: 5px 14px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 15px; }
 .intro .controls { padding: 14px 16px; border-radius: 14px; background: var(--paper); box-shadow: var(--edge); }
 /* 首頁：人站在右邊，面板都在左邊 */
-.closet .intro { width: min(470px, 100%); }
+:is(.home, .closet) .intro { width: min(490px, 100%); }
+.home .intro > :not(.start) { max-width: 400px; }
+.kit { display: flex; flex-wrap: wrap; gap: 10px; }
 .home { padding-bottom: max(40px, 3.4vw); }
 .home .credits { max-width: calc(100vw - 24px); }
 .home h1 { font-size: clamp(38px, 5vw, 64px); }
@@ -218,8 +220,14 @@ kbd {
 .about li { padding: 3px 11px; border-radius: 9px; background: var(--level); color: #fff; font-weight: 900; }
 .about li small { margin-left: 8px; font-weight: 500; font-size: 13px; }
 .players.sky { padding: 0; gap: 4px; background: none; box-shadow: none; }
-.players.sky label { flex: 1; min-height: 40px; padding: 4px; background: #e7eefa; font-size: 15px; }
+.players.sky label { flex: 1; min-height: 40px; padding: 4px; background: #e7eefa; font-size: 15px; white-space: nowrap; }
 .players.sky label:has(:checked) { background: var(--ink); }
+.players.three { display: grid; grid-template-columns: repeat(3, 1fr); }
+/* 兩組選項放在同一排 */
+.pair { display: flex; gap: 12px; }
+.pair .players { flex: 1; }
+.pair .named { flex: 1.35; }
+.pair.late { flex-direction: column; }
 .sky.named { align-items: center; }
 .sky.named::before { content: attr(data-name); margin-right: 6px; font-size: 15px; }
 /* 面板要捲動時，「出發」還是留在最下面 */
@@ -343,18 +351,28 @@ kbd {
 .minimap kbd { color: var(--ink); }
 
 /* ---- 競速練習 ---- */
-.boards { width: min(430px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); }
+.boards { width: min(430px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); gap: 10px; }
 .boards + .credits { max-width: calc(100vw - 480px); }
+@media (min-width: 1000px) {
+  .boards { width: 480px; }
+  .boards + .credits { max-width: calc(100vw - 520px); }
+}
 :is(.skis, .courses) { flex: none; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .courses { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
-:is(.skis, .courses) label { position: relative; display: grid; justify-items: center; padding: 9px 4px 10px; border-radius: 13px; background: #e7eefa; text-align: center; cursor: pointer; }
+:is(.skis, .courses) label { position: relative; display: grid; justify-items: center; padding: 7px 4px 8px; border-radius: 13px; background: #e7eefa; text-align: center; cursor: pointer; }
 :is(.skis, .courses) label:hover { background: #d8e4f7; }
 :is(.skis, .courses) label:has(:checked) { background: var(--ink); color: #fff; }
 :is(.skis, .courses) label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: 1px; }
 :is(.skis, .courses) input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 :is(.skis, .courses) b { font-size: 18px; }
 :is(.skis, .courses) :is(span, small) { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.boards .spec { display: block; margin-top: 2px; font-size: 13px; opacity: .8; }
+.skis em { position: absolute; top: -7px; right: -3px; padding: 0 7px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 12px; font-style: normal; font-weight: 900; }
+.guide { display: grid; gap: 5px; font-size: 15px; }
+.guide dl { display: grid; gap: 2px; font-size: 14px; }
+.guide dl div { display: flex; align-items: center; gap: 12px; }
+.guide dt { flex: none; width: 44px; font-weight: 900; }
+.guide button { min-height: 28px; margin-left: 10px; padding: 1px 12px; border-radius: 8px; font-size: 13px; }
+.guide small { font-size: 13px; opacity: .8; }
 
 /* 正在和朋友比 */
 .versus { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 15px; border-radius: 13px; background: #6a4bd8; color: #fff; }
@@ -391,15 +409,25 @@ kbd {
 .grip div::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; translate: -50% 0; background: #fff; }
 .grip i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left; transform: scaleX(var(--load, 0)); background: var(--gold); }
 .grip.slipping i { background: #fff; }
+/* 單板的表兩端寫著前刃和後刃，中間平常是抓地力，打滑時換成打滑 */
+.grip em { font-style: normal; font-weight: 500; }
+.grip.solo b, .grip.solo.slipping span { display: none; }
+.grip.solo.slipping b { display: block; }
 /* 在雪場要和前方路況疊在一起，所以排成細細一條 */
 .dash .grip { left: auto; bottom: auto; translate: none; display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(9 * var(--u)) calc(18 * var(--u)); }
 .dash .grip p { display: contents; }
 .dash .grip div { flex: 1; order: 1; height: calc(20 * var(--u)); margin: 0; }
-.dash .grip b { order: 2; }
+.dash .grip b { order: 3; }
+.dash .grip.solo { width: 100%; }
+.dash .grip.solo b { display: block; }
+.dash .grip.solo.slipping span { display: inline; }
+.dash .grip span { order: -1; }
+.dash .grip em:last-child { order: 2; }
 .ride:not(.race) .coach { bottom: calc(330 * var(--u)); }
 .again { position: absolute; right: calc(24 * var(--u)); bottom: calc(26 * var(--u)); padding: calc(7 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #14284ab0; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; }
 .again kbd { color: var(--ink); }
 .coach { right: calc(24 * var(--u)); bottom: calc(118 * var(--u)); display: grid; gap: 5px; font-size: max(14px, calc(20 * var(--u))); font-weight: 900; }
+.coach small { margin-top: 3px; padding-top: 6px; border-top: 1px solid #14284a2b; font-size: max(13px, calc(18 * var(--u))); }
 /* 倒數放在起點拱門的橫樑和角色的頭中間 */
 .race .number, .race .launch { padding-top: 28.5vh; }
 .race .number { font-size: 13vh; }
@@ -531,10 +559,14 @@ kbd {
   .chooser { gap: 8px; }
   .chooser > p { display: none; }
   .boards > p { display: block; }
-  .starts { min-height: 88px; }
+  .starts { min-height: 78px; }
+  .guide small { display: none; }
+}
+@media (max-height: 640px) {
+  .guide dl div:not(.feet) { display: none; }
 }
 @media (max-height: 610px) {
-  .boards .spec, .finish .advice { display: none; }
+  .finish .advice, .closet .hint { display: none; }
   :is(.skis, .courses) label { padding: 6px 4px 7px; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
@@ -546,16 +578,32 @@ kbd {
 }
 @media (max-height: 590px) {
   .chooser .key, .about .height, .about ul { display: none; }
+  .boards .extent, .skis.solo span, .guide :is(span, dl) { display: none; }
+  .panel.share { width: min(580px, 100%); }
+  .share .message { padding: 9px 14px; font-size: 14px; }
   .players.sky label { min-height: 33px; }
 }
 @media (max-height: 557px) {
   .intro { gap: 8px; }
   .intro h1 { margin-bottom: 0; }
+  .closet .players label { min-height: 38px; padding-block: 4px; }
+  .closet .secondary { min-height: 44px; padding-block: 6px; }
+  .boards { gap: 6px; }
+  .boards header button { min-height: 36px; padding-block: 4px; }
+  .boards .start button { min-height: 50px; }
+  .pair.late { flex-direction: row; gap: 8px; }
+  .late .players { flex: 1 1 auto; gap: 3px; }
+  .late label, .late .named::before { font-size: 14px !important; }
+  .late .named::before { margin-right: 3px; }
   .invited h2 { font-size: 27px; }
-  .panel.share { padding-block: 18px 22px; }
-  .share h2 { margin-bottom: 8px; font-size: 26px; }
-  .share label { margin: 12px 0 10px; }
-  .share .actions { margin-top: 14px; }
+  .where { gap: 2px; padding: 10px 18px 12px; }
+  .home :is(.primary, .secondary) { min-height: 64px; }
+  .panel.share { padding-block: 16px 20px; }
+  .share h2 { margin-bottom: 6px; font-size: 24px; }
+  .share h2 + p { display: none; }
+  .share label { margin: 10px 0 9px; }
+  .share .actions { margin-top: 12px; }
+  .share .actions .primary { min-height: 50px; }
   .invited b { margin: 0; font-size: 36px; }
   .intro .controls { padding: 9px 16px; }
   .intro .duo :is(td, th) { padding-block: 1px; }
@@ -571,6 +619,10 @@ kbd {
 /* 地圖資料來源在這個寬度會變成兩行 */
 @media (max-width: 800px) {
   .home { padding-bottom: 56px; }
+  .home .start { gap: 10px; }
+  .home .primary { min-width: 150px; padding-inline: 26px; }
+  .home .secondary { padding-inline: 15px; font-size: 17px; }
+  .closet .players label { padding-inline: 14px; font-size: 17px; }
 }
 @media (max-width: 700px) {
   .chooser { top: auto; bottom: 48px; max-height: 56vh; }
