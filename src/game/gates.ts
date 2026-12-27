@@ -19,6 +19,9 @@ export interface RaceEvent {
 export const EVENTS: RaceEvent[] = [
   { id: 'naeba-gs', resort: 'naeba', run: '男子大迴轉', name: '男子大迴轉', gap: 34, offset: 5.2 },
 ]
+export const findEvent = (id: string) => EVENTS.find((e) => e.id === id) ?? null
+/** 漏一門加幾秒。一門都不過、直直滑下去只要 24 到 30 秒，罰得太輕就會比認真過門還划算 */
+export const MISS_PENALTY = 5
 
 export interface Spot { x: number; z: number }
 /** 橫過賽道的一條線：中央的位置，以及賽道在這裡的方向。 */

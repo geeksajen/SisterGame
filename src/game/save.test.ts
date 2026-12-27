@@ -6,7 +6,7 @@ describe('存檔', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-      handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {},
+      handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '',
     })
   })
 
@@ -16,7 +16,7 @@ describe('存檔', () => {
       taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
       handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
-      shadow: false, ghosts: { 'naeba-gs+dh': 'BAb-_9a' },
+      shadow: false, ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a',
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
   })
@@ -27,7 +27,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {} })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '' })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
@@ -83,6 +83,12 @@ describe('存檔', () => {
   it('影子的內容不像挑戰碼就丟掉', () => {
     expect(parseSave(JSON.stringify({ ghosts: { a: 'AbC-_9', b: 3, c: '<b>', d: '', e: null, f: 'x'.repeat(20000) } })).ghosts).toEqual({ a: 'AbC-_9' })
     for (const bad of ['x', 3, null, [1, 2]]) expect(parseSave(JSON.stringify({ ghosts: bad })).ghosts).toEqual({})
+    for (const bad of ['<b>', 3, null, 'x'.repeat(20000)]) expect(parseSave(JSON.stringify({ challenge: bad })).challenge).toBe('')
+  })
+
+  it('名字太長或有奇怪的字，讀檔時就整理好', () => {
+    expect(parseSave(JSON.stringify({ name: '  一二三四五六七八九十甲乙丙\n' })).name).toBe('一二三四五六七八九十甲乙')
+    for (const bad of [3, null, ['x']]) expect(parseSave(JSON.stringify({ name: bad })).name).toBe('')
   })
 
   it('舊版存檔的人數會換成對應的玩法', () => {

@@ -1,11 +1,12 @@
+import { resortOf, type Challenge } from './challenge'
 import type { ResortId } from './resorts'
 import type { SaveData } from './save'
 import type { Input } from './skater'
 
 /** 第一次玩的人從這裡開始：全程初級道，放著不動也會滑到山腳，大約 45 秒。 */
 export const LESSON: { resort: ResortId; start: string } = { resort: 'naeba', start: 'naeba-第4高速リフト' }
-/** 首頁是哪一座雪場：還沒教過的從教學那座開始，之後是上次去的。 */
-export const homeOf = (save: SaveData) => (save.taught ? save.resort : LESSON.resort)
+/** 首頁是哪一座雪場：有人挑戰時是比賽的那座，還沒教過的從教學那座開始，之後是上次去的。 */
+export const homeOf = (save: SaveData, challenge: Challenge | null) => (challenge ? resortOf(challenge) : save.taught ? save.resort : LESSON.resort)
 
 /** 依序教的三招；free 是都學會了，可以自己滑。 */
 export type LessonStep = 'turn' | 'brake' | 'jump' | 'free'

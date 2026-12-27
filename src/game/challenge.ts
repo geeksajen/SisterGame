@@ -1,9 +1,9 @@
 import { BitReader, BitWriter } from './bits'
 import { BOARDS, type BoardId } from './carve'
-import { MISS_PENALTY } from './gate-ride'
-import { EVENTS } from './gates'
+import { EVENTS, findEvent, MISS_PENALTY } from './gates'
 import { readRoute, writeRoute, type Route } from './ghost'
 import { findOutfit, OUTFITS } from './outfits'
+import type { Resort } from './resort'
 import { RESORTS, type ResortId } from './resorts'
 
 /**
@@ -129,9 +129,9 @@ export function readChallenge(code: string): Challenge | Trouble {
 /** 從貼上的一段文字裡找挑戰：可以是整則訊息、連結，或只有挑戰碼。完全不像的話回傳 null。 */
 export function findChallenge(text: string): Challenge | Trouble | null {
   let trouble: Trouble | null = null
-  // 有些軟體會把很長的網址斷成好幾行，所以也試試把空白拿掉
+  // 有些軟體會把很長的網址斷成好幾行，或把符號改寫成 %3D 這種樣子
   for (const t of [text, text.replace(/\s/g, '')]) {
-    const linked = t.split(LINK).slice(1), bare = t.match(/[\w-]{80,}/g) ?? []
+    const linked = t.split(/(?:#|%23)c(?:=|%3D)/i).slice(1), bare = t.match(/[\w-]{80,}/g) ?? []
     for (const code of [...linked, ...bare]) {
       const found = readChallenge(code)
       if (typeof found === 'object') return found
@@ -141,5 +141,37 @@ export function findChallenge(text: string): Challenge | Trouble | null {
   return trouble
 }
 
+/** 還沒比完的挑戰：剛打開的連結優先，再來是上次留下來的。 */
+export function pending(hash: string, kept: string): Challenge | null {
+  for (const found of [findChallenge(hash), kept ? readChallenge(kept) : null]) if (found && typeof found === 'object') return found
+  return null
+}
+
 /** 挑戰在哪一座雪場。 */
-export const resortOf = ({ course }: Challenge): ResortId => ('event' in course ? EVENTS.find((e) => e.id === course.event)!.resort : course.resort)
+export const resortOf = ({ course }: Challenge): ResortId => ('event' in course ? findEvent(course.event)!.resort : course.resort)
+/** 自由滑的挑戰從哪個起點出發；競速練習的賽道，或雪場裡已經沒有這個起點時是 null。 */
+export const startOf = ({ course }: Challenge, { id, starts }: Resort) =>
+  ('event' in course || course.resort !== id ? null : starts.find((s) => markOf(s.id) === course.start) ?? null)
+
+/** 和挑戰的人比，結果如何：贏、平手、差不到一秒、輸。成績都算到百分之一秒。 */
+export type Outcome = 'won' | 'tied' | 'close' | 'lost'
+/** 差多少秒以內算是差一點 */
+const CLOSE = 1
+export function outcome(mine: number, theirs: number): Outcome {
+  const gap = hundredths(mine) - hundredths(theirs)
+  return gap < 0 ? 'won' : gap === 0 ? 'tied' : gap <= CLOSE * 100 ? 'close' : 'lost'
+}
+
+/** 一次看幾門 */
+const SECTION = 4
+/** 哪幾門之間輸最多：從第幾門到第幾門（從 1 開始，最後一項是終點）、輸幾秒。沒有輸給對方的地方，或旗門數不同時是 null。 */
+export function weakest(mine: readonly number[], theirs: readonly number[]) {
+  if (mine.length !== theirs.length || mine.length <= SECTION) return null
+  const lost = (i: number) => (i < 0 ? 0 : mine[i] - theirs[i])
+  let worst = { from: 0, to: 0, seconds: 0 }
+  for (let i = 0; i + SECTION - 1 < mine.length; i++) {
+    const seconds = lost(i + SECTION - 1) - lost(i - 1)
+    if (seconds > worst.seconds) worst = { from: i + 1, to: i + SECTION, seconds }
+  }
+  return worst.seconds > 0.05 ? worst : null
+}

@@ -1,3 +1,4 @@
+import type { Challenge } from '../game/challenge'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import type { HudStyle } from '../game/save'
@@ -35,9 +36,9 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
   let note: { text: string; tone: string } | null = null
   if (result) note = result.isBest ? { text: '最佳時間！', tone: 'faster' } : { text: `最佳 ${clock(result.best)}`, tone: '' }
   else if (compare && split) {
-    const gap = Math.round(split.seconds * 10) / 10, rival = split.best ? '最佳' : '上次'
-    note = gap === 0 ? { text: `和${rival}一樣快`, tone: '' }
-      : gap < 0 ? { text: `比${rival}快 ${(-gap).toFixed(1)} 秒`, tone: 'faster' } : { text: `比${rival}慢 ${gap.toFixed(1)} 秒`, tone: 'slower' }
+    const gap = Math.round(split.seconds * 10) / 10, { name } = split
+    note = gap === 0 ? { text: `和${name}一樣快`, tone: '' }
+      : gap < 0 ? { text: `比${name}快 ${(-gap).toFixed(1)} 秒`, tone: 'faster' } : { text: `比${name}慢 ${gap.toFixed(1)} 秒`, tone: 'slower' }
   }
   return (
     <div className="card timer">
@@ -48,13 +49,13 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
 }
 
 /** 坐在纜車上：看成績單和風景。 */
-function LiftHud({ ride, ascent, hotel }: { ride: RideState; ascent: NonNullable<RideState['ascent']>; hotel?: string }) {
+function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: RideState; ascent: NonNullable<RideState['ascent']>; waiting: Challenge | null }) {
   return (
     <>
       <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div></div>
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
-      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={hotel} /> : <RideReport result={ride.result} />)}
-      <div className="card boost">
+      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={engine.place!.hotel?.name} waiting={waiting} /> : <RideReport engine={engine} result={ride.result} />)}
+      <div className={`card boost ${ride.result ? 'beside' : ''}`}>
         <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>
         <Bar fill={ascent.progress} />
       </div>
@@ -118,13 +119,14 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
   )
 }
 
-export function ResortHud({ engine, ride, style, jumpMode }: { engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode }) {
+/** waiting 是朋友傳來、還沒比完的挑戰。 */
+export function ResortHud({ engine, ride, style, jumpMode, waiting }: { engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null }) {
   const { ascent, lobby } = ride
   return (
     <div className="hud ride">
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}
       {ride.cut > 0 && <div className="flash" key={ride.cut} />}
-      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud ride={ride} ascent={ascent} hotel={engine.place!.hotel?.name} />
+      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} />
         // 第一趟先用簡潔的畫面，不要一次給太多數字
         : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} />}
       {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}

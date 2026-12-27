@@ -1,59 +1,95 @@
 import { useState } from 'react'
 import { findBoard } from '../game/carve'
+import type { Challenge, Trouble } from '../game/challenge'
 import type { Engine } from '../game/engine'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { About, Credits } from './About'
-import { CROWDS, HANDLINGS, SKIES } from './format'
+import { CROWDS, HANDLINGS, SKIES, stopwatch } from './format'
+import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 
 const named = <T extends string>(list: [T, string][], id: T) => list.find(([x]) => x === id)![1]
 
-/** 首頁：人已經站在雪山上，按一下就從那裡滑下去。 */
-export function Home({ engine, save, scenic, stranded }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean }) {
+const TROUBLES: Record<Trouble, string> = {
+  broken: '這個挑戰不完整，可能是傳送時被截斷了。請朋友按「複製訊息」再傳一次。',
+  newer: '這個挑戰是用比較新的遊戲做的。請重新整理網頁，或更新遊戲以後再打開。',
+  gone: '這個挑戰的賽道已經不在了，請朋友再傳一個新的。',
+}
+
+/** 要從哪裡滑下去。start 是起點的名稱，雪山準備好以後才知道。 */
+function Place({ engine, save, start, stranded }: { engine: Engine; save: SaveData; start?: string; stranded: boolean }) {
+  const { name, region } = RESORTS.find((r) => r.id === engine.home)!
+  return (
+    <>
+      <h2>{name}<small>日本{region}</small></h2>
+      {stranded ? <Stranded /> : save.taught ? (
+        <p>
+          {start ? `從${start}出發` : '正在準備雪山'}
+          <small>
+            {save.handling === 'race' ? `競速操控、${findBoard(save.board).name}` : `${named(HANDLINGS, 'easy')}操控`}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}
+          </small>
+        </p>
+      ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
+    </>
+  )
+}
+
+/** 朋友傳來的挑戰。 */
+function Invitation({ challenge, start, stranded }: { challenge: Challenge; start?: string; stranded: boolean }) {
+  const { name, time } = challenge
+  return (
+    <>
+      <h2>{name}向你挑戰！</h2>
+      <p>
+        {placeOf(challenge, start)}<b>{stopwatch(time)}</b>
+        <small>{manner(challenge)}。{name}的影子會和你一起出發，看誰先到。</small>
+      </p>
+      {stranded && <Stranded />}
+    </>
+  )
+}
+
+/** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
+export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
-  const { name, region } = RESORTS.find((r) => r.id === engine.home)!
+  const { invitation } = engine, { taught } = save
   const start = scenic ? engine.freeRide!.start : null
-  const again = start && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
-  const race = save.handling === 'race'
+  const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
   return (
     <main className="menu home">
       <img className={scenic ? 'cover gone' : 'cover'} src={portraitOf(engine.home)} alt="" decoding="sync" />
       <section className="intro">
         <h1>雪崩快遞</h1>
-        <div className="where">
-          <h2>{name}<small>日本{region}</small></h2>
-          {stranded ? <Stranded /> : save.taught ? (
-            <p>
-              {start ? `從${start.name}出發` : '正在準備雪山'}
-              <small>
-                {race ? `競速操控、${findBoard(save.board).name}` : `${named(HANDLINGS, 'easy')}操控`}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}
-              </small>
-            </p>
-          ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
+        {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
+        <div className={invitation ? 'where invited' : 'where'}>
+          {invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start?.name} stranded={stranded} />}
         </div>
-        <div className="start">
-          <button className="primary" autoFocus onClick={engine.go}>{again && save.taught ? '接著滑' : '開始滑'}</button>
-          {save.taught && <button className="secondary" onClick={engine.openStarts}>換起點</button>}
+        {/* 換了內容就重新對準主要的按鈕 */}
+        <div className="start" key={invitation ? 'invited' : 'own'}>
+          <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
+          {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
+            : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
+              : taught && <button className="secondary" onClick={engine.openStarts}>換起點</button>}
         </div>
       </section>
       <nav aria-label="其他">
-        {save.taught ? (
+        {taught ? (
           <>
             <button onClick={engine.openResorts}>換雪場</button>
             <button onClick={engine.practise}>競速練習</button>
             <button onClick={engine.openRoad}>雪崩山路</button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>
-        ) : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
+        ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
         <button onClick={() => setSettings(true)}>設定</button>
       </nav>
       <Credits onOpen={() => setAbout(true)} />
       {about && <About onClose={() => setAbout(false)} />}
-      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={save.taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
+      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>
   )
 }

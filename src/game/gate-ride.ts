@@ -1,11 +1,9 @@
 import { findBoard, type BoardId } from './carve'
 import { CarveRide } from './carve-ride'
-import { relative, through, type Spot, type Track } from './gates'
+import { MISS_PENALTY, relative, through, type Spot, type Track } from './gates'
 import type { Input, JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
 
-/** 漏一門加幾秒。一門都不過、直直滑下去只要 24 到 30 秒，罰得太輕就會比認真過門還划算 */
-export const MISS_PENALTY = 5
 /** 倒數幾拍、每拍幾秒 */
 const BEATS = 3
 const BEAT = 0.5

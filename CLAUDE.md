@@ -77,7 +77,16 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `RideLog.recorder` 每 0.2 秒記一次位置，得到 `Route`；`Ghost`（`ghost.ts`）重播它，朝向、速度和傾斜都從路線的彎度算，不另外存。
 - `GhostView` 只有一個，放在 `Stage.ghost`，所有玩法共用：`begin(影子或 null)` 換人，出發後每幀 `update`。離開那個畫面時要 `begin(null)`。半透明的著色器由 `ResortMode.compile` 一起先編譯。
 - 一趟的成績和路線用 `challenge.ts` 寫成一串字（挑戰碼，約 300–1600 字）。存檔的 `ghosts` 也是這種字串。
-- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信。
+- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
+- `main.ts` 會 import `challenge.ts`（要先知道去哪座雪場、是誰挑戰），所以它和 `gates.ts` 不要 import 滑行規則，不然第一次打開要下載的東西會變多。
+
+### 朋友的挑戰
+
+- `GameState.challenge` 是收到、還沒贏過的挑戰（也存在 `save.challenge`）；`rival` 是這一趟正在和誰比，離開就清掉；`sharing` 有值代表分享視窗開著，這時遊戲停住，引擎不收按鍵。
+- 收到：網址的 `#c=`（`openLink`）或在首頁等畫面貼上（`onPaste`）→ `receive` → 首頁顯示 `Invitation` → `accept`。讀不出來時 `GameState.trouble` 說明原因。
+- 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；競速練習的挑戰走 `openBoards`，可以換雪板。
+- 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
+- 文字和連結都由 `ui/invite.ts` 產生，它不用 React，手機的說明頁（`handheld.ts`）也用。
 
 ### 座標與單位
 
@@ -173,6 +182,6 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
 - `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。用手機打開時改成 `handheld.ts`（純 DOM，不載入 React）請人用電腦玩，不下載遊戲。
-- 要用到完整網址的地方（分享預覽圖、桌面版的挑戰連結）都讀 `src/site.ts` 的 `SITE`；沒填也要能運作。
+- 要用到完整網址的地方（分享預覽圖、桌面版和被放在框裡時的挑戰連結）都讀 `src/site.ts` 的 `SITE`；沒填也要能運作。
 - `.github/workflows/pages.yml` 會把網頁版公開到網路上，只能手動觸發。沒被要求就不要改成推送時自動執行，也不要自己觸發。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

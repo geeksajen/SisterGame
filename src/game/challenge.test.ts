@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { BitReader, BitWriter } from './bits'
 import { BOARDS } from './carve'
 import { idle, open, ride } from './carve-bot'
-import { cleanName, findChallenge, LINK, markOf, readChallenge, SOMEONE, writeChallenge, type Challenge } from './challenge'
+import { cleanName, findChallenge, LINK, markOf, outcome, pending, readChallenge, resortOf, SOMEONE, startOf, weakest, writeChallenge, type Challenge } from './challenge'
 import { FreeRide } from './freeride'
 import { NOVICE, race } from './gate-bot'
 import { EVENTS, layTrack } from './gates'
 import { Ghost, Recorder, readRoute, writeRoute, type Route } from './ghost'
+import { homeOf, LESSON } from './lesson'
 import { OUTFITS } from './outfits'
 import { loadResort, RESORTS } from './resorts/local'
+import { traceOf } from './ride-log'
+import { parseSave } from './save'
 
 const again = (route: Route) => {
   const to = new BitWriter()
@@ -163,11 +166,65 @@ describe('挑戰', () => {
   it('整則訊息貼上也找得到，網址被斷行也沒關係', () => {
     const link = `https://example.com/snow/${LINK}${code}`
     const broken = link.replace(/.{70}/g, '$&\n')
-    for (const text of [code, link, `我滑出 31.42 秒，換你來挑戰！\n${link}`, `${link} 快點來`, `打開遊戲貼上這串：\n${code}\n加油`, broken, `${LINK}${code}`]) {
+    const encoded = link.replace('#', '%23').replace('=', '%3D')
+    for (const text of [code, link, encoded, `我滑出 31.42 秒，換你來挑戰！\n${link}`, `${link} 快點來`, `打開遊戲貼上這串：\n${code}\n加油`, broken, `${LINK}${code}`]) {
       expect(findChallenge(text), text.slice(0, 40)).toEqual(sample)
     }
     for (const text of ['', '今天天氣很好', 'https://example.com/?q=1', 'x'.repeat(50)]) expect(findChallenge(text)).toBeNull()
     expect(findChallenge(link.slice(0, -20))).toBe('broken')
+  })
+
+  it('剛打開的連結優先，不然就接著上次還沒比完的', () => {
+    const other = writeChallenge({ ...sample, name: '爸爸' })
+    expect(pending(LINK + code, other)?.name).toBe('小美')
+    for (const hash of ['', '#', '#about', LINK, LINK + code.slice(9)]) expect(pending(hash, other)?.name, hash).toBe('爸爸')
+    expect(pending('', '')).toBeNull()
+    expect(pending('', 'AAAA')).toBeNull()
+  })
+
+  it('有人挑戰時，首頁就是比賽的那座雪場', () => {
+    const fresh = parseSave(null), save = { ...fresh, taught: true, resort: 'nekoma' as const }
+    const ride: Challenge = { ...sample, board: null, splits: [], course: { resort: 'nekoma', start: 1, crowded: false } }
+    expect([homeOf(fresh, null), homeOf(save, null), homeOf(save, sample), homeOf(fresh, ride)]).toEqual([LESSON.resort, 'nekoma', event.resort, 'nekoma'])
+    expect([resortOf(sample), resortOf(ride)]).toEqual([event.resort, 'nekoma'])
+  })
+
+  it('自由滑的挑戰找得到同一個起點；雪場不對或起點不在了就是沒有', () => {
+    const naeba = loadResort('naeba'), nekoma = loadResort('nekoma')
+    for (const start of naeba.starts) {
+      const ride: Challenge = { ...sample, course: { resort: 'naeba', start: markOf(start.id), crowded: true } }
+      expect(startOf(ride, naeba)).toBe(start)
+      expect(startOf(ride, nekoma)).toBeNull()
+    }
+    expect(startOf({ ...sample, course: { resort: 'naeba', start: 0, crowded: true } }, naeba)).toBeNull()
+    expect(startOf(sample, naeba)).toBeNull()
+  })
+
+  it('輸贏算到百分之一秒，差不到一秒是差一點', () => {
+    expect([outcome(31.41, 31.42), outcome(31.42, 31.42), outcome(31.421, 31.42), outcome(31.43, 31.42), outcome(32.42, 31.42), outcome(32.43, 31.42)])
+      .toEqual(['won', 'tied', 'tied', 'close', 'close', 'lost'])
+  })
+
+  it('說得出輸在哪幾門', () => {
+    const steady = Array.from({ length: 12 }, (_, i) => (i + 1) * 2)
+    // 第 6 門卡住 1.5 秒，其他地方一樣快
+    const stuck = steady.map((t, i) => t + (i >= 5 ? 1.5 : 0)), worst = weakest(stuck, steady)!
+    expect(worst.seconds).toBeCloseTo(1.5)
+    expect(worst.from).toBeLessThanOrEqual(6)
+    expect(worst.to).toBeGreaterThanOrEqual(6)
+    // 一直比較快、旗門數不同，就說不出來
+    expect(weakest(steady, stuck)).toBeNull()
+    expect(weakest(steady, steady)).toBeNull()
+    expect(weakest(stuck, steady.slice(1))).toBeNull()
+  })
+
+  it('從影子的路線算出來的分段時間，和本人記下來的差不多', () => {
+    const resort = loadResort('naeba'), start = resort.starts.find((s) => s.name === '第 4 雙人纜椅')!, f = open(resort, start, 'gs')
+    ride(f, 200)
+    const trace = traceOf(again(f.log.recorder.route!), f.finishTime!, resort)
+    expect(trace.length).toBe(f.log.marks.length + 1)
+    expect(trace.at(-1)).toBe(f.finishTime)
+    f.log.marks.forEach((t, i) => expect(Math.abs(trace[i] - t), `第 ${i} 段`).toBeLessThan(0.5))
   })
 
   it('名字只留看得到的字，太長就切掉，沒寫就叫朋友', () => {

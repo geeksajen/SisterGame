@@ -1,12 +1,13 @@
+import type { Challenge } from '../game/challenge'
 import type { Engine } from '../game/engine'
-import { MISS_PENALTY } from '../game/gate-ride'
 import type { GateState } from '../game/gate-rider'
+import { MISS_PENALTY } from '../game/gates'
 import { stopwatch } from './format'
 import { GhostTag, Toasts } from './Hud'
 import { Coach, Gauge, Grip } from './Instruments'
 
-/** 競速滑行中。coach 是第一次用這塊雪板，出發時提醒怎麼操作。 */
-export function GateHud({ engine, gate, coach }: { engine: Engine; gate: GateState; coach: boolean }) {
+/** 競速滑行中。coach 是第一次用這塊雪板，出發時提醒怎麼操作；rival 是正在比的朋友。 */
+export function GateHud({ engine, gate, coach, rival }: { engine: Engine; gate: GateState; coach: boolean; rival: Challenge | null }) {
   const { beats, time, behind, missed, finished } = gate
   const gap = behind === null ? null : Math.round(behind * 100) / 100
   return (
@@ -19,7 +20,7 @@ export function GateHud({ engine, gate, coach }: { engine: Engine; gate: GateSta
       </div>
       <div className="card timer">
         <span>時間</span><b>{stopwatch(time)}</b>
-        {gap !== null && <em className={gap > 0 ? 'slower' : 'faster'} key={gate.passed}>{gap > 0 ? `慢 ${gap.toFixed(2)}` : `快 ${(-gap).toFixed(2)}`} 秒</em>}
+        {gap !== null && <em className={gap > 0 ? 'slower' : 'faster'} key={gate.passed}>{rival && <>比<span className="who">{rival.name}</span></>}{gap > 0 ? `慢 ${gap.toFixed(2)}` : `快 ${(-gap).toFixed(2)}`} 秒</em>}
       </div>
       <Gauge ride={{ speed: gate.speed, topSpeed: gate.topSpeed, boost: gate.tuck, boosting: gate.tuck > 0.6 }} pro label="蹲低 ↑" />
       {!finished && <Grip engine={engine} />}

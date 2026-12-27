@@ -1,5 +1,6 @@
-import { Recorder } from './ghost'
+import { Recorder, type Route } from './ghost'
 import type { Level, Resort } from './resort'
+import { clamp } from './terrain'
 
 /** 一趟滑行的紀錄：成績單的曲線、和最佳時間比較用的分段時間、最遠的一跳。 */
 
@@ -11,6 +12,18 @@ export const MARK_DROP = 10
 export interface Spot { x: number; z: number; altitude: number; speed: number; at: number }
 /** 一次跳躍。at 是起跳時已經滑了多遠。 */
 export interface Leap { seconds: number; distance: number; height: number; at: number }
+
+/** 從影子的路線算出分段時間，寫法和 RideLog.marks 一樣，最後一項是抵達終點的時間。 */
+export function traceOf({ gap, x, z, lift }: Route, time: number, resort: Resort) {
+  const marks = [0], heights = x.map((_, i) => resort.heightAt(x[i], z[i]) + lift[i])
+  heights.forEach((y, i) => {
+    while (heights[0] - y >= marks.length * MARK_DROP) {
+      const above = heights[i - 1], goal = heights[0] - marks.length * MARK_DROP
+      marks.push((i - 1 + clamp((above - goal) / (above - y), 0, 1)) * gap)
+    }
+  })
+  return [...marks, time]
+}
 
 /** 紀錄需要知道的滑行狀態。 */
 interface Rider {

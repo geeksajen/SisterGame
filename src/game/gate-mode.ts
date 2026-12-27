@@ -25,6 +25,9 @@ export interface GateResult {
   skidded: number
 }
 
+/** 這一趟要跟誰比：自己用這塊雪板的最佳成績、正在挑戰的朋友，以及自己的影子。沒有的都是 null。 */
+export interface Against { best: RaceRecord | null; rival: Challenge | null; shadow: Challenge | null }
+
 /** 過終點後先停下來歡呼一下，幾秒後才跳出成績 */
 const ADMIRE = 2.7
 /** 成績算到百分之一秒 */
@@ -37,7 +40,7 @@ export class GateMode {
   private readonly place: ResortMode
   private readonly stage: Stage
   private readonly view: GatesView
-  private best: RaceRecord | null = null
+  private against: Against = { best: null, rival: null, shadow: null }
   /** 剛滑完那一趟的成績，重新出發後清掉 */
   lastResult: GateResult | null = null
   private rest = 0
@@ -57,23 +60,25 @@ export class GateMode {
     this.stage.ghost.begin(null)
   }
 
-  /** 站上起點。best 是這塊雪板的最佳成績，ghost 是要一起滑的影子；go 為 true 就直接倒數，否則先等玩家選雪板。 */
-  lineUp(board: BoardId, jumpMode: JumpMode, best: RaceRecord | null, ghost: Challenge | null, go: boolean) {
+  /** 站上起點。go 為 true 就直接倒數，否則先等玩家選雪板。 */
+  lineUp(board: BoardId, jumpMode: JumpMode, against: Against, go: boolean) {
     const ride = new GateRide(this.track, board, jumpMode)
-    this.best = best
     this.lastResult = null
     this.rest = 0
     this.cut++
     this.place.lend()
     this.rider.reset(ride, !go)
-    this.stage.ghost.begin(ghost)
+    this.face(against)
     if (go) ride.go()
   }
-  /** 還站在起點時換一塊雪板。 */
-  equip(board: BoardId, best: RaceRecord | null, ghost: Challenge | null) {
+  /** 還站在起點時換一塊雪板，或換一個對手。 */
+  equip(board: BoardId, against: Against) {
     this.rider.sim.equip(board)
-    this.best = best
-    this.stage.ghost.begin(ghost)
+    this.face(against)
+  }
+  private face(against: Against) {
+    this.against = against
+    this.stage.ghost.begin(against.rival ?? against.shadow)
   }
   go() { this.rider.sim.go() }
 
@@ -94,21 +99,22 @@ export class GateMode {
 
   /** 剛過終點線時結算一次。 */
   settle(): GateResult | null {
-    const { sim } = this.rider
+    const { rider: { sim }, against: { best } } = this
     if (!sim.finished || this.lastResult) return null
     const splits = sim.splits.map(hundredths), time = splits.at(-1)!
     this.lastResult = {
-      record: { time, missed: sim.missed, splits }, before: this.best, isBest: !this.best || time < this.best.time,
+      record: { time, missed: sim.missed, splits }, before: best, isBest: !best || time < best.time,
       topSpeed: Math.round(sim.log.fastest.speed * 3.6), clean: sim.clean, skidded: sim.skidded,
     }
     return this.lastResult
   }
 
   snapshot(): GateState {
-    const { best, cut, track, rider } = this, { splits } = rider.sim, last = splits.length - 1
+    const { against: { best, rival }, cut, track, rider } = this, { splits } = rider.sim, last = splits.length - 1
+    const theirs = (rival ?? best)?.splits
     // 旗門數改過的舊紀錄對不起來，就不比
-    const same = best && last >= 0 && best.splits.length === track.gates.length + 1
-    return { ...rider.snapshot(), behind: same ? splits[last] - best.splits[last] : null, cut }
+    const same = theirs && last >= 0 && theirs.length === track.gates.length + 1
+    return { ...rider.snapshot(), behind: same ? splits[last] - theirs[last] : null, cut }
   }
 
   draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, time: number) {

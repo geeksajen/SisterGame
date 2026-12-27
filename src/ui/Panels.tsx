@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Challenge } from '../game/challenge'
 import type { Engine, RaceResult, Result } from '../game/engine'
 import type { SaveData } from '../game/save'
 import { Controls } from './Controls'
@@ -8,20 +9,20 @@ import { Settings } from './Settings'
 
 const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面', gates: '回主畫面' }
 
-/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控。 */
-export function PausePanel({ engine, save, aside, beginner }: { engine: Engine; save: SaveData; aside: boolean; beginner: boolean }) {
+/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。 */
+export function PausePanel({ engine, save, aside, beginner, rival }: { engine: Engine; save: SaveData; aside: boolean; beginner: boolean; rival: Challenge | null }) {
   const [settings, setSettings] = useState(false)
   if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
   return (
     <div className="veil">
       <div className="panel pause" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : save.handling} />
+        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} />
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>
           {save.mode === 'resort' && !aside && <button onClick={engine.backToRun}>回到滑道</button>}
-          {save.mode === 'resort' && <button onClick={engine.openMap}>換個起點</button>}
+          {save.mode === 'resort' && (rival ? <button onClick={engine.rematch}>重新出發</button> : <button onClick={engine.openMap}>換個起點</button>)}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
           {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
           <button onClick={engine.toMenu}>{LEAVE[save.mode]}</button>

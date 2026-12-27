@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Challenge } from '../game/challenge'
 import type { LessonState, LessonStep } from '../game/lesson'
 import type { RideResult } from '../game/resort-mode'
 import type { JumpMode } from '../game/skater'
@@ -22,8 +23,8 @@ export function LessonTip({ lesson: { step, at, praised }, jumpMode }: { lesson:
   )
 }
 
-/** 第一次坐纜車時，介紹接下來可以做什麼。 */
-export function Welcome({ result, hotel }: { result: RideResult; hotel?: string }) {
+/** 第一次坐纜車時，介紹接下來可以做什麼。waiting 是先學再比的人還沒比的挑戰。 */
+export function Welcome({ result, hotel, waiting }: { result: RideResult; hotel?: string; waiting: Challenge | null }) {
   return (
     <section className="panel-dark report welcome" aria-label="第一趟完成">
       <header>
@@ -34,7 +35,7 @@ export function Welcome({ result, hotel }: { result: RideResult; hotel?: string 
         <li><b>到山上會自動接著滑</b>路口看路牌和標竿，綠色初級、紅色中級、黑色高級</li>
         <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>
         {hotel && <li><b>山腳的橘色箭頭</b>是{hotel}，可以走進去</li>}
-        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>還有另一座雪場、競速練習和雪崩山路</li>
+        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>{waiting ? `接受${waiting.name}的挑戰` : '還有另一座雪場、競速練習和雪崩山路'}</li>
       </ul>
     </section>
   )

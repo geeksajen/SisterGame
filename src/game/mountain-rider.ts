@@ -30,8 +30,8 @@ export interface RideState {
   ahead: Outlook
   /** 騰空一陣子後才有：離地高度與騰空秒數 */
   air: { height: number; seconds: number } | null
-  /** 和之前那一趟比慢了幾秒，負值是比較快；best 代表比的是最佳紀錄，否則是上一趟 */
-  split: { seconds: number; best: boolean } | null
+  /** 比對手慢了幾秒，負值是比較快；name 是對手，例如「最佳」、「上次」或朋友的名字 */
+  split: { seconds: number; name: string } | null
   /** 競速操控用的雪板；輕鬆操控時是 null */
   board: BoardId | null
   /** 加速能量，以及正在加速；競速操控時是蹲多低 */
@@ -64,8 +64,8 @@ export interface Boarding { name: string; kind: Lift['kind']; rise: number }
 
 export const boardingOf = ({ lift }: Dock): Boarding => ({ name: lift.name, kind: lift.kind, rise: Math.round(lift.supports.at(-1)!.y - lift.supports[0].y) })
 
-/** 拿來比較的一趟：分段時間，以及它是不是最佳紀錄。 */
-export interface Rival { trace: readonly number[]; best: boolean }
+/** 拿來比較的一趟：分段時間，以及要怎麼稱呼它。 */
+export interface Rival { trace: readonly number[]; name: string }
 
 /** 往前看多遠（公尺） */
 export const OUTLOOK = 500
@@ -197,7 +197,7 @@ export class MountainRider extends Rider {
       drop: sim.finished ? 0 : Math.max(0, Math.round(sim.y - resort.heightAt(line.x, line.z))),
       topSpeed: Math.round(sim.log.fastest.speed * 3.6), ahead: this.outlook(),
       air: sim.airborne && sim.airTime > AIR_TIME && sim.log.current ? { height: sim.y - resort.heightAt(sim.x, sim.z), seconds: sim.airTime } : null,
-      split: behind === null ? null : { seconds: behind, best: rival!.best },
+      split: behind === null ? null : { seconds: behind, name: rival!.name },
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
       run: run && !sim.finished && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint, elapsed: sim.time, finished: sim.finished,

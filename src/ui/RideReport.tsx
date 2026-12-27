@@ -1,9 +1,12 @@
 import { findBoard } from '../game/carve'
+import { outcome } from '../game/challenge'
+import type { Engine } from '../game/engine'
 import type { RideResult } from '../game/resort-mode'
 import type { Level } from '../game/resort'
 import { LEVEL_COLORS } from '../game/view/mountain'
 import { SPECIES, type Species } from '../game/wildlife'
-import { clock, LEVEL_NAMES, number } from './format'
+import { clock, LEVEL_NAMES, number, stopwatch } from './format'
+import { margin, VERDICTS } from './invite'
 
 const W = 560
 const PARTS: { id: Level | 'off'; name: string; color: string }[] = [
@@ -44,8 +47,8 @@ function Curve({ points, height, room, pins, area }: { points: [number, number][
 }
 
 /** 坐纜車時看的成績單。 */
-export function RideReport({ result }: { result: RideResult }) {
-  const { track, farthest, share, steepest, carve } = result
+export function RideReport({ engine, result }: { engine: Engine; result: RideResult }) {
+  const { track, farthest, share, steepest, carve, rival } = result, verdict = rival && outcome(result.time, rival.time)
   const top = Math.round(track[0].altitude), foot = Math.round(track.at(-1)!.altitude)
   const total = Math.max(1, PARTS.reduce((sum, p) => sum + share[p.id], 0))
   const facts: [string, string, string][] = [
@@ -57,10 +60,17 @@ export function RideReport({ result }: { result: RideResult }) {
   if (farthest) pins.push({ at: farthest.at, text: `飛了 ${Math.round(farthest.distance)} 公尺` })
   return (
     <section className="panel-dark report" aria-label="剛才這一趟的成績">
-      <header>
-        <div><span>{result.isBest ? '最佳時間！' : '剛才這一趟'}</span><b>{clock(result.time)}</b></div>
-        <p>{result.start} → 山腳{!result.isBest && <><br />最佳 {clock(result.best)}</>}</p>
-      </header>
+      {rival ? (
+        <header>
+          <div><span>{VERDICTS[verdict!](rival.name)}</span><b>{stopwatch(result.time)}</b></div>
+          <p>{rival.name} {stopwatch(rival.time)}<br />{margin(result.time, rival.time, rival.name)}</p>
+        </header>
+      ) : (
+        <header>
+          <div><span>{result.isBest ? '最佳時間！' : '剛才這一趟'}</span><b>{clock(result.time)}</b></div>
+          <p>{result.start} → 山腳{!result.isBest && <><br />最佳 {clock(result.best)}</>}</p>
+        </header>
+      )}
       <dl>{facts.map(([name, value, unit]) => <div key={name}><dt>{name}</dt><dd>{value}<small>{unit}</small></dd></div>)}</dl>
       <div className="curves">
         <h3>海拔 <small>{number(top)} → {number(foot)} 公尺，滑了 {number(result.distance)} 公尺</small></h3>
@@ -81,6 +91,10 @@ export function RideReport({ result }: { result: RideResult }) {
       )}
       {animals.length > 0 && <p className="route">遇到 {animals.join('、')}</p>}
       {result.runs.length > 0 && <p className="route">滑過 {result.runs.join('、')}{result.tricks > 0 && `，空中特技 ${result.tricks} 圈`}</p>}
+      <div className="acts">
+        {rival && <button onClick={engine.rematch}><kbd>R</kbd> 再比一次</button>}
+        {engine.canShare && <button onClick={engine.share}>{verdict === 'won' ? '傳回我的成績' : '向朋友挑戰'}</button>}
+      </div>
     </section>
   )
 }

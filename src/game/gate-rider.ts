@@ -1,7 +1,7 @@
 import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
-import { MISS_PENALTY, type GateRide } from './gate-ride'
-import { centreOf, GATE_WIDTH, type Track } from './gates'
+import type { GateRide } from './gate-ride'
+import { centreOf, GATE_WIDTH, MISS_PENALTY, type Track } from './gates'
 import { Rider, type Stage, type Toast } from './rider'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -23,7 +23,7 @@ export interface GateState {
   passed: number
   total: number
   missed: number
-  /** 過上一門時比最佳那一趟慢幾秒，負值是比較快；沒有得比時是 null */
+  /** 過上一門時比最佳那一趟（或正在挑戰的朋友）慢幾秒，負值是比較快；沒有得比時是 null */
   behind: number | null
   hint: Hint
   finished: boolean

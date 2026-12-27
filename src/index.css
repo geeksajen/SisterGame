@@ -60,6 +60,8 @@ kbd {
 .where p small { display: block; font-size: 14px; }
 .home .primary { min-width: 190px; min-height: 72px; font-size: 28px; }
 .home .secondary { min-height: 72px; }
+.invited b { display: block; margin: 2px 0; color: var(--red); font-size: 50px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.trouble { display: grid; justify-items: start; gap: 8px; }
 .phone .start { flex-wrap: wrap; width: 100%; }
 .phone button { flex: 1 0 auto; }
 .phone button:is(.primary, .secondary) { min-height: 54px; font-size: 21px; }
@@ -136,6 +138,9 @@ kbd {
 
 /* 影子頭上的名牌 */
 .ghost-tag { position: absolute; top: 0; left: 0; padding: 2px 12px; border-radius: 9px; background: #6a4bd8; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; white-space: nowrap; will-change: transform; }
+
+/* 朋友的名字太長時，在滑行畫面裡切短 */
+.who { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 
 /* ---- 兩人比賽 ---- */
 .half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
@@ -327,6 +332,8 @@ kbd {
 .strolling { bottom: 20px; left: 50%; translate: -50% 0; display: flex; gap: 22px; font-size: 16px; white-space: nowrap; }
 .keys { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
 .ride .boost { width: max(330px, calc(420 * var(--u))); font-size: max(13px, calc(18 * var(--u))); }
+/* 坐車時左邊有成績單，要讓開 */
+@media (min-width: 880px) { .boost.beside { left: calc(50% + 140 * var(--u)); } }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash .45s ease-out; }
 
 .minimap { position: absolute; right: calc(22 * var(--u)); bottom: calc(30 * var(--u)); width: calc(268 * var(--u)); height: calc(268 * var(--u)); padding: 0; border-radius: 50%; background: none; pointer-events: auto; }
@@ -348,6 +355,14 @@ kbd {
 .skis small { grid-column: 1 / -1; font-size: 14px; }
 .skis .spec { font-size: 13px; opacity: .8; }
 
+/* 正在和朋友比 */
+.versus { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 15px; border-radius: 13px; background: #6a4bd8; color: #fff; }
+.versus div { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 0 12px; }
+.versus span { font-weight: 900; }
+.versus b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.versus small { grid-column: 1 / -1; font-size: 14px; }
+.versus button { flex: none; }
+
 .finish { width: min(370px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); gap: 10px; }
 .finish .total { display: block; font-size: 66px; }
 .finish .gap { display: block; align-self: flex-start; padding: 3px 12px; border-radius: 9px; background: #e3ebf8; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -355,6 +370,7 @@ kbd {
 .finish .slower { background: #a3271a; color: #fff; }
 .finish .advice { padding: 10px 14px; border-radius: 12px; background: #fff3cf; }
 .finish button:disabled { cursor: default; opacity: .6; }
+.finish .start button { flex: 1 0 auto; padding-inline: 14px; }
 
 .race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
 .race .timer b { font-size: calc(48 * var(--u)); }
@@ -402,6 +418,9 @@ kbd {
 .mix span { min-height: calc(40 * var(--u)); padding: calc(7 * var(--u)) calc(12 * var(--u)); white-space: nowrap; overflow: hidden; }
 .mix span:empty { padding: 0; }
 .route { margin-top: calc(10 * var(--u)); }
+.acts { display: flex; gap: 10px; margin-top: calc(14 * var(--u)); }
+.acts button { pointer-events: auto; min-height: 38px; padding: 5px 16px; font-size: max(14px, 1em); }
+.acts kbd { margin-right: 4px; }
 
 /* 滑到一半打開的大地圖 */
 .atlas .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -440,6 +459,15 @@ kbd {
 .pause .actions button:not(.primary) { flex: 1 0 auto; white-space: nowrap; }
 .total { font-size: 62px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: var(--red); }
 .panel .best { margin: 6px 0 16px; }
+.panel.share { width: min(520px, 100%); }
+.share label { display: flex; align-items: center; gap: 12px; margin: 16px 0 12px; font-weight: 900; }
+.share label span { flex: none; }
+.share :is(input, textarea) { width: 100%; padding: 9px 13px; border: 2px solid #14284a55; border-radius: 11px; font: inherit; font-weight: 500; color: inherit; }
+.share :is(input, textarea):focus { outline: none; border-color: var(--ink); }
+.share textarea { margin-top: 8px; resize: none; font-size: 14px; }
+.share .message { padding: 12px 15px; border-radius: 12px; background: #eaf0fa; font-size: 15px; }
+.share .message span { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a56b8; }
+.share .bad { color: #a3271a; font-weight: 900; }
 .stats > div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #14284a1f; }
 .stats dd { font-weight: 900; font-variant-numeric: tabular-nums; }
 /* ---- 雪場列表與載入畫面 ---- */
@@ -488,6 +516,9 @@ kbd {
   .ahead { display: none; }
   .ride:has(.grip) .slope { display: none; }
 }
+@media (max-width: 991px) and (max-height: 640px) {
+  .curves { display: none; }
+}
 /* 選起點的面板放不下時，先收起說明，再收起次要的資訊 */
 @media (max-height: 719px), (max-width: 700px) {
   .chooser { gap: 8px; }
@@ -500,6 +531,8 @@ kbd {
   .skis b { font-size: 17px; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
+  .versus small, .finish .stats > div:nth-child(5) { display: none; }
+  .versus button { min-height: 36px; }
   .panel.pause { width: min(580px, 100%); padding: 20px 26px 24px; }
   .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
   .pause .controls dt { width: auto; }
@@ -511,6 +544,12 @@ kbd {
 @media (max-height: 557px) {
   .intro { gap: 8px; }
   .intro h1 { margin-bottom: 0; }
+  .invited h2 { font-size: 27px; }
+  .panel.share { padding-block: 18px 22px; }
+  .share h2 { margin-bottom: 8px; font-size: 26px; }
+  .share label { margin: 12px 0 10px; }
+  .share .actions { margin-top: 14px; }
+  .invited b { margin: 0; font-size: 36px; }
   .intro .controls { padding: 9px 16px; }
   .intro .duo :is(td, th) { padding-block: 1px; }
   .tape, .curves { display: none; }

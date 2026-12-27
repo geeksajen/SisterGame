@@ -1,4 +1,5 @@
 import { BOARDS, type BoardId } from './carve'
+import { cleanName } from './challenge'
 import type { CrowdLevel } from './crowd'
 import { OUTFITS } from './outfits'
 import { RESORTS, type ResortId } from './resorts'
@@ -59,6 +60,10 @@ export interface SaveData {
   shadow: boolean
   /** 有錄到路線的最快一趟，寫成挑戰碼；鍵和 times、races 一樣 */
   ghosts: Record<string, string>
+  /** 傳挑戰給朋友時寫的名字 */
+  name: string
+  /** 朋友傳來、還沒贏過的挑戰碼；沒有就是空字串 */
+  challenge: string
 }
 
 /** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。競速操控再依雪板分，輕鬆操控的 board 是 null。 */
@@ -74,7 +79,7 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-  handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {},
+  handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -133,6 +138,8 @@ export function parseSave(raw: string | null): SaveData {
     races: Object.fromEntries(races),
     shadow: data.shadow !== false,
     ghosts: Object.fromEntries(ghosts),
+    name: typeof data.name === 'string' ? cleanName(data.name) : DEFAULTS.name,
+    challenge: isCode(data.challenge) ? data.challenge : DEFAULTS.challenge,
   }
 }
 

@@ -50,6 +50,8 @@ export interface RideResult {
   animals: Readonly<Record<Species, number>>
   /** 競速操控時用的雪板，以及轉彎時有多少是乾淨的刻滑 0..1；輕鬆操控時是 null */
   carve: { board: BoardId; clean: number } | null
+  /** 這一趟在和哪位朋友比；沒有的話是 null */
+  rival: Challenge | null
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -309,8 +311,8 @@ export class ResortMode {
     return { x: ((this.at.x + 1) / 2) * innerWidth, y: ((1 - this.at.y) / 2) * innerHeight }
   }
 
-  /** 剛過終點線時結算一次；best 是這個起點之前的最佳時間。 */
-  settle(best: number | undefined): RideResult | null {
+  /** 剛過終點線時結算一次；best 是這個起點之前的最佳時間，rival 是正在比的朋友。 */
+  settle(best: number | undefined, rival: Challenge | null): RideResult | null {
     const { sim } = this.rider
     if (sim.finishTime === null || this.lastResult) return null
     const time = sim.finishTime, { log } = sim
@@ -320,7 +322,7 @@ export class ResortMode {
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
       farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met },
-      carve: sim instanceof CarveRide ? { board: sim.board.id, clean: sim.clean } : null, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
+      carve: sim instanceof CarveRide ? { board: sim.board.id, clean: sim.clean } : null, rival, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
   }
