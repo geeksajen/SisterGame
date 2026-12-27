@@ -103,7 +103,7 @@ export class GateMode {
     if (!sim.finished || this.lastResult) return null
     const splits = sim.splits.map(hundredths), time = splits.at(-1)!
     this.lastResult = {
-      record: { time, missed: sim.missed, splits }, before: best, isBest: !best || time < best.time,
+      record: { time, missed: sim.missed, splits, marks: sim.marks }, before: best, isBest: !best || time < best.time,
       topSpeed: Math.round(sim.log.fastest.speed * 3.6), clean: sim.clean, skidded: sim.skidded,
     }
     return this.lastResult

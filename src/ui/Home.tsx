@@ -80,7 +80,7 @@ export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engi
         {taught ? (
           <>
             <button onClick={engine.openResorts}>換雪場</button>
-            <button onClick={engine.practise}>競速練習</button>
+            <button onClick={engine.practise}>競速練習{engine.fresh && <em>今天有新賽道</em>}</button>
             <button onClick={engine.openRoad}>雪崩山路</button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>

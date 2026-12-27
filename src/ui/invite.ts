@@ -1,16 +1,20 @@
 import { findBoard } from '../game/carve'
 import { LINK, resortOf, writeChallenge, type Challenge, type Outcome } from '../game/challenge'
+import { dateOf, dayIn } from '../game/daily'
 import { findEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
-import { stopwatch } from './format'
+import { DISCIPLINES, stopwatch } from './format'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React，手機的說明頁也用得到。 */
 
 /** 在哪裡滑。start 是起點的名稱，要下載好雪場才知道。 */
 export function placeOf(run: Challenge, start?: string) {
   const { name } = RESORTS.find((r) => r.id === resortOf(run))!
-  if ('event' in run.course) return `${name}的${findEvent(run.course.event)!.name}`
+  if ('event' in run.course) {
+    const event = findEvent(run.course.event)!, day = dayIn(event.id)
+    return day === null ? `${name}的${event.name}` : `${dateOf(day)} 的每日賽道，${name}的${event.run}，${DISCIPLINES[event.kind]}`
+  }
   return start ? `${name}，從${start}滑到山腳` : `${name}，滑到山腳`
 }
 
@@ -36,10 +40,20 @@ export function address() {
   return protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
 }
 
-/** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手。 */
-export function messageFor(run: Challenge, { site, start, beaten }: { site: string; start?: string; beaten?: Challenge | null }) {
+/** 每一門過得怎樣的顏色：乾淨、打滑、漏門 */
+const SQUARES: Record<string, string> = { c: '🟩', s: '🟨', m: '🟥' }
+/** 一行最多幾門，手機的聊天視窗才放得下 */
+const ROW = 12
+/** 每一門一個方塊，不用打開連結就看得出滑得怎樣。 */
+export function squares(marks: string) {
+  const row = Math.ceil(marks.length / Math.ceil(marks.length / ROW))
+  return [...marks].map((m, i) => (i && i % row === 0 ? '\n' : '') + SQUARES[m]).join('')
+}
+
+/** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手，marks 是每一門過得怎樣。 */
+export function messageFor(run: Challenge, { site, start, beaten, marks }: { site: string; start?: string; beaten?: Challenge | null; marks?: string }) {
   const won = beaten && beaten.time > run.time ? `我贏你 ${(beaten.time - run.time).toFixed(2)} 秒！` : ''
-  const words = `${won}我在《雪崩快遞》滑出 ${stopwatch(run.time)}。${placeOf(run, start)}，${manner(run)}。換你來挑戰！`
+  const words = `${won}我在《雪崩快遞》滑出 ${stopwatch(run.time)}。${placeOf(run, start)}，${manner(run)}。${marks ? `\n${squares(marks)}\n` : ''}換你來挑戰！`
   const code = writeChallenge(run)
   return site ? { words, tail: site + LINK + code } : { words: `${words}打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息，就能和我的影子比賽。`, tail: code }
 }

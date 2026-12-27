@@ -6,7 +6,7 @@ describe('存檔', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-      handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '',
+      handling: 'easy', board: 'gs', races: {}, streak: { day: 0, count: 0 }, shadow: true, ghosts: {}, name: '', challenge: '',
     })
   })
 
@@ -15,7 +15,7 @@ describe('存檔', () => {
       best: 500, bestDistance: 300, coins: 42, owned: ['courier', 'mint'], outfit: 'mint', muted: true, jumpMode: 'charge',
       taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
-      handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4] } },
+      handling: 'race', board: 'dh', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
       shadow: false, ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a',
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
@@ -27,7 +27,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '' })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', races: {}, streak: { day: 0, count: 0 }, shadow: true, ghosts: {}, name: '', challenge: '' })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
@@ -42,7 +42,7 @@ describe('存檔', () => {
   })
 
   it('雪場自由滑可以選操控以前的存檔，維持輕鬆操控', () => {
-    const old = { mode: 'gates', resort: 'nekoma', times: { 'naeba-x': 83.25 }, board: 'sl', races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5] } } }
+    const old = { mode: 'gates', resort: 'nekoma', times: { 'naeba-x': 83.25 }, board: 'sl', races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5], marks: 'c' } } }
     expect(parseSave(JSON.stringify(old))).toMatchObject({ ...old, handling: 'easy' })
   })
 
@@ -67,16 +67,20 @@ describe('存檔', () => {
     expect(hasCarved(save)).toBe(false)
     expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true)]: 60 } })).toBe(false)
     expect(hasCarved({ ...save, times: { [recordKey('naeba-x', true, 'dh')]: 60 } })).toBe(true)
-    expect(hasCarved({ ...save, races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5] } } })).toBe(true)
+    const raced = { ...save, races: { 'naeba-gs+sl': { time: 5, missed: 0, splits: [1, 5], marks: '' } } }
+    expect([hasCarved(raced), hasCarved(raced, 'sl'), hasCarved(raced, 'dh')]).toEqual([true, true, false])
   })
 
   it('競速成績只留合理的：時間愈來愈大，最後一項就是成績', () => {
-    const good = { time: 5, missed: 0, splits: [1, 2, 5] }
+    const good = { time: 5, missed: 0, splits: [1, 2, 5], marks: '' }
     const races = {
       good, extra: { ...good, note: 'x' }, empty: null, text: 'x', half: { time: 5, missed: 0 }, back: { ...good, splits: [1, 3, 2, 5] }, start: { ...good, splits: [0, 2, 5] },
       other: { ...good, time: 4 }, minus: { ...good, missed: -1 }, part: { ...good, missed: 0.5 }, words: { ...good, splits: [1, 'x', 5] }, list: [1, 2],
     }
     expect(parseSave(JSON.stringify({ races })).races).toEqual({ good, extra: good })
+    // 每一門的記號對不上就不要，成績還是留著
+    for (const marks of [undefined, 'c', 'ccc', 'cx', 7]) expect(parseSave(JSON.stringify({ races: { a: { ...good, marks } } })).races).toEqual({ a: good })
+    for (const streak of [undefined, null, 'x', { day: -4, count: 'x' }]) expect(parseSave(JSON.stringify({ streak })).streak).toEqual({ day: 0, count: 0 })
     for (const bad of [[], 'x', 3, null]) expect(parseSave(JSON.stringify({ races: bad })).races).toEqual({})
   })
 

@@ -11,7 +11,7 @@
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #9cc4ea; user-select: none; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
-ul { list-style: none; }
+ul, ol { list-style: none; }
 b, h1, h2 { font-weight: 900; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
@@ -67,6 +67,7 @@ kbd {
 .phone button:is(.primary, .secondary) { min-height: 54px; font-size: 21px; }
 .home nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
+.home nav em { margin: 0 -8px 0 10px; padding: 3px 10px; border-radius: 99px; background: var(--gold); font-size: 14px; font-style: normal; }
 .shop { padding: 14px 16px 16px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); }
 .shop header { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
 .shop h2 { font-size: 20px; }
@@ -201,7 +202,7 @@ kbd {
 .key i { width: 20px; height: 5px; border-radius: 3px; background: var(--level); }
 .key .lift { border-radius: 0; background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 7.5px); }
 .starts { flex: 1 1 200px; min-height: 130px; margin: 0; padding: 3px; border: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.starts legend, .sky legend, .skis legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.starts legend, .sky legend, .skis legend, .courses legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .starts label { position: relative; display: grid; grid-template-columns: 26px 1fr auto auto; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 11px; background: #e7eefa; cursor: pointer; font-size: 15px; }
 .starts label:hover { background: #d8e4f7; }
 .starts label:has(:checked) { background: var(--ink); color: #fff; }
@@ -344,16 +345,16 @@ kbd {
 /* ---- 競速練習 ---- */
 .boards { width: min(430px, calc(100vw - 36px)); bottom: auto; max-height: calc(100vh - 36px); }
 .boards + .credits { max-width: calc(100vw - 480px); }
-.skis { flex: 0 1 auto; margin: 0; padding: 3px; border: 0; display: grid; gap: 7px; }
-.skis label { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 1px 12px; padding: 10px 15px 11px; border-radius: 13px; background: #e7eefa; cursor: pointer; }
-.skis label:hover { background: #d8e4f7; }
-.skis label:has(:checked) { background: var(--ink); color: #fff; }
-.skis label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: -1px; }
-.skis input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.skis b { font-size: 20px; }
-.skis span { font-weight: 900; font-variant-numeric: tabular-nums; }
-.skis small { grid-column: 1 / -1; font-size: 14px; }
-.skis .spec { font-size: 13px; opacity: .8; }
+:is(.skis, .courses) { flex: none; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.courses { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+:is(.skis, .courses) label { position: relative; display: grid; justify-items: center; padding: 9px 4px 10px; border-radius: 13px; background: #e7eefa; text-align: center; cursor: pointer; }
+:is(.skis, .courses) label:hover { background: #d8e4f7; }
+:is(.skis, .courses) label:has(:checked) { background: var(--ink); color: #fff; }
+:is(.skis, .courses) label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: 1px; }
+:is(.skis, .courses) input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+:is(.skis, .courses) b { font-size: 18px; }
+:is(.skis, .courses) :is(span, small) { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.boards .spec { display: block; margin-top: 2px; font-size: 13px; opacity: .8; }
 
 /* 正在和朋友比 */
 .versus { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 15px; border-radius: 13px; background: #6a4bd8; color: #fff; }
@@ -368,6 +369,11 @@ kbd {
 .finish .gap { display: block; align-self: flex-start; padding: 3px 12px; border-radius: 9px; background: #e3ebf8; font-weight: 900; font-variant-numeric: tabular-nums; }
 .finish .faster { background: #0b6b3a; color: #fff; }
 .finish .slower { background: #a3271a; color: #fff; }
+.marks { flex: none; display: flex; gap: 2px; margin: 0; padding: 0; border-radius: 6px; overflow: hidden; }
+.marks:empty { display: none; }
+.marks li { flex: 1; height: 13px; background: #1c9c56; }
+.marks .s { background: var(--gold); }
+.marks .m { background: var(--red); }
 .finish .advice { padding: 10px 14px; border-radius: 12px; background: #fff3cf; }
 .finish button:disabled { cursor: default; opacity: .6; }
 .finish .start button { flex: 1 0 auto; padding-inline: 14px; }
@@ -466,6 +472,7 @@ kbd {
 .share :is(input, textarea):focus { outline: none; border-color: var(--ink); }
 .share textarea { margin-top: 8px; resize: none; font-size: 14px; }
 .share .message { padding: 12px 15px; border-radius: 12px; background: #eaf0fa; font-size: 15px; }
+.share .message { white-space: pre-line; }
 .share .message span { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a56b8; }
 .share .bad { color: #a3271a; font-weight: 900; }
 .stats > div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #14284a1f; }
@@ -523,12 +530,12 @@ kbd {
 @media (max-height: 719px), (max-width: 700px) {
   .chooser { gap: 8px; }
   .chooser > p { display: none; }
+  .boards > p { display: block; }
   .starts { min-height: 88px; }
 }
 @media (max-height: 610px) {
-  .skis label { padding: 7px 13px; }
-  .skis .spec, .finish .advice { display: none; }
-  .skis b { font-size: 17px; }
+  .boards .spec, .finish .advice { display: none; }
+  :is(.skis, .courses) label { padding: 6px 4px 7px; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
   .versus small, .finish .stats > div:nth-child(5) { display: none; }

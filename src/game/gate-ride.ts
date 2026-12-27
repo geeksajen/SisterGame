@@ -15,6 +15,8 @@ const FAR = 25
 const ACROSS = 1.25
 const STOP = 11
 const STOP_WITHIN = 1.6
+/** 過一門的路上打滑超過幾秒，就不算乾淨 */
+const SLIPPED = 0.3
 /** 過終點後就不再聽按鍵 */
 const HANDS_OFF: Input = { steer: 0, up: false, down: false, jump: false }
 
@@ -33,6 +35,10 @@ export class GateRide extends CarveRide {
   missed = 0
   /** 過每一門時的時間（含漏門加的秒數），最後一項是終點 */
   readonly splits: number[] = []
+  /** 每一門過得怎樣，一門一個字母：c 乾淨、s 打滑、m 漏門 */
+  marks = ''
+  /** 過上一門時總共打滑了幾秒 */
+  private slipped = 0
   /** 過終點後每秒減多少速度；正的是往右甩尾，負的往左 */
   private stopping = STOP
 
@@ -103,6 +109,8 @@ export class GateRide extends CarveRide {
       }
       const aside = lerp(was.aside, now.aside, part), missed = !through(aside)
       if (missed) this.missed++
+      this.marks += missed ? 'm' : this.skidded - this.slipped > SLIPPED ? 's' : 'c'
+      this.slipped = this.skidded
       this.splits.push(at + this.missed * MISS_PENALTY)
       this.events.push({ type: 'gate', index: this.next++, aside, missed })
     }

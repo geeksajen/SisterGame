@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（苗場的旗門賽道）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發；其他玩法是首頁上的小按鈕。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發；其他玩法是首頁上的小按鈕。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -67,7 +67,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 競速練習借用雪場的山：
 
-- `gates.ts` 的 `EVENTS` 是賽道設定，`layTrack` 算出旗門位置，規則和畫面共用。
+- `gates.ts` 的 `EVENTS` 是固定的賽道，`layTrack` 算出旗門位置，規則和畫面共用。每一門離中線多遠看 `Gate.offset`，不要用 `event.offset`（有 `seed` 的賽道每一門都不同）。
+- 每日賽道是 `daily.ts` 的 `dailyEvent(day)`，只靠日期算出來，不能用到雪場資料；`findEvent` 連每日賽道一起找。`day` 是從 2000 年算起的天數，由 `Engine.today` 用玩家當地的日期取得，規則裡不要自己呼叫 `new Date()`。改 `VENUES` 或 `RULES` 會讓同一天變成不同的賽道，要把 `EDITION` 加一（挑戰碼裡有寫）。
+- `Engine.event` 是現在選的賽道；選雪板時換賽道是 `chooseCourse`，可能要換到另一座雪場。
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
@@ -128,7 +130,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `ghosts` 的鍵和 `times`、`races` 一樣，留的是最快那一趟的路線；加入影子以前的紀錄沒有路線，所以可能比最佳成績慢。
 
-競速練習的最佳成績在 `races`，以賽道 id 加雪板為鍵（`raceKey`），`splits` 是過每一門的時間。移動旗門或改物理以後舊成績就不公平了，這時換一個賽道 id。
+競速練習的最佳成績在 `races`，以賽道 id 加雪板為鍵（`raceKey`），`splits` 是過每一門的時間，`marks` 是每一門乾淨、打滑或漏門。每日賽道的 id 是 `daily-天數`，一個月以前的在啟動時清掉（`forget`）。移動旗門或改物理以後舊成績就不公平了，這時換一個賽道 id。
 
 ### 雪場資料
 
@@ -165,11 +167,12 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 沒照著做就一直提醒，不會自己跳過；兩種跳法照著提示按，都在山腳前學完。
 - 以前玩過的存檔不會被帶進教學。
 
-競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`）守住這些：
+競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`、`daily`、`daily-rides`）守住這些：
 
 - 極限前放開是乾淨的刻滑，一直按住會打滑、掉更多速度；放開就回正。
 - 三塊雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。
 - 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
+- 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有一塊拿手的雪板（`daily-rides.test.ts`）。
 - 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技。
 - 過終點後會自己停下來，不再聽按鍵。
 

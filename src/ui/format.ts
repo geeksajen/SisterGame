@@ -1,4 +1,5 @@
 import type { CrowdLevel } from '../game/crowd'
+import type { Discipline } from '../game/gates'
 import type { Handling } from '../game/save'
 import type { Level } from '../game/resort'
 import type { ThemeId } from '../game/themes'
@@ -16,6 +17,8 @@ export const stopwatch = (seconds: number) => {
 }
 export const LEVEL_NAMES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
 
+/** 競速的項目 */
+export const DISCIPLINES: Record<Discipline, string> = { sl: '迴轉', gs: '大迴轉', sg: '超級大迴轉' }
 /** 雪場的天色 */
 export const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
 /** 雪場自由滑的兩種操控 */

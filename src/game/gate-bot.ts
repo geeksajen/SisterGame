@@ -38,13 +38,12 @@ const THINK = 1 / 18
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export function laneOf({ event, resort, run, start, length, gates }: Track): Lane {
-  const wide = event.offset + GATE_WIDTH / 2
+export function laneOf({ resort, run, start, length, gates }: Track): Lane {
   const points = Array.from({ length: Math.floor(length / STEP) + 1 }, (_, i) => centreOf(resort, run, start.along + i * STEP))
   const nearest = (x: number, z: number) => points.reduce((best, p, i) => (Math.hypot(p.x - x, p.z - z) < Math.hypot(points[best].x - x, points[best].z - z) ? i : best), 0)
   return {
     x: points.map((p) => p.x), z: points.map((p) => p.z), cos: points.map((p) => Math.cos(p.heading)), sin: points.map((p) => Math.sin(p.heading)),
-    gates: gates.map((g) => nearest(g.x - Math.cos(g.heading) * g.side * wide, g.z - Math.sin(g.heading) * g.side * wide)), half: run.width - 1.2,
+    gates: gates.map((g) => { const wide = g.side * (g.offset + GATE_WIDTH / 2); return nearest(g.x - Math.cos(g.heading) * wide, g.z - Math.sin(g.heading) * wide) }), half: run.width - 1.2,
   }
 }
 
@@ -64,18 +63,22 @@ export function pathOf(track: Track, lane: Lane, aside: number[]): Path {
   }
 }
 
-/** 不會挑線的人：旗門之間直直連過去。 */
-export function straight(track: Track, lane: Lane) {
-  const aside = new Array<number>(lane.x.length).fill(0), wide = track.event.offset + 1.5
+/** 從每一門離內側旗子 cut 公尺的地方過，中間照 ease 的樣子連起來。 */
+const link = (cut: number, ease: (t: number) => number) => (track: Track, lane: Lane) => {
+  const aside = new Array<number>(lane.x.length).fill(0)
   let from = 0, before = 0
   for (const [n, to] of lane.gates.entries()) {
-    const target = track.gates[n].side * wide
-    for (let i = from; i <= to; i++) aside[i] = before + ((target - before) * (i - from)) / Math.max(1, to - from)
+    const { side, offset } = track.gates[n], target = side * (offset + cut)
+    for (let i = from; i <= to; i++) aside[i] = before + (target - before) * ease((i - from) / Math.max(1, to - from))
     from = to
     before = target
   }
   return pathOf(track, lane, aside)
 }
+/** 不會挑線的人：旗門之間直直連過去。 */
+export const straight = link(1.5, (t) => t)
+/** 會挑線的人：用圓滑的弧線連過去，貼著內側的旗子過。 */
+export const curved = link(1, (t) => (1 - Math.cos(Math.PI * t)) / 2)
 
 /** 每一點最快能多快：先看彎有多急，再往回推煞車要多遠。 */
 function limits(path: Path, id: BoardId, margin: number) {
@@ -137,7 +140,7 @@ export function race(track: Track, board: BoardId, style: Style, { jumpMode = 'i
       // 橫著走或往回繞很糟：漏了就漏了，要繼續往下
       if (Math.sin(t.heading) * lane.sin[j] + Math.cos(t.heading) * lane.cos[j] < 0.2) bad += 12
       for (; q < lane.gates.length && j >= lane.gates[q]; q++) {
-        const { side } = track.gates[q], { offset } = track.event, reach = aside(t, lane.gates[q]) * side
+        const { side, offset } = track.gates[q], reach = aside(t, lane.gates[q]) * side
         const over = Math.max(offset + 0.12 - reach, reach - offset - GATE_WIDTH + 0.4)
         if (over > 0) bad += 90 + Math.min(3, over) * 30
       }

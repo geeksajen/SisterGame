@@ -3,6 +3,7 @@ import { BitReader, BitWriter } from './bits'
 import { BOARDS } from './carve'
 import { idle, open, ride } from './carve-bot'
 import { cleanName, findChallenge, LINK, markOf, outcome, pending, readChallenge, resortOf, SOMEONE, startOf, weakest, writeChallenge, type Challenge } from './challenge'
+import { EDITION } from './daily'
 import { FreeRide } from './freeride'
 import { NOVICE, race } from './gate-bot'
 import { EVENTS, layTrack } from './gates'
@@ -119,6 +120,25 @@ describe('挑戰', () => {
     expect(readChallenge(code)).toEqual(sample)
     expect(code).toMatch(/^[\w-]+[a-z]$/)
     expect(code.length).toBeLessThan(700)
+  })
+
+  it('每日賽道只寫日期；日期一樣但賽道改過了，就說不一樣', () => {
+    const daily: Challenge = { ...sample, course: { event: 'daily-9857' } }, text = writeChallenge(daily)
+    expect(readChallenge(text)).toEqual(daily)
+    expect(resortOf(daily)).toBe('nekoma')
+    // 種類後面 4 個位元是賽道的版本
+    const other = (edition: number) => {
+      const from = new BitReader(text), to = new BitWriter()
+      to.raw(from.raw(6), 6)
+      to.raw(from.raw(2), 2)
+      from.raw(4)
+      to.raw(edition, 4)
+      // 日期之後再抄 2 個位元，剛好湊滿 5 個字
+      to.raw(from.raw(18), 18)
+      return readChallenge(to.toString() + text.slice(to.toString().length))
+    }
+    expect(other(EDITION)).toEqual(daily)
+    expect(other(EDITION + 1)).toBe('newer')
   })
 
   it('雪場自由滑也可以：輕鬆和競速操控都行', () => {

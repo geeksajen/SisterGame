@@ -1,6 +1,7 @@
 import { BOARDS, type BoardId } from './carve'
 import { cleanName } from './challenge'
 import type { CrowdLevel } from './crowd'
+import type { Streak } from './daily'
 import { OUTFITS } from './outfits'
 import { RESORTS, type ResortId } from './resorts'
 import type { JumpMode } from './skater'
@@ -22,6 +23,8 @@ export interface RaceRecord {
   missed: number
   /** 過每一門時的時間，最後一項是終點，等於 time */
   splits: number[]
+  /** 每一門過得怎樣，一門一個字母（見 GateRide）；以前的紀錄沒有記，是空字串 */
+  marks: string
 }
 
 export interface SaveData {
@@ -56,6 +59,8 @@ export interface SaveData {
   board: BoardId
   /** 競速練習的最佳成績，用 raceKey 取得 */
   races: Record<string, RaceRecord>
+  /** 每日賽道連續滑了幾天 */
+  streak: Streak
   /** 競速時，和自己最快那一趟的影子一起滑 */
   shadow: boolean
   /** 有錄到路線的最快一趟，寫成挑戰碼；鍵和 times、races 一樣 */
@@ -71,15 +76,15 @@ export const recordKey = (start: string, crowded: boolean, board: BoardId | null
 /** 每塊雪板的最佳成績分開記，才看得出哪一塊適合這條賽道。 */
 export const raceKey = (event: string, board: BoardId) => `${event}+${board}`
 
-/** 在雪場或競速練習，用競速操控滑完過至少一趟。 */
-export const hasCarved = ({ times, races }: SaveData) =>
-  Object.keys(races).length > 0 || Object.keys(times).some((key) => BOARDS.some((b) => key.endsWith(`+${b.id}`)))
+/** 在雪場或競速練習，用競速操控滑完過至少一趟；board 是只看某一塊雪板。 */
+export const hasCarved = ({ times, races }: SaveData, board: BoardId | null = null) =>
+  [...Object.keys(races), ...Object.keys(times)].some((key) => BOARDS.some((b) => (!board || b.id === board) && key.endsWith(`+${b.id}`)))
 
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-  handling: 'easy', board: 'gs', races: {}, shadow: true, ghosts: {}, name: '', challenge: '',
+  handling: 'easy', board: 'gs', races: {}, streak: { day: 0, count: 0 }, shadow: true, ghosts: {}, name: '', challenge: '',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -96,6 +101,9 @@ function isRecord(v: unknown): v is RaceRecord {
     && splits.every((t, i) => typeof t === 'number' && Number.isFinite(t) && t > (i ? splits[i - 1] : 0)) && splits.at(-1) === time
 }
 
+/** 一門一個字母，數目要對；最後一項分段時間是終點，不算一門 */
+const isMarks = (v: unknown, { splits }: RaceRecord): v is string => typeof v === 'string' && v.length === splits.length - 1 && /^[csm]+$/.test(v)
+
 /** 存檔可能不存在、損壞或來自舊版，逐欄檢查後才採用。 */
 export function parseSave(raw: string | null): SaveData {
   let data: Partial<SaveData> & { players?: unknown }
@@ -109,7 +117,7 @@ export function parseSave(raw: string | null): SaveData {
   const times = Object.entries(data.times && typeof data.times === 'object' ? data.times : {})
     .filter(([, t]) => typeof t === 'number' && Number.isFinite(t) && t > 0)
   const races = Object.entries(data.races && typeof data.races === 'object' ? data.races : {}).filter(([, r]) => isRecord(r))
-    .map(([key, { time, missed, splits }]) => [key, { time, missed, splits }] as const)
+    .map(([key, r]) => [key, { time: r.time, missed: r.missed, splits: r.splits, marks: isMarks(r.marks, r) ? r.marks : '' }] as const)
   const traces = Object.entries(data.traces && typeof data.traces === 'object' ? data.traces : {}).filter(([, t]) => isTrace(t))
   const ghosts = Object.entries(data.ghosts && typeof data.ghosts === 'object' ? data.ghosts : {}).filter(([, code]) => isCode(code))
   // 加入教學以前就玩過的人，不用再從頭教
@@ -136,6 +144,7 @@ export function parseSave(raw: string | null): SaveData {
     handling: data.handling === 'race' ? 'race' : DEFAULTS.handling,
     board: BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board,
     races: Object.fromEntries(races),
+    streak: { day: count(data.streak?.day), count: count(data.streak?.count) },
     shadow: data.shadow !== false,
     ghosts: Object.fromEntries(ghosts),
     name: typeof data.name === 'string' ? cleanName(data.name) : DEFAULTS.name,

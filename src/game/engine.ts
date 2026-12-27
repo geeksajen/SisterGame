@@ -3,9 +3,10 @@ import { GameAudio } from './audio'
 import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
 import { cleanName, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
+import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { GateMode, type Against, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
-import { EVENTS, findEvent } from './gates'
+import { EVENTS, findEvent, type RaceEvent } from './gates'
 import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
 import { levelsFor, Pace } from './quality'
@@ -126,7 +127,7 @@ export class Engine {
   /** 競速練習；玩別的時候為 null */
   private gates: GateMode | null = null
   /** 競速練習在哪條賽道 */
-  private event = EVENTS[0]
+  private event: RaceEvent = EVENTS[0]
   /** 先去上教學，挑戰暫時收起來 */
   private postponed = false
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
@@ -151,7 +152,8 @@ export class Engine {
 
     const scene = new THREE.Scene()
     const materials = createMaterials()
-    const save = loadSave()
+    const kept = loadSave(), today = dayOf(new Date())
+    const save = { ...kept, races: forget(kept.races, today), ghosts: forget(kept.ghosts, today) }
     this.atmosphere = new Atmosphere(scene, materials)
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
@@ -314,6 +316,11 @@ export class Engine {
     this.set({ sharing })
   }
   closeShare = () => this.set({ sharing: null })
+  /** 要傳給朋友的那一趟，每一門過得怎樣；沒有記到的話是空字串。 */
+  get sharedMarks() {
+    const { sharing, save } = this.state, record = sharing && save.races[this.key]
+    return record && record.time === sharing.time ? record.marks : ''
+  }
   setName = (name: string) => this.saveWith({ name: cleanName(name) })
 
   // ---- 操作 ----
@@ -412,10 +419,10 @@ export class Engine {
   openStarts = () => {
     if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
   }
-  /** 從首頁去競速練習。 */
+  /** 從首頁去競速練習。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
-    this.event = EVENTS[0]
+    this.event = this.seasoned ? dailyEvent(this.today) : EVENTS[0]
     this.set({ rival: null })
     this.travel(this.event.resort, this.openBoards)
   }
@@ -606,6 +613,29 @@ export class Engine {
   }
 
   // ---- 競速練習 ----
+  /** 今天是哪一天，用來決定每日賽道。 */
+  get today() { return dayOf(new Date()) }
+  /** 滑過競速的人，今天的賽道還沒滑。 */
+  get fresh() {
+    const { save } = this.state, { id } = dailyEvent(this.today)
+    return this.seasoned && !Object.keys(save.races).some((key) => key.startsWith(`${id}+`))
+  }
+  /** 每日賽道連續滑了幾天。 */
+  get streak() { return streakOn(this.state.save.streak, this.today) }
+  /** 可以選的賽道：今天的、固定的；正在比的如果是別天的，也放進來。 */
+  get courses(): RaceEvent[] {
+    const list = [dailyEvent(this.today), ...EVENTS]
+    return list.some(({ id }) => id === this.event.id) ? list : [...list, this.event]
+  }
+  /** 選雪板時換一條賽道，可能要換到另一座雪場。 */
+  chooseCourse = (id: string) => {
+    const event = findEvent(id)
+    if (this.state.screen !== 'boards' || !event || id === this.event.id) return
+    this.event = event
+    this.gates!.dispose()
+    this.gates = null
+    this.travel(event.resort, this.openBoards)
+  }
   /** 站上起點選雪板；滑完或暫停時呼叫就是換一塊。雪場要先準備好。 */
   openBoards = () => {
     const ready = this.shelf.take(this.event.resort)
@@ -642,8 +672,8 @@ export class Engine {
   }
   /** 用競速操控滑完過至少一趟，不用再提醒按鍵。 */
   get seasoned() { return hasCarved(this.state.save) }
-  /** 用現在這塊雪板滑完過一次。 */
-  get practised() { return !!this.fastest }
+  /** 用現在這塊雪板滑完過一趟。 */
+  get practised() { return hasCarved(this.state.save, this.state.save.board) }
   /** 用現在這塊雪板在這條賽道的最佳成績。 */
   private get fastest() { return this.state.save.races[this.course] ?? null }
   /** 這條賽道、這塊雪板的紀錄存在哪裡。 */
@@ -660,9 +690,9 @@ export class Engine {
     rider.ageToasts(dt)
     const result = gates.settle()
     if (result) {
-      const { record, isBest } = result, { races } = this.state.save, { event } = gates.track, board = rider.sim.board.id, key = raceKey(event.id, board)
+      const { record, isBest } = result, { races, streak } = this.state.save, { event } = gates.track, board = rider.sim.board.id, key = raceKey(event.id, board), day = dayIn(event.id)
       this.saveWith({
-        races: isBest ? { ...races, [key]: record } : races,
+        races: isBest ? { ...races, [key]: record } : races, streak: day === null ? streak : extend(streak, day, this.today),
         ghosts: this.withGhost(key, { board, course: { event: event.id }, ...record }, rider.sim.log.recorder.route),
       })
       this.settleDuel(record.time)

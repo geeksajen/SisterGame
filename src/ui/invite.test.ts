@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findChallenge, LINK, type Challenge } from '../game/challenge'
 import { EVENTS } from '../game/gates'
-import { manner, margin, messageFor, placeOf } from './invite'
+import { manner, margin, messageFor, placeOf, squares } from './invite'
 
 const line = Array.from({ length: 51 }, (_, i) => i)
 const race: Challenge = {
@@ -32,6 +32,16 @@ describe('傳給朋友的訊息', () => {
     expect(placeOf(ride)).toBe('貓魔，滑到山腳')
     expect(manner(ride)).toBe('輕鬆操控，雪場裡有其他人')
     expect(manner({ ...ride, board: 'sl', course: { resort: 'nekoma', start: 77, crowded: false } })).toBe('競速操控、迴轉板，清場')
+  })
+
+  it('每日賽道寫日期和地點，每一門一個方塊', () => {
+    const daily: Challenge = { ...race, course: { event: 'daily-9857' } }, { words, tail } = messageFor(daily, { site: 'https://example.com/', marks: 'cs' })
+    expect(words).toBe('我在《雪崩快遞》滑出 0:15.00。12/27 的每日賽道，貓魔的黑谷 1，超級大迴轉，大迴轉板，漏了 1 門。\n🟩🟨\n換你來挑戰！')
+    expect(findChallenge(`${words}\n${tail}`)).toEqual(daily)
+    // 太長就分成差不多長的幾行，手機的聊天視窗才放得下
+    expect(squares('c'.repeat(12)).split('\n').map((row) => [...row].length)).toEqual([12])
+    expect(squares('csm'.repeat(7)).split('\n').map((row) => [...row].length)).toEqual([11, 10])
+    expect(squares('ccm')).toBe('🟩🟩🟥')
   })
 
   it('差多少秒，算到百分之一秒', () => {

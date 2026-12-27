@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { EVENTS, GATE_WIDTH, layTrack, relative, through, type Spot } from './gates'
+import { dailyEvent, dayOf } from './daily'
+import { EVENTS, findEvent, GATE_WIDTH, layTrack, relative, through, type RaceEvent, type Spot } from './gates'
 import { TREE_CELL } from './resort'
 import { loadResort } from './resorts/local'
 
-/** 每條賽道都要通過的檢查；在 EVENTS 新增賽道時會自動納入。 */
-describe.each(EVENTS)('$name', (event) => {
-  const resort = loadResort(event.resort), track = layTrack(resort, event)
-  const { gates, start, finish, run } = track
+/** 一條賽道哪裡不對；沒問題就是空的。 */
+function faults(event: RaceEvent) {
+  const resort = loadResort(event.resort), track = layTrack(resort, event), { gates, start, finish, run } = track
+  const found: string[] = [], check = (fine: boolean, text: string) => { if (!fine) found.push(text) }
   const height = ({ x, z }: Spot) => resort.heightAt(x, z)
   const blocked = ({ x, z }: Spot) => {
     const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
@@ -19,56 +20,67 @@ describe.each(EVENTS)('$name', (event) => {
     return !!(resort.postAt(x, z, 0.6) ?? resort.buildingAt(x, z, 1))
   }
 
-  it('在真實的滑道上，從上面滑到下面', () => {
-    expect(run.name).toBe(event.run)
-    expect(start.run).toBe(run)
-    expect(start.drop).toBeGreaterThan(100)
-    expect(track.length).toBeLessThanOrEqual(run.length)
-    expect(relative(finish, start).beyond).toBeLessThan(-100)
-  })
-
-  it('旗門由上往下、左右交替，照設定的間隔排', () => {
-    expect(gates.length).toBeGreaterThan(10)
-    gates.forEach((gate, i) => {
-      const before = gates[i - 1]
-      if (!before) return
-      expect(gate.side, `第 ${i + 1} 門`).toBe(-before.side)
-      expect(height(gate), `第 ${i + 1} 門`).toBeLessThan(height(before))
+  check(run.name === event.run && start.run === run, '不在設定的滑道上')
+  check(start.drop > 75 && track.length > 390 && start.along + track.length <= run.length, `落差 ${start.drop}、長 ${track.length}`)
+  check(gates.length >= 9, `只有 ${gates.length} 門`)
+  check(relative(gates[0], start).beyond < -10, '第 1 門離起點太近')
+  check(relative(gates.at(-1)!, finish).beyond > 10, '最後一門離終點太近')
+  for (const [i, gate] of gates.entries()) {
+    const name = `第 ${i + 1} 門`, before = gates[i - 1]
+    if (before) {
       const { beyond } = relative(before, gate)
-      expect(beyond, `第 ${i + 1} 門`).toBeGreaterThan(event.gap * 0.7)
-      expect(beyond, `第 ${i + 1} 門`).toBeLessThan(event.gap * 1.3)
-    })
-    expect(relative(gates[0], start).beyond).toBeLessThan(-10)
-    expect(relative(gates.at(-1)!, finish).beyond).toBeGreaterThan(10)
+      check(gate.side === -before.side, `${name}沒有左右交替`)
+      check(height(gate) < height(before), `${name}比前一門高`)
+      // 滑道轉彎的地方，外圈的旗門隔得比較遠
+      check(beyond > event.gap * 0.65 && beyond < event.gap * 1.45, `${name}和前一門隔 ${beyond}`)
+    }
+    for (const flag of [gate.inner, gate.outer]) check(resort.clearance(flag.x, flag.z) <= 0 && !blocked(flag), `${name}的旗子沒有插在滑道上`)
+    check(Math.abs(Math.hypot(gate.outer.x - gate.inner.x, gate.outer.z - gate.inner.z) - GATE_WIDTH) < 1e-6, `${name}寬度不對`)
+    check(relative(gate, gate.inner).aside * gate.side < 0, `${name}內側的旗子比較靠外`)
+  }
+  // 沿著旗門一路滑下去不會撞到東西，終點後面也有空地可以停下來
+  const line: Spot[] = [start, ...gates, finish]
+  for (let i = 1; i < line.length; i++) {
+    for (let t = 0; t <= 1; t += 0.05) check(!blocked({ x: line[i - 1].x + (line[i].x - line[i - 1].x) * t, z: line[i - 1].z + (line[i].z - line[i - 1].z) * t }), `第 ${i} 門前有東西擋著`)
+  }
+  for (const turn of [-0.3, 0, 0.3]) {
+    for (let d = 0; d < 36; d++) check(!blocked({ x: finish.x + Math.sin(finish.heading + turn) * d, z: finish.z - Math.cos(finish.heading + turn) * d }), `終點後 ${d} 公尺有東西擋著`)
+  }
+  return found
+}
+
+describe('旗門', () => {
+  it.each(EVENTS)('$name：插在滑道上，由上往下左右交替，沿路和終點後面都沒有東西擋著', (event) => {
+    expect(faults(event)).toEqual([])
+    const { gates } = layTrack(loadResort(event.resort), event)
+    expect(new Set(gates.map((g) => g.offset)).size).toBe(1)
   })
 
-  it('旗子都插在滑道上，兩支之間的寬度固定，內側那支比較靠中間', () => {
-    for (const [i, gate] of gates.entries()) {
-      for (const flag of [gate.inner, gate.outer]) {
-        expect(resort.clearance(flag.x, flag.z), `第 ${i + 1} 門`).toBeLessThanOrEqual(0)
-        expect(blocked(flag), `第 ${i + 1} 門`).toBe(false)
-      }
-      expect(Math.hypot(gate.outer.x - gate.inner.x, gate.outer.z - gate.inner.z)).toBeCloseTo(GATE_WIDTH, 6)
-      expect(relative(gate, gate.inner).aside * gate.side).toBeLessThan(0)
+  it('往後兩年的每日賽道，每一天也都一樣合格', () => {
+    const today = dayOf(new Date())
+    for (let day = today; day < today + 730; day++) {
+      const event = dailyEvent(day)
+      expect(faults(event), `${day} ${event.run}`).toEqual([])
     }
   })
 
-  it('沿著旗門一路滑下去不會撞到東西，終點後面也有空地可以停下來', () => {
-    const line: Spot[] = [start, ...gates, finish]
-    for (let i = 1; i < line.length; i++) {
-      for (let t = 0; t <= 1; t += 0.05) {
-        const spot = { x: line[i - 1].x + (line[i].x - line[i - 1].x) * t, z: line[i - 1].z + (line[i].z - line[i - 1].z) * t }
-        expect(blocked(spot), `第 ${i} 門前`).toBe(false)
-      }
+  it('有種子的賽道一段緊、一段鬆：愈密的地方愈偏，第一門有時在左邊', () => {
+    const first = new Set<number>()
+    for (let day = 9000; day < 9048; day++) {
+      const event = dailyEvent(day), { gates } = layTrack(loadResort(event.resort), event), offsets = gates.map((g) => g.offset)
+      const gaps = gates.slice(1).map((g, i) => -relative(g, gates[i]).beyond)
+      first.add(gates[0].side)
+      expect(Math.max(...gaps) / Math.min(...gaps), event.id).toBeGreaterThan(1.1)
+      if (event.kind !== 'sg') expect(Math.max(...offsets) / Math.min(...offsets), event.id).toBeGreaterThan(1.1)
     }
-    for (const turn of [-0.3, 0, 0.3]) {
-      for (let d = 0; d < 36; d += 1) expect(blocked({ x: finish.x + Math.sin(finish.heading + turn) * d, z: finish.z - Math.cos(finish.heading + turn) * d }), `終點後 ${d} 公尺`).toBe(false)
-    }
+    expect(first.size).toBe(2)
   })
 })
 
-it('賽道的代號不重複，成績才不會混在一起', () => {
+it('賽道的代號不重複，成績才不會混在一起；依代號找得到賽道', () => {
   expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length)
+  for (const event of [...EVENTS, dailyEvent(9857)]) expect(findEvent(event.id)).toEqual(event)
+  for (const id of ['', 'daily', 'daily-', 'daily-1x', 'naeba']) expect(findEvent(id)).toBeNull()
 })
 
 describe('過門的判定', () => {

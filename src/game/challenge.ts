@@ -1,5 +1,6 @@
 import { BitReader, BitWriter } from './bits'
 import { BOARDS, type BoardId } from './carve'
+import { dailyEvent, dayIn, EDITION } from './daily'
 import { EVENTS, findEvent, MISS_PENALTY } from './gates'
 import { readRoute, writeRoute, type Route } from './ghost'
 import { findOutfit, OUTFITS } from './outfits'
@@ -11,7 +12,7 @@ import { RESORTS, type ResortId } from './resorts'
  * 存檔裡最快那一趟的影子也用同一種寫法。內容來自別人，讀的時候每一項都要檢查。
  */
 
-/** 在哪裡滑：競速練習的賽道，或雪場的一個起點。start 是起點 id 的記號，要有雪場資料才知道是哪一個。 */
+/** 在哪裡滑：競速練習的賽道（每日賽道也是），或雪場的一個起點。start 是起點 id 的記號，要有雪場資料才知道是哪一個。 */
 export type Course = { event: string } | { resort: ResortId; start: number; crowded: boolean }
 
 export interface Challenge {
@@ -38,7 +39,7 @@ export const SOMEONE = '朋友'
 /** 網址裡放挑戰的地方。# 後面的字不會傳給網站，所以只有收到連結的人看得到 */
 export const LINK = '#c='
 
-const EVENT = 0, RIDE = 2
+const EVENT = 0, DAILY = 1, RIDE = 2
 const MARK = 16
 const CHECK = 18
 /** 最後固定加一個英文字母。有些聊天軟體會把網址結尾的符號切掉 */
@@ -60,8 +61,16 @@ export function writeChallenge({ name, outfit, board, course, time, missed, spli
   const to = new BitWriter()
   to.raw(VERSION, 6)
   if ('event' in course) {
-    to.raw(EVENT, 2)
-    to.raw(markOf(course.event), MARK)
+    const day = dayIn(course.event)
+    if (day === null) {
+      to.raw(EVENT, 2)
+      to.raw(markOf(course.event), MARK)
+    } else {
+      // 每日賽道寫日期就夠了
+      to.raw(DAILY, 2)
+      to.raw(EDITION, 4)
+      to.raw(day, MARK)
+    }
   } else {
     to.raw(RIDE, 2)
     to.raw(markOf(course.resort), MARK)
@@ -100,6 +109,10 @@ export function readChallenge(code: string): Challenge | Trouble {
     if (kind === EVENT) {
       const event = known(EVENTS, from.raw(MARK))
       course = event ? { event: event.id } : null
+    } else if (kind === DAILY) {
+      const edition = from.raw(4), day = from.raw(MARK)
+      if (edition > EDITION) return 'newer'
+      course = edition === EDITION ? { event: dailyEvent(day).id } : null
     } else if (kind === RIDE) {
       const resort = known(RESORTS, from.raw(MARK)), start = from.raw(MARK), crowded = from.raw(1) === 1
       course = resort ? { resort: resort.id, start, crowded } : null
