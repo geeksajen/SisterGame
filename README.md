@@ -257,7 +257,7 @@ npm run dev
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma` |
-| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`），畫面就是遊戲裡的山；只拍一座就加 `-- nekoma` |
+| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一張就加 `-- nekoma` 或 `-- share` |
 
 ### 一邊玩一邊開發
 
@@ -311,10 +311,11 @@ electron/main.ts      桌面視窗
 .github/workflows/    把網頁版放上 GitHub Pages，要自己按才會執行
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
-├── portraits.mjs     開遊戲幫每座雪場拍縮圖
+├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍分享預覽圖
 ├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存在快取
 └── resorts/          每座雪場的範圍、中文名稱與修正
+public/               網頁的圖示，以及連結貼到聊天軟體時的預覽圖
 src/
 ├── main.ts           最先執行：放上雪場照片，同時下載遊戲和雪場資料
 ├── play.tsx          建立引擎和介面

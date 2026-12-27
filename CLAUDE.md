@@ -23,7 +23,7 @@ npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma
-npm run portraits           # 重拍雪場列表的縮圖（開隱藏的 Electron 視窗，約 10 秒）
+npm run portraits           # 重拍雪場列表的縮圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一張就加 -- share
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -182,7 +182,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
 - 視窗最小是 720×480，介面在這個大小也要放得下。
-- 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖也是遊戲自己拍的。
+- 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
 - `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。用手機打開時改成 `handheld.ts`（純 DOM，不載入 React）請人用電腦玩，不下載遊戲。
 - 要用到完整網址的地方（分享預覽圖、桌面版和被放在框裡時的挑戰連結）都讀 `src/site.ts` 的 `SITE`；沒填也要能運作。
