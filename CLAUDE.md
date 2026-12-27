@@ -34,7 +34,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -123,7 +123,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
-- 飯店大廳（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。家具寫在 `lobby.ts` 的 `FURNITURE`，碰撞和畫面共用，不要只加在畫面上。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
+- 飯店裡面（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。大廳、兩間房間和溫泉的大小、門、家具和能坐能躺的位置都寫在 `rooms.ts`，碰撞和畫面共用，不要只加在畫面上；`Lobby.act()` 是按 `Enter`，過門由 `ResortMode.pass` 換房間。家具之間要靠在一起，或留 0.9 公尺以上，不然人會卡住（`rooms.test.ts` 會檢查）。
+- 飯店一次只顯示一個房間，燈、角色和窗外的風景共用；房間（`RoomView`）第一次走進去才建。燈的數量不要變，只改顏色和位置，才不會重編著色器。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
 - 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：先用 `fetchResort` 下載資料，再每一幀做一小段，下載不到時 `GameState.stranded` 是 `true`。看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
 - `quality.ts` 的 `Pace` 看每一幀花多久，太慢就降一級畫質（`Engine.applyQuality`）；在首頁就開始量。`measure()` 要在畫面跳接時呼叫，才不會把準備的時間算進去。降畫質不能動到會讓著色器重編的設定（例如關掉 `shadowMap`），所以陰影是縮小範圍。
 - 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。

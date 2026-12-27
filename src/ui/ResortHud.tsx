@@ -1,6 +1,7 @@
 import type { Challenge } from '../game/challenge'
 import type { Engine } from '../game/engine'
-import type { RideState } from '../game/mountain-rider'
+import type { Indoors, RideState } from '../game/mountain-rider'
+import { ROOMS } from '../game/rooms'
 import type { HudStyle } from '../game/save'
 import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
@@ -63,14 +64,23 @@ function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: Ride
   )
 }
 
-/** 在飯店大廳裡走路。 */
-function LobbyHud({ engine, lobby }: { engine: Engine; lobby: NonNullable<RideState['lobby']> }) {
+/** 按 Enter 會做什麼 */
+const ACTIONS = { sit: '坐下', lie: '躺下', sleep: '睡覺', soak: '泡溫泉' }
+/** 正在休息時，按方向鍵會做什麼 */
+const RISES = { sit: '站起來', lie: '起床', asleep: '起床', soak: '起來' }
+
+/** 在飯店裡走路和休息。 */
+function LobbyHud({ engine, lobby: { hotel, room, action, resting } }: { engine: Engine; lobby: Indoors }) {
+  const { name } = ROOMS[room]
+  const text = !action ? '' : action.do !== 'door' ? ACTIONS[action.do] : action.to === 'outside' ? '穿上雪板出去' : action.to === 'lobby' ? '回大廳' : `走進${ROOMS[action.to].name}`
+  const color = ROOMS[action?.do === 'door' && action.to !== 'outside' ? action.to : room].color
   return (
     <>
-      <div className="sign"><div className="run-name" style={{ background: HOTEL_COLOR }}>{lobby.hotel}<small>大廳</small></div></div>
-      {lobby.atDoor && <button className="card tip board" onClick={engine.visit} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 穿上雪板出去</button>}
+      <div className="sign"><div className="run-name" key={room} style={{ background: ROOMS[room].color }}>{room === 'lobby' ? hotel : name}<small>{room === 'lobby' ? name : resting === 'asleep' ? '晚安，做個好夢' : hotel}</small></div></div>
+      {action && <button className="card tip board" onClick={engine.visit} style={{ background: color }}><kbd>Enter</kbd> {text}</button>}
       <div className="card strolling">
-        <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> 走路</span><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span>
+        <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> {resting ? RISES[resting] : '走路'}</span>
+        {!resting && <><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span></>}
       </div>
     </>
   )

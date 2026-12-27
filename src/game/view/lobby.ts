@@ -1,22 +1,25 @@
 import * as THREE from 'three'
 import { sportOf, type BoardId } from '../carve'
-import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH, type FurnitureKind, type Lobby } from '../lobby'
+import type { Lobby } from '../lobby'
 import type { Outfit } from '../outfits'
+import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH, ROOMS, type HallKind, type RoomId } from '../rooms'
 import { clamp, createRandom, damp, lerp } from '../terrain'
 import { nightOf, type Look } from '../themes'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
+import { ball, box, DARK_WOOD, tube, WOOD, type Vec3 } from './furniture'
 import { merged, painted, placed } from './models'
+import { doorSign, RoomView, SideDoor } from './rooms'
 import { signTexture } from './signs'
 import { SkierView } from './skier'
 import { deckParts } from './snowboard'
 
 /**
- * 飯店大廳的畫面，自己一個場景，所以燈光不會影響雪場。
+ * 飯店裡面的畫面，自己一個場景，所以燈光不會影響雪場。大廳在這裡做，其他房間在 rooms.ts。
+ * 一次只顯示一個房間，燈、鏡頭、角色和窗外的風景共用，換房間不用重編著色器。
  * 像娃娃屋一樣從靠鏡頭的這一側看進去，這一側沒有牆，鏡頭永遠不會被擋住。
  */
 
-type Vec3 = [number, number, number]
 const HEIGHT = 6.4
 /** 窗戶從哪裡到哪裡（x）、多高（y） */
 const WINDOWS: [number, number][] = [[-5, -1], [4.3, 10]]
@@ -28,11 +31,15 @@ const VIEW_ASPECT = 3.2
 /** 拍窗外的山時，上下看得到多寬（度）；要裝得下山腳到山頂 */
 const VIEW_FOV = 52
 
-const WOOD = '#8a5a3c', DARK_WOOD = '#5d3b2a', CREAM = '#f3e3c8', STONE = '#9a8f8c', DARK = '#26324d'
+const CREAM = '#f3e3c8', STONE = '#9a8f8c', DARK = '#26324d'
 
-const box = (color: string, size: Vec3, at: Vec3, turn?: Vec3) => painted(new THREE.BoxGeometry(...size), color, { at, turn })
-const tube = (color: string, top: number, bottom: number, height: number, at: Vec3, sides = 10, turn?: Vec3) => painted(new THREE.CylinderGeometry(top, bottom, height, sides), color, { at, turn })
-const ball = (color: string, r: number, at: Vec3, detail = 1) => painted(new THREE.IcosahedronGeometry(r, detail), color, { at })
+/** 每個房間的鏡頭：人在中央時多高、離多遠（寬視窗、窄視窗），以及跟著人移動多少 */
+const SHOTS: Record<RoomId, { height: number; near: number; far: number; follow: number; aim: number }> = {
+  lobby: { height: 4.7, near: 10.6, far: 13.2, follow: 0.62, aim: 1.5 },
+  puppy: { height: 3.9, near: 8.4, far: 11.4, follow: 0.45, aim: 1.5 },
+  bird: { height: 3.9, near: 8.4, far: 11.4, follow: 0.45, aim: 1.5 },
+  onsen: { height: 3.9, near: 9.4, far: 12.6, follow: 0.5, aim: 1.6 },
+}
 
 function sofa(length: number, color: string) {
   const cushions = Math.max(1, Math.round(length / 1.3)), each = (length - 0.5) / cushions
@@ -45,7 +52,7 @@ function sofa(length: number, color: string) {
 }
 
 /** 每種家具的形狀，原點在地板上，正面朝 +z。會發光或會動的另外做。 */
-const SHAPES: Record<FurnitureKind, () => THREE.BufferGeometry[]> = {
+const SHAPES: Record<HallKind, () => THREE.BufferGeometry[]> = {
   hearth: () => [
     ...[-1, 1].map((s) => box(STONE, [0.7, 2.1, 1.6], [s * 1.35, 1.05, 0])),
     box(STONE, [2.1, 0.6, 1.6], [0, 1.8, 0]), box('#2b2024', [2.1, 1.5, 0.2], [0, 0.75, -0.6]), box('#6d6462', [3.6, 0.16, 1.8], [0, 0.08, 0]),
@@ -102,12 +109,15 @@ const SHAPES: Record<FurnitureKind, () => THREE.BufferGeometry[]> = {
 
 const pictureVertex = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 /** 照片已經是螢幕上的顏色，直接照樣畫出來。 */
-const pictureFragment = /* glsl */ `uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }`
+const pictureFragment = /* glsl */ `uniform sampler2D map; uniform float dim; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb * (1.0 - dim * 0.72), 1.0); }`
 
 export class LobbyView {
   private readonly scene = new THREE.Scene()
-  /** 整個大廳，離開雪場時一起清掉 */
+  /** 飯店裡的所有東西，離開雪場時一起清掉 */
   private readonly root = new THREE.Group()
+  private readonly hall = new THREE.Group()
+  /** 去過的房間；第一次走進去才布置 */
+  private readonly rooms = new Map<RoomId, RoomView>()
   private readonly shared: Materials
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 90)
   private readonly skier = new SkierView()
@@ -118,11 +128,16 @@ export class LobbyView {
   private readonly flames: THREE.Mesh[] = []
   private readonly bulbs: THREE.MeshBasicMaterial[] = []
   private readonly doors: THREE.Mesh[] = []
+  private readonly sideDoors: SideDoor[]
+  /** 睡著時飄出來的 Z */
+  private readonly snores: THREE.Mesh[]
   /** 玩家的雪板靠在架子上，顏色跟著造型 */
   private readonly own = new THREE.Group()
   private readonly ownColors = Object.fromEntries((['accent', 'trim', 'dark'] as const).map((slot) => [slot, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, color: DARK })])) as Record<'accent' | 'trim' | 'dark', THREE.MeshStandardMaterial>
   private hung: BoardId | null = null
-  private readonly picture = { map: { value: null as THREE.Texture | null } }
+  private outfit: Outfit | null = null
+  private bathing = false
+  private readonly picture = { map: { value: null as THREE.Texture | null }, dim: { value: 0 } }
   private readonly flakes: THREE.InstancedMesh
   private readonly at = new THREE.Vector3()
   private readonly eye = new THREE.Vector3()
@@ -132,6 +147,7 @@ export class LobbyView {
   /** 0 是看整個大廳，1 是看自己的正面 */
   private close = 0
   private night = 0
+  private readonly from = new THREE.Vector3()
 
   constructor(shared: Materials, name: string) {
     this.shared = shared
@@ -145,11 +161,16 @@ export class LobbyView {
     Object.assign(this.key.shadow.camera, { left: -14, right: 14, top: 12, bottom: -12, near: 1, far: 32 })
     this.fire.position.set(1.6, 1.1, -4.9)
     this.skier.root.scale.setScalar(SCALE)
-    this.root.add(this.ambient, this.key, this.key.target, this.fire, this.skier.root)
+    this.root.add(this.ambient, this.key, this.key.target, this.fire, this.skier.root, this.hall)
 
     this.build()
     this.addGlowing()
     this.addSigns(name)
+    this.sideDoors = ROOMS.lobby.doors.filter((d) => d.to !== 'outside').map((d) => new SideDoor(ROOMS.lobby, d, this.paint))
+    this.hall.add(...this.sideDoors.flatMap(({ root, door }) => [root, doorSign(door.to as RoomId, ROOMS[door.to as RoomId].name, [0.9 - HALF_WIDTH, 3.5 - door.at * 0.12, door.at - 0.25], 1.45, this.paint)]))
+    const zed = merged([box('#ffffff', [0.26, 0.05, 0.05], [0, 0.13, 0]), box('#ffffff', [0.26, 0.05, 0.05], [0, -0.13, 0]), box('#ffffff', [0.05, 0.33, 0.05], [0, 0, 0], [0, 0, -0.75])]), white = new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    this.snores = [0, 1, 2].map(() => new THREE.Mesh(zed, white))
+    this.root.add(...this.snores)
     this.root.add(this.scenery())
     this.flakes = this.addFlakes()
   }
@@ -157,11 +178,11 @@ export class LobbyView {
   private add(geometry: THREE.BufferGeometry, material: THREE.Material, shadow = true) {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = mesh.receiveShadow = shadow
-    this.root.add(mesh)
+    this.hall.add(mesh)
     return mesh
   }
 
-  /** 房間和家具全部合併成一個網格。 */
+  /** 大廳和家具全部合併成一個網格。 */
   private build() {
     const parts: THREE.BufferGeometry[] = [], random = createRandom(5)
     // 木地板：一條一條，深淺稍微不同
@@ -208,14 +229,15 @@ export class LobbyView {
         box(CREAM, [0.3, HEIGHT, depth], [s * (HALF_WIDTH + 0.15), HEIGHT / 2, z]), box(WOOD, [0.1, 1.3, depth], [s * (HALF_WIDTH - 0.02), 0.65, z]),
         box(DARK_WOOD, [0.18, 0.12, depth], [s * (HALF_WIDTH - 0.04), 1.32, z]),
       )
-      for (let i = 0; i < 5; i++) parts.push(box(DARK_WOOD, [0.34, HEIGHT, 0.3], [s * HALF_WIDTH, HEIGHT / 2, BACK + 0.1 + i * 4.2]))
+      // 左邊的柱子要避開房間的門
+      for (const at of s < 0 ? [BACK + 0.1, -2.5, 0.4, 3, 6.2] : [0, 1, 2, 3, 4].map((i) => BACK + 0.1 + i * 4.2)) parts.push(box(DARK_WOOD, [0.34, HEIGHT, 0.3], [s * HALF_WIDTH, HEIGHT / 2, at]))
     }
     parts.push(box(DARK_WOOD, [HALF_WIDTH * 2, 0.4, 0.5], [0, HEIGHT - 0.1, BACK + 0.1]))
     // 左邊牆上的畫：雪山和太陽
     parts.push(
-      box(DARK_WOOD, [0.12, 1.7, 2.5], [0.12 - HALF_WIDTH, 3.4, 0.2]), box('#8fc7f0', [0.06, 1.45, 2.25], [0.18 - HALF_WIDTH, 3.4, 0.2]),
-      ...([[0.7, 0.65, '#ffffff'], [-0.4, 0.8, '#dbeaff']] as const).map(([dz, r, c]) => painted(new THREE.ConeGeometry(r, r * 1.4, 3), c, { at: [0.22 - HALF_WIDTH, 2.68 + r * 0.7, 0.2 + dz], size: [0.08, 1, 1] })),
-      painted(new THREE.SphereGeometry(0.2, 10, 8), '#ffc531', { at: [0.23 - HALF_WIDTH, 3.8, -0.6], size: [0.2, 1, 1] }),
+      box(DARK_WOOD, [0.12, 1.7, 2.5], [0.12 - HALF_WIDTH, 3.8, -4.6]), box('#8fc7f0', [0.06, 1.45, 2.25], [0.18 - HALF_WIDTH, 3.8, -4.6]),
+      ...([[0.7, 0.65, '#ffffff'], [-0.4, 0.8, '#dbeaff']] as const).map(([dz, r, c]) => painted(new THREE.ConeGeometry(r, r * 1.4, 3), c, { at: [0.22 - HALF_WIDTH, 3.08 + r * 0.7, dz - 4.6], size: [0.08, 1, 1] })),
+      painted(new THREE.SphereGeometry(0.2, 10, 8), '#ffc531', { at: [0.23 - HALF_WIDTH, 4.2, -5.4], size: [0.2, 1, 1] }),
     )
 
     for (const f of FURNITURE) {
@@ -227,7 +249,7 @@ export class LobbyView {
     const rack = FURNITURE.find((f) => f.kind === 'rack')!
     this.own.position.set(rack.x - 0.12, 1.06, rack.z + 0.5)
     this.own.rotation.z = 0.12
-    this.root.add(this.own)
+    this.hall.add(this.own)
 
     // 玻璃拉門，走近會自己打開
     for (const s of [-1, 1]) {
@@ -294,7 +316,8 @@ export class LobbyView {
   }
 
   wear(outfit: Outfit, board: BoardId) {
-    this.skier.wear(outfit)
+    this.outfit = outfit
+    this.dress()
     this.ownColors.accent.color.set(outfit.accent)
     this.ownColors.trim.color.set(outfit.trim)
     if (board === this.hung) return
@@ -314,6 +337,12 @@ export class LobbyView {
     }
   }
 
+  /** 在溫泉換上浴衣，其他地方穿自己的造型。 */
+  private dress() {
+    if (this.bathing) this.skier.bathe()
+    else if (this.outfit) this.skier.wear(this.outfit)
+  }
+
   dispose() {
     this.picture.map.value?.dispose()
     this.key.dispose()
@@ -322,8 +351,25 @@ export class LobbyView {
 
   compile(renderer: THREE.WebGLRenderer) { return renderer.compileAsync(this.scene, this.camera) }
 
-  /** 走進來的瞬間，鏡頭直接到位。 */
+  /** 走進一個房間的瞬間，換好布置，鏡頭直接到位。 */
   enter(lobby: Lobby) {
+    const { id } = lobby.room
+    if (id !== 'lobby' && !this.rooms.has(id)) {
+      const view = new RoomView(id, this.paint)
+      this.rooms.set(id, view)
+      this.root.add(view.root)
+    }
+    this.hall.visible = id === 'lobby'
+    for (const [key, view] of this.rooms) view.root.visible = key === id
+    const { lamp, tint } = this.rooms.get(id) ?? {}
+    this.ambient.color.set(tint?.sky ?? '#ffe9cf')
+    this.ambient.groundColor.set(tint?.ground ?? '#8a6248')
+    this.key.color.set(tint?.key ?? '#fff0dc')
+    this.fire.position.copy(lamp?.at ?? this.at.set(1.6, 1.1, -4.9))
+    this.fire.color.set(lamp?.color ?? '#ff8a3b')
+    this.bathing = id === 'onsen'
+    this.dress()
+    this.picture.dim.value = 0
     this.close = this.ajar = 0
     this.animate(lobby, 0, 0, false)
     this.frame(lobby, 1)
@@ -350,16 +396,47 @@ export class LobbyView {
   }
 
   animate(lobby: Lobby, dt: number, time: number, close: boolean) {
-    const { dummy } = this
+    const { dummy } = this, { rest, asleep, room } = lobby, ease = lobby.ease ** 2 * (3 - 2 * lobby.ease), k = rest ? ease : 0
     this.at.set(lobby.x, lobby.y, lobby.z)
-    // 看自己時轉過來面向鏡頭
-    this.close = damp(this.close, close ? 1 : 0, 7, dt)
-    const turn = Math.PI - lobby.heading
+    // 看自己時轉過來面向鏡頭；休息時本來就看得到臉
+    this.close = damp(this.close, close && !rest ? 1 : 0, 7, dt)
+    const swing = (to: number) => Math.atan2(Math.sin(to - lobby.heading), Math.cos(to - lobby.heading))
+    let heading = lobby.heading + swing(Math.PI) * this.close
+    if (rest) {
+      // 躺著時人的一半陷在床裡，背才會貼著床墊
+      this.at.lerp(this.from.set(rest.x, rest.y + (rest.how === 'lie' ? 0.17 : 0), rest.z), k)
+      this.at.y += Math.sin(k * Math.PI) * (rest.how === 'soak' ? 0.95 : 0.4)
+      heading = lobby.heading + swing(rest.heading) * k
+    }
+    const lie = rest?.how === 'lie'
     this.skier.update({
-      position: this.at, yaw: -lobby.heading - Math.atan2(Math.sin(turn), Math.cos(turn)) * this.close, pitch: 0, lean: 0, crouch: 0, air: lobby.y > 0.05 ? 0.6 : 0, spin: 0, flip: 0, tumble: 0,
-      speed: lobby.speed, visible: true, walk: { stride: lobby.stride, pace: clamp(lobby.speed / 3, 0, 1) },
+      position: this.at, yaw: -heading, pitch: lie ? (k * Math.PI) / 2 : 0, lean: 0, crouch: 0, air: !rest && lobby.y > 0.05 ? 0.6 : 0, spin: 0, flip: 0, tumble: 0,
+      speed: lobby.speed, visible: true, walk: { stride: lobby.stride, pace: clamp(lobby.speed / 3, 0, 1) }, rest: rest ? { lie, ease: k, asleep } : undefined,
     }, time, dt, this.night)
+    this.picture.dim.value = damp(this.picture.dim.value, asleep ? 1 : 0, 1.8, dt)
+    this.snores.forEach((z, i) => {
+      const t = (time * 0.32 + i / 3) % 1
+      z.visible = asleep && !!rest
+      if (rest) z.position.set(rest.x + 0.35 + t * 0.7 + Math.sin(time * 1.4 + i * 2) * 0.08, rest.y + 0.7 + t * 1.5, rest.z - 1.75)
+      z.scale.setScalar(Math.sin(t * Math.PI) * (0.7 + t * 0.7))
+      z.rotation.z = Math.sin(time * 1.2 + i) * 0.2
+    })
+    this.rooms.get(room.id)?.animate(lobby, time, dt)
+    if (room.id === 'lobby') this.stirHall(lobby, dt, time)
+    else this.fire.intensity = this.rooms.get(room.id)!.lamp.power * (1 - this.picture.dim.value * 0.4)
+    for (let i = 0; i < this.flakes.count; i++) {
+      const fall = (time * (0.5 + (i % 7) * 0.07) + i * 1.37) % 8
+      dummy.position.set(((i * 7.31) % 30) - 15 + Math.sin(time * 0.7 + i) * 0.3, 6 - fall, BACK - 0.8 - (i % 5) * 0.8)
+      dummy.updateMatrix()
+      this.flakes.setMatrixAt(i, dummy.matrix)
+    }
+    this.flakes.instanceMatrix.needsUpdate = true
 
+    this.frame(lobby, 1 - Math.exp(-5 * dt), k)
+  }
+
+  /** 大廳裡會動的東西：爐火、聖誕樹的燈、自動門。 */
+  private stirHall(lobby: Lobby, dt: number, time: number) {
     this.flames.forEach((f, i) => {
       f.scale.set(1 + Math.sin(time * 9 + i * 2) * 0.12, 1 + Math.sin(time * 13 + i * 1.7) * 0.16 + Math.sin(time * 7.3 + i) * 0.12, 1)
       f.rotation.y = time * 1.5 + i
@@ -369,25 +446,28 @@ export class LobbyView {
       if (m.userData.color === undefined) m.userData.color = m.color.clone()
       m.color.copy(m.userData.color as THREE.Color).multiplyScalar(0.62 + 0.38 * Math.sin(time * 2.4 + i * 2.1))
     })
-    this.ajar = damp(this.ajar, lobby.atDoor ? 1 : 0, 6, dt)
+    const { door } = lobby
+    for (const d of this.sideDoors) d.slide(door, dt)
+    this.ajar = damp(this.ajar, door?.to === 'outside' ? 1 : 0, 6, dt)
     this.doors.forEach((d, i) => { d.position.x = DOOR.x + (i ? 1 : -1) * (DOOR.width / 4 + this.ajar * DOOR.width * 0.44) })
-    for (let i = 0; i < this.flakes.count; i++) {
-      const fall = (time * (0.5 + (i % 7) * 0.07) + i * 1.37) % 8
-      dummy.position.set(((i * 7.31) % 30) - 15 + Math.sin(time * 0.7 + i) * 0.3, 6 - fall, BACK - 0.8 - (i % 5) * 0.8)
-      dummy.updateMatrix()
-      this.flakes.setMatrixAt(i, dummy.matrix)
-    }
-    this.flakes.instanceMatrix.needsUpdate = true
-
-    this.frame(lobby, 1 - Math.exp(-5 * dt))
   }
 
-  /** 鏡頭留在靠外的這一側，跟著人稍微移動；窄視窗要退遠一點。 */
-  private frame(lobby: Lobby, follow: number) {
-    const back = lerp(13.2, 10.6, clamp((this.camera.aspect - 1.2) / 0.6, 0, 1))
-    this.eye.lerp(this.at.set(lobby.x * 0.62, 4.7, lobby.z * 0.55 + back), follow)
-    this.look.lerp(this.at.set(lobby.x * 0.78, 1.5, lobby.z * 0.6 - 1.2), follow)
+  /** 鏡頭留在靠外的這一側，跟著人稍微移動；窄視窗要退遠一點。rested 是坐好或躺好的程度，休息時鏡頭會靠近。 */
+  private frame(lobby: Lobby, follow: number, rested = 0) {
+    const shot = SHOTS[lobby.room.id], wide = clamp((this.camera.aspect - 1.2) / 0.6, 0, 1), { rest } = lobby
+    this.eye.lerp(this.at.set(lobby.x * shot.follow, shot.height, lobby.z * 0.55 + lerp(shot.far, shot.near, wide)), follow)
+    this.look.lerp(this.at.set(lobby.x * (shot.follow + 0.16), shot.aim, lobby.z * 0.6 - 1.2), follow)
     const { camera, close } = this
+    if (rest) {
+      const away = lerp(1.35, 1, wide), { x, y, z, how } = rest
+      if (how === 'lie') this.from.set(x + 1.1, y + 2.9 * away, z + 2.5 * away)
+      else if (how === 'soak') this.from.set(x * 0.7, 2.5, z + 6 * away)
+      else this.from.set(x + 0.5, y + 1.7, z + 4.2 * away)
+      camera.position.copy(this.eye).lerp(this.from, rested * 0.85)
+      this.from.set(x, y + (how === 'lie' ? 0.5 : how === 'soak' ? 1.3 : 0.6), z - (how === 'lie' ? 1.1 : 0))
+      camera.lookAt(this.at.copy(this.look).lerp(this.from, rested * 0.85))
+      return
+    }
     // 從沒有牆的這一側靠近，比沙發椅背高一點，才不會被家具擋住
     camera.position.copy(this.eye).lerp(this.at.set(lobby.x, 2.25, lobby.z + 4), close)
     camera.lookAt(this.at.set(lobby.x, 1.25, lobby.z).lerp(this.look, 1 - close))
@@ -402,8 +482,10 @@ export class LobbyView {
     // 天黑後室內的光比較暗、比較黃，爐火更明顯
     this.night = nightOf(look)
     const { lamps } = look.current
-    this.ambient.intensity = lerp(1.7, 1.15, lamps)
-    this.key.intensity = lerp(1.9, 1.25, lamps)
+    // 睡覺時關大燈，只留床邊的小燈
+    const dim = this.picture.dim.value
+    this.ambient.intensity = lerp(1.7, 1.15, lamps) * (1 - dim * 0.68)
+    this.key.intensity = lerp(1.9, 1.25, lamps) * (1 - dim * 0.86)
     renderer.setViewport(0, 0, innerWidth, innerHeight)
     renderer.setScissorTest(false)
     renderer.render(this.scene, camera)

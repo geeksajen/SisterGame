@@ -143,6 +143,12 @@ export class GameAudio {
   /** 飯店大門的鈴聲、大廳裡的腳步和壁爐 */
   door() { [1047, 1319].forEach((f, i) => this.tone(f, i * 0.14, 0.6, 0.09, 'sine')) }
   step() { this.thud(420, 0.09, 0.14) }
+  /** 坐下或躺下時布料的聲音、睡著時的搖籃曲、下水、水滴，以及小鳥叫 */
+  rustle() { this.thud(1500, 0.16, 0.16) }
+  lullaby() { [659, 587, 523, 587, 523, 440, 392].forEach((f, i) => this.tone(f, i * 0.42, 1.1, 0.07, 'sine')) }
+  splash() { this.thud(2600, 0.55, 0.34); this.tone(320, 0.05, 0.3, 0.05, 'sine', 150) }
+  drip() { this.tone(900 + Math.random() * 700, 0, 0.07, 0.012 + Math.random() * 0.02, 'sine', 1700 + Math.random() * 500) }
+  chirp() { const f = 2900 + Math.random() * 700; for (let i = 0; i < 3; i++) this.tone(f, i * 0.09, 0.06, 0.018, 'sine', f * 1.22) }
   crackle() { this.thud(2400 + Math.random() * 2600, 0.05, 0.03 + Math.random() * 0.07) }
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }

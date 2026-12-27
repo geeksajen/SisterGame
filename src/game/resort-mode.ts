@@ -7,10 +7,11 @@ import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { Lesson } from './lesson'
 import { Lobby } from './lobby'
-import { boardingOf, MountainRider, type RideState, type Rival } from './mountain-rider'
+import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Level, Resort, Start } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
+import type { Door } from './rooms'
 import type { Rider, Stage } from './rider'
 import type { JumpMode, Stance } from './skater'
 import { clamp } from './terrain'
@@ -85,7 +86,7 @@ export class ResortMode {
   private jumped = false
   private readonly view: MountainView
   private readonly stage: Stage
-  /** 飯店大廳；沒有飯店的雪場為 null */
+  /** 飯店裡面；沒有飯店的雪場為 null */
   private readonly room: LobbyView | null
   /** 剛走進飯店，要先畫一次窗外的山 */
   private peek = false
@@ -216,26 +217,49 @@ export class ResortMode {
     return true
   }
 
-  /** 走進旁邊的飯店，或從大廳走出來。門不在旁邊時回傳 false。 */
+  /** 走進旁邊的飯店；已經在飯店裡就用旁邊的東西：過門、坐下、躺下、睡覺、泡溫泉。沒有事可做時回傳 false。 */
   visit() {
-    const { rider, lobby } = this
-    if (this.ascent || !(lobby ? lobby.atDoor : rider.sim.atHotel)) return false
-    if (lobby) {
-      this.lobby = null
-      rider.sim.leaveHotel()
-      rider.settle()
-    } else {
+    const { rider, lobby, stage: { audio } } = this
+    if (this.ascent) return false
+    if (!lobby) {
+      if (!rider.sim.atHotel) return false
       this.lobby = new Lobby()
       this.peek = true
       rider.hide()
       this.stage.ghost.hide()
       this.room!.enter(this.lobby)
+      this.crossed()
+      return true
     }
+    const offer = lobby.act()
+    if (!offer) return false
+    if (offer.do === 'door') this.pass(lobby, offer.door)
+    else {
+      // 按著方向鍵走過來的，要重新按才算起身
+      rider.release()
+      if (offer.do === 'sleep') audio.lullaby()
+      else if (offer.perch.how === 'soak') audio.splash()
+      else audio.rustle()
+    }
+    return true
+  }
+  /** 走過飯店裡的一扇門；大門通到外面。 */
+  private pass(lobby: Lobby, { to }: Door) {
+    if (to === 'outside') {
+      this.lobby = null
+      this.rider.sim.leaveHotel()
+      this.rider.settle()
+    } else {
+      lobby.enter(to)
+      this.room!.enter(lobby)
+    }
+    this.crossed()
+  }
+  private crossed() {
     // 按著的方向鍵在門的另一邊意思不同，要重新按
-    rider.release()
+    this.rider.release()
     this.stage.audio.door()
     this.jump()
-    return true
   }
 
   /** 前進一幀；纜車到站時回傳要從哪裡接著滑。 */
@@ -269,7 +293,7 @@ export class ResortMode {
     return null
   }
 
-  /** 在大廳裡走路。 */
+  /** 在飯店裡走路和休息。 */
   private stroll(lobby: Lobby, dt: number, time: number) {
     const { rider, room, stage: { audio } } = this
     const before = Math.floor(lobby.stride), grounded = lobby.y === 0
@@ -277,10 +301,13 @@ export class ResortMode {
     rider.jumpTapped = false
     if (Math.floor(lobby.stride) !== before) audio.step()
     if (grounded && lobby.y > 0) audio.jump()
-    // 壁爐偶爾劈啪一聲
-    if (Math.random() < dt * 2.4) audio.crackle()
+    // 每個地方有自己的聲音：壁爐偶爾劈啪一聲、小鳥叫、溫泉的水滴
+    const { id } = lobby.room
+    if (id === 'lobby' && Math.random() < dt * 2.4) audio.crackle()
+    if (id === 'bird' && !lobby.asleep && Math.random() < dt * 0.3) audio.chirp()
+    if (id === 'onsen' && Math.random() < dt * 5) audio.drip()
     room!.animate(lobby, dt, time, rider.held.has('look'))
-    if (lobby.out) this.visit()
+    if (lobby.passed) this.pass(lobby, lobby.passed)
   }
 
   /** 畫面跳接到新的地方。 */
@@ -301,7 +328,7 @@ export class ResortMode {
       beginner: !!this.lesson, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
-      lobby: this.lobby && { hotel: this.resort.hotel!.name, atDoor: this.lobby.atDoor },
+      lobby: this.lobby && indoorsOf(this.lobby, this.resort.hotel!.name),
     }
   }
 
@@ -376,7 +403,7 @@ export class ResortMode {
     this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time)
   }
 
-  /** 大廳是另一個場景。窗外是走進來那一刻，從飯店看出去的雪場。 */
+  /** 飯店裡面是另一個場景。窗外是走進來那一刻，從飯店看出去的雪場。 */
   private drawLobby(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number) {
     const room = this.room!, look = lookOf(this.sky)
     if (this.peek) {

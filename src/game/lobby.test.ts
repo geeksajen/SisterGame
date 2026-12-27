@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
-import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH, Lobby } from './lobby'
+import { Lobby } from './lobby'
 import { RESORTS, loadResort } from './resorts/local'
+import { BACK, DOOR, FRONT, FURNITURE, HALF_WIDTH } from './rooms'
 import type { Input } from './skater'
 import { createRandom } from './terrain'
 
@@ -107,12 +108,12 @@ describe('在大廳走路', () => {
     for (let n = 0; n < 40; n++) {
       const l = new Lobby()
       let input = idle
-      for (let i = 0; i < 1500 && !l.out; i++) {
+      for (let i = 0; i < 1500 && !l.passed; i++) {
         if (i % 25 === 0) input = { steer: Math.floor(random() * 3) - 1, up: random() < 0.35, down: random() < 0.35, jump: random() < 0.2 }
         // 更新率很低時也一樣
         l.update(n % 2 ? DT : 0.05, input)
         expect(within(l, 0.3)).toBeUndefined()
-        expect(Math.abs(l.x)).toBeLessThan(HALF_WIDTH)
+        if (!l.passed) expect(Math.abs(l.x)).toBeLessThanOrEqual(HALF_WIDTH)
         expect(l.z).toBeLessThanOrEqual(FRONT)
         if (l.z < BACK + 0.4) expect(Math.abs(l.x - DOOR.x)).toBeLessThan(DOOR.width / 2)
       }
@@ -142,7 +143,7 @@ describe('在大廳走路', () => {
 
   it('進門後站在門裡面，走回門口就出去了；跳起來會落地', () => {
     const l = new Lobby()
-    expect(l.atDoor).toBe(true)
+    expect(l.door?.to).toBe('outside')
     l.update(DT, { ...idle, jump: true })
     let top = 0
     for (let t = 0; t < 1; t += DT) {
@@ -151,8 +152,8 @@ describe('在大廳走路', () => {
     }
     expect(top).toBeGreaterThan(0.4)
     expect(l.y).toBe(0)
-    expect(l.out).toBe(false)
-    for (let t = 0; t < 2 && !l.out; t += DT) l.update(DT, { ...idle, up: true })
-    expect(l.out).toBe(true)
+    expect(l.passed).toBeNull()
+    for (let t = 0; t < 2 && !l.passed; t += DT) l.update(DT, { ...idle, up: true })
+    expect(l.passed?.to).toBe('outside')
   })
 })

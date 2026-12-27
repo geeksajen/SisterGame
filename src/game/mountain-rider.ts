@@ -4,10 +4,12 @@ import { CarveLook } from './carve-look'
 import { CarveRide } from './carve-ride'
 import type { FreeRide, Hint } from './freeride'
 import type { LessonState } from './lesson'
+import type { Lobby } from './lobby'
 import type { Dock, Level, Lift, Outlook, Resort } from './resort'
 import type { RideResult } from './resort-mode'
 import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP } from './resort'
+import type { Door, Ease, RoomId } from './rooms'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
@@ -46,8 +48,8 @@ export interface RideState {
   dock: Boarding | null
   /** 旁邊可以走進去的飯店 */
   hotel: string | null
-  /** 人在飯店大廳裡；atDoor 代表走到大門旁邊了 */
-  lobby: { hotel: string; atDoor: boolean } | null
+  /** 人在飯店裡 */
+  lobby: Indoors | null
   /** 正在坐的纜車 */
   ascent: (Boarding & { progress: number }) | null
   /** 剛滑完那一趟的成績，再次出發前都看得到 */
@@ -59,6 +61,20 @@ export interface RideState {
   cut: number
   toasts: Toast[]
 }
+/** 在飯店的哪個房間；action 是按 Enter 會做什麼，resting 是正在怎麼休息。 */
+export interface Indoors {
+  hotel: string
+  room: RoomId
+  action: { do: 'door'; to: Door['to'] } | { do: Ease | 'sleep' } | null
+  resting: Ease | 'asleep' | null
+}
+export function indoorsOf({ room, offer, rest, asleep }: Lobby, hotel: string): Indoors {
+  return {
+    hotel, room: room.id, resting: asleep ? 'asleep' : rest?.how ?? null,
+    action: !offer ? null : offer.do === 'door' ? { do: 'door', to: offer.door.to } : { do: offer.do === 'sleep' ? 'sleep' : offer.perch.how },
+  }
+}
+
 /** rise 是這條纜車從上車到下車爬升多少公尺；往山下坐時是負值。 */
 export interface Boarding { name: string; kind: Lift['kind']; rise: number }
 

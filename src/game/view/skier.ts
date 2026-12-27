@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { BoardId } from '../carve'
 import type { Outfit } from '../outfits'
-import { clamp, damp } from '../terrain'
+import { clamp, damp, lerp } from '../terrain'
 import { merged, placed, type Place } from './models'
 import { deckParts, mountOf, SOLE } from './snowboard'
 
@@ -52,6 +52,8 @@ export interface Pose {
   visible: boolean
   /** 脫下雪板走路時才有：stride 是走了幾步，pace 0..1 是走多快 */
   walk?: { stride: number; pace: number }
+  /** 在室內休息：坐下或躺好的程度 0..1，睡著時閉上眼睛。躺著時整個人的旋轉由 pitch 決定 */
+  rest?: { lie: boolean; ease: number; asleep: boolean }
   race?: RacePose
   /** 滑單板時才有 */
   board?: BoardPose
@@ -100,6 +102,9 @@ export class SkierView {
   private readonly goggles = new THREE.Group()
   private readonly eyes: THREE.Object3D
   private readonly scarf: THREE.Mesh[] = []
+  private readonly collar: THREE.Mesh
+  /** 泡湯時的頭髮、毛巾和浴衣下襬；第一次泡湯才做 */
+  private spa: THREE.Object3D[] | null = null
   /** 圍巾掛在這裡，側著身體滑時才會往後飄 */
   private readonly wake = new THREE.Group()
   private readonly hats: Record<Outfit['hatShape'], THREE.Group>
@@ -144,7 +149,7 @@ export class SkierView {
     // 上半身；原點在髖部，蹲下時整組移動
     this.add(this.upper, 'jacket', [limb([0, 0.05, 0], [0, 0.42, -0.2], 0.27)])
     this.add(this.upper, 'trim', [placed(new THREE.CylinderGeometry(0.29, 0.31, 0.12, 10), { at: [0, -0.04, 0.02] })])
-    this.add(this.upper, 'accent', [placed(new THREE.TorusGeometry(0.2, 0.085, 7, 14), { at: [0, 0.66, -0.25], turn: [Math.PI / 2, 0, 0] })])
+    this.collar = this.add(this.upper, 'accent', [placed(new THREE.TorusGeometry(0.2, 0.085, 7, 14), { at: [0, 0.66, -0.25], turn: [Math.PI / 2, 0, 0] })])
 
     const { head } = this
     head.position.set(0, 0.92, -0.3)
@@ -248,6 +253,27 @@ export class SkierView {
     for (const slot of ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens'] as const) this.materials[slot].color.set(o[slot])
     for (const m of Object.values(this.materials)) m.emissive.copy(m.color)
     for (const [shape, g] of Object.entries(this.hats)) g.visible = shape === o.hatShape
+    this.undress(false)
+  }
+
+  /** 泡湯的打扮：浴衣、頭上放一條毛巾，不戴帽子、雪鏡和圍巾。換回來時再呼叫一次 wear。 */
+  bathe() {
+    this.spa ??= [
+      this.add(this.head, 'hair', [placed(new THREE.SphereGeometry(0.295, 14, 8, 0, Math.PI * 2, 0, 1.75), { at: [0, 0.03, 0.035] }), ball(0.13, [0, 0.13, 0.31])]),
+      this.add(this.head, 'paper', [box(0.36, 0.07, 0.27, [0, 0.335, 0], [0.05, 0.1, 0]), box(0.3, 0.06, 0.25, [0.01, 0.39, 0.01], [0.05, 0.2, 0])]),
+      this.add(this.upper, 'jacket', [placed(new THREE.CylinderGeometry(0.29, 0.37, 0.46, 12), { at: [0, -0.26, 0.02] })]),
+      this.add(this.upper, 'accent', [placed(new THREE.CylinderGeometry(0.31, 0.32, 0.13, 12), { at: [0, -0.03, 0.02] })]),
+    ]
+    for (const [slot, color] of [['jacket', '#4f7fc4'], ['pants', FIXED.skin!], ['trim', FIXED.skin!], ['accent', '#ffc531']] as const) {
+      this.materials[slot].color.set(color)
+      this.materials[slot].emissive.set(color)
+    }
+    for (const g of Object.values(this.hats)) g.visible = false
+    this.undress(true)
+  }
+  private undress(bathing: boolean) {
+    for (const o of this.spa ?? []) o.visible = bathing
+    this.goggles.visible = this.collar.visible = this.wake.visible = !bathing
   }
 
   /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
@@ -286,6 +312,7 @@ export class SkierView {
     this.pack.visible = !walk
     this.mount(board)
     this.eyes.visible = !!walk
+    this.eyes.scale.y = p.rest?.asleep ? 0.16 : 1
     this.goggles.position.set(0, walk ? 0.2 : 0, walk ? -0.03 : 0)
 
     const t = p.tumble
@@ -355,6 +382,30 @@ export class SkierView {
       this.knee.addVectors(this.hip, this.ankle).multiplyScalar(0.5)
       this.knee.z -= bend
       this.knee.x += s * 0.05
+      this.stretch(leg.thigh, this.hip, this.knee)
+      this.stretch(leg.shin, this.knee, this.ankle)
+    }
+    if (p.rest && !p.rest.lie) this.seated(p.rest.ease, time)
+  }
+
+  /** 坐在椅子上：腰放低、大腿往前、小腿垂下來，手放在腿上。這時角色的原點在坐墊上。 */
+  private seated(k: number, time: number) {
+    const { upper } = this
+    upper.position.y = lerp(upper.position.y, 0.23 + Math.sin(time * 2.2) * 0.006, k)
+    upper.position.z = lerp(upper.position.z, 0.14, k)
+    upper.rotation.x = 0.14 * k
+    this.arms.forEach((arm, i) => {
+      const s = i ? 1 : -1
+      arm.rotation.x = lerp(arm.rotation.x, -0.12, k)
+      arm.rotation.z = lerp(arm.rotation.z, -s * 0.34, k)
+    })
+    for (const leg of this.legs) {
+      this.hip.set(leg.side * 0.14, lerp(0.97, 0.15, k), 0.1)
+      this.ankle.lerpVectors(leg.boot.position, this.dir.set(leg.side * 0.17, -0.24 + Math.sin(time * 1.6 + leg.side) * 0.015, -0.36), k)
+      leg.boot.position.copy(this.ankle)
+      const reach = this.dir.subVectors(this.ankle, this.hip), half = reach.length() / 2, bend = Math.sqrt(Math.max(0.004, BONE * BONE - half * half))
+      // 膝蓋往前、往上彎
+      this.knee.set(0, -reach.z, reach.y).normalize().multiplyScalar(bend).addScaledVector(this.hip, 0.5).addScaledVector(this.ankle, 0.5)
       this.stretch(leg.thigh, this.hip, this.knee)
       this.stretch(leg.shin, this.knee, this.ankle)
     }
