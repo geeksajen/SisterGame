@@ -46,7 +46,7 @@ const shoot = async (id) => {
   return renderer.domElement.toDataURL('image/jpeg', 0.86)
 }
 
-/** 在遊戲頁面裡執行：讓假人過旗門，停在貼著旗子轉彎的那一刻，朋友的影子追在旁邊，再寫上標題。 */
+/** 在遊戲頁面裡執行：讓滑單板的假人過旗門，停在貼著旗子轉彎的那一刻，滑雙板的影子追在旁邊，再寫上標題。 */
 const pose = async (width) => {
   /** 停在第幾門；影子慢幾秒、往旁邊移開幾公尺，才不會被擋住 */
   const GATE = 4, LATE = 0.3, ASIDE = 3.1
@@ -59,15 +59,17 @@ const pose = async (width) => {
   engine.toMenu()
   engine.practise()
   await until(() => engine.getState().screen === 'boards')
+  engine.setSport('board')
+  engine.chooseBoard('pgs')
   engine.renderer.setAnimationLoop(null)
   const { gates: { rider, track }, stage: { ghost }, place, renderer } = engine, { heading } = track.gates[GATE]
   const dx = Math.sin(heading), dz = -Math.cos(heading), rx = -dz, rz = dx
 
   const lane = laneOf(track), inputs = []
-  const { ride } = race(track, 'gs', REGULAR, { path: curved(track, lane), lane, watch: (_, input) => inputs.push(input) })
+  const { ride } = race(track, 'pgs', REGULAR, { path: curved(track, lane), lane, watch: (_, input) => inputs.push(input) })
   const { route } = ride.log.recorder, aside = (list, by) => list.map((v) => v + by * ASIDE)
   engine.launch()
-  ghost.begin({ name: '', route: { ...route, x: aside(route.x, rx), z: aside(route.z, rz) }, outfit: 'mint', board: 'gs' })
+  ghost.begin({ name: '', route: { ...route, x: aside(route.x, rx), z: aside(route.z, rz) }, outfit: 'mint', board: 'gs', stance: null })
   ghost.clock = -LATE
   for (let i = 0; rider.sim.next <= GATE; i++) {
     rider.readInput = () => inputs[i]

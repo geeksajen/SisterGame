@@ -246,6 +246,9 @@ kbd {
 .about-game dd small { display: block; font-size: 13px; }
 .about-game dl + p { margin-top: 10px; }
 .about-game p a[download] + a[download] { margin-left: 10px; }
+.about-game p a { white-space: nowrap; }
+/* 內容長，視窗矮的時候要捲動；關閉按鈕一直留在下面 */
+.about-game .actions { position: sticky; bottom: -18px; margin: 10px -30px -30px; padding: 12px 30px 30px; border-radius: 0 0 22px 22px; background: #fff; }
 
 /* ---- 真實雪場：滑行中 ---- */
 /* 以 1600×900 的畫面排版，--u 是一個單位，跟著視窗大小縮放 */
@@ -546,6 +549,17 @@ kbd {
 @media (max-width: 1000px) {
   .shop ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* 設定放不下時，先縮間距，再收起說明 */
+@media (max-height: 760px) {
+  .settings.panel { padding-block: 20px 24px; }
+  .settings fieldset { margin-bottom: 13px; }
+  .settings:not(.about-game) .actions { margin-top: 16px; }
+}
+@media (max-height: 690px) {
+  .choice { padding-block: 8px; }
+  .settings h2 { margin-bottom: 6px; font-size: 26px; }
+  .about-game h3 { margin-top: 11px; }
+}
 /* 視窗小到字不能再縮時，先收起最占位置的儀表 */
 @media (max-width: 991px) {
   .ahead { display: none; }
@@ -563,9 +577,14 @@ kbd {
   .guide small { display: none; }
 }
 @media (max-height: 640px) {
-  .guide dl div:not(.feet) { display: none; }
+  .guide dl div:not(.feet), .choice small { display: none; }
 }
 @media (max-height: 610px) {
+  .result .panel { padding-block: 18px 22px; }
+  .result .panel h2 { margin-bottom: 8px; }
+  .result .panel .actions { margin-top: 14px; }
+  .result .total { font-size: 46px; }
+  .result .stats > div { padding: 4px 0; }
   .finish .advice, .closet .hint { display: none; }
   :is(.skis, .courses) label { padding: 6px 4px 7px; }
   .finish .total { font-size: 46px; }
@@ -588,6 +607,14 @@ kbd {
   .intro h1 { margin-bottom: 0; }
   .closet .players label { min-height: 38px; padding-block: 4px; }
   .closet .secondary { min-height: 44px; padding-block: 6px; }
+  .settings:not(.about-game) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .settings > :is(header, .actions) { grid-column: 1 / -1; }
+  .settings fieldset { grid-template-columns: repeat(2, auto); align-content: start; }
+  .settings legend small { display: none; }
+  .choice { grid-template-columns: 20px 1fr; gap: 6px; padding-inline: 9px; }
+  .result .stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; }
+  .race-result :is(th, td) { padding-block: 4px; }
+  .race-result .note { display: none; }
   .boards { gap: 6px; }
   .boards header button { min-height: 36px; padding-block: 4px; }
   .boards .start button { min-height: 50px; }
