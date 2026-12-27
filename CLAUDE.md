@@ -34,7 +34,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -98,7 +98,17 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 收到：網址的 `#c=`（`openLink`）或在首頁等畫面貼上（`onPaste`）→ `receive` → 首頁顯示 `Invitation` → `accept`。讀不出來時 `GameState.trouble` 說明原因。
 - 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；競速練習的挑戰走 `openBoards`，可以換雪板。
 - 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
-- 文字和連結都由 `ui/invite.ts` 產生，它不用 React，手機的說明頁（`handheld.ts`）也用。
+- 文字和連結都由 `ui/invite.ts` 產生，它不用 React。
+
+### 手機和平板
+
+- `GameState.touch` 代表正在用手指玩：手機、平板一打開就是，其他裝置碰到螢幕時打開，按鍵盤就關掉。`App` 把它寫成 `<html>` 的 `touch` 類別。滑行畫面的排法看 `.touch`，選單的排法只看視窗大小（電腦的小視窗也會用到）。
+- 螢幕按鈕和鍵盤走同一條路：`engine.press`／`lift` → `Engine.act` → `Rider.held`。規則不知道是哪一種，所以成績和影子可以一起比，不要另外寫觸控專用的規則。
+- 手指在哪個按鈕上由 `touch.ts` 的 `Fingers` 決定，`Touch.tsx` 只負責量位置和畫。按鈕亮不亮看 `engine.holding`，不看手指，因為暫停、上車時按著的都不算了。
+- 滑行中要點的按鈕用 `taps.ts` 的 `tapped`，不要用 `onClick`：另一隻手指按著時，手機不會送出 `click`。整片拿來拖曳的地方加 `ref={still}`，不然 iPhone 長按會跳出放大鏡。
+- 用手指玩時，畫面上不能出現 `Enter`、`R` 這類按鍵名稱，要做的事都要有按鈕；沒有按鈕的提示對手機的人沒有用。
+- 四個邊用 `index.css` 的 `--safe-*` 讓開瀏海，高度用 `dvh`。改滑行畫面時，402×700（直拿）和 874×340（橫拿）都要看過。
+- 做好的是雪場；競速練習、飯店和雪崩山路 1 人只排到不會互相擋住。2 人比賽不在手機上提供。
 
 ### 座標與單位
 
@@ -198,10 +208,10 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 註解、介面文字、測試名稱、README 和 commit 訊息都用繁體中文；commit 用 `feat:` 這類前綴。
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
-- 視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
+- 電腦的視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
-- `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。用手機打開時改成 `handheld.ts`（純 DOM，不載入 React）請人用電腦玩，不下載遊戲。
+- `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。
 - 要用到完整網址的地方（分享預覽圖、桌面版和被放在框裡時的挑戰連結）都讀 `src/site.ts` 的 `SITE`；沒填也要能運作。
 - `.github/workflows/pages.yml` 會把網頁版公開到網路上，只能手動觸發。沒被要求就不要改成推送時自動執行，也不要自己觸發。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

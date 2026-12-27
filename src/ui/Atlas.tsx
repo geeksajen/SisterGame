@@ -3,6 +3,7 @@ import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
+import { still } from './taps'
 
 /** 標籤之間至少隔幾像素 */
 const LABEL_GAP = 40
@@ -37,10 +38,10 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
-      const box = card.current!.getBoundingClientRect()
+      const box = card.current!.getBoundingClientRect(), narrow = box.left <= 40
       // 窄視窗的面板放在下面，其他時候在右邊
-      if (box.left > 40) engine.coverMap(0, 0, innerWidth - box.left)
-      else engine.coverMap(0, innerHeight - box.top)
+      if (narrow) engine.coverMap(0, innerHeight - box.top)
+      else engine.coverMap(0, 0, innerWidth - box.left)
 
       const spot = engine.whereabouts!, p = engine.projectSpot(spot)
       const q = engine.projectSpot({ x: spot.x + Math.sin(spot.heading) * 60, z: spot.z - Math.cos(spot.heading) * 60 })
@@ -52,14 +53,16 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
       for (const el of trails.current) el?.setAttribute('points', line)
 
       const spots = forks.map((f, i) => ({ ...engine.projectSpot(f), i })).sort((a, b) => a.y - b.y)
-      const edge = Math.min(p.x, ...spots.map((s) => s.x)) - 60
-      let y = -Infinity
+      // 岔路的名稱排在山的左邊；窄視窗左邊放不下，排在右邊，從「你在這裡」的下面開始
+      const edge = narrow ? Math.max(p.x, ...spots.map((s) => s.x)) + 44 : Math.min(p.x, ...spots.map((s) => s.x)) - 60
+      let y = narrow ? p.y - 14 : -Infinity
       for (const s of spots) {
-        const label = labels.current[s.i]!, x = Math.max(12, edge - label.offsetWidth)
+        const label = labels.current[s.i]!, wide = label.offsetWidth
+        const x = narrow ? Math.min(innerWidth - 12 - wide, edge) : Math.max(12, edge - wide)
         y = Math.max(s.y - LABEL_GAP / 2, y + LABEL_GAP)
         label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
         const [rope, dot] = leads.current[s.i]!.children
-        rope.setAttribute('d', `M${s.x.toFixed(1)} ${s.y.toFixed(1)}L${(x + label.offsetWidth).toFixed(1)} ${(y + label.offsetHeight / 2).toFixed(1)}`)
+        rope.setAttribute('d', `M${s.x.toFixed(1)} ${s.y.toFixed(1)}L${(narrow ? x : x + wide).toFixed(1)} ${(y + label.offsetHeight / 2).toFixed(1)}`)
         dot.setAttribute('transform', `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`)
       }
       stations.forEach((d, i) => {
@@ -82,7 +85,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   return (
     <main className="map atlas" aria-label="大地圖">
       <div
-        className="mountain"
+        className="mountain" ref={still}
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
@@ -112,8 +115,8 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
           <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
           <li><i style={{ background: '#ffc531' }} />滑過的路</li>
         </ul>
-        <p className="turn"><kbd>←</kbd> <kbd>→</kbd> 或拖曳，轉動山</p>
-        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? '繼續搭車' : '繼續滑'} <kbd>M</kbd></button>
+        <p className="turn">{engine.touch ? '拖曳可以轉動山' : <><kbd>←</kbd> <kbd>→</kbd> 或拖曳，轉動山</>}</p>
+        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? '繼續搭車' : '繼續滑'}{!engine.touch && <> <kbd>M</kbd></>}</button>
       </section>
     </main>
   )

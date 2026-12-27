@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import type { Engine } from './game/engine'
 import { Atlas } from './ui/Atlas'
 import { Boards, GateResultPanel } from './ui/Boards'
@@ -13,10 +13,14 @@ import { ResortMap } from './ui/ResortMap'
 import { Loading, ResortList } from './ui/Resorts'
 import { Road } from './ui/Road'
 import { Share } from './ui/Share'
+import { PauseButton, Touch } from './ui/Touch'
 
 export default function App({ engine }: { engine: Engine }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
   const riding = state.screen === 'playing' || state.screen === 'paused'
+  const { touch } = state, pads = touch && state.screen === 'playing' && !state.sharing
+  // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」
+  useLayoutEffect(() => { document.documentElement.classList.toggle('touch', touch) }, [touch])
   return (
     <>
       {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} />}
@@ -27,9 +31,11 @@ export default function App({ engine }: { engine: Engine }) {
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
       {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
+      {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={state.rival} />
         : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} waiting={state.challenge} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
+      {pads && <PauseButton engine={engine} />}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.gateResult && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} />}

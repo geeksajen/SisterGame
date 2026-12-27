@@ -5,6 +5,9 @@ import type { JumpMode } from '../game/skater'
 type Row = [string[], string]
 const RESORT: Row[] = [[['Enter'], '搭纜車、進出飯店'], [['M'], '大地圖'], [['R'], '卡住時回到滑道'], [['C'], '看自己的正面']]
 
+/** 下面兩份的前幾項是滑行的動作：左右、上、下、跳 */
+const MOVES = 4
+
 /** 競速的左右和上下意思不一樣；只有公園板在雪場可以做特技。 */
 const raceRows = (jump: JumpMode, resort: boolean, { sport, tricks }: Board): Row[] => [
   [['←', '→'], '壓刃轉彎，按愈久彎愈小'],
@@ -45,13 +48,15 @@ function DuoControls({ jumpMode }: { jumpMode: JumpMode }) {
   )
 }
 
-/** handling 是雪場自由滑的操控，board 是競速時用的雪板；其他玩法不受影響。 */
-export function Controls({ jumpMode, mode, handling, board }: { jumpMode: JumpMode; mode: Mode; handling: Handling; board: BoardId }) {
+/** handling 是雪場自由滑的操控，board 是競速時用的雪板；其他玩法不受影響。用手指玩時只說明畫面上有的按鈕。 */
+export function Controls({ jumpMode, mode, handling, board, touch }: { jumpMode: JumpMode; mode: Mode; handling: Handling; board: BoardId; touch: boolean }) {
   if (mode === 'duo') return <DuoControls jumpMode={jumpMode} />
   const resort = mode === 'resort', race = mode === 'gates' || (resort && handling === 'race')
+  const all = race ? raceRows(jumpMode, resort, findBoard(board)) : rows(jumpMode, resort)
+  const shown = touch ? all.slice(0, MOVES).map(([keys, label]): Row => [keys.map((k) => (k === '空白鍵' ? '跳' : k)), label]) : all
   return (
     <dl className="controls">
-      {(race ? raceRows(jumpMode, resort, findBoard(board)) : rows(jumpMode, resort)).map(([keys, label]) => (
+      {shown.map(([keys, label]) => (
         <div key={keys[0]}>
           <dt><Keys keys={keys} /></dt>
           <dd>{label}</dd>

@@ -63,6 +63,8 @@ const FLAT_MAP_TILT = 1.3
 const FLAT = 0.2
 /** 地圖四周至少留多少像素，編號才不會貼邊 */
 const MAP_MARGIN = 44
+/** 看地圖時，至少看得到多遠（公尺） */
+const MAP_FAR = 16000
 const TURN_LIMIT = 1.15
 
 /** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
@@ -90,7 +92,7 @@ export class ResortMode {
   private readonly room: LobbyView | null
   /** 剛走進飯店，要先畫一次窗外的山 */
   private peek = false
-  private readonly camera = new THREE.PerspectiveCamera(32, 1, 20, 16000)
+  private readonly camera = new THREE.PerspectiveCamera(32, 1, 20, MAP_FAR)
   /** 地圖轉到哪個角度，0 是從山腳正面看 */
   private turn = 0
   private turnTo = 0
@@ -368,6 +370,8 @@ export class ResortMode {
     camera.lookAt(this.at)
     const back = this.fit(innerWidth - cover.left - cover.right, innerHeight - cover.bottom)
     camera.position.copy(this.at).addScaledVector(outward, back)
+    // 直拿手機時留給山的空間小，鏡頭會退得更遠；山後面 9 公里以外全是霧，不用畫
+    camera.far = Math.max(MAP_FAR, back + 9000)
     camera.setViewOffset(innerWidth, innerHeight, (cover.right - cover.left) / 2, cover.bottom / 2, innerWidth, innerHeight)
     atmosphere.haze = back * 0.95
     this.paint(renderer, scene, atmosphere, camera, this.at, time)

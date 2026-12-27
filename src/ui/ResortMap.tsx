@@ -7,6 +7,7 @@ import { Credits } from './About'
 import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, number, SKIES } from './format'
 import { GUIDE } from './guide'
 import { Pick, SportPick } from './Pick'
+import { still } from './taps'
 
 /** 立體地圖：在山上或清單裡選一個纜車站當起點。 */
 export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) {
@@ -49,7 +50,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   return (
     <main className="map">
       <div
-        className="mountain"
+        className="mountain" ref={still}
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />

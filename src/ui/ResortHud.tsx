@@ -7,10 +7,11 @@ import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, GhostTag, Toasts } from './Hud'
-import { Ahead, Coach, Gauge, Grip, Slope, Tape } from './Instruments'
+import { Ahead, Coach, Gauge, Grip, Slope, Speed, Tape } from './Instruments'
 import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
 import { RideReport } from './RideReport'
+import { tapped } from './taps'
 
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
 /** 第一次用競速操控時，按鍵提醒留幾秒 */
@@ -49,16 +50,20 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
   )
 }
 
-/** 坐在纜車上：看成績單和風景。 */
+/** 坐在纜車上：看成績單和風景。用手指玩時，纜車的名稱和到站的按鈕都放在下面那張卡片。 */
 function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: RideState; ascent: NonNullable<RideState['ascent']>; waiting: Challenge | null }) {
+  const { touch } = engine
+  const name = <div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div>
   return (
     <>
-      <div className={`sign ${ride.result ? 'beside' : ''}`}><div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div></div>
+      {!touch && <div className={`sign ${ride.result ? 'beside' : ''}`}>{name}</div>}
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
-      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={engine.place!.hotel?.name} waiting={waiting} /> : <RideReport engine={engine} result={ride.result} />)}
+      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={engine.place!.hotel?.name} waiting={waiting} touch={touch} /> : <RideReport engine={engine} result={ride.result} />)}
       <div className={`card boost ${ride.result ? 'beside' : ''}`}>
-        <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>
+        {touch ? <span className="keys">{name}<button {...tapped(engine.skipLift)}>直接到站</button></span>
+          : <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>}
         <Bar fill={ascent.progress} />
+        {touch && <p>拖曳畫面看風景</p>}
       </div>
     </>
   )
@@ -71,42 +76,44 @@ const RISES = { sit: '站起來', lie: '起床', asleep: '起床', soak: '起來
 
 /** 在飯店裡走路和休息。 */
 function LobbyHud({ engine, lobby: { hotel, room, action, resting } }: { engine: Engine; lobby: Indoors }) {
-  const { name } = ROOMS[room]
+  const { name } = ROOMS[room], { touch } = engine
   const text = !action ? '' : action.do !== 'door' ? ACTIONS[action.do] : action.to === 'outside' ? '穿上雪板出去' : action.to === 'lobby' ? '回大廳' : `走進${ROOMS[action.to].name}`
   const color = ROOMS[action?.do === 'door' && action.to !== 'outside' ? action.to : room].color
   return (
     <>
       <div className="sign"><div className="run-name" key={room} style={{ background: ROOMS[room].color }}>{room === 'lobby' ? hotel : name}<small>{room === 'lobby' ? name : resting === 'asleep' ? '晚安，做個好夢' : hotel}</small></div></div>
-      {action && <button className="card tip board" onClick={engine.visit} style={{ background: color }}><kbd>Enter</kbd> {text}</button>}
-      <div className="card strolling">
-        <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> {resting ? RISES[resting] : '走路'}</span>
-        {!resting && <><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span></>}
-      </div>
+      {action && <button className="card tip board" {...tapped(engine.visit)} style={{ background: color }}><kbd>Enter</kbd> {text}</button>}
+      {(resting || !touch) && (
+        <div className="card strolling">
+          <span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> {resting ? RISES[resting] : '走路'}</span>
+          {!resting && <><span><kbd>空白鍵</kbd> 跳一下</span><span><kbd>C</kbd> 看自己</span></>}
+        </div>
+      )}
     </>
   )
 }
 
-/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較。 */
+/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
 function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
-  const { dock, hotel, air, board } = ride
+  const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch, keys = touch ? '按鈕' : '方向鍵'
   return (
     <>
       <GhostTag engine={engine} />
       <Sign ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro} />
-      <Gauge ride={ride} pro={pro} label={board ? '蹲低 ↑' : undefined} />
-      {pro && <Tape altitude={ride.altitude} drop={ride.drop} />}
-      {pro && <Slope degrees={ride.slope} />}
+      {touch ? <Speed speed={ride.speed} /> : <Gauge ride={ride} pro={pro} label={board ? '蹲低 ↑' : undefined} />}
+      {full && <Tape altitude={ride.altitude} drop={ride.drop} />}
+      {full && <Slope degrees={ride.slope} />}
       {/* 山腳要看的是搭車的提示，不再需要前方路況和抓地力 */}
       {!ride.finished && !dock && !hotel && (
         <div className="dash">
           {board && <Grip engine={engine} />}
-          {pro && <Ahead ahead={ride.ahead} />}
+          {full && <Ahead ahead={ride.ahead} />}
         </div>
       )}
-      {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} />}
+      {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} touch={touch} />}
       {board && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks />}
-      {pro && air && (
+      {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>
           <b>{air.seconds.toFixed(1)}<small>秒</small></b><span>騰空時間</span>
@@ -115,15 +122,17 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
       <Toasts toasts={ride.toasts} />
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
       {hotel ? (
-        <button className="card tip board" onClick={engine.visit} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 走進{hotel}</button>
+        <button className="card tip board" {...tapped(engine.visit)} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 走進{hotel}</button>
       ) : dock ? (
-        <button className="card tip board" onClick={engine.board} style={{ background: LIFT_COLORS[dock.kind] }}>
+        <button className="card tip board" {...tapped(engine.board)} style={{ background: LIFT_COLORS[dock.kind] }}>
           <kbd>Enter</kbd> 搭{dock.name}{dock.rise < 0 ? '下山' : '上山'}
         </button>
+      ) : ride.hint && touch ? (
+        <button className="card tip board back" {...tapped(engine.backToRun)}>{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了，'}{ride.finished ? '到最近的車站' : '回到滑道'}</button>
       ) : ride.hint ? (
         <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>
       ) : ride.finished && !ride.cheering && (
-        <div className="card tip">{ride.beginner ? '放開方向鍵，會自己滑到纜車那裡' : engine.place!.hotel ? '滑到箭頭下面搭纜車，或去橘色箭頭的飯店' : '滑到箭頭下面搭纜車，或放開方向鍵自動滑過去'}</div>
+        <div className="card tip">{ride.beginner ? `放開${keys}，會自己滑到纜車那裡` : engine.place!.hotel ? '滑到箭頭下面搭纜車，或去橘色箭頭的飯店' : `滑到箭頭下面搭纜車，或放開${keys}自動滑過去`}</div>
       )}
     </>
   )

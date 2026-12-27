@@ -31,7 +31,7 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
         </label>
         {copied === 'failed' ? (
           <>
-            <p className="bad" role="alert">瀏覽器不讓遊戲複製。請在下面按 Ctrl+A 全選，再按 Ctrl+C。</p>
+            <p className="bad" role="alert">瀏覽器不讓遊戲複製。{engine.touch ? '請長按下面的文字，全選後拷貝。' : '請在下面按 Ctrl+A 全選，再按 Ctrl+C。'}</p>
             <textarea readOnly value={message} rows={4} autoFocus onFocus={(e) => e.target.select()} />
           </>
         ) : <p className="message">{words}<span>{tail}</span></p>}

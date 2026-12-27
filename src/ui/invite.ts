@@ -5,7 +5,7 @@ import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
 
-/** 把挑戰寫成人看得懂的話。這裡不用 React，手機的說明頁也用得到。 */
+/** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
 /** 在哪裡滑。start 是起點的名稱，要下載好雪場才知道。 */
 export function placeOf(run: Challenge, start?: string) {

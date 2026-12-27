@@ -17,7 +17,7 @@ import { ResortShelf } from './resort-shelf'
 import type { Resort, Start } from './resort'
 import type { ResortId } from './resorts'
 import { traceOf } from './ride-log'
-import type { Action, Stage } from './rider'
+import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
 import { hasCarved, loadSave, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
@@ -73,6 +73,8 @@ export interface GameState {
   rival: Challenge | null
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
+  /** 用手指玩：滑行時畫面上有按鈕，說明也不提按鍵 */
+  touch: boolean
   save: SaveData
 }
 
@@ -141,6 +143,8 @@ export class Engine {
   /** 電腦跟不上時自動降低畫質 */
   private readonly levels = levelsFor(devicePixelRatio)
   private readonly pace = new Pace(this.levels.length)
+  /** 畫面目前照多大的視窗畫 */
+  private readonly size = { width: 0, height: 0 }
   private readonly at = new THREE.Vector3()
 
   constructor(canvas: HTMLCanvasElement) {
@@ -156,7 +160,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, sharing: null, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, sharing: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -170,6 +174,8 @@ export class Engine {
     addEventListener('keydown', this.keyDown)
     addEventListener('keyup', this.keyUp)
     addEventListener('blur', this.onBlur)
+    addEventListener('pointerdown', this.onPointer)
+    document.addEventListener('visibilitychange', this.onHide)
     addEventListener('paste', this.onPaste)
     addEventListener('hashchange', this.openLink)
     this.resize()
@@ -204,6 +210,7 @@ export class Engine {
     return () => { this.listeners.delete(fn) }
   }
   getState = () => this.state
+  get touch() { return this.state.touch }
 
   private set(patch: Partial<GameState>) {
     this.state = { ...this.state, ...patch }
@@ -313,7 +320,10 @@ export class Engine {
     this.skiers.forEach((r) => r.release())
     this.set({ sharing })
   }
-  closeShare = () => this.set({ sharing: null })
+  closeShare = () => {
+    this.stage.audio.unlock()
+    this.set({ sharing: null })
+  }
   /** 要傳給朋友的那一趟，每一門過得怎樣；沒有記到的話是空字串。 */
   get sharedMarks() {
     const { sharing, save } = this.state, record = sharing && save.races[this.key]
@@ -343,7 +353,10 @@ export class Engine {
     this.set({ screen: 'paused' })
   }
   resume = () => {
-    if (this.state.screen === 'paused') this.set({ screen: 'playing' })
+    if (this.state.screen !== 'paused') return
+    // 手機切到別的 App 再回來，聲音要重新打開
+    this.stage.audio.unlock()
+    this.set({ screen: 'playing' })
   }
   toMenu = () => {
     if (!this.away) this.bank()
@@ -426,7 +439,8 @@ export class Engine {
   }
   /** 雪崩山路的入口：選一個人送貨或兩個人比賽。 */
   openRoad = () => {
-    if (this.state.save.mode !== 'duo') this.saveWith({ mode: 'solo' })
+    // 兩個人比賽要用鍵盤
+    if (this.state.save.mode !== 'duo' || this.state.touch) this.saveWith({ mode: 'solo' })
     this.toRoad('road')
   }
   openCloset = () => this.toRoad('closet')
@@ -549,6 +563,7 @@ export class Engine {
     this.resort!.rider.release()
     this.resort!.unfold(open)
     if (open) this.stage.audio.ambience(0, 0, 0)
+    else this.stage.audio.unlock()
     this.set({ screen: open ? 'atlas' : 'playing' })
   }
   /** 坐上旁邊的纜車。 */
@@ -558,6 +573,10 @@ export class Engine {
     this.stage.spray.clear()
     this.set({ ride: this.resort!.snapshot() })
   }
+  /** 坐纜車時轉頭看風景 amount 弧度。 */
+  gaze = (amount: number) => { if (this.resort?.ascent) this.resort.rider.gaze(amount) }
+  /** 不想等，直接到站。 */
+  skipLift = () => this.resort?.ascent?.skip()
   /** 走進旁邊的飯店，或從大廳走出來。 */
   visit = () => {
     if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.visit()) return false
@@ -828,9 +847,22 @@ export class Engine {
   /** 目前場上受按鍵控制的玩家。 */
   private get skiers() { return this.gates ? [this.gates.rider] : this.away && this.resort ? [this.resort.rider] : this.riders }
 
+  /** 按下一個動作；鍵盤和螢幕上的按鈕都走這裡，滑起來才會一樣。 */
+  private act(rider: Rider, action: Action, repeat = false) {
+    // 按住不放走進大廳的，要重新按才算，不然馬上又走出去
+    if (!repeat || !(this.away && this.resort!.lobby)) rider.held.add(action)
+    if (action === 'jump' && !repeat) rider.jumpTapped = true
+  }
+  /** 手指按下、放開螢幕上的按鈕。 */
+  press = (action: Action) => { if (this.state.screen === 'playing') this.act(this.skiers[0], action) }
+  lift = (action: Action) => { this.skiers[0].held.delete(action) }
+  /** 這個動作現在是不是按著。 */
+  holding = (action: Action) => this.skiers[0].held.has(action)
+
   private keyDown = (e: KeyboardEvent) => {
     // 正在寫名字，按鍵不是給遊戲的
     if (this.state.sharing) return
+    if (this.state.touch) this.set({ touch: false })
     if (e.code === 'KeyM' && !e.repeat) {
       if (this.away && !this.gates && this.state.screen !== 'menu') this.toggleAtlas()
       else this.toggleMute()
@@ -855,9 +887,7 @@ export class Engine {
     this.keys.forEach((map, i) => {
       const action = map[e.code]
       if (!action) return
-      // 按住不放走進大廳的，要重新按才算，不然馬上又走出去
-      if (!e.repeat || !(this.away && this.resort!.lobby)) this.skiers[i].held.add(action)
-      if (action === 'jump' && !e.repeat) this.skiers[i].jumpTapped = true
+      this.act(this.skiers[i], action, e.repeat)
       e.preventDefault()
     })
   }
@@ -868,6 +898,12 @@ export class Engine {
     })
   }
   private onBlur = () => this.pause()
+  /** 手機切到別的 App，或鎖上螢幕。 */
+  private onHide = () => { if (document.hidden) this.pause() }
+  /** 碰到遊戲畫面就換成用手指玩；點選單的按鈕不算，不然畫面一變就會點歪。 */
+  private onPointer = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
+  }
   /** 貼上朋友傳來的訊息，就能打開裡面的挑戰。 */
   private onPaste = (e: ClipboardEvent) => {
     if (this.state.sharing || ['playing', 'atlas', 'loading'].includes(this.state.screen)) return
@@ -878,6 +914,8 @@ export class Engine {
   private frame = (ms: number) => {
     const raw = (ms - this.last) / 1000
     this.last = ms
+    // 手機轉向或收起網址列時，不一定每次都會通知
+    if (innerWidth !== this.size.width || innerHeight !== this.size.height) this.resize()
     if (this.shelf.failed !== this.state.stranded) this.set({ stranded: this.shelf.failed })
     const { screen, scenic } = this.state
     if ((screen === 'playing' || (screen === 'menu' && scenic)) && this.pace.update(raw)) this.applyQuality()
@@ -1079,6 +1117,7 @@ export class Engine {
   }
 
   private resize = () => {
+    Object.assign(this.size, { width: innerWidth, height: innerHeight })
     this.renderer.setPixelRatio(this.levels[this.pace.level].ratio)
     this.renderer.setSize(innerWidth, innerHeight, false)
   }

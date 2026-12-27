@@ -9,9 +9,10 @@ const JUMPS: { id: JumpMode; name: string; detail: string }[] = [
   { id: 'charge', name: '蓄力跳', detail: '按住跳躍鍵蓄力，放開才跳，蓄越久跳越高。空中按左右就會轉體。' },
 ]
 
-const HUDS: { id: HudStyle; name: string; detail: string }[] = [
-  { id: 'simple', name: '簡潔', detail: '時速、加速、路牌、時間和小地圖。' },
-  { id: 'pro', name: '專業', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。' },
+/** small 是用手指玩時的說明：畫面小，儀表比較少 */
+const HUDS: { id: HudStyle; name: string; detail: string; small: string }[] = [
+  { id: 'simple', name: '簡潔', detail: '時速、加速、路牌、時間和小地圖。', small: '時速、路牌、時間和小地圖。' },
+  { id: 'pro', name: '專業', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。', small: '再加上和最佳時間的差距。' },
 ]
 
 /** onTeach 是重新看教學；滑到一半時沒有這個選項。 */
@@ -43,7 +44,7 @@ export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; s
             <label key={h.id} className="choice">
               <input type="radio" name="hud" value={h.id} checked={save.hud === h.id} onChange={() => engine.setHud(h.id)} />
               <b>{h.name}</b>
-              <small>{h.detail}</small>
+              <small>{engine.touch ? h.small : h.detail}</small>
             </label>
           ))}
         </fieldset>

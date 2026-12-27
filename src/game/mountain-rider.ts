@@ -166,6 +166,9 @@ export class MountainRider extends Rider {
     this.skier.root.visible = false
   }
 
+  /** 坐纜車時，用拖曳的轉頭看。 */
+  gaze(amount: number) { this.turned += amount }
+
   /** 坐上纜車。 */
   board() {
     this.trail.lift()
@@ -387,8 +390,8 @@ export class MountainRider extends Rider {
     this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
     const reach = lerp(lerp(15, 1, facing), 7, pose)
-    // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住
-    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(carver ? 0.6 : 1.7, 1.5, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
+    // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住；直拿手機的首頁按鈕在下面，也看低一點，人才在中間
+    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(carver ? 0.6 : 1.7, wide ? 1.5 : 0, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
     const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)

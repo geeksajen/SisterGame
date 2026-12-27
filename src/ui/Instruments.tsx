@@ -51,6 +51,9 @@ export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideStat
   )
 }
 
+/** 用手指玩時的時速，和暫停、時間排成一列。 */
+export const Speed = ({ speed }: { speed: number }) => <div className="card speed"><b>{speed}</b>公里／時</div>
+
 /** 抓地力表的兩端代表用掉幾成；紅線在 1 */
 const FULL = 1.2
 

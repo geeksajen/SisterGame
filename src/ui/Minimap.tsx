@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import type { Outlook, Level, Resort } from '../game/resort'
 import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { tapped } from './taps'
 
 /** 小地圖的一邊是幾公尺 */
 const ACROSS = 760
@@ -112,7 +113,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
     <button
       className="minimap" tabIndex={-1} aria-label="打開大地圖"
       // 不讓按鈕拿到焦點，空白鍵和 Enter 才不會又按到它
-      onMouseDown={(e) => e.preventDefault()} onClick={engine.toggleAtlas}
+      onMouseDown={(e) => e.preventDefault()} {...tapped(engine.toggleAtlas)}
     >
       <canvas ref={canvas} />
       <span><kbd>M</kbd> 大地圖</span>

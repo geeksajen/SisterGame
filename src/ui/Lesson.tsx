@@ -5,26 +5,27 @@ import type { RideResult } from '../game/resort-mode'
 import type { JumpMode } from '../game/skater'
 import { clock } from './format'
 
-const TIPS: Record<LessonStep, (jump: JumpMode) => ReactNode> = {
+/** key 是跳躍要按哪裡：空白鍵，或畫面上的「跳」 */
+const TIPS: Record<LessonStep, (jump: JumpMode, key: string) => ReactNode> = {
   turn: () => <>按住 <kbd>←</kbd> 和 <kbd>→</kbd> 轉彎</>,
   brake: () => <>按住 <kbd>↓</kbd> 煞車</>,
-  jump: (jump) => (jump === 'instant' ? <>按 <kbd>空白鍵</kbd> 跳起來</> : <>按住 <kbd>空白鍵</kbd> 再放開，跳起來</>),
+  jump: (jump, key) => (jump === 'instant' ? <>按 <kbd>{key}</kbd> 跳起來</> : <>按住 <kbd>{key}</kbd> 再放開，跳起來</>),
   free: () => <>都學會了！想快一點就按 <kbd>↑</kbd></>,
 }
 
 /** 第一趟邊滑邊教的提示，下面的點是三招學會了幾招。 */
-export function LessonTip({ lesson: { step, at, praised }, jumpMode }: { lesson: LessonState; jumpMode: JumpMode }) {
+export function LessonTip({ lesson: { step, at, praised }, jumpMode, touch }: { lesson: LessonState; jumpMode: JumpMode; touch: boolean }) {
   const learned = at + (praised ? 1 : 0)
   return (
     <div className={`card lesson ${praised ? 'praised' : ''}`} role="status" key={`${step}${praised}`}>
-      <span>{praised ? '學會了！' : TIPS[step](jumpMode)}</span>
+      <span>{praised ? '學會了！' : TIPS[step](jumpMode, touch ? '跳' : '空白鍵')}</span>
       <i>{[0, 1, 2].map((n) => <em key={n} className={n < learned ? 'done' : ''} />)}</i>
     </div>
   )
 }
 
 /** 第一次坐纜車時，介紹接下來可以做什麼。waiting 是先學再比的人還沒比的挑戰。 */
-export function Welcome({ result, hotel, waiting }: { result: RideResult; hotel?: string; waiting: Challenge | null }) {
+export function Welcome({ result, hotel, waiting, touch }: { result: RideResult; hotel?: string; waiting: Challenge | null; touch: boolean }) {
   return (
     <section className="panel-dark report welcome" aria-label="第一趟完成">
       <header>
@@ -33,9 +34,10 @@ export function Welcome({ result, hotel, waiting }: { result: RideResult; hotel?
       </header>
       <ul>
         <li><b>到山上會自動接著滑</b>路口看路牌和標竿，綠色初級、紅色中級、黑色高級</li>
-        <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>
+        {touch ? <li><b>點小地圖看整座山</b>滑到哪個纜車站，都可以搭上去</li>
+          : <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>}
         {hotel && <li><b>山腳的橘色箭頭</b>是{hotel}，可以走進去</li>}
-        <li><b>按 <kbd>Esc</kbd> 回主畫面</b>{waiting ? `接受${waiting.name}的挑戰` : '可以換成單板，還有另一座雪場、競速練習和雪崩山路'}</li>
+        <li><b>{touch ? '按左上角的暫停，回主畫面' : <>按 <kbd>Esc</kbd> 回主畫面</>}</b>{waiting ? `接受${waiting.name}的挑戰` : '可以換成單板，還有另一座雪場、競速練習和雪崩山路'}</li>
       </ul>
     </section>
   )
