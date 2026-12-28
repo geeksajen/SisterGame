@@ -358,7 +358,7 @@ npm run dev
 
 ### 放上網路
 
-網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。平常推送程式不會更新它，要自己動手按下去（下面的第 3 步）。
+網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本。
 
 要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量。
 
@@ -366,7 +366,7 @@ npm run dev
 
 1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
-3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後要更新，再按一次就好。
+3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
 
 **itch.io**：放獨立遊戲的網站，比較容易被陌生人看到，不用公開程式碼。
 
@@ -381,7 +381,7 @@ itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋
 
 ```text
 electron/main.ts      桌面視窗
-.github/workflows/    把網頁版放上 GitHub Pages，要自己按才會執行
+.github/workflows/    把網頁版放上 GitHub Pages，master 有新的 commit 就自動執行
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍分享預覽圖
