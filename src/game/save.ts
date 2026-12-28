@@ -69,6 +69,8 @@ export interface SaveData {
   shadow: boolean
   /** 直拿手機時用單手滑；false 是用螢幕上的按鈕 */
   oneHand: boolean
+  /** 單手滑時，暫停鍵和暫停選單放在哪一隻手的拇指旁邊 */
+  hand: 'left' | 'right'
   /** 有錄到路線的最快一趟，寫成挑戰碼；鍵和 times、races 一樣 */
   ghosts: Record<string, string>
   /** 傳挑戰給朋友時寫的名字 */
@@ -95,7 +97,7 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
-  handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, ghosts: {}, name: '', challenge: '',
+  handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '',
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -162,6 +164,7 @@ export function parseSave(raw: string | null): SaveData {
     streak: { day: count(data.streak?.day), count: count(data.streak?.count) },
     shadow: data.shadow !== false,
     oneHand: data.oneHand !== false,
+    hand: data.hand === 'right' ? 'right' : DEFAULTS.hand,
     ghosts: Object.fromEntries(ghosts),
     name: typeof data.name === 'string' ? cleanName(data.name) : DEFAULTS.name,
     challenge: isCode(data.challenge) ? data.challenge : DEFAULTS.challenge,

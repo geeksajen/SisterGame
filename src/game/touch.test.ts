@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Action } from './rider'
-import { Fingers, HOP, PUSH, REACH, TAP, Thumb, TURN, type Pad } from './touch'
+import { PRESS, Fingers, HOP, PUSH, REACH, TAP, Thumb, TURN, type Pad } from './touch'
 
 /** 和直拿手機時的排法一樣：左手 ← →，右手由上到下是 ↑、跳、↓ */
 const pad = (action: Action, hand: Pad['hand'], left: number, top: number, width: number, height: number): Pad => ({ action, hand, left, top, right: left + width, bottom: top + height })
@@ -121,6 +121,34 @@ describe('單手滑', () => {
     const { x, y } = thumb.spot!
     for (let i = 1; i <= 40; i++) thumb.move(1, x + (dx * i) / 40, y + (dy * i) / 40)
   }
+
+  it('點暫停鍵是暫停，不會跳；從暫停鍵開始滑照樣轉彎，不會暫停', () => {
+    thumb.down(1, 40, 660, 0, 'pause')
+    expect(thumb.up(1, 400)).toBe(true)
+    expect(log).toEqual([])
+    thumb.down(1, 40, 660, 1000, 'pause')
+    slide(TURN + 4, 0)
+    expect([...held]).toEqual(['right'])
+    expect(thumb.up(1, 1100)).toBe(false)
+    expect(held.size).toBe(0)
+    // 只是把手指放著，不是要按
+    thumb.down(1, 40, 660, 2000, 'pause')
+    expect(thumb.up(1, 2000 + PRESS)).toBe(false)
+    // 轉彎時，用另一根手指按
+    thumb.down(1, 200, 400, 4000)
+    thumb.down(2, 40, 660, 4100, 'pause')
+    expect(log).not.toContain('按jump')
+    expect(thumb.up(2, 4200)).toBe(true)
+  })
+
+  it('停住時拇指放上來繼續滑，放開不會跳，按著就能轉彎', () => {
+    thumb.down(1, 200, 400, 0, 'start')
+    expect(thumb.up(1, 100)).toBe(false)
+    expect(log).toEqual([])
+    thumb.down(1, 200, 400, 1000, 'start')
+    slide(-TURN - 4, 0)
+    expect([...held]).toEqual(['left'])
+  })
 
   it('按在哪裡都一樣，往左右滑就轉彎，離開就放開', () => {
     for (const [x, y] of [[40, 600], [350, 200]]) {

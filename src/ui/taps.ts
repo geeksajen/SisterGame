@@ -1,7 +1,7 @@
 import type { TouchEvent } from 'react'
 
 /** 手指離開時偏出按鈕這麼多，還是算按到（像素） */
-const SLOP = 14
+export const SLOP = 14
 
 /** 滑行時的按鈕。另一隻手指正按著別的地方時，手機不會送出 click，所以手指離開按鈕就算按了。 */
 export const tapped = (act: () => unknown) => ({

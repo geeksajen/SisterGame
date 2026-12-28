@@ -20,6 +20,11 @@ const GRIPS = [
   { oneHand: false, name: '按鈕', detail: '兩隻手按畫面上的按鈕，和橫拿一樣。' },
 ]
 
+const HANDS: { id: SaveData['hand']; name: string; detail: string }[] = [
+  { id: 'left', name: '左下角', detail: '用左手拇指滑的人比較好按。' },
+  { id: 'right', name: '右下角', detail: '用右手拇指滑的人比較好按。' },
+]
+
 /** onTeach 是重新看教學；滑到一半時沒有這個選項。 */
 export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; save: SaveData; onClose: () => void; onTeach?: () => void }) {
   useEscape(onClose)
@@ -51,6 +56,18 @@ export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; s
                 <input type="radio" name="grip" checked={save.oneHand === g.oneHand} onChange={() => engine.setOneHand(g.oneHand)} />
                 <b>{g.name}</b>
                 <small>{g.detail}</small>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {engine.touch && save.oneHand && (
+          <fieldset>
+            <legend>單手滑的暫停鍵</legend>
+            {HANDS.map((h) => (
+              <label key={h.id} className="choice">
+                <input type="radio" name="hand" checked={save.hand === h.id} onChange={() => engine.setHand(h.id)} />
+                <b>{h.name}</b>
+                <small>{h.detail}</small>
               </label>
             ))}
           </fieldset>
