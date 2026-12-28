@@ -53,6 +53,10 @@ const HAIRPIN_SPEED = 7
 /** 半寬在這以內的窄路才需要這樣帶，寬的滑道轉得過去 */
 const PATH_HALF = 7
 
+/** 放開方向鍵時，這麼多公尺加上這麼多秒以前就開始繞過大雪坡上的東西 */
+const SKIRT_FROM = 10
+const SKIRT_SECONDS = 1.6
+
 /** 樹林區的雪沒有壓過，但比旁邊的密林好滑：速度打這個折扣 */
 const GROVE_DRAG = 0.46
 /** 離小發現這麼近就算找到 */
@@ -361,8 +365,15 @@ export class FreeRide extends Skater {
     return clamp((turn - HAIRPIN) / HAIRPIN_SPAN, 0, 1)
   }
 
-  /** 放開方向鍵時慢慢轉向的目標與力道。 */
+  /** 放開方向鍵時慢慢轉向的目標與力道；大雪坡上有東西擋著就繞過去。 */
   protected guide(here: Nearby | null) {
+    const { heading, pull } = this.course(here)
+    const around = this.resort.skirt(this.x, this.z, heading, SKIRT_FROM + this.speed * SKIRT_SECONDS, !this.goal && (!here || here.gap > here.width))
+    return around === heading ? { heading, pull } : { heading: around, pull: Math.max(pull, 2.4) }
+  }
+
+  /** 沒有東西擋著時該往哪裡滑。 */
+  private course(here: Nearby | null) {
     const { goal } = this
     if (goal) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: Math.hypot(goal.x - this.x, goal.z - this.z) < 3 ? 0 : 3 }
     const strip = here && this.strip()

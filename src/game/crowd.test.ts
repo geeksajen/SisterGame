@@ -50,6 +50,27 @@ describe('雪場裡的人', () => {
     }
   })
 
+  it('大雪坡上的人會散開到滑道兩側，不會只擠在中間，也碰不到單獨的樹和柱子', () => {
+    const run = naeba.runs.find((r) => r.name === '第 5 雪道')!, start = startNamed('第 5 快速纜椅')
+    let outside = 0, all = 0
+    for (let seed = 1; seed <= 2; seed++) {
+      const c = new Crowd(naeba, 'busy', seed)
+      for (let i = 0; i < 60 * 45; i++) {
+        c.update(DT, naeba.pointOn(run, start.along + i * 0.2))
+        if (i % 20) continue
+        for (const p of c.near) {
+          if (p.dock) continue
+          expect(naeba.postAt(p.x, p.z, 0.3), `${p.group.kind} ${p.run.name}`).toBeNull()
+          for (const [x, z] of naeba.slopes[0].lone) expect(Math.hypot(x - p.x, z - p.z), `${p.group.kind} ${p.run.name}`).toBeGreaterThan(1.3)
+          if (p.run !== run) continue
+          all++
+          if (naeba.near(p.x, p.z).every((n) => n.run !== run || n.gap > n.width + 1)) outside++
+        }
+      }
+    }
+    expect(outside / all).toBeGreaterThan(0.25)
+  })
+
   it('滑很久以後，山上的人還是差不多多，也不會在玩家眼前冒出來', () => {
     const start = startNamed('第 5 快速纜椅'), c = new Crowd(naeba, 'normal', 21)
     const eye = naeba.pointOn(start.run, start.along + 300)

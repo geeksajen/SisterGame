@@ -52,7 +52,10 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
     for (let i = -half; i < half; i++) {
       for (let j = -Math.ceil(resort.halfZ / TREE_CELL); j < resort.halfZ / TREE_CELL; j += 3) {
         const t = resort.treeAt(i, j)
-        if (t) expect(resort.clearance(t.x, t.z)).toBeGreaterThan(1.5)
+        if (!t) continue
+        // 大雪坡上照空拍圖種的樹，離滑道有一段距離就好
+        if (resort.isLone(i, j)) expect(resort.offRun(t.x, t.z)).toBeGreaterThan(5)
+        else expect(resort.clearance(t.x, t.z)).toBeGreaterThan(1.5)
       }
     }
   })

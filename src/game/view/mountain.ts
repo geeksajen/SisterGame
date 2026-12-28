@@ -260,10 +260,11 @@ export class MountainView {
     const [i0, i1] = cells(x), [j0, j1] = cells(z)
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
-        // 遠處的樹只畫一半，放大一點補回來
-        if (detail === 'far' && (i + j) % 2) continue
+        // 遠處的樹只畫一半，放大一點補回來；單獨的樹少一棵就看得出來，一定要畫
+        const lone = this.resort.isLone(i, j)
+        if (detail === 'far' && (i + j) % 2 && !lone) continue
         const t = this.resort.treeAt(i, j)
-        if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) (detail === 'fine' || hash2(i, j + 6007) < SPARSE ? trees : spare).push(t)
+        if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) (detail === 'fine' || lone || hash2(i, j + 6007) < SPARSE ? trees : spare).push(t)
       }
     }
     if (trees.length + spare.length) this.plant(tile, [...trees, ...spare], trees.length, x + size / 2, z + size / 2, size)
@@ -483,7 +484,7 @@ export class MountainView {
     }
     if (!run.name) return
 
-    // 名牌放在路邊，面向滑下來的人；選一側不會擋到其他滑道的
+    // 名牌放在路邊，面向滑下來的人；選一側不會擋到其他滑道的。人在 SHOULDER_FROM 以後才會散開，不會撞到它
     const spotAt = (s: number) => {
       const p = resort.pointOn(run, s)
       return [1, -1].map((side) => {
