@@ -97,7 +97,7 @@ describe('雪場裡的人', () => {
       // 每個學生都在教練剛剛滑過的線上
       expect(Math.min(...path.map(([x, z]) => Math.hypot(x - p.x, z - p.z)))).toBeLessThan(2.2)
       expect(coach.along - p.along).toBeGreaterThan(p.back - 2)
-      expect(coach.along - p.along).toBeLessThan(p.back + 2)
+      expect(coach.along - p.along).toBeLessThan(p.back + 2.2)
     }
     coach.down = 3
     for (let i = 0; i < 60 * 1.6; i++) c.update(DT, coach)

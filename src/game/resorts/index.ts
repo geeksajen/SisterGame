@@ -25,7 +25,7 @@ export interface ResortCard {
 
 /** 可以去的雪場，依顯示順序。 */
 export const RESORTS: ResortCard[] = [
-  { id: 'naeba', name: '苗場', region: '新潟縣', drop: 906, runs: 24, starts: 11 },
+  { id: 'naeba', name: '苗場', region: '新潟縣', drop: 888, runs: 24, starts: 11 },
   { id: 'nekoma', name: '貓魔', region: '福島縣', drop: 459, runs: 35, starts: 13 },
   { id: 'rusutsu', name: '留壽都', region: '北海道', drop: 532, runs: 37, starts: 14 },
   { id: 'kiroro', name: 'Kiroro', region: '北海道', drop: 609, runs: 24, starts: 8 },

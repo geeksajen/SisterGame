@@ -33,10 +33,10 @@ describe('每日賽道', () => {
   it('每個場地都輪得到；再輪到同一個場地時，旗門也不一樣', () => {
     const seen = new Map<string, Set<number>>()
     for (let day = 0; day < 48 * 3; day++) {
-      const { kind, resort, run, gap } = dailyEvent(day), key = `${kind} ${resort} ${run}`
+      const { kind, resort, run, from, gap } = dailyEvent(day), key = `${kind} ${resort} ${run} ${from}`
       seen.set(key, (seen.get(key) ?? new Set()).add(gap))
     }
-    const all = (Object.keys(VENUES) as Discipline[]).flatMap((kind) => VENUES[kind].map(([resort, run]) => `${kind} ${resort} ${run}`))
+    const all = (Object.keys(VENUES) as Discipline[]).flatMap((kind) => VENUES[kind].map(([resort, run, from]) => `${kind} ${resort} ${run} ${from}`))
     expect([...seen.keys()].sort()).toEqual(all.sort())
     for (const [key, gaps] of seen) expect(gaps.size, key).toBeGreaterThan(2)
   })

@@ -60,7 +60,7 @@ describe('大雪坡', () => {
 
   it('第 5 雪道兩旁零星的樹碰得到，但滑道和旗門的路線上沒有，也不會被纜椅穿過', () => {
     expect(base.lone.length).toBeGreaterThan(10)
-    for (const [x, z] of base.lone) {
+    for (const [x, z] of naeba.slopes.flatMap((s) => s.lone ?? [])) {
       expect(naeba.treeAt(Math.floor(x / TREE_CELL), Math.floor(z / TREE_CELL))).toMatchObject({ x, z })
       expect(naeba.offRun(x, z)).toBeGreaterThan(5)
       expect(naeba.postAt(x, z, 1.5)).toBeNull()
