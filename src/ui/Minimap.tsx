@@ -29,7 +29,13 @@ function drawMap(resort: Resort) {
   for (const f of resort.finishes) finish.addPath(line(f))
   const groves = new Path2D()
   for (const g of resort.groves) groves.addPath(line(g.path))
-  return { runs, lifts, finish, groves }
+  // 中間的樹叢挖空
+  const slopes = new Path2D()
+  for (const s of resort.slopes) for (const ring of [s.path, ...s.trees]) {
+    slopes.addPath(line(ring))
+    slopes.closePath()
+  }
+  return { runs, lifts, finish, groves, slopes }
 }
 
 /** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。 */
@@ -40,7 +46,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   useEffect(() => {
     const el = canvas.current!, c = el.getContext('2d')!
-    const { runs, lifts, finish, groves } = drawMap(engine.place!), { hotel } = engine.place!
+    const { runs, lifts, finish, groves, slopes } = drawMap(engine.place!), { hotel } = engine.place!
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
@@ -59,6 +65,8 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
       c.rotate(-me.heading)
       c.translate(-me.x, -me.z)
       c.lineCap = c.lineJoin = 'round'
+      c.fillStyle = '#ffffff'
+      c.fill(slopes, 'evenodd')
       c.strokeStyle = '#ffffff'
       c.lineWidth = 34
       for (const r of runs) c.stroke(r.all)

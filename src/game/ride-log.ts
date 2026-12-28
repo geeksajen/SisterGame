@@ -31,6 +31,8 @@ interface Rider {
   time: number; travelled: number; airborne: boolean; crash: number
   clearance: number
   run: { level: Level } | null
+  /** 最後一次好好待在哪條滑道上；在大雪坡上、離每條滑道都遠時，難度照這條算 */
+  safe: { run: { level: Level } }
 }
 
 export class RideLog {
@@ -78,7 +80,7 @@ export class RideLog {
     if (moved < TRACK_GAP) return
     this.last = r.travelled
     this.mark(r)
-    this.share[r.run && r.clearance <= 0 ? r.run.level : 'off'] += moved
+    this.share[r.clearance <= 0 ? (r.run ?? r.safe.run).level : 'off'] += moved
     if (r.airborne || r.crash > 0) return
     const grade = this.resort.gradeAlong(r.x, r.z, r.heading, 5)
     if (grade > this.steepest.grade) this.steepest = { grade, at: r.travelled }

@@ -21,6 +21,8 @@ interface RunData {
 }
 /** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現 */
 interface GroveData extends RunData { find: { name: string; x: number; z: number } }
+/** 整片壓過的大雪坡：path 是邊界，trees 是中間留著的樹叢，都頭尾相接 */
+interface SlopeData { path: Point[]; trees?: Point[][] }
 interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
 export interface ResortData extends Grid {
   id: string
@@ -30,6 +32,7 @@ export interface ResortData extends Grid {
   /** 遊玩範圍外的低解析度遠景 */
   far: Grid
   runs: RunData[]
+  slopes?: SlopeData[]
   groves?: GroveData[]
   /** both 代表山上也能搭下來 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; path: Point[] }[]
@@ -52,6 +55,7 @@ export interface Run extends RunData {
 }
 /** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
 export interface Grove extends Run { find: GroveData['find'] }
+export interface Slope extends Required<SlopeData> { edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
 export interface Start {
   id: string
   name: string
@@ -167,6 +171,20 @@ function toSegment(x: number, z: number, a: Point, b: Point) {
   return { gap: Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), t }
 }
 
+/** 把幾圈頭尾相接的邊界排成一條條線段，每條四個數字；整座山要查幾十萬次，用陣列才夠快。 */
+const edgesOf = (rings: Point[][]) => Float64Array.from(rings.flatMap((ring) => ring.flatMap((b, i) => [...ring.at(i - 1)!, ...b])))
+/** 離邊界多遠；在裡面（中間挖空的不算）是負值。 */
+function toEdge(x: number, z: number, edges: Float64Array) {
+  let near = Infinity, within = false
+  for (let i = 0; i < edges.length; i += 4) {
+    const ax = edges[i], az = edges[i + 1], dx = edges[i + 2] - ax, dz = edges[i + 3] - az, px = x - ax, pz = z - az
+    const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / (dx * dx + dz * dz))), ox = px - dx * t, oz = pz - dz * t
+    near = Math.min(near, ox * ox + oz * oz)
+    if (pz < 0 !== pz < dz && px < (pz / dz) * dx) within = !within
+  }
+  return within ? -Math.sqrt(near) : Math.sqrt(near)
+}
+
 /** 滑道第 i 段上某個比例位置的半寬。 */
 const widthIn = ({ width, widths }: Run, i: number, t: number) => (widths ? lerp(widths[i - 1], widths[i], t) : width)
 
@@ -201,6 +219,7 @@ export class Resort {
   readonly halfX: number
   readonly halfZ: number
   readonly runs: Run[]
+  readonly slopes: Slope[]
   readonly groves: Grove[]
   readonly lifts: Lift[]
   readonly starts: Start[]
@@ -244,6 +263,10 @@ export class Resort {
       return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
     }
     this.runs = data.runs.map(measured)
+    this.slopes = (data.slopes ?? []).map(({ path, trees = [] }) => {
+      const xs = path.map((p) => p[0]), zs = path.map((p) => p[1])
+      return { path, trees, edges: edgesOf([path, ...trees]), clumps: edgesOf(trees), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+    })
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i)
       return { ...grove, through: grove.length }
@@ -489,8 +512,27 @@ export class Resort {
     return { heights, junctions }
   }
 
-  /** 離整理過的滑道邊緣多遠；0 以下代表在滑道上，附近沒有滑道時是 Infinity。 */
-  clearance(x: number, z: number) {
+  /** 離整理過的雪面（滑道和大雪坡）邊緣多遠；0 以下代表就在上面，附近沒有時是 Infinity。 */
+  clearance(x: number, z: number) { return Math.min(this.offRun(x, z), this.offSlope(x, z)) }
+
+  /** 離大雪坡的邊緣多遠，負值在裡面；中間的樹叢不算在裡面。 */
+  private offSlope(x: number, z: number) {
+    let best = Infinity
+    for (const s of this.slopes) {
+      if (x < s.minX - REACH || x > s.maxX + REACH || z < s.minZ - REACH || z > s.maxZ + REACH) continue
+      const gap = toEdge(x, z, s.edges)
+      if (gap < REACH) best = Math.min(best, gap)
+    }
+    return best
+  }
+
+  /** 在大雪坡中間的樹叢裡。 */
+  private inClump(x: number, z: number) {
+    return this.slopes.some((s) => s.trees.length > 0 && x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && toEdge(x, z, s.clumps) < 0)
+  }
+
+  /** 離滑道邊緣多遠，不管大雪坡；0 以下代表在滑道上，附近沒有滑道時是 Infinity。 */
+  offRun(x: number, z: number) {
     let best = Infinity
     for (const [run, i] of this.segments(x, z)) {
       const { gap, t } = toSegment(x, z, run.path[i - 1], run.path[i])
@@ -649,7 +691,7 @@ export class Resort {
       const spaced = j % 2 === 0 && (i + j / 2) % 2 === 0
       if (glade.gap < GROVE_LANE || (!spaced && luck > SPRIG)) return null
     // 樹林裡幾乎每格都有，開闊處偶爾才有一棵
-    } else if (luck > lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
+    } else if (luck > (this.inClump(x, z) ? DENSE : lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1)))) return null
     for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
     if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)
@@ -684,7 +726,7 @@ export class Resort {
       for (let n = i === 1 ? 0 : 1; n <= count; n++) {
         const x = lerp(a[0], b[0], n / count), z = lerp(a[1], b[1], n / count)
         const end = (i === 1 && n === 0) || (i === path.length - 1 && n === count)
-        out.push({ x, y: this.heightAt(x, z) + (end ? 5.5 : tall), z, tower: this.clearance(x, z) > 1 })
+        out.push({ x, y: this.heightAt(x, z) + (end ? 5.5 : tall), z, tower: this.offRun(x, z) > 1 })
       }
     }
     // 兩根柱子中間的山坡如果隆起，車廂會碰到雪面，就在那裡多立一根
@@ -701,7 +743,7 @@ export class Resort {
       if (worst.over >= 0 || span < 16) continue
       const t = clamp(worst.t, 6 / span, 1 - 6 / span), x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t)
       const near = Math.min(...[out[0], out.at(-1)!].map((e) => Math.hypot(e.x - x, e.z - z)))
-      out.splice(i, 0, { x, y: this.heightAt(x, z) + Math.min(tall, room + near * 0.12), z, tower: this.clearance(x, z) > 1 })
+      out.splice(i, 0, { x, y: this.heightAt(x, z) + Math.min(tall, room + near * 0.12), z, tower: this.offRun(x, z) > 1 })
       i--
     }
     return out
@@ -713,7 +755,7 @@ export class Resort {
     for (let n = 0; n < 48; n++) {
       const a = (n / 12) * Math.PI * 2, d = 12 + Math.floor(n / 12) * 5
       const x = top.x + Math.sin(a) * d, z = top.z + Math.cos(a) * d
-      const room = this.clearance(x, z)
+      const room = this.offRun(x, z)
       if (room < 4) continue
       const score = Math.min(room, 12) - d / 3 - Math.abs(this.heightAt(x, z) - this.heightAt(top.x, top.z)) * 1.5
       if (score > best.score) best = { x, z, score }

@@ -118,7 +118,7 @@ export class FreeRide extends Skater {
   private chosen: Run | null = null
   protected slow = 0
   /** 最後一次在滑道上的位置 */
-  protected safe: { run: Run; along: number }
+  safe: { run: Run; along: number }
   private away = 0
   /** 正從哪棵樹旁邊擦過 */
   private graze: number | null = null
