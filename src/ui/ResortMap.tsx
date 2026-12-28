@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { Level, Start } from '../game/resort'
@@ -19,6 +19,13 @@ const watchSlim = (tell: () => void) => {
   SLIM.addEventListener('change', tell)
   return () => SLIM.removeEventListener('change', tell)
 }
+
+/** 用手指玩時，兩個編號離這麼近（像素）就只留一個，另一個縮成小點 */
+const CROWDED = 40
+/** 起點的名字離畫面右邊至少留這麼多，放不下就換到左邊 */
+const LABEL_EDGE = 10
+/** 直拿時，「看整座山」離下面的面板多遠 */
+const ZOOM_GAP = 10
 
 const named = <T extends string>(options: [T, string][], id: T) => options.find(([o]) => o === id)![1]
 /** 出發前看得到自己選了什麼 */
@@ -76,6 +83,11 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   const panel = useRef<HTMLElement>(null)
   const pins = useRef(new Map<string, HTMLLabelElement>())
   const drag = useRef<number | null>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const zoom = useRef<HTMLButtonElement>(null)
+  const lines = useRef<(SVGPolylineElement | null)[]>([])
+  const { touch } = engine
+  const [whole, setWhole] = useState(false)
   const chosen = place.starts.find((s) => s.id === save.start) ?? place.starts[0]
   const slim = useSyncExternalStore(watchSlim, () => SLIM.matches)
   const [level, setLevel] = useState<Level | 'all'>('all')
@@ -97,23 +109,54 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   const race = save.handling === 'race', board = findBoard(save.board)
   const best = save.times[recordKey(chosen.id, save.crowd !== 'empty', race ? save.board : null)]
 
+  // 用手指玩時畫面小：地圖飛到選好的起點前面，畫出從那裡能滑的雪道
+  const close = touch && !whole ? chosen.id : null
+  const routes = useMemo(() => (touch ? place.routesFrom(chosen) : []), [touch, place, chosen])
+  useEffect(() => {
+    if (!touch) return
+    engine.aimMap(close)
+    return () => engine.aimMap(null)
+  }, [engine, touch, close])
+
   // 標籤每一幀跟著山移動，直接改樣式，不經過 React
   useEffect(() => {
     let id = 0
     const follow = () => {
       const box = panel.current?.getBoundingClientRect()
       // 窄視窗的面板放在下面，其他時候在左邊
-      if (box && box.top > 40) engine.coverMap(0, innerHeight - box.top)
-      else if (box) engine.coverMap(box.right, 0)
-      for (const [start, el] of pins.current) {
+      const below = box && box.top > 40
+      // 手機上還要讓開瀏海、右邊的圓角和下面的資料來源
+      const safe = svg.current && getComputedStyle(svg.current)
+      const top = safe ? parseFloat(safe.paddingTop) : 0, right = safe ? parseFloat(safe.paddingRight) : 0
+      const foot = touch && !below ? innerHeight - (svg.current?.parentElement?.querySelector('.credits')?.getBoundingClientRect().top ?? innerHeight) : 0
+      if (box && below) engine.coverMap(0, innerHeight - box.top, 0, top)
+      else if (box) engine.coverMap(box.right, foot, right, top)
+      if (box && zoom.current) zoom.current.style.top = below ? `${box.top - zoom.current.offsetHeight - ZOOM_GAP}px` : ''
+      const button = zoom.current?.getBoundingClientRect()
+      // 選好的先排，再來照順序：旁邊已經有編號的就縮成小點，才不會疊在一起
+      const kept: { x: number; y: number }[] = []
+      for (const [start, el] of [...pins.current].sort(([a], [b]) => Number(b === chosen.id) - Number(a === chosen.id))) {
         const p = engine.projectStart(start)
-        if (p) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`
+        if (!p) continue
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`
+        if (!touch) continue
+        const crowded = kept.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < CROWDED)
+        el.classList.toggle('dot', crowded)
+        if (!crowded) kept.push(p)
+        if (start === chosen.id) {
+          const beside = button && p.y > button.top - 20 && p.y < button.bottom + 20
+          el.classList.toggle('flip', p.x + 28 + el.querySelector('span')!.offsetWidth > (beside ? button.left : innerWidth) - LABEL_EDGE)
+        }
       }
+      routes.forEach(({ path }, i) => {
+        const points = path.map(([x, z]) => engine.projectSpot({ x, z })).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+        for (const el of [lines.current[i * 2], lines.current[i * 2 + 1]]) el?.setAttribute('points', points)
+      })
       id = requestAnimationFrame(follow)
     }
     follow()
     return () => cancelAnimationFrame(id)
-  }, [engine])
+  }, [engine, chosen, routes, touch])
 
   // 在山上點編號，或清單的高度跟著操控和雪板的數目改變時，捲到選好的那一項
   useEffect(() => { document.getElementById(chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, race, board.sport, slim, level])
@@ -132,6 +175,13 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
+      {touch && (
+        <svg className="lines routes" ref={svg} aria-hidden="true">
+          {/* 先畫全部的白邊，再畫顏色，相接的地方才不會斷開 */}
+          {routes.map((_, i) => <polyline key={`under${i}`} ref={(el) => { lines.current[i * 2] = el }} />)}
+          {routes.map((r, i) => <polyline key={`over${i}`} className={`over ${r.level}`} ref={(el) => { lines.current[i * 2 + 1] = el }} />)}
+        </svg>
+      )}
       {shown.map((s) => (
         <label
           key={s.id} htmlFor={s.id} className={`pin ${s === chosen ? 'chosen' : ''}`}
@@ -140,6 +190,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
           <b>{place.starts.indexOf(s) + 1}</b><span>{s.name}</span>
         </label>
       ))}
+      {touch && <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '靠近看' : '看整座山'}</button>}
 
       <section className={slim ? 'chooser slim' : 'chooser'} ref={panel} inert={slim && kit}>
         <header>

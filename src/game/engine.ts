@@ -136,7 +136,7 @@ export class Engine {
   private postponed = false
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
-  private mapCover = { left: 0, right: 0, bottom: 0 }
+  private mapCover = { left: 0, right: 0, bottom: 0, top: 0 }
 
   private last = 0
   private time = 0
@@ -622,8 +622,10 @@ export class Engine {
     if (this.resort) this.resort.sky = sky
     this.saveWith({ sky })
   }
-  /** 地圖的左邊、下面和右邊被面板蓋住多少像素。 */
-  coverMap = (left: number, bottom: number, right = 0) => { this.mapCover = { left, bottom, right } }
+  /** 地圖的左邊、下面、右邊和上面被面板或瀏海蓋住多少像素。 */
+  coverMap = (left: number, bottom: number, right = 0, top = 0) => { this.mapCover = { left, bottom, right, top } }
+  /** 地圖靠近看一個起點，null 是看整座山。 */
+  aimMap = (id: string | null) => this.resort?.aimMap(this.place?.starts.find((s) => s.id === id) ?? null)
   turnMap = (amount: number) => this.resort?.turnMap(amount)
   /** 起點在畫面上的位置，讓標籤貼在山上。 */
   projectStart = (id: string) => {

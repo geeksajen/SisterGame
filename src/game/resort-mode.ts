@@ -15,7 +15,7 @@ import type { Leap, Spot } from './ride-log'
 import type { Door } from './rooms'
 import type { Rider, Stage } from './rider'
 import type { JumpMode, Stance } from './skater'
-import { clamp } from './terrain'
+import { clamp, lerp } from './terrain'
 import { lookOf, nightOf, type ThemeId } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
@@ -69,6 +69,11 @@ const MAP_MARGIN = 44
 /** 看地圖時，至少看得到多遠（公尺） */
 const MAP_FAR = 16000
 const TURN_LIMIT = 1.15
+/** 地圖靠近一個起點時，至少退這麼遠（公尺），短的滑道旁邊才看得到山；以及每秒飛過去幾成 */
+const MAP_NEAR = 1100
+const MAP_FLY = 4.5
+/** 靠近看時上下留多少像素，剛好放得下選好的編號 */
+const SHOT_MARGIN = 28
 
 /** 換雪道時移動超過這麼遠（公尺），畫面就跳接 */
 const STRIDE = 14
@@ -126,6 +131,11 @@ export class ResortMode {
   /** 整座山的中央，地圖鏡頭對著這裡 */
   private readonly centre: THREE.Vector3
   private readonly tilt: number
+  /** 地圖正靠近看哪裡：要放進畫面的點、中央，以及從哪個方向看（從山腳往上看）；看整座山時是 null */
+  private shot: { spots: THREE.Vector3[]; centre: THREE.Vector3; facing: number } | null = null
+  /** 地圖鏡頭上一幀在哪裡；flying 時慢慢移過去，其他時候（電腦、滑到一半的大地圖）直接到位 */
+  private readonly last = { at: new THREE.Vector3(), back: 0, facing: 0 }
+  private flying = false
   private readonly at = new THREE.Vector3()
 
   /** 剛建立時只有空殼，要把 grow() 做完才有山。 */
@@ -181,6 +191,8 @@ export class ResortMode {
     this.view.focus(null)
     this.rider.hide()
     this.stage.ghost.begin(null)
+    this.shot = null
+    this.flying = false
   }
 
   /** board 是競速操控用的雪板，輕鬆操控則是 null。stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
@@ -337,7 +349,11 @@ export class ResortMode {
   /** 滑到一半打開或收起大地圖；滑道線只在地圖上顯示。 */
   unfold(open: boolean) {
     this.view.mapped = open
-    if (open) this.turn = this.turnTo = 0
+    if (open) {
+      this.turn = this.turnTo = 0
+      this.shot = null
+      this.flying = false
+    }
   }
 
   /** 坐上旁邊的纜車。 */
@@ -480,6 +496,20 @@ export class ResortMode {
     }
   }
 
+  /** 地圖飛到一個起點前面，看得到從那裡一路滑到山腳；null 是退回去看整座山。 */
+  aimMap(start: Start | null) {
+    this.turnTo = 0
+    if (!start) {
+      this.shot = null
+      return
+    }
+    const stand = (x: number, z: number) => new THREE.Vector3(x, this.resort.heightAt(x, z), z)
+    this.flying = true
+    const legs = this.resort.routesFrom(start), spots = [stand(start.x, start.z), ...legs.flatMap((l) => l.path.map(([x, z]) => stand(x, z)))]
+    const low = spots.reduce((a, b) => (b.y < a.y ? b : a))
+    this.shot = { spots, centre: new THREE.Box3().setFromPoints(spots).getCenter(new THREE.Vector3()), facing: Math.atan2(low.z - start.z, low.x - start.x) }
+  }
+
   /** 拖曳地圖時左右轉動。 */
   turnMap(amount: number) { this.turnTo = clamp(this.turnTo + amount, -TURN_LIMIT, TURN_LIMIT) }
 
@@ -505,30 +535,37 @@ export class ResortMode {
     return this.lastResult
   }
 
-  /** cover 是面板在左右和下面佔掉的像素，整座山會放進剩下的空間。 */
-  drawMap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number, dt: number, cover: { left: number; right: number; bottom: number }) {
+  /** cover 是面板和瀏海在四邊佔掉的像素，整座山會放進剩下的空間。 */
+  drawMap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, time: number, dt: number, cover: { left: number; right: number; bottom: number; top: number }) {
     this.turn += (this.turnTo - this.turn) * (1 - Math.exp(-10 * dt))
     const { camera } = this
     camera.aspect = innerWidth / Math.max(1, innerHeight)
-    this.at.copy(this.centre)
-    const outward = new THREE.Vector3(Math.cos(this.turn), this.tilt, Math.sin(this.turn)).normalize()
+    const { spots, centre, facing } = this.shot ?? { spots: this.framed, centre: this.centre, facing: 0 }
+    const { last } = this, near = this.flying ? 1 - Math.exp(-MAP_FLY * dt) : 1
+    // 轉比較近的那一邊
+    last.facing += Math.atan2(Math.sin(facing - last.facing), Math.cos(facing - last.facing)) * near
+    const angle = last.facing + this.turn
+    const outward = new THREE.Vector3(Math.cos(angle), this.tilt, Math.sin(angle)).normalize()
+    this.at.copy(centre)
     camera.position.copy(this.at).add(outward)
     camera.lookAt(this.at)
-    const back = this.fit(innerWidth - cover.left - cover.right, innerHeight - cover.bottom)
+    const far = Math.max(this.shot ? MAP_NEAR : 0, this.fit(spots, innerWidth - cover.left - cover.right, innerHeight - cover.bottom - cover.top, this.shot ? SHOT_MARGIN : MAP_MARGIN))
+    const back = last.back = lerp(last.back, far, near)
+    this.at.copy(last.at.lerp(centre, near))
     camera.position.copy(this.at).addScaledVector(outward, back)
     // 直拿手機時留給山的空間小，鏡頭會退得更遠；山後面 9 公里以外全是霧，不用畫
     camera.far = Math.max(MAP_FAR, back + 9000)
-    camera.setViewOffset(innerWidth, innerHeight, (cover.right - cover.left) / 2, cover.bottom / 2, innerWidth, innerHeight)
+    camera.setViewOffset(innerWidth, innerHeight, (cover.right - cover.left) / 2, (cover.bottom - cover.top) / 2, innerWidth, innerHeight)
     atmosphere.haze = back * 0.95
     this.paint(renderer, scene, atmosphere, camera, this.at, time)
   }
 
-  /** 鏡頭照目前的方向要退多遠，所有起點和雪道才放得進這麼大的空間。 */
-  private fit(width: number, height: number) {
+  /** 鏡頭照目前的方向要退多遠，這些點才放得進這麼大的空間；margin 是上下留的像素。 */
+  private fit(spots: THREE.Vector3[], width: number, height: number, margin: number) {
     const pixel = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, innerHeight) / 2)
-    const wide = pixel * Math.max(40, width / 2 - MAP_MARGIN), tall = pixel * Math.max(40, height / 2 - MAP_MARGIN)
+    const wide = pixel * Math.max(40, width / 2 - MAP_MARGIN), tall = pixel * Math.max(40, height / 2 - margin)
     const facing = this.camera.quaternion.clone().invert(), p = new THREE.Vector3()
-    return this.framed.reduce((back, spot) => {
+    return spots.reduce((back, spot) => {
       p.copy(spot).sub(this.at).applyQuaternion(facing)
       return Math.max(back, p.z + Math.max(Math.abs(p.x) / wide, Math.abs(p.y) / tall))
     }, 0)
