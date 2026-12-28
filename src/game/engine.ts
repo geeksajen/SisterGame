@@ -535,11 +535,8 @@ export class Engine {
     // 第一次畫會久一點，趁列表或載入畫面還在時先畫好，才不會露出前一個場景
     this.draw()
   }
-  /** 上次選的起點；沒選過就挑一條長度適中、從半山腰以上出發的。 */
-  private usual({ starts }: Resort) {
-    const longest = Math.max(...starts.map((s) => s.drop))
-    return starts.find((s) => s.id === this.state.save.start) ?? starts.filter((s) => s.drop > longest * 0.67).at(-1) ?? starts[0]
-  }
+  /** 上次選的起點；在這座雪場還沒選過，就從有初級道的地方出發。 */
+  private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? gentlest }
   chooseStart = (start: string) => this.saveWith({ start })
   /** 自由滑的操控，下次出發時生效。 */
   setHandling = (handling: Handling) => this.saveWith({ handling })

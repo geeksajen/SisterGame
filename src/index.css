@@ -74,6 +74,10 @@ kbd {
 .trouble { display: grid; justify-items: start; gap: 8px; }
 .home nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
+.home nav small { display: block; font-size: 13px; font-weight: 500; }
+/* 起點有哪些難度 */
+.grades { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: 1px; }
+.grades em { padding: 1px 8px; border-radius: 7px; background: var(--level); color: #fff; font-size: 13px; font-style: normal; font-weight: 900; }
 .home nav em { margin: 0 -8px 0 10px; padding: 3px 10px; border-radius: 99px; background: var(--gold); font-size: 14px; font-style: normal; }
 .shop { padding: 14px 16px 16px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); }
 .shop header { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
@@ -854,7 +858,8 @@ kbd {
 .touch .timer em { position: absolute; top: calc(100% + 7px); right: 0; margin: 0; padding: 1px 10px; border-radius: 9px; font-size: 13px; }
 .touch .minimap { top: var(--top); right: var(--right); bottom: auto; width: 78px; height: 78px; }
 .touch .minimap canvas { border-width: 3px; box-shadow: 0 0 0 2px var(--ink); }
-.touch .minimap span, .touch :is(.tip, .acts, .onward) kbd { display: none; }
+.touch .minimap span { bottom: -9px; padding: 1px 9px; border-radius: 8px; font-size: 13px; font-weight: 900; }
+.touch :is(.tip, .acts, .onward) kbd { display: none; }
 .touch .sign { top: var(--top); }
 .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 84px); }
 .touch .toast { font-size: 17px; }
