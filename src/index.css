@@ -233,6 +233,7 @@ kbd {
 .pair .players { flex: 1; }
 .pair .named { flex: 1.35; }
 .pair.late { flex-direction: column; }
+.chooser > .manner { margin-top: -6px; font-size: 13px; }
 .sky.named { align-items: center; }
 .sky.named::before { content: attr(data-name); margin-right: 6px; font-size: 15px; }
 /* 面板要捲動時，「出發」還是留在最下面 */
@@ -684,6 +685,43 @@ kbd {
 @media (max-width: 480px) and (orientation: portrait) {
   .chooser { bottom: calc(56px + max(8px, var(--safe-bottom))); }
 }
+/* 直拿手機選起點：只有清單會捲，摘要和「出發」一直在下面 */
+.chooser.slim { height: 62dvh; max-height: none; padding: 14px; overflow: hidden; }
+.slim > :not(.starts) { flex: none; }
+.slim h1 { font-size: 28px; }
+.slim .starts { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.slim .starts label { flex: none; min-height: 44px; column-gap: 7px; scroll-margin-block: 0; }
+.slim .starts label > small { width: 84px; }
+.slim .more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: -6px; font-size: 13px; }
+.slim .start { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }
+.slim .start .primary { flex: 1.6; }
+.slim .start button { min-height: 52px; padding-block: 6px; }
+.slim .start .secondary { padding-inline: 8px; font-size: 16px; white-space: nowrap; }
+@media (max-height: 620px) { .chooser.slim { height: 68dvh; } }
+.players.filter label { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.filter label:not(.all)::before { content: ''; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: var(--level); }
+.filter label:has(:disabled) { opacity: .45; }
+.chosen-kit { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 14px; background: #e7eefa; font-size: 15px; line-height: 1.3; text-align: left; }
+.chosen-kit small { display: block; font-size: 12px; font-weight: 500; }
+.chosen-kit b { display: inline-block; }
+.chosen-kit em { flex: none; padding: 5px 14px; border-radius: 9px; background: var(--ink); color: #fff; font-style: normal; }
+/* 從下面拉出來的「這趟設定」；上面露出山，換天色時馬上看得到 */
+.kit-veil { position: fixed; inset: 0; z-index: 3; display: flex; align-items: flex-end; background: #14284a59; }
+.kit-sheet { width: 100%; max-height: 88dvh; padding: 16px max(18px, var(--safe-right)) max(20px, var(--safe-bottom)) max(18px, var(--safe-left)); border-radius: 22px 22px 0 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; animation: slide .2s ease-out; }
+.kit-sheet header { position: sticky; top: -16px; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: -16px 0 0; padding: 16px 0 6px; background: #fff; }
+.kit-sheet h2 { font-size: 24px; }
+.kit-sheet h3 { margin: 10px 0 5px; font-size: 15px; font-weight: 900; }
+.kit-sheet p { margin-top: 6px; font-size: 14px; }
+.kit-sheet .players.sky label { min-height: 44px; }
+.manners { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; border: 0; }
+.manners legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.manners label { position: relative; padding: 9px 13px 11px; border-radius: 11px; background: #e7eefa; cursor: pointer; }
+.manners label:has(:checked) { background: var(--ink); color: #fff; }
+.manners label:has(:focus-visible) { outline: 3px solid var(--red); outline-offset: 2px; }
+.manners input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.manners b { display: block; font-size: 17px; }
+.manners small { display: block; font-size: 13px; line-height: 1.4; }
+@keyframes slide { from { transform: translateY(100%); } }
 /* 直拿：按鈕移到下面，人站在中間 */
 @media (orientation: portrait) {
   .home { gap: 12px; }
