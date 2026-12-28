@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔、留壽都）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發（起點有兩條以上的雪道時先選一條）；其他玩法是首頁上的小按鈕。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔、留壽都、Kiroro）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發（起點有兩條以上的雪道時先選一條）；其他玩法是首頁上的小按鈕。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -22,7 +22,7 @@ npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
-npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu
+npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu，Kiroro 是 kiroro
 npm run portraits           # 重拍雪場列表的縮圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一張就加 -- share
 ```
 
@@ -167,7 +167,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `trace` 是照空拍圖重描的一段路線（國土地理院 `seamlessphoto`），可以在每個點指定半寬。滑道不一定整條一樣寬：讀寬度用 `resort.widthAt(run, along)` 或 `Nearby.width`，不要直接用 `run.width`（旗門例外，它要固定的寬度）。連不上 OpenStreetMap 時用 `-- <id> --keep-map`：滑道、纜車、建築沿用現在的雪場檔，只套用 `trace`、`width`、`slopes`，重描附近以外的地形一律不變；已經重描過又沒改的滑道不會再動。
 
-`slopes` 是整片壓過的大雪坡（苗場飯店前、男子和女子大迴轉、大斜面中段、筍平）：`outline` 是照空拍圖描的邊界，`trees` 是中間留著的樹叢。它只決定哪裡是壓過的雪、哪裡不長樹，地形不另外整平；路線、人潮、旗門和放開方向鍵時跟著誰，還是看滑道。`Resort.clearance` 把大雪坡算進去，`offRun` 只看滑道（纜車柱子、站房、名牌和動物用它，才會留在雪坡上）。`FreeRide.run` 在大雪坡上可能是 `null`。`links` 也可以寫 `trace`，描出整條聯絡道。`slope.test.ts` 會檢查。
+`slopes` 是整片壓過的大雪坡（苗場飯店前、男子和女子大迴轉、大斜面中段、筍平）：`outline` 是照空拍圖描的邊界，`trees` 是中間留著的樹叢。它只決定哪裡是壓過的雪、哪裡不長樹，地形不另外整平；路線、人潮、旗門和放開方向鍵時跟著誰，還是看滑道。`Resort.clearance` 把大雪坡算進去，`offRun` 只看滑道（纜車柱子、站房、名牌和動物用它，才會留在雪坡上）。`FreeRide.run` 在大雪坡上可能是 `null`。`links` 也可以寫 `trace`，描出整條聯絡道；加上 `ja` 就算官網有的雪道，會計入雪道數（Kiroro 的中央 C）。`slope.test.ts` 會檢查。
 
 `groves` 是樹林區（貓魔的霧冰樹林 A）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著中線滑（`GROVE_LANE` 不長樹）。`find` 是裡面的小發現。`grove.test.ts` 會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。
 
@@ -179,7 +179,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。設定檔的 `share` 是到站後從旁邊那條纜車的起點出發，`apart` 是離旁邊的起點很近還是自己一個。
 
-轉乘（設定檔的 `transfers`，留壽都的東山 1 號纜車）是兩頭都在山腳的纜車，到站沒有雪道可滑，所以接著坐另一條：第一條的 `Dock.then` 指向第二條，`start` 是最後到的地方。`Ascent.dock` 在換車時會變，要看還有多遠用 `Ascent.left`。超過 `VAST` 塊的大雪場，`MountainView` 遠處的樹只畫一半。
+轉乘（設定檔的 `transfers`，留壽都的東山 1 號纜車、Kiroro 的 Gateway 纜車）是兩頭都在山腳的纜車，到站沒有雪道可滑，所以接著坐另一條：第一條的 `Dock.then` 指向第二條，`start` 是最後到的地方。`Ascent.dock` 在換車時會變，要看還有多遠用 `Ascent.left`。超過 `VAST` 塊的大雪場，`MountainView` 遠處的樹只畫一半。
 
 地圖資料來源的標示（`About.tsx` 的 `Credits`、`About` 與 README）是授權要求，不能拿掉；首頁、選起點和選雪板的畫面都要顯示。
 
