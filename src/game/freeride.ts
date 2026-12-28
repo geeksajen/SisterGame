@@ -396,12 +396,12 @@ export class FreeRide extends Skater {
     return { heading: fall.heading, pull: clamp(fall.grade * 5, 0, 1.1) }
   }
 
-  /** 在饅頭道旁邊那條平的上，就順著它滑，不會被帶進雪包。 */
+  /** 在饅頭道旁邊那條平的上，就順著它滑，不會被帶進雪包；衝過頭了也是回到平的那條。 */
   private strip() {
     const spot = this.resort.mogulsAt(this.x, this.z, 20)
     if (!spot) return null
     const { field, s, u } = spot, edge = field.flat > 0 ? field.right : field.left, out = (u - edge) * field.flat
-    if (out < 0 || out > 9 || s > field.length) return null
+    if (out < 0 || s > field.length) return null
     return { heading: field.heading + Math.atan2(edge + field.flat * 2.8 - u, 14), pull: 1.9 }
   }
 
