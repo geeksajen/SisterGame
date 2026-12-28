@@ -862,10 +862,10 @@ kbd {
   .touch .ride .boost, .touch .ride .boost.beside { right: 12px; left: 12px; width: auto; translate: none; }
 }
 /* ---- 單手滑 ---- */
-/* 直拿時沒有按鈕，圓圈平常在下面正中間；按住時跟著手指。最下面和最左邊不收，留給手機自己的手勢 */
+/* 直拿時沒有按鈕，最下面一條細線是加速能量。圓圈只在教學時出現：平常在細線上面，按住時跟著手指。最下面和最左邊不收，留給手機自己的手勢 */
 .thumb { --ring: calc(120 * var(--p)); }
 .pads.field { inset: 0 0 max(20px, var(--safe-bottom)) 16px; }
-.halo { position: fixed; bottom: var(--bottom); left: 50%; width: var(--ring); height: var(--ring); translate: -50% 0; border-radius: 50%; background: #ffffffa8; box-shadow: var(--edge); pointer-events: none; }
+.halo { position: fixed; bottom: calc(var(--bottom) + 16px); left: 50%; width: var(--ring); height: var(--ring); translate: -50% 0; border-radius: 50%; background: #ffffffa8; box-shadow: var(--edge); pointer-events: none; }
 .halo[data-live] { bottom: auto; translate: -50% -50%; background: #ffffff6b; box-shadow: 0 0 0 3px #fff; }
 .halo > span { position: absolute; display: grid; place-content: center; justify-items: center; line-height: 1; font-weight: 900; }
 .halo b { font-size: calc(20 * var(--p)); }
@@ -883,12 +883,15 @@ kbd {
 .halo[data-live] .knob > * { visibility: hidden; }
 .halo .teach { background: var(--gold); color: var(--ink); }
 .halo .teach:not(.knob) { animation: throb .5s infinite alternate; }
-.halo i { position: absolute; bottom: calc(100% + 6px); left: 14%; right: 14%; height: 7px; border-radius: 9px; background: #14284a59; overflow: hidden; }
-.halo i::after { content: ''; display: block; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(var(--fill)); transition: transform .1s linear; }
-/* 要點的按鈕放在最下面，拇指按得到；這時圓圈先收起來 */
-.thumb .tip, .thumb .ride:has(.grip) .tip { right: 24px; bottom: var(--bottom); left: 24px; }
-.pads:has(~ .hud .tip) .halo:not([data-live]) { visibility: hidden; }
-.thumb .dash, .thumb .race > .grip { right: 12px; bottom: calc(var(--bottom) + var(--ring) + 10px); left: 12px; max-width: 320px; margin: 0 auto; }
+.fuel { position: fixed; bottom: var(--bottom); left: 50%; width: calc(120 * var(--p)); height: 6px; translate: -50% 0; border-radius: 9px; background: #14284a59; overflow: hidden; pointer-events: none; }
+.fuel::after { content: ''; display: block; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(var(--fill)); transition: transform .1s linear; }
+.nudge { position: fixed; right: 24px; bottom: calc(var(--bottom) + 22px); left: 24px; width: fit-content; margin: 0 auto; padding: 10px 20px; border-radius: 16px; background: #fffffff0; box-shadow: var(--edge); font-size: 18px; font-weight: 900; text-align: center; pointer-events: none; animation: rise .3s; }
+.nudge small { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; }
+/* 要點的按鈕放在最下面，拇指按得到；這時圓圈、能量和提醒先收起來 */
+.thumb .tip { right: 24px; bottom: var(--bottom); left: 24px; }
+.thumb .ride:has(.grip) .tip { right: 24px; bottom: calc(var(--bottom) + var(--above)); left: 24px; }
+.pads:has(~ .hud .tip) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.thumb .dash, .thumb .race > .grip { right: 12px; bottom: var(--bottom); left: 12px; max-width: 320px; margin: 0 auto; }
 
 /* 比較窄的手機，時速和時間才不會疊在一起 */
 @media (max-width: 389px) {
