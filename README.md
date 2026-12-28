@@ -377,6 +377,8 @@ npm run dev
 
 **GitHub Pages**：網址固定，貼到聊天軟體有預覽圖，更新也最方便。免費帳號只有公開的倉庫能用，也就是程式碼會一起公開。
 
+貼到聊天軟體時看到的標題和說明寫在 `index.html` 的 `og:title`、`og:description`，圖是 `npm run portraits -- share` 拍的 `public/share.jpg`。LINE 會記住貼過的網址；改了以後還是舊的，就到 [Page Poker](https://poker.line.naver.jp/) 貼上網址清掉，再重新貼一次。
+
 1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
 3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
