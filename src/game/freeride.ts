@@ -388,6 +388,8 @@ export class FreeRide extends Skater {
       const p = this.resort.pointOn(this.grove.grove, this.grove.along + 6 + this.speed * 0.4)
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 2.6 }
     }
+    const lead = this.resort.leadIn(this.x, this.z)
+    if (lead) return { heading: Math.atan2(lead.x - this.x, -(lead.z - this.z)), pull: 1.9 }
     const line = this.resort.toFinish(this.x, this.z)
     if (line.gap < 130) return { heading: Math.atan2(line.x - this.x, -(line.z - this.z)), pull: 1.2 }
     const fall = this.resort.fallLine(this.x, this.z, 9)

@@ -25,7 +25,8 @@ interface RunData {
 interface GroveData extends RunData { find: { name: string; x: number; z: number } }
 /** 整片壓過的大雪坡：path 是邊界，trees 是中間留著的樹叢，都頭尾相接 */
 /** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
-interface SlopeData { path: Point[]; trees?: Point[][]; lone?: Point[] }
+/** flow 是太平的雪坡才有的幾條線：光看地形會停在中間，所以放開方向鍵時順著最近的一條滑 */
+interface SlopeData { path: Point[]; trees?: Point[][]; lone?: Point[]; flow?: Point[][] }
 interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
 export interface ResortData extends Grid {
   id: string
@@ -62,7 +63,9 @@ export interface Run extends RunData {
 }
 /** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
 export interface Grove extends Run { find: GroveData['find'] }
-export interface Slope extends Required<SlopeData> { edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
+/** 順著雪坡上的線滑時，至少看前面幾公尺 */
+const LEAD = 30
+export interface Slope extends Required<Omit<SlopeData, 'flow'>> { flow: Run[]; edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
 export interface Start {
   id: string
   name: string
@@ -341,9 +344,9 @@ export class Resort {
       return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
     }
     this.runs = data.runs.map(measured)
-    this.slopes = (data.slopes ?? []).map(({ path, trees = [], lone = [] }) => {
+    this.slopes = (data.slopes ?? []).map(({ path, trees = [], lone = [], flow = [] }) => {
       const xs = path.map((p) => p[0]), zs = path.map((p) => p[1])
-      return { path, trees, lone, edges: edgesOf([path, ...trees]), clumps: edgesOf(trees), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+      return { path, trees, lone, flow: flow.map((path) => measured({ name: '', ja: '', level: 'easy', width: 0, path }, -1)), edges: edgesOf([path, ...trees]), clumps: edgesOf(trees), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
     })
     for (const { lone } of this.slopes) for (const [x, z] of lone) {
       const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
@@ -661,6 +664,18 @@ export class Resort {
 
   /** 離整理過的雪面（滑道和大雪坡）邊緣多遠；0 以下代表就在上面，附近沒有時是 Infinity。 */
   clearance(x: number, z: number) { return Math.min(this.offRun(x, z), this.offSlope(x, z)) }
+
+  /** 在很平的大雪坡上，附近沒有滑道可以跟時，該往哪裡滑；不在這種雪坡上、或已經滑到線的盡頭就是 null。 */
+  leadIn(x: number, z: number) {
+    const slope = this.slopes.find((s) => s.flow.length > 0 && x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && toEdge(x, z, s.edges) < 0)
+    if (!slope) return null
+    let line = slope.flow[0], gap = Infinity, along = 0
+    for (const f of slope.flow) for (let i = 1; i < f.path.length; i++) {
+      const at = toSegment(x, z, f.path[i - 1], f.path[i])
+      if (at.gap < gap) [line, gap, along] = [f, at.gap, lerp(f.reach[i - 1], f.reach[i], at.t)]
+    }
+    return along > line.length - 5 ? null : this.pointOn(line, Math.min(line.length, along + Math.max(LEAD, gap)))
+  }
 
   /** 離大雪坡的邊緣多遠，負值在裡面；中間的樹叢不算在裡面。 */
   private offSlope(x: number, z: number) {
