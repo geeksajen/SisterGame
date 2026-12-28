@@ -145,11 +145,11 @@ function join(parts) {
 /** 設定檔描了整條路線的聯絡道。 */
 const drawnLink = (link) => {
   const path = resample(smooth(link.trace.map(([lat, lon]) => toLocal({ lat, lon })), link.smooth ?? 15), 10)
-  return { name: link.name, ja: '', tag: '', level: link.level, width: 10, widths: widthsOf(path, link.trace, 10), path }
+  return { name: link.name, ja: link.ja ?? '', tag: '', level: link.level, width: 10, widths: widthsOf(path, link.trace, 10), path }
 }
 const pistes = osm.filter((w) => w.tags['piste:type'] && w.geometry.length > 1)
 const drawn = keepMap ? before.runs.map((r) => {
-  const link = !r.ja && config.links?.find((l) => l.trace && l.name === r.name)
+  const link = config.links?.find((l) => l.trace && l.name === r.name && (l.ja ?? '') === r.ja)
   if (link) return drawnLink(link)
   const own = config.runs[r.ja] ?? {}, width = own.width ?? r.width
   const path = retraced(r.path, own)

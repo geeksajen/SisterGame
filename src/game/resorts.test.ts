@@ -139,8 +139,8 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
       }
       expect(seconds, name).toBeGreaterThan(10)
       expect(seconds, name).toBeLessThan(35)
-      // 下山方向的一路往下，其他都往上
-      expect((ride.car.y - from) * (dock.lift.reverse && !dock.then ? -1 : 1), name).toBeGreaterThan(50)
+      // 下山方向的一路往下，其他都往上；最短的是初學區的家庭纜椅，只升高 18 公尺
+      expect((ride.car.y - from) * (dock.lift.reverse && !dock.then ? -1 : 1), name).toBeGreaterThan(15)
       expect(ride.progress).toBeCloseTo(1, 1)
       const top = ride.dock.lift.supports.at(-1)!
       expect(Math.hypot(ride.car.x - top.x, ride.car.z - top.z), name).toBeLessThan(dock.door ? 45 : 9)

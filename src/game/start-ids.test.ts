@@ -27,6 +27,10 @@ const KNOWN: Record<ResortId, string[]> = {
     'rusutsu-イーストクワッド', 'rusutsu-ウエスト第2クワッド', 'rusutsu-アクロス第2ペアリフト', 'rusutsu-アクロス第1ペアリフト',
     'rusutsu-ウエスト第1クワッド', 'rusutsu-イースト第1ペアリフト',
   ],
+  kiroro: [
+    'kiroro-キロロゴンドラ', 'kiroro-朝里第2エクスプレス', 'kiroro-長峰第2エクスプレス', 'kiroro-余市第1エクスプレス',
+    'kiroro-余市第2リフト', 'kiroro-センターエクスプレス', 'kiroro-長峰第1エクスプレス', 'kiroro-ファミリーリフト',
+  ],
 }
 
 it.each(RESORTS)('$name的起點 id 和玩家存檔裡的一樣，新的也登記了', ({ id }) => {
