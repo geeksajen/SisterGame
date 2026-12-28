@@ -31,7 +31,8 @@ export function PausePanel({ engine, save, aside, beginner, rival }: { engine: E
           {again && <button className={rival ? 'wide' : ''} onClick={engine.restart}>{rival ? '重新出發' : '從起點重滑'}</button>}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
           {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
-          <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
+          {/* 不要 autoFocus：選單還在畫面外時，瀏覽器會為了露出這個按鈕先捲上去，選單就會飛過頭 */}
+          <button className="primary" onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
         </div>
       </div>
     </div>
