@@ -16,7 +16,7 @@ export function dateOf(day: Day) {
 }
 
 /** 場地或算法改了就加一；挑戰碼裡有寫，日期一樣但賽道已經不同時才看得出來。 */
-export const EDITION = 3
+export const EDITION = 4
 
 /** 三種項目輪流，每塊雪板都有擅長的日子。 */
 const ORDER: Discipline[] = ['gs', 'sl', 'sg']
@@ -26,7 +26,7 @@ const RULES: Record<Discipline, { gap: [number, number]; offset: [number, number
   gs: { gap: [33, 39], offset: [4.7, 5.4], span: 660 },
   sg: { gap: [62, 72], offset: [5.2, 5.9], span: 1000 },
 }
-/** 插得下旗門的滑道，以及從頂端往下幾公尺開始。照順序輪流，兩座雪場一天換一次；每一條都讓假人滑過。 */
+/** 插得下旗門的滑道，以及從頂端往下幾公尺開始。照順序輪流，兩座雪場一天換一次；每一條都讓假人滑過。同一條滑道的上段和下段算兩個場地。 */
 export const VENUES: Record<Discipline, [resort: ResortId, run: string, from: number][]> = {
   gs: [
     ['naeba', '第 8 快速纜椅北側', 0], ['nekoma', '達托', 800], ['naeba', '第 2 雪道', 40], ['nekoma', '霧冰 2', 0],
@@ -41,7 +41,7 @@ export const VENUES: Record<Discipline, [resort: ResortId, run: string, from: nu
   ],
   sg: [
     ['naeba', '大斜面・一般滑道', 920], ['nekoma', '祖奈 1', 360], ['naeba', '男子大迴轉', 0], ['nekoma', '達托', 560],
-    ['naeba', '挑戰滑道', 240], ['nekoma', '黑谷 1', 0], ['naeba', '第 8 快速纜椅北側', 0], ['nekoma', '深雪貓 1', 0],
+    ['naeba', '大斜面・一般滑道', 200], ['nekoma', '黑谷 1', 0], ['naeba', '第 8 快速纜椅北側', 0], ['nekoma', '深雪貓 1', 0],
   ],
 }
 

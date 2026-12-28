@@ -10,6 +10,7 @@ const naeba = loadResort('naeba')
 const runNamed = (name: string) => naeba.runs.find((r) => r.name === name)!
 const zigzag = runNamed('之字滑道'), slope = runNamed('大斜面・一般滑道')
 const playful = runNamed('雀躍滑道')
+const skyline = runNamed('筍山天際線'), woods = runNamed('挑戰滑道')
 const start = { ...naeba.starts.find((s) => s.name === '王子第 2 纜車')!, run: zigzag, along: 0 }
 const idle = { steer: 0, up: false, down: false, jump: false }
 const DT = 1 / 60
@@ -57,6 +58,21 @@ describe('照空拍圖重描的滑道', () => {
     expect(climbOf(playful)).toBeLessThan(0.5)
   })
 
+  it('筍山天際線是一條窄路，有四個急彎，一路都是下坡', () => {
+    expect(skyline.width * 2).toBeLessThanOrEqual(12)
+    expect(bendsOf(skyline)).toBeGreaterThanOrEqual(3)
+    expect(climbOf(skyline)).toBeLessThan(0.5)
+  })
+
+  it('挑戰滑道在林間只有一條路寬，出了樹林是寬的草坡，中間不用爬坡', () => {
+    expect(naeba.widthAt(woods, 500) * 2).toBeLessThan(18)
+    // 樹林裡兩旁都是樹，草坡上旁邊還是壓過的雪
+    const beside = (s: number, d: number) => { const p = naeba.pointOn(woods, s); return naeba.clearance(p.x + Math.cos(p.heading) * d, p.z + Math.sin(p.heading) * d) }
+    expect(Math.min(beside(500, -14), beside(500, 14))).toBeGreaterThan(2)
+    for (const [x, z] of [[395, -625], [500, -545], [575, -545]]) expect(naeba.clearance(x, z)).toBeLessThan(-3)
+    expect(climbOf(woods)).toBeLessThan(0.5)
+  })
+
   it('窄的急彎上沒有其他人，寬的下段才有', () => {
     const narrow = Math.max(...playful.widths!.map((w, i) => (w < 7 ? playful.reach[i] : 0)))
     for (const seed of [1, 2, 3]) {
@@ -68,7 +84,7 @@ describe('照空拍圖重描的滑道', () => {
     }
   })
 
-  it.each([zigzag, playful].flatMap((run) => ['輕鬆操控', ...BOARDS.map((b) => b.id)].map((rig) => ({ name: run.name, run, rig }))))('$name，$rig：放開方向鍵也會順著急彎滑完，不會衝出去', ({ run, rig }) => {
+  it.each([zigzag, playful, skyline, woods].flatMap((run) => ['輕鬆操控', ...BOARDS.map((b) => b.id)].map((rig) => ({ name: run.name, run, rig }))))('$name，$rig：放開方向鍵也會順著急彎滑完，不會衝出去', ({ run, rig }) => {
     const from = { ...start, run }
     const board = BOARDS.find((b) => b.id === rig)
     const f = board ? new CarveRide(naeba, from, board.id, 'instant') : new FreeRide(naeba, from, 'instant')
@@ -81,9 +97,9 @@ describe('照空拍圖重描的滑道', () => {
       const here = naeba.near(f.x, f.z).find((n) => n.run === run)
       if (here) furthest = Math.max(furthest, here.along)
     }
-    // 之字滑道接回大斜面，雀躍滑道直接到山腳
+    // 之字滑道接回大斜面，雀躍滑道直接到山腳，另外兩條接到別的滑道
     if (run === zigzag) expect(f.run).toBe(slope)
-    else expect(f.finishTime).not.toBeNull()
+    else if (run === playful) expect(f.finishTime).not.toBeNull()
     expect(furthest).toBeGreaterThan(run.length - 70)
   })
 })
