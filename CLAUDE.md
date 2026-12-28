@@ -159,7 +159,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `src/game/resorts/*.json` 是產生出來的單行大檔（400–700 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。纜車的 `key` 決定起點 id，玩家的紀錄、影子和挑戰碼都靠它，定了就不能改；重新產生時少了原本的起點，工具會停下來，不會寫檔。改 `tools/build-resort.mjs` 之後兩座都要重新產生，並確認不想動的那座沒有改變。下載的原始圖資壓縮後存在 `tools/resorts/source/<id>/`，要一起 commit，重新產生時才不會抓到改過的地圖；真的要更新圖資才加 `-- <id> --refresh`，並改設定檔的 `osmDate`（OpenStreetMap 的時間點）。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
 
-`trace` 是照空拍圖重描的一段路線（國土地理院 `seamlessphoto`），可以在每個點指定半寬。滑道不一定整條一樣寬：讀寬度用 `resort.widthAt(run, along)` 或 `Nearby.width`，不要直接用 `run.width`（旗門例外，它要固定的寬度）。連不上 OpenStreetMap 時用 `-- <id> --keep-map`：滑道、纜車、建築沿用現在的雪場檔，只套用 `trace`、`width`，重描附近以外的地形一律不變。
+`trace` 是照空拍圖重描的一段路線（國土地理院 `seamlessphoto`），可以在每個點指定半寬。滑道不一定整條一樣寬：讀寬度用 `resort.widthAt(run, along)` 或 `Nearby.width`，不要直接用 `run.width`（旗門例外，它要固定的寬度）。連不上 OpenStreetMap 時用 `-- <id> --keep-map`：滑道、纜車、建築沿用現在的雪場檔，只套用 `trace`、`width`，重描附近以外的地形一律不變；已經重描過又沒改的滑道不會再動。
 
 雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然兩座都會被包進去。
 
@@ -178,7 +178,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 動物永遠撞不到，也不影響滑行成績。
 - 從每個起點放開方向鍵，都會順著滑道到山腳。
 - 人和動物不會在玩家眼前憑空出現。
-- 之字滑道（`zigzag.test.ts`）又窄又彎；兩種操控、每塊雪板放開方向鍵都滑得完，不會衝出去。`FreeRide.hairpin` 只對窄路有作用，寬的滑道手感不變。半寬不到 7 公尺的滑道不放人。
+- 之字滑道和雀躍滑道的上段（`zigzag.test.ts`）又窄又彎；兩種操控、每塊雪板放開方向鍵都滑得完，不會衝出去。`FreeRide.hairpin` 只對窄路有作用，寬的滑道手感不變。半寬不到 7 公尺的路段不放人（`Crowd.topOf`）。
 
 雪場的競速操控（`carve-ride`、`carve-hands`、`board-hands`、`carve-dodge`）守住這些：
 
