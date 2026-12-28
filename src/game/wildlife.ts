@@ -359,7 +359,7 @@ export class Wildlife {
           gap = Math.min(gap, Math.hypot(a.x + sin * run - o.x - Math.sin(o.heading) * o.speed * t, a.z + cos * run - o.z + Math.cos(o.heading) * o.speed * t) + 1.5)
         }
       }
-      const off = this.resort.clearance(a.x + sin * free, a.z + cos * free)
+      const off = this.resort.offRun(a.x + sin * free, a.z + cos * free)
       const score = Math.min(gap, 10) * 4 + Math.min(free, 14) * 0.9 + clamp(off, -6, 4) * 0.9
         - Math.abs(wrap(way - a.heading)) * 0.8 - (herd.flight === null ? 0 : Math.abs(wrap(way - herd.flight)) * 1.6)
       if (score <= bestScore) continue
@@ -390,7 +390,7 @@ export class Wildlife {
     const leader = a.herd.animals[0], centre = place ? leader : a
     const turn = this.rnd() * Math.PI * 2, r = kind === 'fox' ? this.between(4, 9) : this.between(1.2, 3)
     const x = centre.x + Math.sin(turn) * r, z = centre.z - Math.cos(turn) * r, far = Math.hypot(x - a.x, z - a.z)
-    const [low, high] = HABITS[kind].out, off = this.resort.clearance(x, z)
+    const [low, high] = HABITS[kind].out, off = this.resort.offRun(x, z)
     if (off < low - 1 || off > high + 6 || far < 0.6 || !this.open(x, z, 1)) return
     if (a.herd.animals.some((o) => o !== a && Math.hypot(o.x - x, o.z - z) < 1.2)) return
     if (this.room(a, headingTo(x - a.x, z - a.z), far, this.around(a.x, a.z, far + 2)) < far - 0.2) return

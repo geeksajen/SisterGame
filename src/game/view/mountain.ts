@@ -405,7 +405,7 @@ export class MountainView {
       return [1, -1].map((side) => {
         const d = side * (resort.widthAt(run, s) + 1.6)
         const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
-        return { x, z, heading: p.heading, room: resort.clearance(x, z) }
+        return { x, z, heading: p.heading, room: resort.offRun(x, z) }
       }).sort((a, b) => b.room - a.room)[0]
     }
     // 通往車站的聯絡道沒有現場名稱，牌子盡量靠近岔路口，遠遠就看得到

@@ -152,7 +152,7 @@ describe('前方路況與紀錄', () => {
     expect(junctions.map((j) => j.side)).toEqual([-1, -1, -1, 0])
     expect(junctions[0].far).toBeGreaterThan(260)
     expect(junctions[0].far).toBeLessThan(290)
-    const link = naeba.outlook(runNamed('筍平聯絡道'), 300, 200).junctions.find((j) => j.run?.name === '往筍山雙人纜椅')
+    const link = naeba.outlook(runNamed('筍平聯絡道'), 300, 300).junctions.find((j) => j.run?.name === '往筍山雙人纜椅')
     expect(link?.side).toBe(-1)
   })
 
