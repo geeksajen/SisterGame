@@ -122,6 +122,8 @@ const LEVEL_RANK: Record<Level, number> = { easy: 0, intermediate: 1, advanced: 
 /** 滑完一趟，最遠推薦幾公尺外的纜車，以及最多差多高；再遠就不像同一個山腳 */
 const STROLL = 900
 const STROLL_RISE = 60
+/** 預設的起點，落差至少要有整座雪場最大落差的這個比例 */
+const WORTHWHILE = 0.3
 /** 飯店的大門。x、z 是門前停下來的地方，door 是門在牆上的位置，heading 朝外。 */
 export interface Hotel { name: string; x: number; z: number; heading: number; door: { x: number; z: number } }
 export interface Building { height: number; path: Point[]; minX: number; maxX: number; minZ: number; maxZ: number }
@@ -761,6 +763,14 @@ export class Resort {
     const middle = Math.atan2(ways.reduce((sum, w) => sum + Math.sin(w.heading), 0), ways.reduce((sum, w) => sum + Math.cos(w.heading), 0))
     const aside = (w: Way) => Math.atan2(Math.sin(w.heading - middle), Math.cos(w.heading - middle))
     return ways.sort((a, b) => aside(a) - aside(b))
+  }
+
+  /** 還沒選過起點的人從這裡出發：只有初級道的起點裡落差最大的；都太短的話，就找有初級道可以選的。 */
+  get gentlest(): Start {
+    const most = (list: Start[]) => list.reduce((a, b) => (b.drop > a.drop ? b : a))
+    const enough = most(this.starts).drop * WORTHWHILE, easy = (r: Run) => r.level === 'easy'
+    const calm = this.starts.filter((s) => s.choices.every(easy) && s.drop > enough), some = this.starts.filter((s) => s.choices.some(easy))
+    return most(calm.length ? calm : some.length ? some : this.starts)
   }
 
   /** 從起點選每一條雪道，一路放著滑到山腳會經過哪些滑道；相接的地方只畫一次。 */

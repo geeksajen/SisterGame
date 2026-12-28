@@ -131,7 +131,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
       onMouseDown={(e) => e.preventDefault()} {...tapped(engine.toggleAtlas)}
     >
       <canvas ref={canvas} />
-      <span><kbd>M</kbd> 大地圖</span>
+      <span>{engine.touch ? '地圖' : <><kbd>M</kbd> 大地圖</>}</span>
     </button>
   )
 }
