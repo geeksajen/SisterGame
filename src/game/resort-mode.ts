@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Alight } from './alight'
 import { Ascent } from './ascent'
 import type { BoardId } from './carve'
 import { CarveRide } from './carve-ride'
@@ -71,6 +72,14 @@ const TURN_LIMIT = 1.15
 
 /** 換雪道時移動超過這麼遠（公尺），畫面就跳接 */
 const STRIDE = 14
+/** 下車的時機抓得準，出發時多給的速度（公尺／秒） */
+const SPRING = 3
+/** 下車後這麼短的時間內按的，不算是要跳過（秒） */
+const LATE = 0.4
+/** 搭車離山上還有這麼遠時，先請站在雪道入口的人讓開；等看得到才讓，人會憑空不見 */
+const AFAR = 95
+/** 上次選的雪道比最近的遠這麼多，下車就先滑到最近的 */
+const DETOUR = 14
 
 /** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
 export class ResortMode {
@@ -79,6 +88,8 @@ export class ResortMode {
   sky: ThemeId = 'ice'
   /** 正在坐的纜車；在滑雪時為 null */
   ascent: Ascent | null = null
+  /** 剛下車，正滑去雪道的入口；其他時候為 null */
+  alight: Alight | null = null
   /** 正在飯店裡走路；在外面時為 null */
   lobby: Lobby | null = null
   /** 雪場裡的其他人；清場時為 null。搭車上山後還是同一群人 */
@@ -91,6 +102,11 @@ export class ResortMode {
   private cut = 0
   /** 站在起點選雪道：現在面向哪一條，以及左右和上是不是還按著 */
   private fork: { ways: Way[]; at: number; steer: number; up: boolean } | null = null
+  /** 剛下車時，入口已經先讓開了 */
+  private get berth() { return this.landed ? 14 : 45 }
+  /** 搭著哪一班車上來的，以及出發時要多給多少速度 */
+  private landed: Ascent | null = null
+  private spring = 0
   /** 每個起點上次選了哪一條，再來時先面向它 */
   private readonly favourites = new Map<Start, Run>()
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
@@ -171,15 +187,16 @@ export class ResortMode {
   begin(start: Start, board: BoardId | null, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
-    this.ascent = this.lobby = this.lesson = this.lastResult = this.fork = null
+    this.ascent = this.alight = this.lobby = this.lesson = this.lastResult = this.fork = null
+    this.spring = 0
     const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
     sim.stance = stance
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
-    this.crowd?.clear(sim.x, sim.z)
+    this.crowd?.clear(sim.x, sim.z, this.berth)
     sim.crowd = this.crowd
     if (fresh || !this.wildlife) this.wildlife = new Wildlife(this.resort, (Math.random() * 2 ** 31) | 0)
-    this.wildlife.clear(sim.x, sim.z)
+    if (!this.landed) this.wildlife.clear(sim.x, sim.z)
     sim.wildlife = this.wildlife
     this.rider.reset(sim, rival)
     this.stage.ghost.begin(ghost)
@@ -197,16 +214,71 @@ export class ResortMode {
     this.rider.setOff()
     if (!this.lesson) this.offer()
   }
-  /** 站在起點讓玩家選雪道；只有一條可以滑就直接出發。 */
-  offer() {
-    const { rider, resort, crowd, wildlife } = this, { start } = rider.sim
-    const ways = resort.waysFrom(start), last = this.favourites.get(start) ?? start.run
-    if (ways.length < 2) return
-    for (const { run, along } of ways) {
-      const { x, z } = resort.pointOn(run, along)
-      crowd?.clear(x, z)
-      wildlife?.clear(x, z)
+  /** 從車上下來，滑到雪道的入口；沒有剛下車就直接讓玩家選雪道。要先 begin。 */
+  dismount() {
+    const { landed, rider, resort } = this, { start } = rider.sim
+    this.landed = null
+    if (!landed) {
+      this.offer()
+      return
     }
+    const ways = resort.waysFrom(start), several = ways.length > 1, last = this.favourites.get(start) ?? start.run
+    // 上次選的不順路，就先滑到最近的那條
+    const near = (several ? ways : [{ run: start.run, along: start.along, heading: 0 }]).map((way) => ({ way, far: resort.leadOut(landed.dock, way).length })).sort((a, b) => a.far - b.far)
+    const { way } = near.find(({ way: { run }, far }) => run === last && far < near[0].far + DETOUR) ?? near[0]
+    this.alight = new Alight(resort, landed.dock, way, !!landed.timed, !several)
+    this.spring = landed.timed ? SPRING : 0
+    this.cut--
+    this.jumped = false
+    if (landed.dock.door) this.jump()
+    rider.dismount(this.alight)
+  }
+  /** 下車的路上：其他人和動物照常活動，按一下就不等了。 */
+  private descend(alight: Alight, dt: number, time: number) {
+    const { rider } = this
+    // 剛站起來那一下，可能只是按得慢了一點
+    if (rider.jumpTapped && alight.time > LATE) alight.skip()
+    rider.jumpTapped = false
+    alight.update(dt)
+    if (!alight.done) {
+      rider.follow(alight)
+      this.idle(dt, time)
+      return
+    }
+    this.alight = null
+    const { sim } = rider, { x, z } = sim, { way } = alight
+    rider.follow(null)
+    sim.standAt(way)
+    if (!alight.arrived || Math.hypot(sim.x - x, sim.z - z) > 2) {
+      rider.settle()
+      this.jump()
+    }
+    this.offer(way.run)
+    if (!this.fork) this.go()
+    rider.toastsChanged = true
+    rider.animate(dt, time, lookOf(this.sky))
+  }
+  /** 滑出去；下車的時機抓得準就快一點。 */
+  private go() {
+    const { sim } = this.rider
+    sim.leave()
+    sim.speed += this.spring
+    this.spring = 0
+  }
+  /** 讓開一個起點的每個入口，出發時前面才沒有人。 */
+  private makeRoom(start: Start) {
+    for (const { run, along } of this.resort.waysFrom(start)) {
+      const { x, z } = this.resort.pointOn(run, along)
+      this.crowd?.clear(x, z)
+      this.wildlife?.clear(x, z)
+    }
+  }
+  /** 站在起點讓玩家選雪道；只有一條可以滑就直接出發。reached 是剛下車滑到的那條。 */
+  offer(reached?: Run) {
+    const { rider, resort } = this, { start } = rider.sim
+    const ways = resort.waysFrom(start), last = reached ?? this.favourites.get(start) ?? start.run
+    if (ways.length < 2) return
+    if (!reached) this.makeRoom(start)
     // 搭車時還按著的不算，要重新按
     const { steer, up } = rider.readInput()
     this.fork = { ways, at: 0, steer, up }
@@ -230,7 +302,7 @@ export class ResortMode {
     if (at !== this.fork.at) this.face(at)
     this.favourites.set(this.rider.sim.start, this.fork.ways[at].run)
     this.fork = null
-    this.rider.sim.leave()
+    this.go()
     this.rider.toastsChanged = true
     return true
   }
@@ -257,7 +329,7 @@ export class ResortMode {
   lend() {
     this.view.visible = true
     this.view.mapped = false
-    this.ascent = this.lobby = this.crowd = this.wildlife = null
+    this.ascent = this.alight = this.lobby = this.crowd = this.wildlife = null
     this.rider.hide()
     this.jumped = true
   }
@@ -271,7 +343,7 @@ export class ResortMode {
   /** 坐上旁邊的纜車。 */
   board() {
     const { dock } = this.rider.sim
-    if (this.ascent || this.lobby || !dock) return false
+    if (this.ascent || this.alight || this.lobby || !dock) return false
     this.ascent = new Ascent(dock)
     this.rider.board()
     this.stage.ghost.begin(null)
@@ -282,7 +354,7 @@ export class ResortMode {
   /** 走進旁邊的飯店；已經在飯店裡就用旁邊的東西：過門、坐下、躺下、睡覺、泡溫泉。沒有事可做時回傳 false。 */
   visit() {
     const { rider, lobby, stage: { audio } } = this
-    if (this.ascent) return false
+    if (this.ascent || this.alight) return false
     if (!lobby) {
       if (!rider.sim.atHotel) return false
       this.lobby = new Lobby()
@@ -332,6 +404,10 @@ export class ResortMode {
       this.stroll(this.lobby, dt, time)
       return null
     }
+    if (this.alight) {
+      this.descend(this.alight, dt, time)
+      return null
+    }
     if (this.fork) {
       this.ponder(dt, time)
       return null
@@ -347,13 +423,17 @@ export class ResortMode {
       if (rider.sim.indoors) this.visit()
       return null
     }
-    const { shot } = ascent
+    const { shot, along, dock } = ascent
+    if (rider.jumpTapped) ascent.press()
+    rider.jumpTapped = false
     ascent.update(dt)
+    if (dock.to - along > AFAR && dock.to - ascent.along <= AFAR) this.makeRoom(dock.start)
     this.crowd?.update(dt, ascent.car)
     this.wildlife?.update(dt, ascent.car, null, this.crowd?.near)
-    if (rider.jumpTapped) ascent.skip()
-    rider.jumpTapped = false
-    if (ascent.done) return ascent.dock.start
+    if (ascent.done) {
+      this.landed = ascent
+      return ascent.dock.start
+    }
     if (ascent.shot !== shot) this.jump()
     rider.animateAscent(ascent, dt, time, look)
     return null
@@ -394,7 +474,8 @@ export class ResortMode {
       beginner: !!this.lesson, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       fork: this.fork && { ways: this.fork.ways.map(({ run }) => ({ name: run.name, level: run.level })), at: this.fork.at },
-      ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
+      ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress, cue: !ascent.near ? null : ascent.timed !== null || ascent.dock.lift.kind === 'gondola' ? 'done' : ascent.now ? 'now' : 'ready' },
+      alighting: !!this.alight,
       lobby: this.lobby && indoorsOf(this.lobby, this.resort.hotel!.name),
     }
   }

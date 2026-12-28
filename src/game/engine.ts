@@ -370,7 +370,7 @@ export class Engine {
   /** 單手滑時，按選單的就是要拿來滑的那隻拇指，所以等它放上畫面才開始；坐纜車、在飯店和選雪道時不用等。 */
   private get waits() {
     const { ride } = this.state
-    return this.grip === 'thumb' && !ride?.ascent && !ride?.lobby && !ride?.fork
+    return this.grip === 'thumb' && !ride?.ascent && !ride?.alighting && !ride?.lobby && !ride?.fork
   }
   /** 從暫停的地方回到這一趟的起點，重新滑。 */
   restart = () => {
@@ -604,8 +604,8 @@ export class Engine {
   }
   /** 坐纜車時轉頭看風景 amount 弧度。 */
   gaze = (amount: number) => { if (this.resort?.ascent) this.resort.rider.gaze(amount) }
-  /** 不想等，直接到站。 */
-  skipLift = () => this.resort?.ascent?.skip()
+  /** 坐車時畫面上的按鈕，和跳躍鍵一樣：直接到站、站起來，或不等下車直接站到入口。 */
+  skipLift = () => { if (this.resort?.ascent || this.resort?.alight) this.resort.rider.jumpTapped = true }
   /** 走進旁邊的飯店，或從大廳走出來。 */
   visit = () => {
     if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.visit()) return false
@@ -614,7 +614,7 @@ export class Engine {
   }
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {
-    if (!this.away || this.gates || this.resort!.ascent || this.resort!.lobby || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
+    if (!this.away || this.gates || this.resort!.ascent || this.resort!.alight || this.resort!.lobby || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
     if (!this.state.ride?.fork) this.freeRide!.returnToRun()
     this.resume()
   }
@@ -1029,7 +1029,7 @@ export class Engine {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()
       this.depart(top, false)
-      resort.offer()
+      resort.dismount()
       this.measure()
       rider.animate(0, this.time, lookOf(resort.sky))
       this.chooseStart(top.id)

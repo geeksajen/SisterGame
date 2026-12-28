@@ -50,8 +50,8 @@ export interface Pose {
   sit?: number
   speed: number
   visible: boolean
-  /** 脫下雪板走路時才有：stride 是走了幾步，pace 0..1 是走多快 */
-  walk?: { stride: number; pace: number }
+  /** 脫下雪板走路時才有：stride 是走了幾步，pace 0..1 是走多快，carry 是把雪板扛在肩上、背著包裹 */
+  walk?: { stride: number; pace: number; carry?: boolean }
   /** 在室內休息：坐下或躺好的程度 0..1，睡著時閉上眼睛。躺著時整個人的旋轉由 pitch 決定 */
   rest?: { lie: boolean; ease: number; asleep: boolean }
   race?: RacePose
@@ -307,10 +307,11 @@ export class SkierView {
     // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡
     this.root.rotation.set(p.pitch, p.yaw, p.lean * 0.4 + (p.roll ?? 0))
 
-    const { walk } = p, board = walk ? undefined : p.board
+    const { walk } = p, board = walk ? undefined : p.board, carry = walk?.carry ? p.board ?? 'skis' : null
     for (const o of this.gear) o.visible = !walk && !board
-    this.pack.visible = !walk
-    this.mount(board)
+    this.pack.visible = !walk || !!carry
+    this.mount(carry === 'skis' ? undefined : carry ?? board)
+    this.shoulder(carry)
     this.eyes.visible = !!walk
     this.eyes.scale.y = p.rest?.asleep ? 0.16 : 1
     this.goggles.position.set(0, walk ? 0.2 : 0, walk ? -0.03 : 0)
@@ -337,6 +338,18 @@ export class SkierView {
       // 靜止時垂下，加速後往後飄
       m.position.set(0.24 + i * 0.045 * wind, 0.68 - i * 0.19 * (1 - Math.min(1, wind)) + wave, -0.05 + i * 0.2 * Math.min(1.05, 0.2 + wind))
       m.rotation.x = 1.2 * (1 - Math.min(1, wind)) + Math.cos(time * (4 + wind * 6) - i * 0.9) * 0.13
+    })
+  }
+
+  /** 把雪板扛在右肩上，或是放回腳下。 */
+  private shoulder(carry: BoardPose | 'skis' | null) {
+    this.base.position.set(carry ? 0.5 : 0, carry ? 0.95 : this.base.position.y, 0)
+    this.base.rotation.set(0, 0, carry ? Math.PI / 2 - 0.12 : this.base.rotation.z)
+    this.legs.forEach(({ side, ski }) => {
+      if (carry) ski.visible = carry === 'skis'
+      ski.position.set(carry ? 0.36 + side * 0.05 : side * 0.22, carry ? 1.62 : 0, carry ? 0.1 : 0)
+      ski.rotation.x = carry ? 0.42 : 0
+      if (carry) ski.rotation.z = (side * Math.PI) / 2
     })
   }
 
@@ -368,7 +381,7 @@ export class SkierView {
       this.hip.set(s * 0.14 - p.lean * 0.12 + hip * sideways, hip * upright, 0.12 + 0.06 * c)
       this.ankle.set(s * 0.22 + Math.sin(tilt) * 0.32, Math.cos(tilt) * 0.32, 0.02)
       leg.ski.scale.z = length
-      leg.ski.rotation.z = -tilt
+      if (!walk?.carry) leg.ski.rotation.z = -tilt
       leg.boot.rotation.set(0, 0, -tilt)
       if (walk) {
         // 往前跨的那隻腳離地
