@@ -419,6 +419,8 @@ kbd {
 .grip div::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; translate: -50% 0; background: #fff; }
 .grip i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left; transform: scaleX(var(--load, 0)); background: var(--gold); }
 .grip.slipping i { background: #fff; }
+.grip.falling { background: #d3261a; animation: alarm .16s infinite alternate; }
+.grip.falling b { visibility: visible; color: #fff; }
 /* 單板的表兩端寫著前刃和後刃，中間平常是抓地力，打滑時換成打滑 */
 .grip em { font-style: normal; font-weight: 500; }
 .grip.solo b, .grip.solo.slipping span { display: none; }
@@ -538,6 +540,7 @@ kbd {
 @keyframes pop { from { scale: 1.35; } }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes flash { from { opacity: 1; } }
+@keyframes alarm { to { background: #7d120b; } }
 @keyframes throb { to { scale: 1.05; } }
 
 @media (max-width: 1150px) {

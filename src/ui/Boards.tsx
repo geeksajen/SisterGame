@@ -82,7 +82,7 @@ export function Boards({ engine, save, rival }: { engine: Engine; save: SaveData
               </div>
             )}
           </dl>
-          <small>長 {board.length} 公分，彎的半徑 {board.radius} 公尺，時速 {Math.round(carveLimit(board) * 3.6)} 公里以內抓得最牢</small>
+          <small>長 {board.length} 公分，彎的半徑 {board.radius} 公尺，時速 {Math.round(carveLimit(board) * 3.6)} 公里以內抓得最牢，高速連續打滑 {board.forgive} 秒會摔倒</small>
         </div>
         <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
         <div className="start">
@@ -96,7 +96,8 @@ export function Boards({ engine, save, rival }: { engine: Engine; save: SaveData
 }
 
 /** 這一趟最該先改進的地方。 */
-function advice({ record, before, isBest, clean, skidded }: GateResult, rival: Challenge | null) {
+function advice({ record, before, isBest, clean, skidded, falls }: GateResult, rival: Challenge | null) {
+  if (falls) return `滑倒了 ${falls} 次。打滑時身體開始晃，就先放開，站穩了再壓；進彎前慢一點，也比較不會打滑。`
   if (record.missed) return '先求每一門都過：過了這一門，馬上看下一門的旗子，提早轉。'
   if (clean < 0.75) return `打滑了 ${skidded.toFixed(1)} 秒。抓地力快到紅線時就放開左右鍵，速度才留得住。`
   const ahead = rival ? (rival.time < record.time ? rival : null) : isBest ? null : before
@@ -114,7 +115,7 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
   const rows: [string, string][] = [
     ['旗門', missed ? `漏了 ${missed} 門，加 ${missed * MISS_PENALTY} 秒` : '每一門都過了'],
     ['最高時速', `${result.topSpeed} 公里`],
-    ['乾淨刻滑', `${Math.round(result.clean * 100)}%`],
+    ['乾淨刻滑', `${Math.round(result.clean * 100)}%${result.falls ? `，滑倒 ${result.falls} 次` : ''}`],
     ...(rival ? [[`${rival.name}的成績`, stopwatch(rival.time)], ['自己的最佳', isBest ? '這一趟！' : stopwatch(before!.time)]] as [string, string][] : [daily ? ['每日賽道', `連續滑了 ${engine.streak} 天`] : ['雪板', board.name]] as [string, string][]),
   ]
   const again = <button ref={first} className={verdict === 'won' ? '' : 'primary'} disabled={!ready} onClick={engine.launch}>{rival ? '再比一次' : '再滑一次'}</button>

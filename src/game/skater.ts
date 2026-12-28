@@ -30,7 +30,7 @@ export type JumpMode = 'instant' | 'charge'
 export type Stance = 'regular' | 'goofy'
 const other = (stance: Stance): Stance => (stance === 'regular' ? 'goofy' : 'regular')
 
-export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building' | 'person'
+export type CrashKind = Obstacle['kind'] | 'landing' | 'tower' | 'building' | 'person' | 'slip'
 
 export type SimEvent =
   | { type: 'coin'; x: number; y: number; z: number }

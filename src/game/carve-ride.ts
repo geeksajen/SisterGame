@@ -6,6 +6,8 @@ import { clamp, damp } from './terrain'
 
 /** 側滑超過這個角度（弧度）就算打滑 */
 export const SKID = 0.1
+/** wobble 到這個程度，抓地力表就催玩家放開 */
+export const ALARM = 0.35
 /** 刃至少壓這麼深才算在刻滑 */
 const EDGED = 0.15
 /** 離滑道邊緣剩這麼多就開始幫忙，再滑這麼遠幫到最多 */
@@ -40,6 +42,8 @@ export class CarveRide extends FreeRide implements Glide {
   /** 壓著刃乾淨刻滑，以及打滑，各滑了幾秒 */
   carved = 0
   skidded = 0
+  /** 打滑到快站不住的程度 0..1，到 1 就摔倒；只有競速練習會摔，其他玩法一直是 0 */
+  wobble = 0
   /** 正跟著的滑道上的位置 */
   private here: Nearby | null = null
   /** 放開左右鍵多久了 */
@@ -149,7 +153,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.flatten()
   }
   /** 雪板放平，重新開始。 */
-  protected flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = this.sweep = this.loose = 0 }
+  protected flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = this.sweep = this.loose = this.wobble = 0 }
   /** 雪板慢慢放平，換成輕鬆的滑法。 */
   private relax(dt: number) {
     for (const k of ['slip', 'edge', 'tuck', 'load', 'bite', 'scrub', 'sweep'] as const) this[k] = damp(this[k], 0, 7, dt)

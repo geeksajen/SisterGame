@@ -150,6 +150,7 @@ export class GateRider extends Rider {
 
   animate(dt: number, time: number, look: Look) {
     const { sim, track: { resort } } = this
+    const slipped = sim.crash > 0 && sim.fell === 'slip'
     const { style } = this, ski = sim.pointing, { id } = sim.board
     style.update(dt, time, sim)
     this.carving = style.carving
@@ -175,13 +176,16 @@ export class GateRider extends Rider {
       crouch: cheering || sim.waiting ? 0 : style.crouch(sim),
       air: cheering ? 1 : sim.airborne ? 0.5 : 0,
       spin: 0, flip: 0,
-      tumble: sim.crash > 0 ? 1 - sim.crash / 1.1 : 0,
+      // 滑倒是坐在雪上滑出去再站起來，撞到東西才會翻滾
+      tumble: sim.crash > 0 && !slipped ? 1 - sim.crash / 1.1 : 0,
+      sit: slipped && sim.crash > 0.25 ? 1 : 0,
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
       visible: sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
       race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 
     style.scatter(dt, sim, this.stage, this.trail, this.slope)
+    if (slipped) this.stage.spray.burst(sim.x, sim.y + 0.1, sim.z, Math.floor(sim.speed * 12 * dt + Math.random()), 3, sim.speed * 0.5, sim.heading)
     this.gates.update(dt, nightOf(look))
     this.moveCamera(dt, time)
   }

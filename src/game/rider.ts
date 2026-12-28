@@ -138,9 +138,9 @@ export abstract class Rider {
           break
         }
         audio.crash()
-        this.shake = 1
+        this.shake = e.kind === 'slip' ? 0.6 : 1
         spray.burst(sim.x, sim.y + 0.5, sim.z, 80, 8, 4, forward)
-        this.toast(e.kind === 'landing' ? '沒站穩！' : '撞到了！', 'bad')
+        this.toast(e.kind === 'landing' ? '沒站穩！' : e.kind === 'slip' ? '打滑太久，滑倒了！' : '撞到了！', 'bad')
         break
       case 'boost':
         audio.boost()
