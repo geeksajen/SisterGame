@@ -133,6 +133,9 @@ kbd {
 .boost .bar i { background: var(--gold); }
 .boost.active { background: var(--gold); }
 .boost.active .bar i { background: var(--ink); }
+/* 下車的時機到了 */
+.boost.now { background: var(--gold); }
+.boost.now .bar i { background: var(--ink); }
 .bar { height: 12px; margin-top: 6px; border-radius: 9px; background: #14284a2b; overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 9px; background: #e8402f; transform-origin: left; transform: scaleX(var(--fill)); transition: transform .1s linear; }
 .whiteout { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 38%, #fff 100%); transition: opacity .15s linear; }

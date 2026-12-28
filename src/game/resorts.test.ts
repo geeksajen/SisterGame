@@ -112,7 +112,9 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
     for (const lift of resort.lifts) {
       for (let s = 0; s <= lift.length; s += 5) {
         const p = onLift(lift, s, 0)
-        expect(p.y - resort.heightAt(p.x, p.z), `${lift.name} ${s}`).toBeGreaterThan(4.9)
+        // 車站裡的纜繩低，下車時站起來就碰得到雪
+        const edge = Math.min(s, lift.length - s), low = lift.ends.some((t) => t) && edge < 25
+        expect(p.y - resort.heightAt(p.x, p.z), `${lift.name} ${s}`).toBeGreaterThan(low ? 3.8 : 4.9)
         const near = resort.treeAt(Math.floor(p.x / 6.6), Math.floor(p.z / 6.6))
         if (near) expect(Math.hypot(near.x - p.x, near.z - p.z), `${lift.name} ${s}`).toBeGreaterThan(5)
       }
@@ -135,12 +137,13 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
       expect((ride.car.y - from) * (dock.lift.reverse ? -1 : 1), name).toBeGreaterThan(50)
       expect(ride.progress).toBeCloseTo(1, 1)
       const top = dock.lift.supports.at(-1)!
-      expect(Math.hypot(ride.car.x - top.x, ride.car.z - top.z), name).toBeLessThan(5)
+      expect(Math.hypot(ride.car.x - top.x, ride.car.z - top.z), name).toBeLessThan(dock.door ? 45 : 9)
       expect(Math.hypot(top.x - dock.start.x, top.z - dock.start.z), name).toBeLessThan(60)
     }
     const quick = new Ascent(resort.docks[0])
-    quick.skip()
-    expect(quick.done).toBe(true)
+    quick.press()
+    expect(quick.near).toBe(true)
+    expect(quick.done).toBe(false)
   })
 
   it('從任何一個起點出發，沿著滑道接著搭車，每一座車站都到得了', () => {

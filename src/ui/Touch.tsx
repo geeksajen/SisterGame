@@ -157,6 +157,8 @@ export function Touch({ engine, state: { ride, gate, players } }: { engine: Engi
   // 選雪道是直接點牌子
   if (ride?.fork) return null
   if (ride?.ascent) return <Scenery engine={engine} />
+  // 正在下車，全部自己動
+  if (ride?.alighting) return null
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
   if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />

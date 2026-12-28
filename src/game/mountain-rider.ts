@@ -1,4 +1,6 @@
-import type { Ascent } from './ascent'
+import * as THREE from 'three'
+import { SEAT, type Alight } from './alight'
+import { NEAR, type Ascent } from './ascent'
 import type { BoardId } from './carve'
 import { CarveLook } from './carve-look'
 import { CarveRide } from './carve-ride'
@@ -53,7 +55,10 @@ export interface RideState {
   /** 人在飯店裡 */
   lobby: Indoors | null
   /** 正在坐的纜車 */
-  ascent: (Boarding & { progress: number }) | null
+  /** cue 是快到站時：ready 準備下車、now 現在站起來正好、done 不用再按了 */
+  ascent: (Boarding & { progress: number; cue: 'ready' | 'now' | 'done' | null }) | null
+  /** 剛下車，正滑去雪道的入口 */
+  alighting: boolean
   /** 剛滑完那一趟的成績，再次出發前都看得到 */
   result: RideResult | null
   /** 這是第一趟，邊滑邊教；lesson 是現在要教的 */
@@ -97,6 +102,8 @@ const LEAP_TOAST = 3
 const CHEER_TIME = 2.4
 /** 競速操控時，鏡頭有多少跟著滑道的方向；左右刻滑時，前方的人和路口才不會一直甩出畫面 */
 const STEADY = 0.45
+/** 下車時鏡頭離人至少多遠（公尺） */
+const BERTH = 6
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -124,6 +131,15 @@ export class MountainRider extends Rider {
   private posing = 0
   /** 坐車時自己轉頭看的角度 */
   private turned = 0
+  /** 剛下車，正照著它走 */
+  private guide: Alight | null = null
+  private steps = 0
+  private gait: Alight['gait'] = 'ski'
+  /** 下車時鏡頭先留在車站外面看著人滑過來，再慢慢跟到身後；swoop 是還留著幾成 */
+  private swoop = 0
+  private readonly post = new THREE.Vector3()
+  /** 人滑過來時，鏡頭往旁邊讓開多少 */
+  private readonly drift = new THREE.Vector3()
   private rival: Rival | null = null
   /** 跳得最遠的紀錄（公尺） */
   farthest = 0
@@ -140,6 +156,8 @@ export class MountainRider extends Rider {
     this.clear()
     this.shake = this.orbit = this.rest = this.posing = this.turnAround = 0
     this.waiting = false
+    this.guide = null
+    this.swoop = 0
     this.style.reset()
     this.settle()
   }
@@ -178,6 +196,41 @@ export class MountainRider extends Rider {
     this.shake = this.turned = 0
   }
 
+  /** 從車上下來。鏡頭留在坐車時的位置；從房子裡走出來的，就在門外等。 */
+  dismount(alight: Alight) {
+    const { camera, post, resort } = this, { door } = alight.dock
+    this.follow(alight)
+    this.settle()
+    if (alight.timely) this.toast('下車時機剛剛好！', 'good')
+    this.swoop = 1
+    post.copy(camera.position)
+    const { side, ends: [, t] } = alight.dock.lift
+    this.drift.set(0, 1, 0)
+    if (t) this.drift.set(Math.cos(t.heading) * side * 7, 1, Math.sin(t.heading) * side * 7)
+    if (!door) return
+    const sin = Math.sin(door.heading), cos = Math.cos(door.heading)
+    post.set(door.x + sin * 11 + cos * 6, 0, door.z - cos * 11 + sin * 6)
+    post.y = resort.heightAt(post.x, post.z) + 3.4
+  }
+  /** 照著下車的路走；null 是走完了。 */
+  follow(alight: Alight | null) {
+    const { sim, stage: { audio, spray } } = this
+    this.guide = alight
+    this.swoop = alight ? 1 - alight.progress : 0
+    sim.steer = 0
+    if (!alight) return
+    // 踩著雪的腳步聲；穿好雪板時拍掉一點雪
+    if (Math.floor(alight.stride) !== this.steps) audio.step()
+    this.steps = Math.floor(alight.stride)
+    if (alight.gait === 'ski' && this.gait === 'fit') {
+      audio.rustle()
+      spray.burst(alight.x, alight.y, alight.z, 24, 2.4, 0)
+    }
+    this.gait = alight.gait
+    const { x, y, z, heading, speed, steer } = alight
+    Object.assign(sim, { x, y, z, heading, speed, steer })
+  }
+
   /** 正在用競速操控滑；過了終點線就換回輕鬆的滑法。 */
   private get carver() { return this.sim instanceof CarveRide && !this.sim.finished ? this.sim : null }
 
@@ -207,7 +260,7 @@ export class MountainRider extends Rider {
     return { heights: Array.from({ length: OUTLOOK / AHEAD_STEP + 1 }, (_, i) => resort.heightAt(sim.x + sin * i * AHEAD_STEP, sim.z - cos * i * AHEAD_STEP)), junctions: [] }
   }
 
-  snapshot(): Omit<RideState, 'ascent' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
+  snapshot(): Omit<RideState, 'ascent' | 'alighting' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
     const { sim, resort, rival } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1)
@@ -296,11 +349,12 @@ export class MountainRider extends Rider {
     this.turnAround = damp(this.turnAround, waiting ? 1 : 0, 7, dt)
     const turned = this.turnBy(Math.PI * 0.82, this.turnAround, id)
 
+    const afoot = this.guide && this.guide.gait !== 'ski' ? this.guide : null
     // 角色貼合雪面的前後與左右坡度
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
     this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
     const grip = sim.airborne ? 0.35 : 1, steer = carver ? 0 : sim.steer
-    const pitch = -this.pitch * grip, roll = this.roll * grip
+    const flat = afoot ? 0 : grip, pitch = -this.pitch * flat, roll = this.roll * flat
     this.at.set(sim.x, sim.y + 0.06, sim.z)
     this.skier.update({
       position: this.at,
@@ -316,10 +370,12 @@ export class MountainRider extends Rider {
       sit: sim.crash > 0.15 && sim.fell === 'person' ? 1 : 0,
       speed: waiting ? 3 : Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
-      race: board ? style.pose(board) : undefined, board: this.stand(ski - sim.heading, this.turnAround, id),
+      walk: afoot ? { stride: afoot.stride, pace: afoot.gait === 'walk' ? 1 : 0, carry: true } : undefined,
+      race: board && !afoot ? style.pose(board) : undefined, board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 
-    if (carver) style.scatter(dt, carver, this.stage, this.trail, this.slope)
+    if (afoot) this.trail.lift()
+    else if (carver) style.scatter(dt, carver, this.stage, this.trail, this.slope)
     else this.scatter(dt)
     // 動物跑過時踢起的雪
     for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
@@ -354,11 +410,13 @@ export class MountainRider extends Rider {
     const sin = Math.sin(car.heading), cos = -Math.cos(car.heading)
     // 吊椅要往前坐一點，雪板才會懸在外面；車廂裡要往後站，雪板才不會穿出去
     const forward = gondola ? -0.32 : 0.42
-    this.at.set(car.x + sin * forward, car.y - (gondola ? 3.86 : 3.36), car.z + cos * forward)
+    this.at.set(car.x + sin * forward, car.y - SEAT[dock.lift.kind], car.z + cos * forward)
     // 坐著面向前方，單板就橫在腳下
     const id = this.sim instanceof CarveRide ? this.sim.board.id : this.deck
     this.skier.update({
-      position: this.at, yaw: -car.heading + this.turnBy(0, 1, id), pitch: 0, lean: Math.sin(time * 1.1 + along * 0.02) * 0.04,
+      position: this.at, yaw: -car.heading + this.turnBy(0, 1, id),
+      // 快到站時翹起板頭，才不會插進雪裡
+      pitch: gondola ? 0 : clamp((along - dock.to + NEAR) / 5, 0, 1) * clamp((dock.to - along) / 2, 0, 1) * 0.22, lean: Math.sin(time * 1.1 + along * 0.02) * 0.04,
       crouch: 1, air: 0, spin: 0, flip: 0, tumble: 0, speed: 0, visible: true, board: this.stand(0, 1, id),
     }, time, dt, nightOf(look))
     this.trail.lift()
@@ -367,7 +425,7 @@ export class MountainRider extends Rider {
     this.turned += input.steer * 1.7 * dt
     const start = [0.86, 0.6, 0.3][shot] ?? 0.86
     // 鏡頭繞在外側，對面下山的車廂才不會擋住
-    const yaw = car.heading - Math.PI * lerp(start, 0.14, progress) + this.turned
+    const yaw = car.heading - dock.lift.side * Math.PI * lerp(start, 0.14, progress) + this.turned
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), distance = gondola ? 9.2 : 7.6
     const centre = car.y - 2.5
     // 順著纜繩的坡度抬高鏡頭，在前面時才不會鑽進山坡
@@ -408,6 +466,16 @@ export class MountainRider extends Rider {
     camera.lookAt(this.look)
     camera.rotateZ((carver ? -this.style.lean * 0.13 : -sim.steer * 0.04) * (1 - facing))
     const rush = clamp((Math.abs(sim.speed) - 14) / 24, 0, 1)
+    if (this.swoop > 0) {
+      const keep = this.swoop * this.swoop * (3 - 2 * this.swoop), { position } = camera
+      position.lerp(this.eye.copy(this.post).addScaledVector(this.drift, 1 - this.swoop), keep)
+      // 人從鏡頭旁邊滑過去時，不要貼得太近
+      const px = position.x - sim.x, pz = position.z - sim.z, near = Math.max(0.01, Math.hypot(px, pz)), away = Math.max(1, BERTH / near)
+      position.x = sim.x + px * away
+      position.z = sim.z + pz * away
+      position.y = Math.max(position.y, resort.heightAt(position.x, position.z) + 1.4)
+      camera.lookAt(this.look.lerp(this.at.set(sim.x, sim.y + 1.6, sim.z), Math.min(1, keep * 2.5)))
+    }
     this.setFov(damp(camera.fov, (wide ? lerp(60, 52, pose) : 74) + rush * 10 + (sim.boosting ? 7 : 0) + (carver ? carver.tuck * 4 : 0), 5, dt))
   }
 }

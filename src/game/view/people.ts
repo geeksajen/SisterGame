@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Crowd, Person } from '../crowd'
-import type { Resort } from '../resort'
+import { GET_OFF, onTrail, type Trail } from '../terminal'
+import { onLift, type Lift, type Resort } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import { addGlow, Batch, glowAt } from './batch'
 import { merged, placed, type Place } from './models'
@@ -88,6 +89,11 @@ const LOWER = {
     ...SIDES.flatMap((s) => leg([s * 0.13, HIP_SEATED - 0.05, 0.12], [s * 0.24, 0.52, -0.32], [s * 0.3, 0.34, -0.74], 0.3)),
   ]),
   /** 坐在纜椅上，雪板懸在外面 */
+  /** 走出纜車站：直直站著，雪板扛在肩上 */
+  walk: () => merged([
+    ...SIDES.flatMap((s) => leg([s * 0.13, HIP, 0.04], [s * 0.14, 0.52, s * 0.05 - 0.05], [s * 0.15, 0.24, s * 0.16])),
+    ...[0.06, -0.06].map((d) => box('gear', [0.05, 0.16, 1.8], [0.34 + d, 1.5, 0.1], [0.5, 0, 0])),
+  ]),
   hang: () => merged(SIDES.flatMap((s) => [...ski([s * 0.19, -0.72, -0.62], [-0.16, 0, 0]), ...leg([s * 0.13, 0.02, 0.05], [s * 0.17, 0, -0.45], [s * 0.18, -0.42, -0.52])])),
 }
 type LowerKind = keyof typeof LOWER
@@ -116,6 +122,13 @@ const distant = () => merged([
   part('hat', new THREE.OctahedronGeometry(0.32), { at: [0, 1.68, -0.06] }), box('gear', [0.5, 0.06, 1.8], [0, 0.05, -0.1]),
 ])
 
+/** 第 n 台車坐了幾個人，第 i 個人長什麼樣子；上車和下車時才會是同一批人。 */
+function partyOf(n: number, busy: boolean) {
+  const luck = hash2(n, 71) + (busy ? 0.22 : 0)
+  return luck < 0.3 ? 0 : luck < 0.55 ? 1 : luck < 0.86 ? 2 : 3
+}
+const guestOf = (n: number, i: number) => ({ look: 4 + Math.floor(hash2(n * 3 + i, 17) * (LOOKS.length - 4)), scale: hash2(n * 3 + i, 29) < 0.25 ? 0.86 : 1.12 })
+
 export class PeopleView {
   private readonly glow = { value: 0 }
   private readonly lower: Record<LowerKind, Batch>
@@ -140,7 +153,7 @@ export class PeopleView {
     }
     this.lower = {
       ski: batch(LOWER.ski(), 90), wedge: batch(LOWER.wedge(), 60), board: batch(LOWER.board(), 60),
-      sitSki: batch(LOWER.sitSki(), 40), sitBoard: batch(LOWER.sitBoard(), 40), hang: batch(LOWER.hang(), 160),
+      sitSki: batch(LOWER.sitSki(), 40), sitBoard: batch(LOWER.sitBoard(), 40), hang: batch(LOWER.hang(), 160), walk: batch(LOWER.walk(), 24),
     }
     this.poles = batch(upper(true), 120)
     this.free = batch(upper(false), 260)
@@ -213,15 +226,15 @@ export class PeopleView {
   /** 坐在纜椅或車廂裡的人；car 是纜繩上的位置，n 決定這一台坐了誰。 */
   riders(kind: 'gondola' | 'chair', car: { x: number; y: number; z: number; heading: number }, n: number, busy: boolean) {
     if (Math.hypot(car.x - this.eye.x, car.z - this.eye.z) > RIDER_RANGE) return
-    const luck = hash2(n, 71) + (busy ? 0.22 : 0), count = luck < 0.3 ? 0 : luck < 0.55 ? 1 : luck < 0.86 ? 2 : 3
+    const count = partyOf(n, busy)
     const { root, waist, time } = this, sway = Math.sin(time * 1.3 + n) * 0.07
     root.position.set(car.x, car.y, car.z)
     root.rotation.set(0, -car.heading, 0)
     root.scale.setScalar(1)
     root.updateMatrix()
     for (let i = 0; i < count; i++) {
-      const look = 4 + Math.floor(hash2(n * 3 + i, 17) * (LOOKS.length - 4)), child = hash2(n * 3 + i, 29) < 0.25
-      waist.scale.setScalar(child ? 0.86 : 1.12)
+      const { look, scale } = guestOf(n, i)
+      waist.scale.setScalar(scale)
       const glance = (hash2(n, i + 5) - 0.5) * 0.9 + sway
       if (kind === 'chair') {
         waist.position.set((i - (count - 1) / 2) * 0.78, -2.86, 0.02)
@@ -239,5 +252,31 @@ export class PeopleView {
       this.free.add(this.matrix.multiplyMatrices(root.matrix, waist.matrix), look)
     }
     waist.scale.setScalar(1)
+  }
+
+  /** 剛下車的人，沿著 path 滑到小木屋；off 是那台車過了下車的地方多遠。纜車的人扛著雪板用走的。 */
+  arrivals(lift: Lift, path: Trail, off: number, n: number, busy: boolean) {
+    const [from] = path.points, count = partyOf(n, busy), cabin = lift.kind === 'gondola'
+    if (!count || Math.hypot(from[0] - this.eye.x, from[1] - this.eye.z) > RIDER_RANGE) return
+    const { root, waist, resort, time } = this, seat = onLift(lift, lift.length - GET_OFF).y - (cabin ? 3.86 : 3.4)
+    for (let i = 0; i < count; i++) {
+      const went = (off - (cabin ? i * 1.1 : i * 0.5)) * (cabin ? 1 : 0.95)
+      if (went <= 0 || went >= path.length) continue
+      const { look, scale } = guestOf(n, i), p = onTrail(path, went)
+      // 並排下車，快到門口時排成一列
+      const beside = cabin ? 0 : (i - (count - 1) / 2) * 0.8 * clamp((path.length - went) / 6, 0, 1)
+      const x = p.x + Math.cos(p.heading) * beside, z = p.z + Math.sin(p.heading) * beside
+      const snow = resort.heightAt(x, z) + 0.02, stepped = clamp(went / 1.6, 0, 1), step = cabin ? Math.abs(Math.sin(went * 2.6 + i)) * 0.06 : 0
+      root.position.set(x, lerp(Math.max(snow, seat), snow, stepped * stepped) + step, z)
+      root.rotation.set(-Math.atan(resort.gradeAlong(x, z, p.heading, 1.2)) * (cabin ? 0 : 1), -p.heading, cabin ? Math.sin(went * 2.6 + i) * 0.05 : 0)
+      root.scale.setScalar(scale)
+      root.updateMatrix()
+      this.lower[cabin ? 'walk' : 'ski'].add(root.matrix, look)
+      waist.scale.setScalar(1)
+      waist.position.set(0, HIP, 0.08)
+      waist.rotation.set(cabin ? 0 : -0.14, Math.sin(time * 1.7 + n + i) * 0.12, 0)
+      waist.updateMatrix()
+      ;(cabin ? this.free : this.poles).add(this.matrix.multiplyMatrices(root.matrix, waist.matrix), look)
+    }
   }
 }

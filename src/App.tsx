@@ -49,7 +49,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={state.rival} />
         : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} waiting={state.challenge} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
-      {pads && (!thumb || state.ride?.ascent || state.ride?.fork) && <PauseButton engine={engine} />}
+      {pads && (!thumb || state.ride?.ascent || state.ride?.alighting || state.ride?.fork) && <PauseButton engine={engine} />}
       {pads && state.poised && <p className="poised" role="status">拇指放上畫面，就繼續滑</p>}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}

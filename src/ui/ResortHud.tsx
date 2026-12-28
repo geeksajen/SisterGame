@@ -52,18 +52,33 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
 
 /** 坐在纜車上：看成績單和風景。用手指玩時，纜車的名稱和到站的按鈕都放在下面那張卡片。 */
 function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: RideState; ascent: NonNullable<RideState['ascent']>; waiting: Challenge | null }) {
-  const { touch } = engine
+  const { touch } = engine, { cue } = ascent
+  // 快到站時收起成績單，才看得到車站
+  const result = cue ? null : ride.result, tip = cue === 'now' ? '就是現在！' : cue === 'ready' ? '準備下車…' : '到站了，準備下車'
   const name = <div className="run-name" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}<small>往{ascent.rise < 0 ? '下' : '上'} {Math.abs(ascent.rise)} 公尺</small></div>
   return (
     <>
-      {!touch && <div className={`sign ${ride.result ? 'beside' : ''}`}>{name}</div>}
+      {!touch && <div className={`sign ${result ? 'beside' : ''}`}>{name}</div>}
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
-      {ride.result && (ride.beginner ? <Welcome result={ride.result} hotel={engine.place!.hotel?.name} waiting={waiting} touch={touch} /> : <RideReport engine={engine} result={ride.result} />)}
-      <div className={`card boost ${ride.result ? 'beside' : ''}`}>
-        {touch ? <span className="keys">{name}<button {...tapped(engine.skipLift)}>直接到站</button></span>
+      {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} touch={touch} /> : <RideReport engine={engine} result={result} />)}
+      <div className={`card boost ${result ? 'beside' : ''} ${cue === 'now' ? 'now' : ''}`}>
+        {touch ? <span className="keys">{cue ? <b>{tip}</b> : name}{cue !== 'done' && <button {...tapped(engine.skipLift)}>{cue ? '站起來' : '直接到站'}</button>}</span>
+          : cue ? <span className="keys"><b>{tip}</b>{cue !== 'done' && <span><kbd>空白鍵</kbd> 站起來</span>}</span>
           : <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> 轉頭看風景</span><span><kbd>空白鍵</kbd> 直接到站</span></span>}
         <Bar fill={ascent.progress} />
-        {touch && <p>拖曳畫面看風景</p>}
+        {touch && !cue && <p>拖曳畫面看風景</p>}
+      </div>
+    </>
+  )
+}
+
+/** 剛下車，正滑去雪道的入口；全部自己動，不想等可以跳過。 */
+function AlightHud({ engine, ride }: { engine: Engine; ride: RideState }) {
+  return (
+    <>
+      <Toasts toasts={ride.toasts} />
+      <div className="card boost">
+        <span className="keys"><b>下車囉</b>{engine.touch ? <button {...tapped(engine.skipLift)}>直接出發</button> : <span><kbd>空白鍵</kbd> 直接出發</span>}</span>
       </div>
     </>
   )
@@ -163,6 +178,7 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting }: { engine: 
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}
       {ride.cut > 0 && <div className="flash" key={ride.cut} />}
       {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ride.fork ? <Fork engine={engine} fork={ride.fork} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} />
+        : ride.alighting ? <AlightHud engine={engine} ride={ride} />
         // 第一趟先用簡潔的畫面，不要一次給太多數字
         : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} />}
       {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}

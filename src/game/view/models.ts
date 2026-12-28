@@ -291,10 +291,23 @@ export const gondolaGeometry = () => merged([
   painted(box(2.5, 0.24, 2.9), '#ffffff', { at: [0, -1.25, 0] }),
   painted(box(2.4, 0.18, 2.8), '#b8301f', { at: [0, -3.95, 0] }),
   ...[-1, 1].flatMap((s) => [
-    painted(box(0.1, 1.05, 2.8), '#e8402f', { at: [s * 1.17, -3.4, 0] }),
+    ...[-1, 1].map((e) => painted(box(0.1, 1.05, 0.75), '#e8402f', { at: [s * 1.17, -3.4, e * 1.025] })),
     painted(box(2.4, 1.05, 0.1), '#e8402f', { at: [0, -3.4, s * 1.37] }),
     ...[-1, 1].map((e) => painted(box(0.16, 1.6, 0.16), '#ffffff', { at: [s * 1.12, -2.1, e * 1.32] })),
   ]),
+])
+/** 車廂的一片門，兩側各一片；開門時沿著車廂往前或往後滑。門寬 DOOR 公尺。 */
+export const DOOR = 0.65
+export const cabinDoorGeometry = () => merged([-1, 1].flatMap((s) => [
+  painted(box(0.08, 1.05, DOOR - 0.03), '#ff6a55', { at: [s * 1.24, -3.4, 0] }),
+  ...[-1, 1].map((e) => painted(box(0.08, 1.45, 0.07), '#ffffff', { at: [s * 1.24, -2.15, e * (DOOR / 2 - 0.05)] })),
+  painted(box(0.08, 0.1, DOOR - 0.03), '#ffffff', { at: [s * 1.24, -1.45, 0] }),
+]))
+/** 吊椅的安全桿，原點在椅背頂端的轉軸；往上轉就打開。 */
+export const BAR_HINGE = [0, -2, 0.42] as const
+export const chairBarGeometry = () => merged([
+  ...[-1.12, 1.12].map((x) => painted(box(0.07, 0.07, 1.08), '#ffc531', { at: [x, -0.27, -0.46], turn: [-0.5, 0, 0] })),
+  painted(box(2.3, 0.09, 0.09), '#ffc531', { at: [0, -0.54, -0.93] }),
 ])
 export const chairGeometry = () => merged([
   painted(box(0.1, 1.5, 0.1), '#46587a', { at: [0, -0.7, 0.42] }),
