@@ -28,6 +28,8 @@ export interface Board {
   pivot: number
   /** 在滑道外的鬆雪上浮起來的能力，0 到 1 */
   float: number
+  /** 競速練習裡，高速時連續打滑幾秒會摔倒；愈長愈救得回來 */
+  forgive: number
   /** 後刃的抓地力是前刃的幾成；雙板沒有前後刃，是 1 */
   heel: number
   /** 跳多高的倍率 */
@@ -39,15 +41,15 @@ export interface Board {
 const SKI = { sport: 'ski', heel: 1, pop: 1, tricks: false } as const
 const SNOWBOARD = { sport: 'board', tricks: false } as const
 export const BOARDS: Board[] = [
-  { ...SKI, id: 'sl', name: '迴轉板', length: 165, radius: 13, quick: 3.3, hold: 1.06, friction: 0.041, pivot: 3.6, float: 0 },
-  { ...SKI, id: 'gs', name: '大迴轉板', length: 193, radius: 30, quick: 2.6, hold: 1.08, friction: 0.037, pivot: 1.7, float: 0.1 },
-  { ...SKI, id: 'dh', name: '滑降板', length: 218, radius: 50, quick: 1.8, hold: 1.08, friction: 0.033, pivot: 1.1, float: 0.2 },
-  { ...SNOWBOARD, id: 'psl', name: '平行迴轉板', length: 160, radius: 13, quick: 3.5, hold: 1.1, friction: 0.042, pivot: 2.6, float: 0, heel: 0.97, pop: 0.9 },
-  { ...SNOWBOARD, id: 'pgs', name: '平行大迴轉板', length: 185, radius: 26, quick: 2.1, hold: 1.09, friction: 0.036, pivot: 1.6, float: 0.05, heel: 0.97, pop: 0.85 },
-  { ...SNOWBOARD, id: 'hh', name: '錘頭板', length: 162, radius: 14, quick: 2, hold: 1.04, friction: 0.042, pivot: 2, float: 0.15, heel: 0.9, pop: 0.95 },
-  { ...SNOWBOARD, id: 'all', name: '全能板', length: 157, radius: 8.5, quick: 2.6, hold: 0.94, friction: 0.042, pivot: 3.4, float: 0.5, heel: 0.92, pop: 1.05 },
-  { ...SNOWBOARD, id: 'park', name: '公園板', length: 151, radius: 7.5, quick: 3, hold: 0.88, friction: 0.044, pivot: 4.2, float: 0.2, heel: 0.92, pop: 1.2, tricks: true },
-  { ...SNOWBOARD, id: 'pow', name: '粉雪板', length: 158, radius: 9.5, quick: 2, hold: 0.9, friction: 0.042, pivot: 2.8, float: 1, heel: 0.92, pop: 1 },
+  { ...SKI, id: 'sl', name: '迴轉板', length: 165, radius: 13, quick: 3.3, hold: 1.06, friction: 0.041, pivot: 3.6, float: 0, forgive: 1 },
+  { ...SKI, id: 'gs', name: '大迴轉板', length: 193, radius: 30, quick: 2.6, hold: 1.08, friction: 0.037, pivot: 1.7, float: 0.1, forgive: 1 },
+  { ...SKI, id: 'dh', name: '滑降板', length: 218, radius: 50, quick: 1.8, hold: 1.08, friction: 0.033, pivot: 1.1, float: 0.2, forgive: 0.8 },
+  { ...SNOWBOARD, id: 'psl', name: '平行迴轉板', length: 160, radius: 13, quick: 3.5, hold: 1.1, friction: 0.042, pivot: 2.6, float: 0, forgive: 0.95, heel: 0.97, pop: 0.9 },
+  { ...SNOWBOARD, id: 'pgs', name: '平行大迴轉板', length: 185, radius: 26, quick: 2.1, hold: 1.09, friction: 0.036, pivot: 1.6, float: 0.05, forgive: 0.85, heel: 0.97, pop: 0.85 },
+  { ...SNOWBOARD, id: 'hh', name: '錘頭板', length: 162, radius: 14, quick: 2, hold: 1.04, friction: 0.042, pivot: 2, float: 0.15, forgive: 1, heel: 0.9, pop: 0.95 },
+  { ...SNOWBOARD, id: 'all', name: '全能板', length: 157, radius: 8.5, quick: 2.6, hold: 0.94, friction: 0.042, pivot: 3.4, float: 0.5, forgive: 1.3, heel: 0.92, pop: 1.05 },
+  { ...SNOWBOARD, id: 'park', name: '公園板', length: 151, radius: 7.5, quick: 3, hold: 0.88, friction: 0.044, pivot: 4.2, float: 0.2, forgive: 1.15, heel: 0.92, pop: 1.2, tricks: true },
+  { ...SNOWBOARD, id: 'pow', name: '粉雪板', length: 158, radius: 9.5, quick: 2, hold: 0.9, friction: 0.042, pivot: 2.8, float: 1, forgive: 1.2, heel: 0.92, pop: 1 },
 ]
 export const findBoard = (id: BoardId) => BOARDS.find((b) => b.id === id)!
 export const boardsOf = (sport: Sport) => BOARDS.filter((b) => b.sport === sport)

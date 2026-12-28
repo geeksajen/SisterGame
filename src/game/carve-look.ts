@@ -13,6 +13,9 @@ const LOUD = 9
 /** 單板橫過來煞車時，後刃立起多少、人往後坐多少 */
 const DIG = 0.5
 const SIT_BACK = 0.36
+/** 快滑倒時，身體左右晃多大（弧度）、多快 */
+const SWAY = 0.34
+const SWAY_SPEED = 17
 
 /** 刻滑時的樣子：立刃、身體倒向彎內、雪痕、雪屑和刮雪的程度。競速練習和雪場的競速操控共用。 */
 export class CarveLook {
@@ -23,23 +26,26 @@ export class CarveLook {
   lean = 0
   /** 打滑時整個人微微抖動 */
   buzz = 0
+  /** 快滑倒時身體左右晃，愈危險晃得愈大 */
+  private sway = 0
   private tilt = 0
 
-  reset() { this.carving = this.skidding = this.lean = this.buzz = this.tilt = 0 }
+  reset() { this.carving = this.skidding = this.lean = this.buzz = this.sway = this.tilt = 0 }
 
   update(dt: number, time: number, sim: CarveRide) {
     const gliding = !sim.airborne && sim.crash <= 0
     this.carving = gliding ? clamp(sim.load, 0, 1) * clamp(sim.speed / 9, 0, 1) : 0
-    this.skidding = gliding && (Math.abs(sim.slip) > SKID * 0.7 || sim.sweep > 0.2) ? clamp(sim.scrub / LOUD, 0, 1) : 0
+    this.skidding = gliding && (Math.abs(sim.slip) > SKID * 0.7 || sim.sweep > 0.2) ? clamp(sim.scrub / LOUD + sim.wobble * 0.8, 0, 1) : 0
     const across = sim.toe * sim.sweep
     this.tilt = damp(this.tilt, gliding ? sim.edge * TILT - across * DIG : 0, 18, dt)
     // 身體倒多少，剛好和彎的力道平衡
     this.lean = damp(this.lean, gliding ? Math.atan(sim.bite / GRAVITY) - across * SIT_BACK : 0, 13, dt)
     this.buzz = this.skidding * Math.sin(time * 70) * 0.05
+    this.sway = sim.wobble * Math.sin(time * SWAY_SPEED) * SWAY
   }
 
   pose({ board, slip, tuck }: CarveRide): RacePose {
-    return { length: board.length / USUAL_LENGTH, tilt: this.tilt, lean: this.lean, twist: clamp(slip, -1.1, 1.1) * 0.7, tuck }
+    return { length: board.length / USUAL_LENGTH, tilt: this.tilt, lean: this.lean + this.sway, twist: clamp(slip, -1.1, 1.1) * 0.7 - this.sway * 0.8, tuck }
   }
   /** 蹲多低；放鬆站著時是 0.34。 */
   crouch(sim: CarveRide) {

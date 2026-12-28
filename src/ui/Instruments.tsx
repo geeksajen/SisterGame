@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { SKID, type CarveRide } from '../game/carve-ride'
+import { ALARM, SKID, type CarveRide } from '../game/carve-ride'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
 import { AHEAD_STEP } from '../game/resort'
@@ -59,7 +59,7 @@ const FULL = 1.2
 
 /** 抓地力用掉多少：往左或往右壓得愈深愈長，過了紅線就會打滑；單板會標出哪一邊是前刃、哪一邊是後刃。反應要快，所以每一幀直接改樣式，不經過 React。 */
 export function Grip({ engine }: { engine: Engine }) {
-  const card = useRef<HTMLDivElement>(null), toe = engine.carver?.toe ?? 0
+  const card = useRef<HTMLDivElement>(null), word = useRef<HTMLElement>(null), toe = engine.carver?.toe ?? 0
   useEffect(() => {
     let id = 0
     const follow = () => {
@@ -68,6 +68,9 @@ export function Grip({ engine }: { engine: Engine }) {
         const free = ride.airborne || ride.crash > 0
         el.style.setProperty('--load', free ? '0' : (Math.min(1, ride.load / FULL) * Math.sign(ride.edge)).toFixed(3))
         el.classList.toggle('slipping', !free && Math.abs(ride.slip) > SKID)
+        const alarm = !free && ride.wobble > ALARM
+        el.classList.toggle('falling', alarm)
+        if (word.current) word.current.textContent = alarm ? '快放開！' : '打滑！'
       }
       id = requestAnimationFrame(follow)
     }
@@ -78,7 +81,7 @@ export function Grip({ engine }: { engine: Engine }) {
     <div className={`panel-dark grip ${toe ? 'solo' : ''}`} ref={card} style={{ '--limit': 1 / FULL } as CSSProperties} aria-hidden="true">
       <p>
         {toe !== 0 && <em>{toe > 0 ? '後刃' : '前刃'}</em>}
-        <span>抓地力</span><b>打滑！</b>
+        <span>抓地力</span><b ref={word}>打滑！</b>
         {toe !== 0 && <em>{toe > 0 ? '前刃' : '後刃'}</em>}
       </p>
       <div><i /></div>
@@ -86,11 +89,11 @@ export function Grip({ engine }: { engine: Engine }) {
   )
 }
 
-/** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。tricks 是在雪場，公園板可以做特技；thumb 是單手滑。 */
-export const Coach = ({ ride: { board, toe }, tricks = false, thumb }: { ride: CarveRide; tricks?: boolean; thumb: boolean }) => (
+/** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。tricks 是在雪場，公園板可以做特技；falls 是在競速練習，打滑太久會摔倒；thumb 是單手滑。 */
+export const Coach = ({ ride: { board, toe }, tricks = false, falls = false, thumb }: { ride: CarveRide; tricks?: boolean; falls?: boolean; thumb: boolean }) => (
   <div className="card coach">
     <span>{thumb ? '按住往左右滑，壓刃轉彎' : <>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</>}</span>
-    <span>快到紅線就放開</span>
+    <span>快到紅線就放開{falls && '，打滑太久會摔倒'}</span>
     {toe !== 0 && <span>往{toe > 0 ? '左' : '右'}是後刃，抓得比較少</span>}
     <span>{thumb ? '直線往上滑，蹲低更快' : <>直線按 <kbd>↑</kbd> 蹲低更快</>}</span>
     {tricks && board.tricks && <span>跳起來{thumb ? '按住再滑' : '按方向鍵'}做特技</span>}

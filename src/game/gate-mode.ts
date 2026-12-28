@@ -23,6 +23,8 @@ export interface GateResult {
   /** 轉彎時有多少是乾淨的刻滑 0..1，以及打滑了幾秒 */
   clean: number
   skidded: number
+  /** 打滑太久，滑倒幾次 */
+  falls: number
 }
 
 /** 這一趟要跟誰比：自己用這塊雪板的最佳成績、正在挑戰的朋友，以及自己的影子。沒有的都是 null。 */
@@ -105,7 +107,7 @@ export class GateMode {
     const splits = sim.splits.map(hundredths), time = splits.at(-1)!
     this.lastResult = {
       record: { time, missed: sim.missed, splits, marks: sim.marks }, before: best, isBest: !best || time < best.time,
-      topSpeed: Math.round(sim.log.fastest.speed * 3.6), clean: sim.clean, skidded: sim.skidded,
+      topSpeed: Math.round(sim.log.fastest.speed * 3.6), clean: sim.clean, skidded: sim.skidded, falls: sim.falls,
     }
     return this.lastResult
   }

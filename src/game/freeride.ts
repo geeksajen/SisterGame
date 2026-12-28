@@ -480,8 +480,9 @@ export class FreeRide extends Skater {
     this.entered.clean = false
     this.crash = CRASH_TIME
     this.fell = kind
-    this.speed *= kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24
-    this.vy = kind === 'person' ? 2 : 5
+    // 滑倒的人會順著原本的方向再滑一段，不像撞到東西會彈回來
+    this.speed *= kind === 'slip' ? 0.7 : kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24
+    this.vy = kind === 'slip' ? 0 : kind === 'person' ? 2 : 5
     this.airborne = false
     this.boosting = this.braking = false
     this.charge = this.jumpBuffer = 0

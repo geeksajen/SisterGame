@@ -58,7 +58,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 - `carve.ts` 是滑行物理（`glide`、`soar`）和九塊雪板 `BOARDS`：雙板三塊、單板六塊，`sportOf(id)` 知道是哪一種。
 - `CarveRide extends FreeRide` 沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`；沒有加速條和特技。過了終點線或放手滑向車站時，改回 `super.stepRiding` 才停得好。`homing` 是放開左右時順著滑道的部分。
-- `GateRide extends CarveRide` 是競速練習，再加上倒數、過門和漏門；它的 `homing` 只在快滑出滑道時幫忙。
+- `GateRide extends CarveRide` 是競速練習，再加上倒數、過門、漏門和打滑太久摔倒（`wobble` 到 1，`CrashKind` 是 `slip`；其他玩法的 `wobble` 一直是 0）；它的 `homing` 只在快滑出滑道時幫忙。
 - `CarveLook` 是立刃、傾斜、雪痕和雪屑，`MountainRider` 和 `GateRider` 共用。
 - 選了哪種存在 `save.handling`；雪板 `save.board` 兩種玩法共用。`save.spare` 是另一種運動上次用的板，換板一律用 `takeBoard`，兩個才不會變成同一種運動。`ResortMode.begin` 的 `board` 是 `null` 就是輕鬆。
 - 介面要讀刻滑的狀態用 `engine.carver`（競速練習和雪場都適用，沒有在刻滑時是 `null`）；`RideState.board` 有值代表雪場正在用競速操控。
@@ -202,13 +202,14 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 沒照著做就一直提醒，不會自己跳過；兩種跳法照著提示按，都在山腳前學完。
 - 以前玩過的存檔不會被帶進教學。
 
-競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-rides`、`daily`、`daily-rides`、`board-rides`）守住這些：
+競速練習的測試（`carve`、`gates`、`gate-ride`、`gate-falls`、`gate-rides`、`daily`、`daily-rides`、`board-rides`）守住這些：
 
 - 極限前放開是乾淨的刻滑，一直按住會打滑、掉更多速度；放開就回正。
 - 雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。每種項目最拿手的板寫在 `gates.ts` 的 `NATURAL`，選雪板時標「適合」的也是它。
 - 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
 - 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有拿手的雪板（雙板在 `daily-rides.test.ts`，單板在 `board-rides.test.ts`）。
 - 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技（公園板在雪場自己跳起來時除外）。
+- 摔倒是「撐太久」，不是「按錯一下」：摔之前一定先晃，看到再放開都來得及；慢速、煞車、放著不按都不會摔。假人的正常滑法也不會摔，調 `forgive` 時照這個標準。
 - 過終點後會自己停下來，不再聽按鍵。
 
 ## 慣例

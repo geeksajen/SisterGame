@@ -1,7 +1,7 @@
 import type { BoardId } from './carve'
-import { CarveRide } from './carve-ride'
+import { CarveRide, SKID } from './carve-ride'
 import { MISS_PENALTY, relative, through, type Spot, type Track } from './gates'
-import type { Input, JumpMode } from './skater'
+import type { CrashKind, Input, JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
 
 /** 倒數幾拍、每拍幾秒 */
@@ -17,6 +17,11 @@ const STOP = 11
 const STOP_WITHIN = 1.6
 /** 過一門的路上打滑超過幾秒，就不算乾淨 */
 const SLIPPED = 0.3
+/** 打滑時，比 STEADY 慢（公尺／秒）一定站得住；從這裡到 SHAKY，愈快愈站不穩。大約是時速 40 到 55 公里 */
+const STEADY = 11
+const SHAKY = 15.3
+/** 不再打滑以後，幾秒內完全站穩 */
+const REGAIN = 0.5
 /** 過終點後就不再聽按鍵 */
 const HANDS_OFF: Input = { steer: 0, up: false, down: false, jump: false }
 
@@ -37,6 +42,8 @@ export class GateRide extends CarveRide {
   readonly splits: number[] = []
   /** 每一門過得怎樣，一門一個字母：c 乾淨、s 打滑、m 漏門 */
   marks = ''
+  /** 打滑太久，滑倒幾次 */
+  falls = 0
   /** 過上一門時總共打滑了幾秒 */
   private slipped = 0
   /** 過終點後每秒減多少速度；正的是往右甩尾，負的往左 */
@@ -116,13 +123,27 @@ export class GateRide extends CarveRide {
   }
 
   protected stepRiding(dt: number, input: Input) {
-    if (!this.finished) this.stepCarving(dt, input)
-    else if (this.speed) this.stepCarving(dt, HANDS_OFF)
+    if (!this.finished) {
+      this.stepCarving(dt, input)
+      if (this.wobble >= 1 && this.crash <= 0) this.doCrash('slip')
+    } else if (this.speed) this.stepCarving(dt, HANDS_OFF)
   }
   protected choose() { return this.track.run }
   protected slide(dt: number, input: Input) {
     if (this.finished) this.pullUp(dt)
-    else super.slide(dt, input)
+    else {
+      super.slide(dt, input)
+      this.balance(dt, !!input.steer && !input.down)
+    }
+  }
+  /** 高速時一直打滑，身體會愈來愈晃，最後摔倒；放開就站得回來。forcing 是還按著左右；按著煞車是故意橫過來的，不算。 */
+  private balance(dt: number, forcing: boolean) {
+    const sliding = forcing && Math.abs(this.slip) > SKID
+    this.wobble = clamp(this.wobble + (sliding ? clamp((this.speed - STEADY) / (SHAKY - STEADY), 0, 1) / this.board.forgive : -1 / REGAIN) * dt, 0, 1)
+  }
+  protected doCrash(kind: CrashKind) {
+    super.doCrash(kind)
+    if (kind === 'slip') this.falls++
   }
   /** 比賽不踏步，慢下來就是慢了。 */
   protected push() {}
@@ -138,7 +159,7 @@ export class GateRide extends CarveRide {
     this.sweep = damp(this.sweep, 0, 7, dt)
     this.scrub = Math.abs(this.stopping * Math.sin(this.slip))
     this.speed = Math.max(0, this.speed - this.scrub * dt)
-    this.load = 0
+    this.load = this.wobble = 0
     this.bite = this.speed ? this.stopping : 0
     if (!this.speed) this.scrub = 0
     this.x += Math.sin(this.heading) * this.speed * dt

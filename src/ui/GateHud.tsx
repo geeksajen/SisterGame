@@ -31,7 +31,7 @@ export function GateHud({ engine, gate, coach, rival }: { engine: Engine; gate: 
         : finished ? <div className="shout arrived">抵達終點！</div>
           : time < 0.8 && <div className="shout launch">出發！</div>}
       {gate.hint ? (touch ? <button className="card tip board back" {...tapped(engine.launch)}>{lost}重新出發</button> : <div className="card tip">{lost}按 <kbd>R</kbd> 重新出發</div>)
-        : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} thumb={engine.grip === 'thumb'} />}
+        : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} falls thumb={engine.grip === 'thumb'} />}
     </div>
   )
 }
