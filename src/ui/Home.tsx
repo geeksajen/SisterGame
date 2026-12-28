@@ -10,6 +10,7 @@ import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
+import type { Updater } from '../update'
 
 const named = <T extends string>(list: [T, string][], id: T) => list.find(([x]) => x === id)![1]
 
@@ -53,7 +54,7 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
 }
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
-export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null }) {
+export function Home({ engine, save, scenic, stranded, trouble, updater }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
   const { invitation } = engine, { taught } = save, solo = sportOf(save.board) === 'board'
@@ -92,7 +93,7 @@ export function Home({ engine, save, scenic, stranded, trouble }: { engine: Engi
         ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
         <button onClick={() => setSettings(true)}>設定</button>
       </nav>
-      <Credits onOpen={() => setAbout(true)} />
+      <Credits onOpen={() => setAbout(true)} updater={updater} />
       {about && <About onClose={() => setAbout(false)} />}
       {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>

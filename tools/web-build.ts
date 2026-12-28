@@ -92,6 +92,13 @@ export function openFiles(): Plugin {
   }
 }
 
+/** 在 index.html 寫下打包的時間當作版本，已經打開的遊戲靠它知道有沒有新版（src/update.ts）。 */
+export const stampVersion = (): Plugin => ({
+  name: 'stamp-version',
+  apply: 'build',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'version', content: new Date().toISOString() }, injectTo: 'head' }],
+})
+
 /** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。 */
 export const shareCard = (site: string): Plugin => ({
   name: 'share-card',

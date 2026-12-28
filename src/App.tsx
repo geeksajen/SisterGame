@@ -14,6 +14,7 @@ import { Loading, ResortList } from './ui/Resorts'
 import { Road } from './ui/Road'
 import { Share } from './ui/Share'
 import { PauseButton, Touch } from './ui/Touch'
+import type { Updater } from './update'
 
 /** 手機轉向時，按鈕和單手滑要換過來 */
 const watchTurn = (tell: () => void) => {
@@ -21,7 +22,7 @@ const watchTurn = (tell: () => void) => {
   return () => UPRIGHT.removeEventListener('change', tell)
 }
 
-export default function App({ engine }: { engine: Engine }) {
+export default function App({ engine, updater }: { engine: Engine; updater: Updater | null }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
   const riding = state.screen === 'playing' || state.screen === 'paused'
   const { touch } = state, pads = touch && state.screen === 'playing' && !state.sharing
@@ -35,7 +36,7 @@ export default function App({ engine }: { engine: Engine }) {
   }, [touch, thumb])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}

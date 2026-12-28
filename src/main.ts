@@ -6,6 +6,7 @@ import { homeOf } from './game/lesson'
 import { fetchResort } from './game/resorts'
 import { loadSave } from './game/save'
 import { portraitOf } from './ui/portraits'
+import { watchUpdates } from './update'
 
 // 這個檔案很小，會先跑起來：放上雪場的照片，再下載遊戲。從朋友的挑戰連結打開時，先說是誰要挑戰
 const save = loadSave(), challenge = pending(location.hash, save.challenge), home = homeOf(save, challenge)
@@ -19,4 +20,6 @@ import('./play').catch((error) => {
   const note = document.createElement('p')
   note.textContent = '下載不完整。請檢查網路，再重新整理這個網頁。'
   document.querySelector('#root .intro')!.replaceChildren(document.querySelector('#root h1')!, note)
+  // 可能是手機留著舊的 index.html，它要的檔案已經換掉了
+  watchUpdates(() => true)
 })
