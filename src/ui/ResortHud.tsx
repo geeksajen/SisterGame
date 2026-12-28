@@ -93,6 +93,23 @@ function LobbyHud({ engine, lobby: { hotel, room, action, resting } }: { engine:
   )
 }
 
+/** 站在起點選雪道：每一條是一塊牌子，點了就出發。 */
+function Fork({ engine, fork: { ways, at } }: { engine: Engine; fork: NonNullable<RideState['fork']> }) {
+  return (
+    <div className="card fork" role="group" aria-label="選雪道">
+      <h2>要滑哪一條？</h2>
+      <div>
+        {ways.map((w, i) => (
+          <button key={w.name} className={`${w.level} ${i === at ? 'on' : ''}`} tabIndex={-1} {...tapped(() => engine.leave(i))}>
+            <b>{i === 0 ? '←' : i === ways.length - 1 ? '→' : '↑'}</b>{w.name}<small>{LEVEL_NAMES[w.level]}</small>
+          </button>
+        ))}
+      </div>
+      <p>{engine.touch ? '點一條就出發' : <><kbd>←</kbd> <kbd>→</kbd> 換一條，<kbd>↑</kbd> 出發</>}</p>
+    </div>
+  )
+}
+
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
 function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
   const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch, keys = { keys: '方向鍵', pads: '按鈕', thumb: '手指' }[engine.grip]
@@ -145,7 +162,7 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting }: { engine: 
     <div className="hud ride">
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}
       {ride.cut > 0 && <div className="flash" key={ride.cut} />}
-      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} />
+      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ride.fork ? <Fork engine={engine} fork={ride.fork} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} />
         // 第一趟先用簡潔的畫面，不要一次給太多數字
         : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} />}
       {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}

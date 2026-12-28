@@ -8,7 +8,7 @@ import { FreeRide } from './freeride'
 import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
-import type { Level, Resort, Start } from './resort'
+import type { Level, Resort, Run, Start, Way } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
 import type { Door } from './rooms'
@@ -69,6 +69,9 @@ const MAP_MARGIN = 44
 const MAP_FAR = 16000
 const TURN_LIMIT = 1.15
 
+/** 換雪道時移動超過這麼遠（公尺），畫面就跳接 */
+const STRIDE = 14
+
 /** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
 export class ResortMode {
   readonly resort: Resort
@@ -86,6 +89,10 @@ export class ResortMode {
   lesson: Lesson | null = null
   private lastResult: RideResult | null = null
   private cut = 0
+  /** 站在起點選雪道：現在面向哪一條，以及左右和上是不是還按著 */
+  private fork: { ways: Way[]; at: number; steer: number; up: boolean } | null = null
+  /** 每個起點上次選了哪一條，再來時先面向它 */
+  private readonly favourites = new Map<Start, Run>()
   /** 畫面剛跳到別的地方，周圍的細節要立刻補齊 */
   private jumped = false
   private readonly view: MountainView
@@ -164,7 +171,7 @@ export class ResortMode {
   begin(start: Start, board: BoardId | null, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
-    this.ascent = this.lobby = this.lesson = this.lastResult = null
+    this.ascent = this.lobby = this.lesson = this.lastResult = this.fork = null
     const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
     sim.stance = stance
     if (crowd === 'empty') this.crowd = null
@@ -186,7 +193,58 @@ export class ResortMode {
     // 出發時鏡頭是接著轉過去的，不用閃白
     this.cut = 0
   }
-  setOff() { this.rider.setOff() }
+  setOff() {
+    this.rider.setOff()
+    if (!this.lesson) this.offer()
+  }
+  /** 站在起點讓玩家選雪道；只有一條可以滑就直接出發。 */
+  offer() {
+    const { rider, resort, crowd, wildlife } = this, { start } = rider.sim
+    const ways = resort.waysFrom(start), last = this.favourites.get(start) ?? start.run
+    if (ways.length < 2) return
+    for (const { run, along } of ways) {
+      const { x, z } = resort.pointOn(run, along)
+      crowd?.clear(x, z)
+      wildlife?.clear(x, z)
+    }
+    // 搭車時還按著的不算，要重新按
+    const { steer, up } = rider.readInput()
+    this.fork = { ways, at: 0, steer, up }
+    this.face(Math.max(0, ways.findIndex((w) => w.run === last)))
+  }
+  /** 轉向第 at 條雪道，站到它的入口。 */
+  private face(at: number) {
+    const { fork, rider: { sim } } = this, { x, z } = sim
+    fork!.at = at
+    sim.standAt(fork!.ways[at])
+    // 入口離得遠就跳接過去，很近的話鏡頭自己轉
+    if (Math.hypot(sim.x - x, sim.z - z) > STRIDE) {
+      this.rider.settle()
+      this.jump()
+    }
+    this.rider.toastsChanged = true
+  }
+  /** 從現在面向的雪道出發，或直接指定第幾條；不是正在選的話回傳 false。 */
+  leave(at = this.fork?.at) {
+    if (!this.fork || at === undefined) return false
+    if (at !== this.fork.at) this.face(at)
+    this.favourites.set(this.rider.sim.start, this.fork.ways[at].run)
+    this.fork = null
+    this.rider.sim.leave()
+    this.rider.toastsChanged = true
+    return true
+  }
+  /** 選雪道時：左右換一條，上出發。其他人和動物照常活動。 */
+  private ponder(dt: number, time: number) {
+    const fork = this.fork!, { rider } = this, { steer, up } = rider.readInput()
+    if (steer && steer !== fork.steer) this.face(clamp(fork.at + steer, 0, fork.ways.length - 1))
+    const go = up && !fork.up
+    fork.steer = steer
+    fork.up = up
+    rider.jumpTapped = false
+    this.idle(dt, time)
+    if (go) this.leave()
+  }
   /** 等待出發時，其他人和動物照常活動。 */
   idle(dt: number, time: number) {
     const { rider, crowd, wildlife } = this
@@ -274,6 +332,10 @@ export class ResortMode {
       this.stroll(this.lobby, dt, time)
       return null
     }
+    if (this.fork) {
+      this.ponder(dt, time)
+      return null
+    }
     if (!ascent) {
       const input = rider.readInput()
       rider.sim.update(dt, input)
@@ -331,6 +393,7 @@ export class ResortMode {
       ...state, cut: this.cut, result: this.lastResult,
       beginner: !!this.lesson, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
+      fork: this.fork && { ways: this.fork.ways.map(({ run }) => ({ name: run.name, level: run.level })), at: this.fork.at },
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress },
       lobby: this.lobby && indoorsOf(this.lobby, this.resort.hotel!.name),
     }

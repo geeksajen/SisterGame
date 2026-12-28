@@ -148,6 +148,8 @@ function Scenery({ engine }: { engine: Engine }) {
 
 /** 用手指玩的時候，滑行畫面底下的那一層按鈕。 */
 export function Touch({ engine, state: { ride, gate, players } }: { engine: Engine; state: GameState }) {
+  // 選雪道是直接點牌子
+  if (ride?.fork) return null
   if (ride?.ascent) return <Scenery engine={engine} />
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'

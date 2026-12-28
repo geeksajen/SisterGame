@@ -22,6 +22,8 @@ export interface RideState {
   /** 海拔 */
   altitude: number
   run: { name: string; level: Level } | null
+  /** 站在起點選雪道時才有：由左到右的雪道，以及現在面向哪一條 */
+  fork: { ways: { name: string; level: Level }[]; at: number } | null
   /** 腳下的坡度（度），負值是上坡 */
   slope: number
   /** 到終點線還要下降多少公尺 */
@@ -205,7 +207,7 @@ export class MountainRider extends Rider {
     return { heights: Array.from({ length: OUTLOOK / AHEAD_STEP + 1 }, (_, i) => resort.heightAt(sim.x + sin * i * AHEAD_STEP, sim.z - cos * i * AHEAD_STEP)), junctions: [] }
   }
 
-  snapshot(): Omit<RideState, 'ascent' | 'lobby' | 'result' | 'cut' | 'beginner' | 'lesson'> {
+  snapshot(): Omit<RideState, 'ascent' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
     const { sim, resort, rival } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1)

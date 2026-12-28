@@ -67,6 +67,8 @@ export interface Start {
   /** 從這裡可以直接滑的滑道 */
   choices: Run[]
 }
+/** 從一個起點可以選的一條雪道：站在 along 的位置，朝 heading 滑出去。 */
+export interface Way { run: Run; along: number; heading: number }
 export interface Support { x: number; y: number; z: number; tower: boolean }
 export interface Lift {
   name: string
@@ -139,6 +141,8 @@ const TOWER_GAP = 90
 export const ROPE_SIDE = 1.9
 /** 纜車底下兩側這麼寬的範圍不長樹 */
 const LIFT_SWATH = 6
+/** 起點離雪道的入口不到這麼遠，就站到入口 */
+const ENTRY = 45
 /** 前方的路每隔幾公尺取一個高度 */
 export const AHEAD_STEP = 10
 /** 在飯店大門前多遠停下來 */
@@ -549,6 +553,24 @@ export class Resort {
       }
     }
     return best
+  }
+
+  /**
+   * 站在起點時可以選哪幾條雪道，由左到右。每條都站在它自己的入口，
+   * 不用先滑下去才發現別條的入口在上面。
+   */
+  waysFrom(start: Start): Way[] {
+    const { x, z } = start
+    const ways = start.choices.filter((r) => r.name).map((run): Way => {
+      const here = this.near(x, z).find((n) => n.run === run)?.along ?? 0
+      // 入口就在附近的，從入口開始滑
+      const along = here < ENTRY ? 0 : here
+      const a = this.pointOn(run, along), b = this.pointOn(run, along + 45)
+      return { run, along, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) }
+    })
+    const middle = Math.atan2(ways.reduce((sum, w) => sum + Math.sin(w.heading), 0), ways.reduce((sum, w) => sum + Math.cos(w.heading), 0))
+    const aside = (w: Way) => Math.atan2(Math.sin(w.heading - middle), Math.cos(w.heading - middle))
+    return ways.sort((a, b) => aside(a) - aside(b))
   }
 
   // ---- 搭車處 ----

@@ -1,5 +1,5 @@
 import type { Crowd } from './crowd'
-import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start } from './resort'
+import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Way } from './resort'
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -12,6 +12,10 @@ import type { Species, Wildlife } from './wildlife'
  */
 
 const CRASH_TIME = 1.1
+/** 選好的雪道在出發後這麼長的距離（公尺）優先 */
+const CHOSEN_REACH = 250
+/** 出發時的速度 */
+const LEAVING = 7
 const MAX_SPEED = 36
 /** 平地上靠滑步維持的速度，才不會卡在平緩的路段 */
 const SKATING = 8
@@ -85,7 +89,7 @@ export class FreeRide extends Skater {
   clearance = 0
   travelled = 0
   /** 這一趟的紀錄，過了終點線就不再增加 */
-  readonly log: RideLog
+  log: RideLog
   finishTime: number | null = null
   /** 正在哪個樹林區裡，滑到哪裡 */
   grove: { grove: Grove; along: number } | null = null
@@ -110,6 +114,8 @@ export class FreeRide extends Skater {
   /** 前方有髮夾彎 0..1 */
   protected tight = 0
   private candidate: Run | null = null
+  /** 在起點選好的雪道；自己轉向或滑遠以後就不管了 */
+  private chosen: Run | null = null
   protected slow = 0
   /** 最後一次在滑道上的位置 */
   protected safe: { run: Run; along: number }
@@ -124,10 +130,23 @@ export class FreeRide extends Skater {
     this.start = start
     this.run = start.run
     this.safe = { run: start.run, along: Math.min(start.along + lead, start.run.length - 20) }
-    this.speed = 7
+    this.speed = LEAVING
     this.boost = 0.6
     this.place()
     this.log = new RideLog(resort, this)
+  }
+
+  /** 出發前換到另一條雪道的入口站好；這一趟從那裡開始算。 */
+  standAt({ run, along }: Way, lead = 8) {
+    this.safe = { run, along: along + lead }
+    this.speed = 0
+    this.place()
+    this.log = new RideLog(this.resort, this)
+  }
+  /** 選好雪道，滑出去。 */
+  leave() {
+    this.speed = LEAVING
+    this.chosen = this.safe.run
   }
 
   /** 站到最後一次在滑道上的位置，面向下坡；過了終點線則是最近的搭車處。 */
@@ -293,12 +312,14 @@ export class FreeRide extends Skater {
   /** 選出現在該跟著哪條滑道：離得近、方向一致、前面還有路。 */
   protected follow(steering: boolean): Nearby | null {
     let best: Nearby | null = null, bestScore = Infinity
+    // 兩條雪道的開頭疊在一起時，照出發前選的那條走
+    if (steering || this.travelled > CHOSEN_REACH) this.chosen = null
     for (const n of this.resort.near(this.x, this.z)) {
       if (n.left < 18 || n.gap > n.width + 20) continue
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
-      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) + (deadEnd ? 60 : 0)
+      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? 40 : 0) + (deadEnd ? 60 : 0)
       if (score < bestScore) {
         best = n
         bestScore = score
