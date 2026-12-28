@@ -40,14 +40,15 @@ describe('閃人', () => {
     return { f, p, events, boost }
   }
 
-  it('撞到人兩個人都會跌坐，之後都會爬起來，損失不多', () => {
+  it('撞到人兩個人都會摔倒，之後都會爬起來，損失不多', () => {
     const { f, p, events } = facing(0)
-    expect(events.filter((e) => e.type === 'crash')).toEqual([{ type: 'crash', kind: 'person' }])
+    expect(events.filter((e) => e.type === 'crash')).toMatchObject([{ kind: 'person' }])
     expect(events.some((e) => e.type === 'recover')).toBe(true)
     expect(f.bumps).toBe(1)
     expect(f.passed).toBe(0)
     expect(events.some((e) => e.type === 'pass')).toBe(false)
     expect(p.down).toBe(0)
+    expect(p.thrown).toBeNull()
     expect(f.speed).toBeGreaterThan(6)
   })
 

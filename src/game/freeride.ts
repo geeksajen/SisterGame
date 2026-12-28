@@ -1,4 +1,5 @@
 import type { Crowd } from './crowd'
+import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
 import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Way } from './resort'
 import { Rhythm, type Guidance } from './rhythm'
@@ -105,6 +106,8 @@ export class FreeRide extends Skater {
   private streak = 0
   /** 這次摔倒是為什麼 */
   fell: CrashKind | null = null
+  /** 撞到人以後，自己怎麼飛出去；沒有撞到人是 null */
+  tumble: Tumble | null = null
   /** 離滑道邊緣多遠，0 以下代表在滑道上 */
   clearance = 0
   travelled = 0
@@ -186,6 +189,7 @@ export class FreeRide extends Skater {
     this.airborne = false
     this.log?.land(0, false)
     this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
+    this.tumble = null
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.faceForward()
     this.graze = this.hint = this.grove = this.rhythm = this.spot = null
@@ -567,11 +571,22 @@ export class FreeRide extends Skater {
     const post = resort.postAt(x, z, 0.35)
     if (post && above < post.height) this.doCrash('tower')
     else if (above < 12 && resort.buildingAt(x, z)) this.touchBuilding()
-    else if (!this.finished && this.crowd?.hit(this, above)) {
-      this.bumps++
-      this.streak = 0
-      this.doCrash('person')
+    else if (!this.finished) {
+      const knock = this.crowd?.hit(this, above)
+      if (knock) this.runInto(knock)
     }
+  }
+
+  /** 撞到人：帶著剩下的速度往前滑，撞得愈快愈久才爬起來。 */
+  private runInto({ blow, me }: Knock) {
+    this.bumps++
+    this.streak = 0
+    this.doCrash('person')
+    this.events[this.events.length - 1] = { type: 'crash', kind: 'person', blow }
+    this.crash = LIE_TIME[blow]
+    this.tumble = new Tumble(blow, me)
+    this.speed = this.tumble.speed
+    if (this.speed > 0.5) this.heading = this.tumble.way
   }
 
   /** 對準飯店大門就是走進去，其他地方是撞牆。 */
@@ -589,9 +604,10 @@ export class FreeRide extends Skater {
     this.entered.clean = this.tossed = false
     this.crash = CRASH_TIME
     this.fell = kind
+    this.tumble = null
     // 滑倒的人會順著原本的方向再滑一段，不像撞到東西會彈回來
-    this.speed *= kind === 'slip' ? 0.7 : kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24
-    this.vy = kind === 'slip' ? 0 : kind === 'person' ? 2 : 5
+    this.speed *= kind === 'slip' ? 0.7 : kind === 'landing' ? 0.25 : -0.24
+    this.vy = kind === 'slip' ? 0 : 5
     this.airborne = false
     this.boosting = this.braking = false
     this.charge = this.jumpBuffer = 0
@@ -599,16 +615,36 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'crash', kind })
   }
 
+  /** 撞到人以後往前飛、往前滑。碰到樹或房子就停住；滑到終點線也停住，爬起來再過線。 */
+  private fling(tumble: Tumble, dt: number) {
+    const { x, z } = tumble.step(dt)
+    if (this.resort.solidAt(this.x + x, this.z + z)) tumble.stop()
+    else {
+      this.x += x
+      this.z += z
+      this.travelled += Math.hypot(x, z)
+      if (!this.finished && this.resort.toFinish(this.x, this.z).gap < FINISH_GAP) tumble.stop()
+    }
+    this.speed = tumble.speed
+  }
+
   protected stepCrashed(dt: number) {
     this.crash -= dt
-    this.speed = damp(this.speed, 0, 3.5, dt)
-    this.move(dt)
+    if (this.tumble) this.fling(this.tumble, dt)
+    else {
+      this.speed = damp(this.speed, 0, 3.5, dt)
+      this.move(dt)
+    }
     const ground = this.resort.heightAt(this.x, this.z)
-    this.vy -= GRAVITY * dt
-    this.y = Math.max(ground, this.y + this.vy * dt)
-    if (this.y === ground) this.vy = 0
+    if (this.tumble) this.y = ground + this.tumble.height
+    else {
+      this.vy -= GRAVITY * dt
+      this.y = Math.max(ground, this.y + this.vy * dt)
+      if (this.y === ground) this.vy = 0
+    }
     if (this.crash > 0) return
     this.crash = 0
+    this.tumble = null
     this.y = ground
     this.spin = this.flip = this.steer = this.slideVy = 0
     this.faceForward()

@@ -34,7 +34,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -190,7 +190,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 改雪場的人和動物時，這些是刻意的設計，測試會檢查：
 
-- 撞到人是兩個人都跌坐再爬起來，沒有人受傷；獎勵保持距離繞過，不獎勵貼近。
+- 撞到人看兩個人的速度差分三級（`knock.ts` 的 `Blow`：碰到、撞倒、噴飛），兩個人都帶著衝力往前滑再爬起來，沒有人受傷。撞得愈快損失的時間一定要愈多，不能給獎勵，不然會變成故意去撞（`knock.test.ts` 會檢查）；獎勵保持距離繞過，不獎勵貼近。
+- 玩家的 `FreeRide.tumble` 和對方的 `Person.thrown` 是同一種 `Tumble`；飛掉的雪板和雪杖（`view/loose.ts`）只是畫面。滑著摔的時候會停在樹、房子和終點線前面，不會穿過去。
 - 滑道上永遠留著一條過得去的路；有在看路的假人（`dodge-bot.ts` 的 `careful`）幾乎不會撞到人。
 - 動物永遠撞不到，也不影響滑行成績。
 - 從每個起點放開方向鍵，都會順著滑道到山腳。

@@ -3,6 +3,8 @@ import type { Crowd, Person } from '../crowd'
 import { GET_OFF, onTrail, type Trail } from '../terminal'
 import { onLift, type Lift, type Resort } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
+import { HOLD, THEIR_TIME, type Tumble } from '../knock'
+import { Loose } from './loose'
 import { addGlow, Batch, glowAt } from './batch'
 import { merged, placed, type Place } from './models'
 
@@ -43,6 +45,10 @@ const SEEN = 900
 const RIDER_RANGE = 330
 /** 腰離雪地多高：站著、坐在雪地上 */
 const HIP = 0.8, HIP_SEATED = 0.3
+
+/** 被撞飛的人過多久開始揮手，以及最後留多久站起來（秒） */
+const WAVE_FROM = 2.1
+const STAND = 0.3
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -88,18 +94,24 @@ const LOWER = {
     box('gear', [1.5, 0.3, 0.05], [0, 0.3, -0.92], [-0.25, 0, 0]),
     ...SIDES.flatMap((s) => leg([s * 0.13, HIP_SEATED - 0.05, 0.12], [s * 0.24, 0.52, -0.32], [s * 0.3, 0.34, -0.74], 0.3)),
   ]),
-  /** 坐在纜椅上，雪板懸在外面 */
+  /** 雪板飛掉了：在空中翻滾、坐在雪地上 */
+  bare: () => merged(SIDES.flatMap((s) => leg([s * 0.13, HIP, 0.08], [s * 0.26, 0.55, -0.2], [s * 0.34, 0.28, 0.1]))),
+  sitBare: () => merged(SIDES.flatMap((s) => leg([s * 0.13, HIP_SEATED - 0.05, 0.12], [s * 0.24, 0.42, -0.36], [s * 0.34, 0.2, -0.78], 0.3))),
   /** 走出纜車站：直直站著，雪板扛在肩上 */
   walk: () => merged([
     ...SIDES.flatMap((s) => leg([s * 0.13, HIP, 0.04], [s * 0.14, 0.52, s * 0.05 - 0.05], [s * 0.15, 0.24, s * 0.16])),
     ...[0.06, -0.06].map((d) => box('gear', [0.05, 0.16, 1.8], [0.34 + d, 1.5, 0.1], [0.5, 0, 0])),
   ]),
+  /** 坐在纜椅上，雪板懸在外面 */
   hang: () => merged(SIDES.flatMap((s) => [...ski([s * 0.19, -0.72, -0.62], [-0.16, 0, 0]), ...leg([s * 0.13, 0.02, 0.05], [s * 0.17, 0, -0.45], [s * 0.18, -0.42, -0.52])])),
 }
 type LowerKind = keyof typeof LOWER
 
-/** 上半身，原點在腰部。 */
-function upper(poles: boolean) {
+/** 飛掉的一支雪板或單板，原點在中間。 */
+const GEAR = { ski: () => merged(ski([0, 0, 0])), board: () => merged([box('gear', [0.3, 0.05, 1.5], [0, 0, 0]), ...SIDES.map((s) => box('gear', [0.28, 0.05, 0.2], [0, 0.04, s * 0.82], [-s * 0.4, 0, 0]))]) }
+
+/** 上半身，原點在腰部。wave 是舉起右手揮手。 */
+function upper(poles: boolean, wave = false) {
   const parts = [
     limb('jacket', [0, 0.04, 0.02], [0, 0.46, -0.12], 0.26, undefined, 8),
     part('gear', new THREE.CylinderGeometry(0.19, 0.22, 0.13, 8), { at: [0, 0.6, -0.17] }),
@@ -109,7 +121,7 @@ function upper(poles: boolean) {
     part('fixed', new THREE.IcosahedronGeometry(0.1, 0), { at: [0, 1.2, -0.17] }),
   ]
   for (const s of SIDES) {
-    const elbow: Vec3 = poles ? [s * 0.46, 0.26, -0.12] : [s * 0.5, 0.28, -0.1], hand: Vec3 = poles ? [s * 0.42, 0.2, -0.46] : [s * 0.66, 0.14, -0.3]
+    const up = wave && s > 0, elbow: Vec3 = up ? [0.52, 0.66, -0.12] : poles ? [s * 0.46, 0.26, -0.12] : [s * 0.5, 0.28, -0.1], hand: Vec3 = up ? [0.62, 1.06, -0.16] : poles ? [s * 0.42, 0.2, -0.46] : [s * 0.66, 0.14, -0.3]
     parts.push(limb('sleeve', [s * 0.24, 0.46, -0.12], elbow, 0.1), limb('sleeve', elbow, hand, 0.09), part('fixed', new THREE.IcosahedronGeometry(0.12, 0), { at: hand }, DARK))
     if (poles) parts.push(limb('fixed', [hand[0], hand[1] + 0.08, hand[2] - 0.02], [s * 0.56, -0.62, 0.5], 0.02, DARK, 4))
   }
@@ -135,12 +147,17 @@ export class PeopleView {
   private readonly poles: Batch
   private readonly free: Batch
   private readonly far: Batch
+  private readonly wave: Batch
+  private readonly gear: Record<keyof typeof GEAR, Batch>
+  /** 每個被撞飛的人，雪板飛到哪裡去了 */
+  private readonly lost = new Map<Person, Loose>()
   private readonly resort: Resort
   private readonly root = new THREE.Object3D()
   private readonly waist = new THREE.Object3D()
   private readonly matrix = new THREE.Matrix4()
   private readonly eye = new THREE.Vector3()
   private time = 0
+  private dt = 0
 
   constructor(parent: THREE.Object3D, resort: Resort) {
     this.resort = resort
@@ -154,10 +171,13 @@ export class PeopleView {
     this.lower = {
       ski: batch(LOWER.ski(), 90), wedge: batch(LOWER.wedge(), 60), board: batch(LOWER.board(), 60),
       sitSki: batch(LOWER.sitSki(), 40), sitBoard: batch(LOWER.sitBoard(), 40), hang: batch(LOWER.hang(), 160), walk: batch(LOWER.walk(), 24),
+      bare: batch(LOWER.bare(), 4), sitBare: batch(LOWER.sitBare(), 4),
     }
     this.poles = batch(upper(true), 120)
     this.free = batch(upper(false), 260)
     this.far = batch(distant(), 960, false)
+    this.wave = batch(upper(false, true), 4)
+    this.gear = { ski: batch(GEAR.ski(), 8), board: batch(GEAR.board(), 4) }
   }
 
   private material() {
@@ -176,20 +196,24 @@ export class PeopleView {
   /** 每一幀先呼叫；之後加入纜車上和滑道上的人，最後 end()。 */
   begin(eye: { x: number; y: number; z: number }, time: number, night: number) {
     this.eye.set(eye.x, eye.y, eye.z)
+    this.dt = clamp(time - this.time, 0, 0.1)
     this.time = time
     this.glow.value = glowAt(night)
   }
   end() {
-    for (const b of [...Object.values(this.lower), this.poles, this.free, this.far]) b.flush()
+    for (const b of [...Object.values(this.lower), this.poles, this.free, this.far, this.wave, ...Object.values(this.gear)]) b.flush()
   }
 
   /** 滑道上的人。 */
   crowd(crowd: Crowd) {
+    // 站起來時雪板已經穿好；離開雪場的人也不用再記著
+    for (const p of this.lost.keys()) if (!p.thrown || p.gone || p.thrown.age >= THEIR_TIME.blast - STAND || !crowd.near.includes(p)) this.lost.delete(p)
     for (const g of crowd.groups) {
       for (const p of g.people) {
         if (p.gone) continue
         const gap = Math.hypot(p.x - this.eye.x, p.z - this.eye.z)
-        if (gap < CLOSE) this.person(p)
+        if (gap < CLOSE && p.thrown?.blow === 'blast' && p.thrown.age < THEIR_TIME.blast - STAND) this.blown(p, p.thrown)
+        else if (gap < CLOSE) this.person(p)
         else if (gap < SEEN) this.speck(p)
       }
     }
@@ -203,13 +227,51 @@ export class PeopleView {
     this.far.add(this.root.matrix, p.look)
   }
 
+  /** 被撞飛的人：翻一圈、坐在雪上滑，停下來以後揮揮手。 */
+  private blown(p: Person, { age }: Tumble) {
+    const { root, waist, matrix } = this, air = clamp((age - HOLD.blast) / 0.64, 0, 1), kind = p.stance === 'board' ? 'board' : 'ski'
+    let loose = this.lost.get(p)
+    if (!loose) {
+      loose = new Loose()
+      for (let i = 0; i < (kind === 'ski' ? 2 : 1); i++) {
+        const o = new THREE.Object3D()
+        o.position.set(p.x, p.y + 0.3, p.z)
+        o.rotation.y = -p.heading
+        o.scale.setScalar(p.scale)
+        loose.fling(o, p.thrown!.way, p.thrown!.speed)
+      }
+      this.lost.set(p, loose)
+    }
+    loose.step(this.dt, (x, z) => this.resort.heightAt(x, z))
+    loose.each((o) => {
+      o.updateMatrix()
+      this.gear[kind].add(o.matrix, p.look)
+    })
+    const seated = air >= 1, middle = seated ? 0 : 0.95
+    const pitch = Math.atan(this.resort.gradeAlong(p.x, p.z, p.heading, 1.2)), roll = Math.atan(this.resort.gradeAlong(p.x, p.z, p.heading + Math.PI / 2, 1))
+    root.position.set(p.x, p.y + 0.02 + middle * p.scale, p.z)
+    root.rotation.set(seated ? -pitch : -air * Math.PI * 2, -p.heading, seated ? -roll : 0)
+    root.scale.setScalar(p.scale)
+    root.updateMatrix()
+    // 繞著身體的中間翻
+    root.matrix.multiply(matrix.makeTranslation(0, -middle, 0))
+    this.lower[seated ? 'sitBare' : 'bare'].add(root.matrix, p.look)
+    const waving = seated && age > WAVE_FROM
+    waist.position.set(0, seated ? HIP_SEATED : HIP, seated ? 0.12 : 0.08)
+    waist.rotation.set(seated ? 0.35 * (1 - clamp((age - 1.4) / 0.6, 0, 1)) : -0.14, 0, waving ? Math.sin(this.time * 11) * 0.16 : 0)
+    waist.updateMatrix()
+    ;(waving ? this.wave : this.free).add(matrix.multiplyMatrices(root.matrix, waist.matrix), p.look)
+  }
+
   private person(p: Person) {
     const { root, waist, resort, time } = this, { sit } = p, seated = sit > 0.5
     const board = p.stance === 'board'
+    // 被碰到的人搖搖晃晃踏兩步
+    const wobble = p.thrown?.blow === 'bump' ? 1 - p.thrown.age / THEIR_TIME.bump : 0
     // 貼著雪面的坡度，轉彎時往內側倒
     const pitch = Math.atan(resort.gradeAlong(p.x, p.z, p.heading, 1.2)), roll = Math.atan(resort.gradeAlong(p.x, p.z, p.heading + Math.PI / 2, 1))
     root.position.set(p.x, p.y + 0.02, p.z)
-    root.rotation.set(-pitch, -p.heading, -roll - p.turn * 0.16 * (1 - sit))
+    root.rotation.set(-pitch - wobble * 0.22, -p.heading, -roll - p.turn * 0.16 * (1 - sit) + Math.sin(time * 17) * 0.2 * wobble)
     root.scale.setScalar(p.scale)
     root.updateMatrix()
     this.lower[seated ? (board ? 'sitBoard' : 'sitSki') : p.stance].add(root.matrix, p.look)
