@@ -386,8 +386,8 @@ tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍分享預覽圖
 ├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽
-├── resort-sources.mjs  下載地形、滑道、樹林資料，並存在快取
-└── resorts/          每座雪場的範圍、中文名稱與修正
+├── resort-sources.mjs  下載地形、滑道、樹林資料，並存進 resorts/source/
+└── resorts/          每座雪場的範圍、中文名稱與修正；source/ 是下載時的原始圖資
 public/               網頁的圖示，以及連結貼到聊天軟體時的預覽圖
 src/
 ├── main.ts           最先執行：放上雪場照片，同時下載遊戲和雪場資料
@@ -491,7 +491,7 @@ src/
 | 場景長度與顏色 | `themes.ts` |
 | 畫質分成幾級、多慢才降級 | `quality.ts` 的 `LEVELS` 與下面的常數 |
 | 新造型 | 在 `outfits.ts` 加一筆 |
-| 雪場的滑道名稱、難度、寬度、範圍、終點、聯絡道 | `tools/resorts/` 裡那座雪場的檔案，改完執行 `npm run resort -- naeba`（或 `nekoma`） |
+| 雪場的滑道名稱、難度、寬度、範圍、終點、聯絡道 | `tools/resorts/` 裡那座雪場的檔案，改完執行 `npm run resort -- naeba`（或 `nekoma`）。纜車的 `key` 不要改，玩家的紀錄靠它對應 |
 
 開發模式下，主控台可以用 `engine.sim` 直接查看或修改目前的遊戲狀態。
 

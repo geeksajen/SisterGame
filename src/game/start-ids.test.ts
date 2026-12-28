@@ -1,0 +1,37 @@
+import { expect, it } from 'vitest'
+import { EVENTS } from './gates'
+import { markOf } from './challenge'
+import { LESSON } from './lesson'
+import { loadResort, RESORTS } from './resorts/local'
+import type { ResortId } from './resorts'
+
+/**
+ * 已經給玩家用過的起點 id。紀錄、影子和挑戰碼都靠它對應，所以只能往下加，不能改也不能刪：
+ * 這裡失敗代表玩家在那個起點的紀錄會不見，要改的是 tools/resorts/ 裡的設定，不是這張表。
+ */
+const KNOWN: Record<ResortId, string[]> = {
+  naeba: [
+    'naeba-筍山ロマンスリフト', 'naeba-プリンス第1ゴンドラ', 'naeba-筍平ロマンスリフト1・2番線', 'naeba-大斜面ロマンスリフト',
+    'naeba-プリンス第2ゴンドラ', 'naeba-第8高速リフト', 'naeba-第3高速リフト', 'naeba-第5高速リフト', 'naeba-第4高速リフト',
+    'naeba-火打第1ロマンスリフト', 'naeba-第4ロマンスリフト1番線',
+  ],
+  nekoma: [
+    'nekoma-ディープキャットチェア', 'nekoma-エキサイトキャットチェア', 'nekoma-霧氷チェア', 'nekoma-デビルキャットチェア',
+    'nekoma-ブラックバレーエクスプレス', 'nekoma-フォレストキャットチェア', 'nekoma-ロックチェア', 'nekoma-ニャルツチェア-down',
+    'nekoma-ホワイトバレーチェア', 'nekoma-アルツエクスプレス', 'nekoma-フレンドリーキャットエクスプレス', 'nekoma-バトウチェア',
+    'nekoma-ファーストチェア',
+  ],
+}
+
+it.each(RESORTS)('$name的起點 id 和玩家存檔裡的一樣，新的也登記了', ({ id }) => {
+  expect(loadResort(id).starts.map((s) => s.id).sort()).toEqual([...KNOWN[id]].sort())
+})
+
+it('同一座雪場的起點，在挑戰碼裡的記號不重複', () => {
+  for (const ids of Object.values(KNOWN)) expect(new Set(ids.map((id) => markOf(id))).size).toBe(ids.length)
+})
+
+it('教學的起點和固定賽道的雪場都還在', () => {
+  expect(KNOWN[LESSON.resort]).toContain(LESSON.start)
+  for (const { resort } of EVENTS) expect(Object.keys(KNOWN)).toContain(resort)
+})

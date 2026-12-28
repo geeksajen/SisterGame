@@ -1,21 +1,9 @@
-// 下載並讀取公開的地理資料。下載過的檔案放在 node_modules/.cache，重跑時不會再抓一次。
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { inflateSync } from 'node:zlib'
+// 下載並讀取公開的地理資料。下載過的壓縮後放在 tools/resorts/source/<雪場>/，和程式一起進 git：
+// 公開的地圖一直有人修改，留著當時的那份，之後在哪一台電腦重新產生，雪場都不會跟著變。
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { gunzipSync, gzipSync, inflateSync } from 'node:zlib'
 
-const CACHE = new URL('../node_modules/.cache/resort/', import.meta.url)
 const HEADERS = { 'User-Agent': 'resort-data-builder/1.0' }
-
-async function cached(name, load) {
-  const file = new URL(name, CACHE)
-  try {
-    return await readFile(file)
-  } catch {
-    const data = Buffer.from(await load())
-    await mkdir(CACHE, { recursive: true })
-    await writeFile(file, data)
-    return data
-  }
-}
 
 async function download(url, options = {}) {
   const res = await fetch(url, { ...options, headers: { ...HEADERS, ...options.headers }, signal: AbortSignal.timeout(60000) })
@@ -31,11 +19,47 @@ async function pooled(items, limit, work) {
   }))
 }
 
+/**
+ * 一座雪場的原始圖資。專案裡已經有的直接用，沒有的才下載；refresh 是全部重新下載。
+ * 全部讀完以後呼叫 keep，新下載的才會存進專案，不會新舊混在一起。
+ */
+export function openSource(resort, refresh = false) {
+  const folder = new URL(`./resorts/source/${resort}/`, import.meta.url)
+  const used = new Set(), fresh = new Map()
+  async function cached(name, load) {
+    const file = `${name}.gz`
+    used.add(file)
+    if (!refresh) {
+      const kept = await readFile(new URL(file, folder)).catch((e) => {
+        if (e.code !== 'ENOENT') throw e
+      })
+      if (kept) return gunzipSync(kept)
+    }
+    const data = Buffer.from(await load())
+    fresh.set(file, gzipSync(data, { level: 9 }))
+    return data
+  }
+  /** 存下新下載的，並清掉改了範圍以後用不到的。 */
+  async function keep() {
+    await mkdir(folder, { recursive: true })
+    for (const [file, data] of fresh) await writeFile(new URL(file, folder), data)
+    for (const file of await readdir(folder)) if (file.endsWith('.gz') && !used.has(file)) await rm(new URL(file, folder))
+    if (fresh.size) console.log(`下載了 ${fresh.size} 個原始檔，存在 tools/resorts/source/${resort}/，請一起 commit`)
+  }
+  return {
+    keep,
+    loadOsm: (bounds, date) => loadOsm(cached, bounds, date),
+    loadHeights: (bounds, layers) => loadHeights(cached, bounds, layers),
+    loadLandCover: (bounds) => loadLandCover(cached, bounds),
+  }
+}
+
 // ---- OpenStreetMap：滑道、纜車、建築（ODbL） ----
-export async function loadOsm(name, { south, west, north, east }) {
+/** date 是要哪個時間點的地圖，例如 2026-12-26T12:00:00Z；沒寫就是最新的。 */
+async function loadOsm(cached, { south, west, north, east }, date) {
   const box = `(${south},${west},${north},${east})`
-  const query = `[out:json][timeout:50];(way["piste:type"="downhill"]${box};way["aerialway"~"gondola|chair_lift"]${box};way["building"]${box};);out tags geom;`
-  const raw = await cached(`${name}-osm.json`, () => download('https://overpass-api.de/api/interpreter', {
+  const query = `[out:json][timeout:50]${date ? `[date:"${date}"]` : ''};(way["piste:type"="downhill"]${box};way["aerialway"~"gondola|chair_lift"]${box};way["building"]${box};);out tags geom;`
+  const raw = await cached(`osm-${[south, west, north, east].map((v) => v.toFixed(4)).join('-')}.json`, () => download('https://overpass-api.de/api/interpreter', {
     method: 'POST', body: new URLSearchParams({ data: query }),
   }))
   return JSON.parse(raw).elements
@@ -48,7 +72,7 @@ const tilePixel = (zoom, lat, lon) => {
 }
 
 /** 依序嘗試每一種資料，前面缺值時用後面的補。回傳 (lat, lon) => 公尺。 */
-export async function loadHeights({ south, west, north, east }, layers) {
+async function loadHeights(cached, { south, west, north, east }, layers) {
   const tiles = new Map()
   const wanted = []
   for (const { id, zoom } of layers) {
@@ -82,13 +106,13 @@ export async function loadHeights({ south, west, north, east }, layers) {
 // ---- ESA WorldCover 2021，10 公尺土地覆蓋（CC BY 4.0） ----
 export const TREE_COVER = 10
 /** 只讀取需要的那幾塊，不下載整個檔案。回傳 (lat, lon) => 類別代碼。 */
-export async function loadLandCover(name, { south, west, north, east }) {
+async function loadLandCover(cached, { south, west, north, east }) {
   const corner = (v, pos, neg, width) => `${v < 0 ? neg : pos}${String(Math.abs(v)).padStart(width, '0')}`
   const lat0 = Math.floor(south / 3) * 3, lon0 = Math.floor(west / 3) * 3
   if (north > lat0 + 3 || east > lon0 + 3) throw new Error('範圍跨越兩張土地覆蓋圖，目前不支援')
   const url = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/'
     + `ESA_WorldCover_10m_2021_v200_${corner(lat0, 'N', 'S', 2)}${corner(lon0, 'E', 'W', 3)}_Map.tif`
-  const range = (from, length) => cached(`${name}-cover-${from}-${length}.bin`, () =>
+  const range = (from, length) => cached(`cover-${from}-${length}.bin`, () =>
     download(url, { headers: { Range: `bytes=${from}-${from + length - 1}` } }))
 
   const head = await range(0, 1 << 16)
