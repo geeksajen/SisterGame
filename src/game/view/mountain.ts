@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
+import { MOGUL, mogulAt, pointOf } from '../moguls'
 import { loopOf, onLoop, TREE_CELL, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Station, type Tree } from '../resort'
 import { GET_OFF, ROPE_SIDE } from '../terminal'
 import { clamp, hash2, lerp } from '../terrain'
@@ -35,6 +36,12 @@ const HYSTERESIS = 35
 type Detail = 'fine' | 'mid' | 'far'
 const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
 
+/** 雪包另外用細的格子畫，每格幾公尺；底下的地形往下沉這麼多，才不會從溝底冒出來 */
+const BUMP_CELL = 0.55
+const SINK: Record<Detail, number> = { fine: 0.3, mid: 0.6, far: 1.4 }
+/** 雪包畫到外面這麼寬，邊緣慢慢沉到地形底下 */
+const BRIM = 3
+
 /** 遠處的樹在比較慢的電腦上只畫這個比例 */
 const SPARSE = 0.5
 /** 超過這麼多大塊的雪場（留壽都），離玩家 DISTANT 公尺以外的樹和整座山的地圖，一律只畫這個比例，手機才跑得動 */
@@ -50,7 +57,7 @@ const SPEED = { chair: 4, gondola: 6 }, CRAWL = 1.7
 /** 車廂的門在離車站這麼近的地方打開（公尺） */
 const DOORWAY = 6
 
-const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], WOODS = [0.56, 0.69, 0.75], FAR_WOODS = [0.45, 0.6, 0.64], ROCK = [0.62, 0.67, 0.78]
+const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], WOODS = [0.56, 0.69, 0.75], FAR_WOODS = [0.45, 0.6, 0.64], ROCK = [0.62, 0.67, 0.78], HOLLOW = [0.3, 0.45, 0.74]
 const blend = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t))
 
 /** 矩形區塊到一點的水平距離。 */
@@ -106,7 +113,7 @@ export class MountainView {
     const rest: (() => void)[] = [
       () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
-      ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)), () => this.addLifts(), () => this.addLiftRoutes(),
+      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)), () => this.addLifts(), () => this.addLiftRoutes(),
     ]
     for (const [i, make] of rest.entries()) {
       make()
@@ -310,6 +317,44 @@ export class MountainView {
     return color.map((v, i) => v * lerp(grain, 1, i * 0.3))
   }
 
+  /** 地形畫多高。雪包由 addMoguls 另外畫，底下的往下沉。 */
+  private bedAt(x: number, z: number, detail: Detail) {
+    const { resort } = this, spot = resort.mogulsAt(x, z)
+    if (!spot) return resort.heightAt(x, z)
+    const { field, s, u } = spot, inside = Math.min(s, field.length - s, u - field.left, field.right - u)
+    return resort.slopeHeight(x, z) - SINK[detail] * clamp(inside / 1.5, 0, 1)
+  }
+
+  /** 一整片雪包。頂上比較白、溝裡比較藍，遠遠就看得出一顆一顆的。 */
+  private addMoguls(i: number) {
+    const { resort } = this, field = resort.moguls[i], { left, right, length } = field
+    const rows = Math.round((length + BRIM * 2) / BUMP_CELL), cols = Math.round((right - left + BRIM * 2) / BUMP_CELL), side = cols + 1
+    const position: number[] = [], color: number[] = [], index: number[] = []
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const s = lerp(-BRIM, length + BRIM, r / rows), u = lerp(left - BRIM, right + BRIM, c / cols), { x, z } = pointOf(field, s, u)
+        const tall = mogulAt({ field, s, u }), inside = Math.min(s, length - s, u - left, right - u)
+        position.push(x, resort.slopeHeight(x, z) + tall + lerp(-0.3, 0.02, clamp(1 + inside / BRIM, 0, 1)), z)
+        // 溝底比較藍；每顆的左右兩面一亮一暗，陰天也看得出是圓的
+        const deep = 1 - clamp((tall / MOGUL - 0.05) / 0.6, 0, 1), slant = clamp((mogulAt({ field, s, u: u + 0.4 }) - mogulAt({ field, s, u: u - 0.4 })) * 1.4, -1, 1)
+        const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.05
+        color.push(...blend(SNOW, HOLLOW, clamp(deep * 0.85 - slant * 0.3, 0, 1) * clamp(inside / 2.5, 0, 1)).map((v) => v * grain))
+        if (r === rows || c === cols) continue
+        const a = r * side + c, b = a + 1, d = a + side, e = d + 1
+        if ((r + c) % 2) index.push(a, b, d, b, e, d)
+        else index.push(a, b, e, a, e, d)
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    const mesh = new THREE.Mesh(g, this.mat.slope)
+    mesh.receiveShadow = true
+    this.root.add(mesh)
+  }
+
   /** 一塊地形。四周往下折一圈當裙邊，遮住不同細節之間的縫隙。 */
   private terrain(x0: number, z0: number, size: number, detail: Detail) {
     const step = STEP[detail], n = size / step, side = n + 3
@@ -325,7 +370,7 @@ export class MountainView {
         const skirt = r === 0 || c === 0 || r === side - 1 || c === side - 1 ? step * 2 : 0
         const o = (r * side + c) * 3
         positions[o] = x
-        positions[o + 1] = this.resort.heightAt(x, z) - skirt
+        positions[o + 1] = this.bedAt(x, z, detail) - skirt
         positions[o + 2] = z
         colors.set(this.colorAt(x, z, detail), o)
         if (r < side - 1 && c < side - 1) {

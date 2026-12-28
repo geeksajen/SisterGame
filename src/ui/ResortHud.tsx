@@ -125,6 +125,17 @@ function Fork({ engine, fork: { ways, at } }: { engine: Engine; fork: NonNullabl
   )
 }
 
+/** 饅頭道的節奏：接下來換哪一邊，以及連續幾顆。 */
+function Beat({ moguls: { streak, next }, grip }: { moguls: NonNullable<RideState['moguls']>; grip: Engine['grip'] }) {
+  return (
+    <div className="card lesson beat" role="status">
+      <b className={next < 0 ? 'on' : ''}>←</b>
+      <span>{streak > 1 ? `連續 ${streak} 顆` : grip === 'thumb' ? '左右滑，繞過雪包' : '左右換邊，繞過雪包'}</span>
+      <b className={next > 0 ? 'on' : ''}>→</b>
+    </div>
+  )
+}
+
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
 function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
   const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch, keys = { keys: '方向鍵', pads: '按鈕', thumb: '手指' }[engine.grip]
@@ -139,12 +150,13 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
       {/* 山腳要看的是搭車的提示，不再需要前方路況和抓地力 */}
       {!ride.finished && !dock && !hotel && (
         <div className="dash">
-          {board && <Grip engine={engine} />}
+          {board && !ride.moguls && <Grip engine={engine} />}
           {full && <Ahead ahead={ride.ahead} />}
         </div>
       )}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
-      {board && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
+      {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
+      {board && !ride.moguls && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

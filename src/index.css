@@ -355,6 +355,10 @@ kbd {
 .lesson.praised { background: #0b6b3a; color: #fff; }
 .lesson.praised em { background: #ffffff55; }
 .lesson.praised em.done { background: var(--gold); }
+.beat { grid-auto-flow: column; align-items: center; gap: 16px; padding: 10px 16px; font-size: clamp(18px, calc(26 * var(--u)), 30px); }
+.beat span { min-width: 7em; text-align: center; }
+.beat b { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #14284a1f; color: #14284a88; }
+.beat b.on { background: var(--gold); color: #14284a; }
 .ride:has(.lesson) .toasts { top: calc(150 * var(--u) + 104px); }
 .welcome ul { display: grid; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); padding-top: calc(18 * var(--u)); border-top: 2px solid #ffffff33; }
 .welcome li b { display: block; font-size: 1.2em; }

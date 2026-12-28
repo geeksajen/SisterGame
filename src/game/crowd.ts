@@ -127,7 +127,7 @@ export class Crowd {
     this.rnd = createRandom(seed)
     if (level === 'empty') return
     for (const run of resort.runs) {
-      if (!run.name || run.length < 200) continue
+      if (!run.name || run.length < 200 || resort.moguls.some((m) => m.run === run)) continue
       const top = this.topOf(run), end = this.endOf(run) - top
       if (end < 100) continue
       const count = Math.round(end / (SPACING[run.level] * (level === 'busy' ? BUSY : 1)))
