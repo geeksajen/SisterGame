@@ -560,14 +560,14 @@ export class MountainRider extends Rider {
     const shift = wide ? pose * 1.5 * Math.min(1.5, camera.aspect / 1.6) : 0
     const yaw = this.aim + this.orbit
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
-    const distance = lerp(lerp(7.4, 6.2, facing), 5.8, pose) + this.chase * CHASE
+    const distance = lerp(lerp(7.4, 6.2, facing), wide ? 5.8 : 7.6, pose) + this.chase * CHASE
     // 在背後時沿著坡面抬高；繞到正面時人在上坡側，鏡頭要放低
     const rise = lerp(this.slope * distance + lerp(2.9, 1.7, pose) + this.high * OVERLOOK, -this.slope * distance + 1.9, facing)
     this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
     const reach = lerp(lerp(15, 1, facing), 7, pose)
-    // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住；直拿手機的首頁按鈕在下面，也看低一點，人才在中間
-    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(lerp(1.7, 0.6, this.low) - this.high * 0.5, wide ? 1.5 : 0, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
+    // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住；直拿手機的首頁上面是卡片、下面是按鈕，退遠一點、看低一點，人才在中間不被擋住
+    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(lerp(1.7, 0.6, this.low) - this.high * 0.5, wide ? 1.5 : 0.6, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
     const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)

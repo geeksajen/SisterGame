@@ -20,20 +20,21 @@ const TROUBLES: Record<Trouble, string> = {
   gone: '這個挑戰的賽道已經不在了，請朋友再傳一個新的。',
 }
 
-/** 要從哪裡滑下去，以及那裡有哪些難度。start 要等雪山準備好才知道；onKit 是點那行設定。 */
+/** 要從哪裡滑下去，以及那裡有哪些難度。每一行右邊的按鈕就是換那一行。start 要等雪山準備好才知道；onKit 是點那行設定。 */
 function Place({ engine, save, start, stranded, onKit, kitRef }: { engine: Engine; save: SaveData; start: Start | null; stranded: boolean; onKit: () => void; kitRef: Ref<HTMLButtonElement> }) {
   const { name, region } = RESORTS.find((r) => r.id === engine.home)!
   return (
     <>
-      <h2>{name}<small>日本{region}</small></h2>
+      <h2><span>{name}<small>日本{region}</small></span>{save.taught && <button className="swap" onClick={engine.openResorts}>換雪場</button>}</h2>
       {stranded ? <Stranded /> : save.taught ? (
-        <p>
-          {start ? `從${start.name}出發` : '正在準備雪山'}
-          {start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <em key={l} className={l}>{LEVEL_NAMES[l]}</em>)}</span>}
+        <>
+          <button className="tweak" onClick={engine.openStarts}>
+            <span>{start ? `從${start.name}出發` : '正在準備雪山'}{start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <i key={l} className={l}>{LEVEL_NAMES[l]}</i>)}</span>}</span><em>看地圖選</em>
+          </button>
           <button className="tweak" ref={kitRef} aria-haspopup="dialog" onClick={onKit}>
             <span>{rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
           </button>
-        </p>
+        </>
       ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
     </>
   )
@@ -63,7 +64,7 @@ export function Home({ engine, save, scenic, stranded, trouble, updater }: { eng
     setKit(false)
     tweak.current?.focus()
   }, [])
-  const { invitation } = engine, { taught } = save, solo = sportOf(save.board) === 'board'
+  const { invitation } = engine, { taught } = save
   const start = scenic ? engine.freeRide!.start : null
   const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
   return (
@@ -80,18 +81,12 @@ export function Home({ engine, save, scenic, stranded, trouble, updater }: { eng
           <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
           {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
             : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
-              : taught && (
-                <>
-                  <button className="secondary" onClick={engine.openStarts}>換起點</button>
-                  <button className="secondary" onClick={() => engine.setSport(solo ? 'ski' : 'board')}>換成{solo ? '雙板' : '單板'}</button>
-                </>
-              )}
+              : null}
         </div>
       </section>
       <nav aria-label="其他">
         {taught ? (
           <>
-            <button onClick={engine.openResorts}>換雪場</button>
             <button onClick={engine.practise}><span>競速練習{engine.fresh && <em>今天有新賽道</em>}</span><small>過旗門比時間</small></button>
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
             <button onClick={engine.openCloset}>更衣室</button>
