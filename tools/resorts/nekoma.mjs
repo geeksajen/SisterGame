@@ -75,21 +75,22 @@ export default {
   /**
    * run 是到站後預設滑哪一條；both 代表雙向都能搭，down 和 downRun 是反方向到站的起點名稱與滑道。
    * skip 是已經停用的。
+   * key 是起點 id 的後半段，存檔的紀錄、影子和挑戰碼都靠它，定了就不能改；地圖上的名稱改了也照舊。只有起點的纜車需要。
    */
   lifts: {
-    'Devil Cat Chair': { name: '魔鬼貓纜椅', ja: 'デビルキャットチェア' },
-    'Forest Cat Chair': { name: '森林貓纜椅', ja: 'フォレストキャットチェア' },
-    'Excite Cat Chair': { name: '興奮貓纜椅', ja: 'エキサイトキャットチェア' },
-    'Deep Cat Chair': { name: '深雪貓纜椅', ja: 'ディープキャットチェア' },
-    'Friendly Cat Express': { name: '友善貓快速纜椅', ja: 'フレンドリーキャットエクスプレス', run: 'Friendly' },
-    'Nyalts chair': { name: '喵茲連結纜椅', ja: 'ニャルツチェア', both: true, down: '喵茲連結纜椅（南側）', downRun: 'Peak 4' },
-    'Frozen Chair': { name: '霧冰纜椅', ja: '霧氷チェア', run: 'Frozen 2' },
-    'Rock Chair': { name: '岩石纜椅', ja: 'ロックチェア' },
-    'Alts Express': { name: '阿爾茲快速纜椅', ja: 'アルツエクスプレス' },
-    'First Chair': { name: '第一纜椅', ja: 'ファーストチェア' },
-    'White Valley Chair': { name: '白谷纜椅', ja: 'ホワイトバレーチェア' },
-    'Black Valley Express': { name: '黑谷快速纜椅', ja: 'ブラックバレーエクスプレス', run: 'Black Valley 3' },
-    'Batow Chair': { name: '巴托纜椅', ja: 'バトウチェア' },
+    'Devil Cat Chair': { key: 'デビルキャットチェア', name: '魔鬼貓纜椅', ja: 'デビルキャットチェア' },
+    'Forest Cat Chair': { key: 'フォレストキャットチェア', name: '森林貓纜椅', ja: 'フォレストキャットチェア' },
+    'Excite Cat Chair': { key: 'エキサイトキャットチェア', name: '興奮貓纜椅', ja: 'エキサイトキャットチェア' },
+    'Deep Cat Chair': { key: 'ディープキャットチェア', name: '深雪貓纜椅', ja: 'ディープキャットチェア' },
+    'Friendly Cat Express': { key: 'フレンドリーキャットエクスプレス', name: '友善貓快速纜椅', ja: 'フレンドリーキャットエクスプレス', run: 'Friendly' },
+    'Nyalts chair': { key: 'ニャルツチェア', name: '喵茲連結纜椅', ja: 'ニャルツチェア', both: true, down: '喵茲連結纜椅（南側）', downRun: 'Peak 4' },
+    'Frozen Chair': { key: '霧氷チェア', name: '霧冰纜椅', ja: '霧氷チェア', run: 'Frozen 2' },
+    'Rock Chair': { key: 'ロックチェア', name: '岩石纜椅', ja: 'ロックチェア' },
+    'Alts Express': { key: 'アルツエクスプレス', name: '阿爾茲快速纜椅', ja: 'アルツエクスプレス' },
+    'First Chair': { key: 'ファーストチェア', name: '第一纜椅', ja: 'ファーストチェア' },
+    'White Valley Chair': { key: 'ホワイトバレーチェア', name: '白谷纜椅', ja: 'ホワイトバレーチェア' },
+    'Black Valley Express': { key: 'ブラックバレーエクスプレス', name: '黑谷快速纜椅', ja: 'ブラックバレーエクスプレス', run: 'Black Valley 3' },
+    'Batow Chair': { key: 'バトウチェア', name: '巴托纜椅', ja: 'バトウチェア' },
     'アルツゴンドラ': { skip: true },
     '第1高速ペアリフト': { skip: true },
     'Not operational': { skip: true },

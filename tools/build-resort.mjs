@@ -1,6 +1,7 @@
 // 把真實滑雪場的公開資料轉成遊戲用的檔案。
 // 用法：npm run resort -- naeba
-import { writeFile } from 'node:fs/promises'
+//   --drop-starts  真的要拿掉某個起點時才加；玩家在那裡的紀錄和挑戰會失效
+import { readFile, writeFile } from 'node:fs/promises'
 import { loadHeights, loadLandCover, loadOsm, TREE_COVER } from './resort-sources.mjs'
 
 const CELL = 8
@@ -15,6 +16,8 @@ const FINISH_ENDS = 60
 
 const id = process.argv[2]
 if (!/^[a-z0-9-]+$/.test(id ?? '')) throw new Error('請指定滑雪場，例如：npm run resort -- naeba')
+const flags = process.argv.slice(3), unknown = flags.find((f) => f !== '--drop-starts')
+if (unknown) throw new Error(`不認得的選項：${unknown}`)
 const { default: config } = await import(`./resorts/${id}.mjs`)
 
 // ---- 座標：x 向東、z 向南，原點在範圍中心，單位公尺 ----
@@ -231,13 +234,14 @@ const nearest = (x, z, only) => {
 const starts = []
 /** 雙向都能搭的纜椅，兩端都是起點。 */
 const tops = lifts.filter((l) => l.whole).flatMap((l) => [
-  { ...l, at: l.path.at(-1), key: l.ja, run: l.own.run },
-  ...(l.own.both ? [{ ...l, at: l.path[0], key: `${l.ja}-down`, name: l.own.down, run: l.own.downRun }] : []),
+  { ...l, at: l.path.at(-1), key: l.own.key, run: l.own.run },
+  ...(l.own.both ? [{ ...l, at: l.path[0], key: l.own.key && `${l.own.key}-down`, name: l.own.down, run: l.own.downRun }] : []),
 ])
 for (const lift of tops) {
   const [x, z] = lift.at
   const { gap, run, index } = nearest(x, z, lift.run)
   if (gap > 60 || starts.some((s) => Math.hypot(s.x - x, s.z - z) < 60)) continue
+  if (!lift.key) throw new Error(`起點「${lift.name}」的纜車還沒有 key，請在 tools/resorts/${id}.mjs 加上，以後不要再改`)
   const [px, pz] = runs[run].path[index]
   // 從沒有名稱的接駁路出發時，看的是接駁路盡頭有哪些滑道
   const [cx, cz] = runs[run].top ? runs[run].path.at(-1) : [px, pz]
@@ -246,6 +250,16 @@ for (const lift of tops) {
   starts.push({ id: `${config.id}-${lift.key}`, name: lift.name, ja: lift.ja, x, z, run, index, choices, height: Math.round(heightAt(px, pz)) })
 }
 starts.sort((a, b) => b.height - a.height)
+const twice = starts.find((s, i) => starts.findIndex((o) => o.id === s.id) !== i)
+if (twice) throw new Error(`兩個起點用了同一個 key：${twice.id}`)
+// 玩家的紀錄、影子和挑戰碼都用起點 id 對應，所以原本有的不能不見
+const out = new URL(`../src/game/resorts/${config.id}.json`, import.meta.url)
+const before = await readFile(out, 'utf8').then(JSON.parse, (e) => {
+  if (e.code === 'ENOENT') return { starts: [] }
+  throw e
+})
+const lost = before.starts.filter((s) => !starts.some((n) => n.id === s.id)).map((s) => s.id)
+if (lost.length && !flags.includes('--drop-starts')) throw new Error(`這些起點不見了，雪場檔沒有更新：${lost.join('、')}`)
 
 // ---- 終點線：把山腳的滑道終點往山上退一點連起來；每個山腳各一條 ----
 const finishes = config.bases.map((base) => {
@@ -310,7 +324,6 @@ const data = {
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
   finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),
 }
-const out = new URL(`../src/game/resorts/${config.id}.json`, import.meta.url)
 const text = JSON.stringify(data)
 await writeFile(out, text + '\n')
 
