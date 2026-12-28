@@ -85,7 +85,9 @@ export function indoorsOf({ room, offer, rest, asleep }: Lobby, hotel: string): 
 /** rise 是這條纜車從上車到下車爬升多少公尺；往山下坐時是負值。 */
 export interface Boarding { name: string; kind: Lift['kind']; rise: number }
 
-export const boardingOf = ({ lift }: Dock): Boarding => ({ name: lift.name, kind: lift.kind, rise: Math.round(lift.supports.at(-1)!.y - lift.supports[0].y) })
+export const boardingOf = ({ lift, then }: Dock): Boarding => ({
+  name: then ? `${lift.name}，轉${then.lift.name}` : lift.name, kind: lift.kind, rise: Math.round((then ?? { lift }).lift.supports.at(-1)!.y - lift.supports[0].y),
+})
 
 /** 拿來比較的一趟：分段時間，以及要怎麼稱呼它。 */
 export interface Rival { trace: readonly number[]; name: string }

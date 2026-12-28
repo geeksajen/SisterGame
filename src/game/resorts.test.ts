@@ -124,19 +124,22 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
   it('坐車不超過 35 秒，方向不會中途反過來，到站就在起點旁；也可以直接到站', () => {
     for (const dock of resort.docks) {
       const ride = new Ascent(dock), name = dock.lift.name, from = ride.car.y
-      let seconds = 0, along = -1
+      let seconds = 0, along = -1, on = dock
       expect(resort.buildingAt(ride.car.x, ride.car.z), name).toBeNull()
       for (; !ride.done && seconds < 60; seconds += DT) {
         ride.update(DT)
+        // 轉乘時換到另一條
+        if (ride.dock !== on) along = -1
+        on = ride.dock
         expect(ride.along).toBeGreaterThan(along)
         along = ride.along
       }
       expect(seconds, name).toBeGreaterThan(10)
       expect(seconds, name).toBeLessThan(35)
       // 下山方向的一路往下，其他都往上
-      expect((ride.car.y - from) * (dock.lift.reverse ? -1 : 1), name).toBeGreaterThan(50)
+      expect((ride.car.y - from) * (dock.lift.reverse && !dock.then ? -1 : 1), name).toBeGreaterThan(50)
       expect(ride.progress).toBeCloseTo(1, 1)
-      const top = dock.lift.supports.at(-1)!
+      const top = ride.dock.lift.supports.at(-1)!
       expect(Math.hypot(ride.car.x - top.x, ride.car.z - top.z), name).toBeLessThan(dock.door ? 45 : 9)
       expect(Math.hypot(top.x - dock.start.x, top.z - dock.start.z), name).toBeLessThan(60)
     }

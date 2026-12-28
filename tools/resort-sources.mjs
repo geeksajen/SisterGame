@@ -2,6 +2,7 @@
 // 公開的地圖一直有人修改，留著當時的那份，之後在哪一台電腦重新產生，雪場都不會跟著變。
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { gunzipSync, gzipSync, inflateSync } from 'node:zlib'
+import { loadOverture } from './overture.mjs'
 
 const HEADERS = { 'User-Agent': 'resort-data-builder/1.0' }
 
@@ -48,18 +49,23 @@ export function openSource(resort, refresh = false) {
   }
   return {
     keep,
-    loadOsm: (bounds, date) => loadOsm(cached, bounds, date),
+    loadOsm: (bounds, date, overture) => loadOsm(cached, bounds, date, overture),
     loadHeights: (bounds, layers) => loadHeights(cached, bounds, layers),
     loadLandCover: (bounds) => loadLandCover(cached, bounds),
   }
 }
 
 // ---- OpenStreetMap：滑道、纜車、建築（ODbL） ----
-/** date 是要哪個時間點的地圖，例如 2026-12-26T12:00:00Z；沒寫就是最新的。 */
-async function loadOsm(cached, { south, west, north, east }, date) {
+/**
+ * date 是要哪個時間點的地圖，例如 2026-12-26T12:00:00Z；沒寫就是最新的。
+ * overture 有寫時改從 Overture Maps 的那一版讀，內容同樣來自 OpenStreetMap，連不上 Overpass 時用。
+ */
+async function loadOsm(cached, bounds, date, overture) {
+  const { south, west, north, east } = bounds, name = `osm-${[south, west, north, east].map((v) => v.toFixed(4)).join('-')}.json`
+  if (overture) return JSON.parse(await cached(name, async () => JSON.stringify({ elements: await loadOverture(bounds, overture) }))).elements
   const box = `(${south},${west},${north},${east})`
   const query = `[out:json][timeout:50]${date ? `[date:"${date}"]` : ''};(way["piste:type"="downhill"]${box};way["aerialway"~"gondola|chair_lift"]${box};way["building"]${box};);out tags geom;`
-  const raw = await cached(`osm-${[south, west, north, east].map((v) => v.toFixed(4)).join('-')}.json`, () => download('https://overpass-api.de/api/interpreter', {
+  const raw = await cached(name, () => download('https://overpass-api.de/api/interpreter', {
     method: 'POST', body: new URLSearchParams({ data: query }),
   }))
   return JSON.parse(raw).elements
@@ -106,10 +112,20 @@ async function loadHeights(cached, { south, west, north, east }, layers) {
 // ---- ESA WorldCover 2021，10 公尺土地覆蓋（CC BY 4.0） ----
 export const TREE_COVER = 10
 /** 只讀取需要的那幾塊，不下載整個檔案。回傳 (lat, lon) => 類別代碼。 */
-async function loadLandCover(cached, { south, west, north, east }) {
+async function loadLandCover(cached, bounds) {
+  // 一張圖是經緯度各 3 度；範圍跨過東西的接縫時，兩張各讀一半
+  const seam = Math.floor(bounds.west / 3) * 3 + 3
+  if (bounds.east <= seam) return loadCoverSheet(cached, bounds)
+  const [left, right] = await Promise.all([
+    loadCoverSheet(cached, { ...bounds, east: seam - 1e-6 }),
+    loadCoverSheet((name, load) => cached(name.replace('cover-', `cover-e${seam}-`), load), { ...bounds, west: seam }),
+  ])
+  return (lat, lon) => (lon < seam ? left : right)(lat, lon)
+}
+async function loadCoverSheet(cached, { south, west, north, east }) {
   const corner = (v, pos, neg, width) => `${v < 0 ? neg : pos}${String(Math.abs(v)).padStart(width, '0')}`
   const lat0 = Math.floor(south / 3) * 3, lon0 = Math.floor(west / 3) * 3
-  if (north > lat0 + 3 || east > lon0 + 3) throw new Error('範圍跨越兩張土地覆蓋圖，目前不支援')
+  if (north > lat0 + 3 || east > lon0 + 3) throw new Error('範圍跨過土地覆蓋圖南北的接縫，目前不支援')
   const url = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/'
     + `ESA_WorldCover_10m_2021_v200_${corner(lat0, 'N', 'S', 2)}${corner(lon0, 'E', 'W', 3)}_Map.tif`
   const range = (from, length) => cached(`cover-${from}-${length}.bin`, () =>

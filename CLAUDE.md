@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發（起點有兩條以上的雪道時先選一條）；其他玩法是首頁上的小按鈕。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔、留壽都）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發（起點有兩條以上的雪道時先選一條）；其他玩法是首頁上的小按鈕。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -22,7 +22,7 @@ npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
-npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma
+npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu
 npm run portraits           # 重拍雪場列表的縮圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一張就加 -- share
 ```
 
@@ -139,7 +139,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著 → `dismount` 下車。
 - 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口才 `offer()` 或直接出發。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
 - 纜車兩頭的車站是 `terminal.ts` 的 `Terminal`（`lift.ends`），`Resort.string` 用 `setBack` 沿著纜繩挪到柱子不擋雪道的地方，所以 `lift.supports` 的頭尾和地圖資料不一樣；找起點、搭車處要用 `tip`。開進大房子裡的那一頭是 `null`，改從 `dock.door` 走出來。`lift.side` 是上來的車廂走哪一側，由雪道入口在哪一側決定。車廂的位置用 `onLoop`，會繞過轉輪；其他人下車的位置只從纜繩走了多遠算出來，不另外記。`alight.test.ts` 會檢查每一站。
-- 起點有兩條以上的雪道時，`ResortMode.offer()` 先讓人站著選（`RideState.fork` 有值，`FreeRide` 不前進），`engine.leave` 才出發。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查兩座雪場的每個選項都滑得到。教學那一趟不選。
+- 起點有兩條以上的雪道時，`ResortMode.offer()` 先讓人站著選（`RideState.fork` 有值，`FreeRide` 不前進），`engine.leave` 才出發。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查每座雪場的每個選項都滑得到。教學那一趟不選。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店裡面（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。大廳、兩間房間和溫泉的大小、門、家具和能坐能躺的位置都寫在 `rooms.ts`，碰撞和畫面共用，不要只加在畫面上；`Lobby.act()` 是按 `Enter`，過門由 `ResortMode.pass` 換房間。家具之間要靠在一起，或留 0.9 公尺以上，不然人會卡住（`rooms.test.ts` 會檢查）。
 - 飯店一次只顯示一個房間，燈、角色和窗外的風景共用；房間（`RoomView`）第一次走進去才建。燈的數量不要變，只改顏色和位置，才不會重編著色器。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
@@ -163,7 +163,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 雪場資料
 
-`src/game/resorts/*.json` 是產生出來的單行大檔（400–700 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。纜車的 `key` 決定起點 id，玩家的紀錄、影子和挑戰碼都靠它，定了就不能改；重新產生時少了原本的起點，工具會停下來，不會寫檔。改 `tools/build-resort.mjs` 之後兩座都要重新產生，並確認不想動的那座沒有改變。下載的原始圖資壓縮後存在 `tools/resorts/source/<id>/`，要一起 commit，重新產生時才不會抓到改過的地圖；真的要更新圖資才加 `-- <id> --refresh`，並改設定檔的 `osmDate`（OpenStreetMap 的時間點）。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
+`src/game/resorts/*.json` 是產生出來的單行大檔（400–1500 KB），不要手動改，也不要整份讀進來。要改滑道名稱、寬度、聯絡道或範圍，改 `tools/resorts/<id>.mjs` 再執行 `npm run resort -- <id>`。纜車的 `key` 決定起點 id，玩家的紀錄、影子和挑戰碼都靠它，定了就不能改；重新產生時少了原本的起點，工具會停下來，不會寫檔。改 `tools/build-resort.mjs` 之後每座都要重新產生，並確認不想動的沒有改變。下載的原始圖資壓縮後存在 `tools/resorts/source/<id>/`，要一起 commit，重新產生時才不會抓到改過的地圖；真的要更新圖資才加 `-- <id> --refresh`，並改設定檔的 `osmDate`（OpenStreetMap 的時間點）或 `overture`（Overture Maps 的版本；內容同樣來自 OpenStreetMap，連不上 Overpass 時用，舊版本約兩個月後下架）。`tools/*.mjs` 不在 lint 和型別檢查的範圍內。
 
 `trace` 是照空拍圖重描的一段路線（國土地理院 `seamlessphoto`），可以在每個點指定半寬。滑道不一定整條一樣寬：讀寬度用 `resort.widthAt(run, along)` 或 `Nearby.width`，不要直接用 `run.width`（旗門例外，它要固定的寬度）。連不上 OpenStreetMap 時用 `-- <id> --keep-map`：滑道、纜車、建築沿用現在的雪場檔，只套用 `trace`、`width`、`slopes`，重描附近以外的地形一律不變；已經重描過又沒改的滑道不會再動。
 
@@ -171,11 +171,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `groves` 是樹林區（貓魔的霧冰樹林 A）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著中線滑（`GROVE_LANE` 不長樹）。`find` 是裡面的小發現。`grove.test.ts` 會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。
 
-雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然兩座都會被包進去。
+雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然每座都會被包進去。
 
 新增雪場：加 `tools/resorts/<id>.mjs`（當起點的纜車都要寫 `key`），產生 JSON 後把起點 id 登記在 `start-ids.test.ts`，並在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
 
-一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。
+一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。設定檔的 `share` 是到站後從旁邊那條纜車的起點出發，`apart` 是離旁邊的起點很近還是自己一個。
+
+轉乘（設定檔的 `transfers`，留壽都的東山 1 號纜車）是兩頭都在山腳的纜車，到站沒有雪道可滑，所以接著坐另一條：第一條的 `Dock.then` 指向第二條，`start` 是最後到的地方。`Ascent.dock` 在換車時會變，要看還有多遠用 `Ascent.left`。超過 `VAST` 塊的大雪場，`MountainView` 遠處的樹只畫一半。
 
 地圖資料來源的標示（`About.tsx` 的 `Credits`、`About` 與 README）是授權要求，不能拿掉；首頁、選起點和選雪板的畫面都要顯示。
 

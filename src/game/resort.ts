@@ -35,8 +35,10 @@ export interface ResortData extends Grid {
   runs: RunData[]
   slopes?: SlopeData[]
   groves?: GroveData[]
-  /** both 代表山上也能搭下來 */
-  lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; path: Point[] }[]
+  /** both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
+  lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
+  /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
+  transfers?: { first: number; back?: boolean; second: number }[]
   starts: { id: string; name: string; ja: string; x: number; z: number; run: number; index: number; choices: number[]; height: number }[]
   /** 每個山腳（或只能搭纜椅離開的谷底）各一條終點線 */
   finishes: Point[][]
@@ -105,6 +107,8 @@ export interface Dock {
   door: { x: number; z: number; heading: number } | null
   /** 這裡是路的盡頭（山腳或死路），沒有要去別的地方就會停下來等 */
   last: boolean
+  /** 到站後直接轉乘這一條，坐完才下車；start 是最後到的地方 */
+  then?: Dock
 }
 /** 飯店的大門。x、z 是門前停下來的地方，door 是門在牆上的位置，heading 朝外。 */
 export interface Hotel { name: string; x: number; z: number; heading: number; door: { x: number; z: number } }
@@ -246,6 +250,8 @@ function strung(name: string, kind: Lift['kind'], supports: Support[], side: Lif
   }
   return { name, kind, supports, reach, length: reach.at(-1)!, side, ends }
 }
+/** 同一條纜車反過來坐。 */
+const turned = (lift: Lift): Lift => ({ ...strung(lift.name, lift.kind, [...lift.supports].reverse(), lift.side, [lift.ends[1], lift.ends[0]]), reverse: lift })
 
 export class Resort {
   readonly id: string
@@ -349,16 +355,22 @@ export class Resort {
     this.docks = []
     this.lifts.forEach((lift, i) => {
       const startAt = ({ x, z }: { x: number; z: number }, reach: number) => this.starts.find((s) => Math.hypot(s.x - x, s.z - z) < reach)
-      if (!data.lifts[i].both) {
+      const { both, share } = data.lifts[i]
+      if (!both && !share) {
         const start = startAt(this.tip(data, i, true), 5)
         if (start && !this.docks.some((d) => d.start === start)) this.docks.push(this.dock(lift, start, this.tip(data, i, false)))
         return
       }
       // 雙向的纜椅兩頭都能上車；山上那頭可以和旁邊的纜椅共用起點
-      const up = startAt(this.tip(data, i, true), 60), down = startAt(this.tip(data, i, false), 5)
+      const up = startAt(this.tip(data, i, true), 60), down = both && startAt(this.tip(data, i, false), 5)
       if (up) this.docks.push(this.dock(lift, up, this.tip(data, i, false)))
-      if (down) this.docks.push(this.dock({ ...strung(lift.name, lift.kind, [...lift.supports].reverse(), lift.side, [lift.ends[1], lift.ends[0]]), reverse: lift }, down, this.tip(data, i, true)))
+      if (down) this.docks.push(this.dock(turned(lift), down, this.tip(data, i, true)))
     })
+
+    for (const { first, back, second } of data.transfers ?? []) {
+      const then = this.docks.find((d) => d.lift === this.lifts[second])!, bottom = this.tip(data, first, !!back)
+      this.docks.push({ ...this.dock(back ? turned(this.lifts[first]) : this.lifts[first], then.start, bottom, this.nearestDock(bottom.x, bottom.z).dock.start), then })
+    }
 
     for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
     for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
@@ -686,8 +698,11 @@ export class Resort {
     return true
   }
 
-  /** 在纜車的山下端（bottom）附近，找最近一塊空地當搭車處。山腳的要在終點線外側，才會先抵達再搭車。 */
-  private dock(lift: Lift, start: Start, bottom: { x: number; z: number }): Dock {
+  /**
+   * 在纜車的山下端（bottom）附近，找最近一塊空地當搭車處。山腳的要在終點線外側，才會先抵達再搭車。
+   * uphill 是這裡的山上在哪一邊；轉乘的纜車去的是別座山，不能用 start 判斷。
+   */
+  private dock(lift: Lift, start: Start, bottom: { x: number; z: number }, uphill = start): Dock {
     const foot = this.toFinish(bottom.x, bottom.z).gap < 150
     const fits = (x: number, z: number) => {
       if (this.docks.some((d) => Math.hypot(d.x - x, d.z - z) < DOCK_GAP) || this.postAt(x, z, 5)) return false
@@ -695,7 +710,7 @@ export class Resort {
       if (this.buildingAt(x, z)) return false
       if (!foot) return true
       const line = this.toFinish(x, z)
-      const beyond = (x - line.x) * (start.x - line.x) + (z - line.z) * (start.z - line.z) < 0
+      const beyond = (x - line.x) * (uphill.x - line.x) + (z - line.z) * (uphill.z - line.z) < 0
       return beyond && line.gap > 12 && this.sees(line.x, line.z, x, z)
     }
     let spot = { x: bottom.x, z: bottom.z }
@@ -848,7 +863,7 @@ export class Resort {
       lows[n] = ground + LOW[kind]
       return { x, z, y: lows[n], heading: tip.heading }
     })
-    const side = this.sideOf(data, i, top ?? this.tip(data, i, true))
+    const side = data.lifts[i].side ?? this.sideOf(data, i, top ?? this.tip(data, i, true))
     // 面向站外時，山下那一頭的左右和山上相反，下車的那側也跟著反過來兩次
     const ends = [bottom, top].map((t) => t && { ...t, kind, side, hut: this.hut({ ...t, side }, kind) }) as Lift['ends']
     return strung(name, kind, this.supports(ropes, kind === 'gondola' ? 15 : 10, lows, [!!bottom, !!top]), side, ends)
@@ -856,7 +871,7 @@ export class Resort {
 
   /** 雪道的入口在車站的哪一側，就從哪一側上來。 */
   private sideOf(data: ResortData, i: number, { x, z, heading }: { x: number; z: number; heading: number }): Lift['side'] {
-    const tip = this.tip(data, i, true), start = data.starts.find((s) => Math.hypot(s.x - tip.x, s.z - tip.z) < (data.lifts[i].both ? 60 : 5))
+    const tip = this.tip(data, i, true), start = data.starts.find((s) => Math.hypot(s.x - tip.x, s.z - tip.z) < (data.lifts[i].both || data.lifts[i].share ? 60 : 5))
     if (!start) return 1
     // 有好幾條可以選時，看最近的那一條
     const named = start.choices.map((c) => this.runs[c]).filter((r) => r.name), run = this.runs[start.run]
@@ -902,7 +917,8 @@ export class Resort {
       const door = Math.atan2(x - top.x, -(z - top.z)), to = { x: x - Math.sin(door) * 2.6, z: z + Math.cos(door) * 2.6, heading: door }
       const bad = (px: number, pz: number) => (this.offRun(px, pz) < 0.5 ? 2 : 0) + this.hazard(lift, px, pz, others), path = bend(get, to, lift.side, bad)
       return { x, z, path, cost: cost + (t ? path.points.reduce((sum, [px, pz]) => sum + bad(px, pz), 0) : 0) }
-    }).sort((a, b) => a.cost - b.cost)[0]
+      // 繞不過車站柱子的地方不能蓋
+    }).filter(({ path }) => !t || !path.points.some(([px, pz]) => others.some((o) => Math.hypot(o.x - px, o.z - pz) < o.radius + 0.1))).sort((a, b) => a.cost - b.cost)[0]
     return best ? [{ x: best.x, z: best.z, rot: Math.atan2(top.x - best.x, top.z - best.z), scale: 1.15, color: i % 4, lift, path: best.path }] : []
   }
 

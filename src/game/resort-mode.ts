@@ -423,11 +423,11 @@ export class ResortMode {
       if (rider.sim.indoors) this.visit()
       return null
     }
-    const { shot, along, dock } = ascent
+    const { shot, left } = ascent
     if (rider.jumpTapped) ascent.press()
     rider.jumpTapped = false
     ascent.update(dt)
-    if (dock.to - along > AFAR && dock.to - ascent.along <= AFAR) this.makeRoom(dock.start)
+    if (left > AFAR && ascent.left <= AFAR) this.makeRoom(ascent.dock.start)
     this.crowd?.update(dt, ascent.car)
     this.wildlife?.update(dt, ascent.car, null, this.crowd?.near)
     if (ascent.done) {
