@@ -76,6 +76,10 @@ export interface Start {
 }
 /** 從一個起點可以選的一條雪道：站在 along 的位置，朝 heading 滑出去。 */
 export interface Way { run: Run; along: number; heading: number }
+/** 地圖上的路線每隔幾公尺一點 */
+const LEG_STEP = 30
+/** 地圖上畫出來的一段路線。 */
+export interface Leg { level: Level; path: Point[] }
 export interface Support { x: number; y: number; z: number; tower: boolean }
 export interface Lift {
   name: string
@@ -674,6 +678,29 @@ export class Resort {
     const middle = Math.atan2(ways.reduce((sum, w) => sum + Math.sin(w.heading), 0), ways.reduce((sum, w) => sum + Math.cos(w.heading), 0))
     const aside = (w: Way) => Math.atan2(Math.sin(w.heading - middle), Math.cos(w.heading - middle))
     return ways.sort((a, b) => aside(a) - aside(b))
+  }
+
+  /** 從起點選每一條雪道，一路放著滑到山腳會經過哪些滑道；相接的地方只畫一次。 */
+  routesFrom(start: Start): Leg[] {
+    const ways = this.waysFrom(start), legs: Leg[] = [], drawn = new Map<Run, number>()
+    for (const way of ways.length ? ways : [{ run: start.run, along: start.along }]) {
+      let run = way.run, from = way.along
+      for (let i = 0; i < 20; i++) {
+        const end = this.ending(run), done = drawn.get(run) ?? Infinity
+        const to = Math.min(end?.at ?? run.length, done), path: Point[] = []
+        if (from < done) drawn.set(run, from)
+        for (let s = from; s < to; s += LEG_STEP) path.push(this.spotOn(run, s))
+        if (to > from) legs.push({ level: run.level, path: [...path, this.spotOn(run, to)] })
+        if (to === done || !end?.run) break
+        run = end.run
+        from = end.along
+      }
+    }
+    return legs
+  }
+  private spotOn(run: Run, along: number): Point {
+    const { x, z } = this.pointOn(run, along)
+    return [x, z]
   }
 
   // ---- 搭車處 ----
