@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { Engine, GameState } from '../game/engine'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
@@ -60,16 +60,31 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
   )
 }
 
-/** 單手滑：整個畫面都能按。圓圈平常在下面，提醒怎麼滑；按住時移到手指底下。walking 是在飯店裡。 */
-function OneHand({ engine, up, down, power, teach, walking = false }: { engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; walking?: boolean }) {
+/** 這麼久沒碰螢幕，才提醒怎麼操作（毫秒） */
+const IDLE = 4000
+/** 這次打開遊戲以後，滑雪和走路各自碰過螢幕了沒；碰過就不再提醒 */
+const tried = { ski: false, walk: false }
+
+/**
+ * 單手滑：整個畫面都能按。圓圈只在教學時出現（guide）：平常在下面，按住時移到手指底下。
+ * 之後靠手感，畫面上只留加速能量；一直沒碰螢幕才提醒一次怎麼操作。walking 是在飯店裡，remind 是可以提醒。
+ */
+function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false }: {
+  engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; guide?: boolean; remind?: boolean; walking?: boolean
+}) {
+  const [idle, setIdle] = useState(false), place = walking ? 'walk' : 'ski'
   const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = layer.current!, circle = ring.current!, knob = circle.querySelector<HTMLElement>('.knob')!
     const arrows = [...circle.querySelectorAll<HTMLElement>('[data-action]')]
     const thumb = new Thumb(engine.press, engine.lift, walking), free = still(el)
+    const wait = setTimeout(() => setIdle(!tried[place]), IDLE)
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
+      tried[place] = true
+      clearTimeout(wait)
+      setIdle(false)
       thumb.down(e.pointerId, e.clientX, e.clientY, e.timeStamp)
     })
     on('pointermove', (e) => thumb.move(e.pointerId, e.clientX, e.clientY))
@@ -90,18 +105,22 @@ function OneHand({ engine, up, down, power, teach, walking = false }: { engine: 
     show()
     return () => {
       cancelAnimationFrame(id)
+      clearTimeout(wait)
       free()
       thumb.clear()
     }
-  }, [engine, walking])
+  }, [engine, walking, place])
 
   const mark = (action: Action, sign: string, label?: string) => (
     <span className={`${action} ${teach && TEACH[teach].includes(action) ? 'teach' : ''}`} data-action={action}><b>{sign}</b>{label && <small>{label}</small>}</span>
   )
   return (
     <div className="pads field" ref={layer} aria-hidden="true">
-      <div className="halo" ref={ring}>
-        {power !== undefined && <i style={{ '--fill': power } as CSSProperties} />}
+      {power !== undefined && <i className="fuel" style={{ '--fill': power } as CSSProperties} />}
+      {idle && remind && !guide && (
+        <p className="nudge">{walking ? '按住畫面，往想走的方向滑' : <>按住畫面，往左右滑就轉彎<small>往上{up}，往下{down}，點一下跳</small></>}</p>
+      )}
+      <div className="halo" ref={ring} hidden={!guide}>
         {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
         <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>點一下</small><b>跳</b></span>
       </div>
@@ -132,9 +151,15 @@ export function Touch({ engine, state: { ride, gate, players } }: { engine: Engi
   if (ride?.ascent) return <Scenery engine={engine} />
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
-  if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking /> : <Pads engine={engine} />
+  if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />
   const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : undefined
-  if (thumb) return <OneHand engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車" power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} />
+  // 競速操控第一次滑時另外有說明，不用再提醒
+  if (thumb) return (
+    <OneHand
+      engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"
+      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving}
+    />
+  )
   return (
     <Pads
       engine={engine} up={carving ? '蹲低' : '加速'} down="煞車"
