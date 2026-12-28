@@ -23,6 +23,23 @@ describe('Kiroro', () => {
     expect(kiroro.runs.filter((r) => r.name && r.ja).length).toBe(24)
   })
 
+  it('朝里動感和真的一樣：山頂到朝里全景的岔口是緩坡，後面才陡', () => {
+    const run = kiroro.runs.find((r) => r.name === '朝里動感')!
+    const slope = (from: number, to: number) => {
+      const [a, b] = [from, to].map((s) => kiroro.pointOn(run, s)).map((p) => kiroro.slopeHeight(p.x, p.z))
+      return (Math.atan2(a - b, to - from) * 180) / Math.PI
+    }
+    expect(slope(0, 500)).toBeLessThan(9)
+    // 官方最陡 23.9 度
+    const steepest = Math.max(...Array.from({ length: 24 }, (_, i) => slope(i * 100, i * 100 + 100)))
+    expect(steepest).toBeGreaterThan(21)
+    expect(steepest).toBeLessThan(28)
+  })
+
+  it('朝里全景沿著彎彎的山路，長度和官方的 2500 公尺相符', () => {
+    expect(Math.abs(kiroro.runs.find((r) => r.name === '朝里全景')!.length - 2500)).toBeLessThan(100)
+  })
+
   it('三處終點各在滑雪場山腳、飯店旁和余市谷底', () => {
     expect(kiroro.finishes.length).toBe(3)
     expect(Math.abs(ride('Kiroro 纜車', '朝里動感').altitude - 570)).toBeLessThan(20)
