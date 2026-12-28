@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import fonteditor, { type FontEditor } from 'fonteditor-core'
@@ -99,10 +100,13 @@ export const stampVersion = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'version', content: new Date().toISOString() }, injectTo: 'head' }],
 })
 
-/** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。 */
+/** 圖的內容換了，網址就跟著換，聊天軟體才不會一直拿以前記住的那張。 */
+const stamp = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8)
+
+/** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。標題和說明寫在 index.html。 */
 export const shareCard = (site: string): Plugin => ({
   name: 'share-card',
-  transformIndexHtml: () => (site ? [['og:url', site], ['og:image', `${site}share.jpg`], ['og:image:width', '1200'], ['og:image:height', '630']] : [])
+  transformIndexHtml: () => (site ? [['og:url', site], ['og:image', `${site}share.jpg?v=${stamp(path.join(import.meta.dirname, '../public/share.jpg'))}`], ['og:image:alt', '雪崩快遞：滑單板的人正在過旗門'], ['og:image:width', '1200'], ['og:image:height', '630']] : [])
     .map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const }))
     .concat(site ? [{ tag: 'meta', attrs: { property: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' as const }] : []),
 })

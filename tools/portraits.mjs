@@ -46,12 +46,13 @@ const shoot = async (id) => {
   return renderer.domElement.toDataURL('image/jpeg', 0.86)
 }
 
-/** 在遊戲頁面裡執行：讓滑單板的假人過旗門，停在貼著旗子轉彎的那一刻，滑雙板的影子追在旁邊，再寫上標題。 */
+/** 在遊戲頁面裡執行：讓滑單板的假人過旗門，停在貼著旗子轉彎的那一刻，滑雙板的影子追在旁邊，再寫上標題。
+ * 聊天軟體有時只留中間的正方形（左右各切掉約四分之一），所以標題、說明和玩家都放在中間 630 像素裡。 */
 const pose = async (width) => {
   /** 停在第幾門；影子慢幾秒、往旁邊移開幾公尺，才不會被擋住 */
   const GATE = 4, LATE = 0.3, ASIDE = 3.1
   /** 鏡頭在玩家前方、右邊、離雪面幾公尺，以及看向玩家左邊幾公尺、多高的地方 */
-  const AHEAD = 6.6, RIGHT = 2.9, UP = 0.75, LEFT = 2.05, HIGH = 2
+  const AHEAD = 6.6, RIGHT = 2.9, UP = 0.75, LEFT = 0.35, HIGH = 2
   const { engine, until } = window
   const { curved, DT, laneOf, race, REGULAR } = await import('/src/game/gate-bot.ts')
   await until(() => innerWidth === width)
@@ -81,9 +82,9 @@ const pose = async (width) => {
   camera.fov = 42
   camera.updateProjectionMatrix()
 
-  const title = '雪崩快遞', call = '來比誰滑得快！', big = '900 128px "Noto Sans TC"', small = '900 46px "Noto Sans TC"'
+  const title = '雪崩快遞', call = '點開就能滑！', big = '900 128px "Noto Sans TC"', small = '900 46px "Noto Sans TC"'
   await Promise.all([document.fonts.load(big, title), document.fonts.load(small, call)])
-  const sheet = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight }), pen = sheet.getContext('2d')
+  const sheet = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight }), pen = sheet.getContext('2d'), middle = innerWidth / 2
   // 先畫大一倍再縮小，邊緣比較平滑
   renderer.setPixelRatio(2)
   renderer.setSize(innerWidth, innerHeight, false)
@@ -91,19 +92,21 @@ const pose = async (width) => {
   pen.imageSmoothingQuality = 'high'
   pen.drawImage(renderer.domElement, 0, 0, innerWidth, innerHeight)
   pen.textBaseline = 'top'
+  pen.textAlign = 'center'
   pen.font = big
   pen.fillStyle = '#fff'
   Object.assign(pen, { shadowColor: '#14284a', shadowOffsetY: 8 })
-  pen.fillText(title, 48, 40)
+  pen.fillText(title, middle, 26)
   pen.font = small
+  const wide = pen.measureText(call).width + 52
   pen.fillStyle = '#d93424'
   Object.assign(pen, { shadowColor: '#8f1d11', shadowOffsetY: 7 })
   pen.beginPath()
-  pen.roundRect(600, 76, pen.measureText(call).width + 52, 78, 18)
+  pen.roundRect(middle - wide / 2, 186, wide, 74, 18)
   pen.fill()
   pen.shadowColor = 'transparent'
   pen.fillStyle = '#fff'
-  pen.fillText(call, 626, 90)
+  pen.fillText(call, middle, 198)
   return sheet.toDataURL('image/jpeg', 0.88)
 }
 
