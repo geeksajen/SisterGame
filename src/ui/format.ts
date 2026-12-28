@@ -1,7 +1,7 @@
 import { findBoard, type BoardId, type Sport } from '../game/carve'
 import type { CrowdLevel } from '../game/crowd'
 import type { Discipline } from '../game/gates'
-import type { Handling } from '../game/save'
+import type { Handling, SaveData } from '../game/save'
 import type { Level } from '../game/resort'
 import type { Stance } from '../game/skater'
 import type { ThemeId } from '../game/themes'
@@ -39,3 +39,10 @@ export const HANDLINGS: [Handling, string][] = [['easy', '輕鬆'], ['race', '�
 export const MANNERS: Record<Handling, string> = { easy: '一按就轉，好上手，還能加速和做特技', race: '像真的刻滑，要挑雪板、顧抓地力' }
 /** 雪場人潮的三種選擇 */
 export const CROWDS: [CrowdLevel, string][] = [['empty', '清場'], ['normal', '普通'], ['busy', '熱鬧']]
+/** 選項的名稱 */
+export const named = <T extends string>(options: [T, string][], id: T) => options.find(([o]) => o === id)![1]
+/** 出發前看得到自己選了什麼 */
+export const summary = ({ board, handling, sky, crowd }: SaveData) => [
+  handling === 'race' ? gear(board) : findBoard(board).sport === 'board' ? '單板' : '雙板',
+  named(HANDLINGS, handling), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
+]

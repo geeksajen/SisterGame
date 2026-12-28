@@ -538,8 +538,12 @@ export class Engine {
   /** 上次選的起點；在這座雪場還沒選過，就從有初級道的地方出發。 */
   private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? gentlest }
   chooseStart = (start: string) => this.saveWith({ start })
-  /** 自由滑的操控，下次出發時生效。 */
-  setHandling = (handling: Handling) => this.saveWith({ handling })
+  /** 自由滑的操控，下次出發時生效；在首頁馬上換好。 */
+  setHandling = (handling: Handling) => {
+    this.saveWith({ handling })
+    // 首頁按「開始滑」是直接滑出去，所以要先換好
+    if (this.state.screen === 'menu' && this.state.scenic) this.stageHome(false)
+  }
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
