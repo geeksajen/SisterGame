@@ -96,7 +96,7 @@ export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (spor
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
   handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '',
 }
 
@@ -153,7 +153,8 @@ export function parseSave(raw: string | null): SaveData {
     times: Object.fromEntries(times),
     traces: Object.fromEntries(traces),
     farthest: count(data.farthest),
-    hud: data.hud === 'simple' ? 'simple' : DEFAULTS.hud,
+    // 簡潔變成預設以前就玩過的人，畫面不變
+    hud: data.hud === 'simple' || data.hud === 'pro' ? data.hud : played ? 'pro' : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
     handling: data.handling === 'race' ? 'race' : DEFAULTS.handling,
     board,

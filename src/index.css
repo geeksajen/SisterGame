@@ -364,7 +364,25 @@ kbd {
 .welcome li b { display: block; font-size: 1.2em; }
 .welcome kbd { color: var(--ink); }
 .tip { top: 60%; left: 50%; translate: -50% 0; font-size: 18px; font-weight: 900; white-space: nowrap; }
-.tip kbd { color: var(--ink); }
+.tip kbd, .onward kbd { color: var(--ink); }
+/* 纜車會到哪裡：雪道的顏色是難度 */
+.leads { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 6px; margin-top: 4px; font-size: 13px; font-weight: 500; }
+.leads em { padding: 1px 8px; border-radius: 7px; background: var(--level); box-shadow: 0 0 0 1px #ffffffb0; font-style: normal; font-weight: 900; }
+/* 滑完一趟，接下來去哪裡 */
+.onward { bottom: 24px; left: 50%; translate: -50% 0; display: grid; gap: 8px; width: min(660px, calc(100vw - 380px)); padding: 10px 14px 12px; text-align: center; pointer-events: auto; animation: pop .25s; }
+.onward h2 { font-size: 18px; font-weight: 900; }
+.onward div { display: flex; gap: 9px; }
+.onward button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 60px; padding: 8px 8px 9px; border: 0; border-radius: 13px; color: #fff; font-size: 14px; line-height: 1.3; cursor: pointer; touch-action: none; }
+.onward .browse { flex: 0 1 160px; background: var(--ink); }
+.onward button b { font-size: 17px; font-weight: 900; }
+.onward kbd { margin-right: 6px; }
+.onward p { font-size: 13px; }
+/* 小視窗夾在時速和小地圖中間，改成一條一條往下排 */
+@media (max-width: 960px) {
+  html:not(.touch) .onward { gap: 5px; padding: 7px 10px 9px; }
+  html:not(.touch) .onward div { flex-direction: column; gap: 5px; }
+  html:not(.touch) .onward button { flex: none; min-height: 36px; padding: 5px 8px 6px; }
+}
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
 .board kbd { margin-right: 4px; }
 .strolling { bottom: 20px; left: 50%; translate: -50% 0; display: flex; gap: 22px; font-size: 16px; white-space: nowrap; }
@@ -423,7 +441,8 @@ kbd {
 .marks .m { background: var(--red); }
 .finish .advice { padding: 10px 14px; border-radius: 12px; background: #fff3cf; }
 .finish button:disabled { cursor: default; opacity: .6; }
-.finish .start button { flex: 1 0 auto; padding-inline: 14px; }
+.finish .start { flex-wrap: wrap; gap: 10px 14px; }
+.finish .start button { flex: 1 0 calc(50% - 7px); padding-inline: 8px; }
 
 .race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
 .race .timer b { font-size: calc(48 * var(--u)); }
@@ -835,7 +854,7 @@ kbd {
 .touch .timer em { position: absolute; top: calc(100% + 7px); right: 0; margin: 0; padding: 1px 10px; border-radius: 9px; font-size: 13px; }
 .touch .minimap { top: var(--top); right: var(--right); bottom: auto; width: 78px; height: 78px; }
 .touch .minimap canvas { border-width: 3px; box-shadow: 0 0 0 2px var(--ink); }
-.touch .minimap span, .touch :is(.tip, .acts) kbd { display: none; }
+.touch .minimap span, .touch :is(.tip, .acts, .onward) kbd { display: none; }
 .touch .sign { top: var(--top); }
 .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 84px); }
 .touch .toast { font-size: 17px; }
@@ -847,6 +866,7 @@ kbd {
 .touch .ride:has(.grip) { --above: 42px; }
 .touch .race:has(.grip) { --above: 60px; }
 .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + var(--above)); }
+.touch .onward { bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); }
 .touch .board { min-height: 52px; font-size: 19px; touch-action: none; }
 .back { background: var(--ink); }
 .touch .dash { left: calc(50% + 46 * var(--p)); bottom: var(--bottom); width: 270px; }
@@ -888,6 +908,10 @@ kbd {
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
   .touch .tip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; max-width: 380px; margin: 0 auto; translate: none; }
   .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + 118 * var(--p) + var(--above)); }
+  .touch .onward { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
+  .onward div { flex-direction: column; gap: 7px; }
+  .onward button { flex: none; min-height: 46px; }
+  .onward .browse { flex: none; }
   .touch .dash { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .ride .coach { top: calc(var(--top) + 172px); right: 0; left: 0; width: max-content; margin: 0 auto; }
   .touch .race > .grip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
@@ -926,7 +950,8 @@ kbd {
 /* 要點的按鈕放在最下面，拇指按得到；這時圓圈、能量和提醒先收起來 */
 .thumb .tip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
 .thumb .ride:has(.grip) .tip { right: var(--beside-right); bottom: calc(var(--bottom) + var(--above)); left: var(--beside-left); }
-.pads:has(~ .hud .tip) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.thumb .onward { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
+.pads:has(~ .hud :is(.tip, .onward)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
 .thumb .dash, .thumb .race > .grip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); max-width: 320px; margin: 0 auto; }
 .touch.thumb .ride .boost, .touch.thumb .ride .boost.beside { right: var(--beside-right); left: var(--beside-left); }
 /* 暫停鍵在拇指旁邊，下面的東西都排在它旁邊；上面空出來的地方留給時速 */

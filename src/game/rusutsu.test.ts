@@ -42,7 +42,7 @@ describe('留壽都', () => {
     const [out, home] = rusutsu.docks.filter((d) => d.then)
     expect(out.start.name).toBe('東山 2 號纜車')
     expect(home.start.name).toBe('西山纜車')
-    expect(boardingOf(out)).toEqual({ name: '東山 1 號纜車，轉東山 2 號纜車', kind: 'gondola', rise: expect.any(Number) })
+    expect(boardingOf(out)).toMatchObject({ name: '東山 1 號纜車，轉東山 2 號纜車', kind: 'gondola', runs: out.start.choices.map(({ name, level }) => ({ name, level })), drop: out.start.drop })
     // 一邊在飯店前，一邊在公路對面
     expect(Math.hypot(out.x - home.x, out.z - home.z)).toBeGreaterThan(1400)
     for (const dock of [out, home]) {

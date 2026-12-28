@@ -525,7 +525,9 @@ export class Engine {
   openMap = () => {
     const { resort: id } = this.state.save
     const ready = this.shelf.take(id)
-    if (this.state.screen === 'playing' || !ready) return
+    // 滑到一半要先暫停；滑完一趟在選接下來去哪裡時，可以直接打開
+    if ((this.state.screen === 'playing' && !this.state.ride?.onward) || !ready) return
+    this.skiers.forEach((r) => r.release())
     this.enter(ready)
     ready.showMap()
     this.saveWith({ mode: 'resort', start: this.usual(ready.resort).id })
@@ -595,9 +597,9 @@ export class Engine {
     this.set({ ride: this.resort!.snapshot() })
     return true
   }
-  /** 坐上旁邊的纜車。 */
-  board = () => {
-    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.board()) return
+  /** 坐上旁邊的纜車；滑完一趟以後是第 at 個選擇。 */
+  board = (at = 0) => {
+    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.board(at)) return
     this.stage.audio.board()
     this.stage.spray.clear()
     this.set({ ride: this.resort!.snapshot() })
@@ -903,7 +905,7 @@ export class Engine {
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
       if (this.state.screen === 'playing') this.pause()
       else if (this.state.screen === 'atlas') this.toggleAtlas()
-      else if (['resorts', 'boards', 'road', 'closet'].includes(this.state.screen)) this.toMenu()
+      else if (['resorts', 'map', 'boards', 'road', 'closet'].includes(this.state.screen)) this.toMenu()
       else this.resume()
     }
     // 競速滑到一半或滑完，都可以馬上重來
@@ -916,6 +918,12 @@ export class Engine {
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && this.away) {
       if (!this.leave() && !this.visit()) this.board()
       e.preventDefault()
+    }
+    const { onward } = this.state.ride ?? {}, pick = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
+    if (onward && this.state.screen === 'playing' && pick >= 0 && !e.repeat) {
+      if (pick < onward.length) this.board(pick)
+      else if (pick === onward.length) this.openMap()
+      return
     }
     this.keys.forEach((map, i) => {
       const action = map[e.code]

@@ -6,7 +6,7 @@ describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'pro', crowd: 'normal',
+      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
       handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '',
     })
   })
@@ -40,6 +40,13 @@ describe('存檔', () => {
     // 在設定按過「重新看教學」，紀錄再多也要教
     expect(parseSave('{"best":500,"taught":false}').taught).toBe(false)
     expect(parseSave('{"best":500,"taught":"no"}').taught).toBe(true)
+  })
+
+  it('第一次玩是簡潔畫面；以前就玩過或自己選了專業的不變', () => {
+    expect(parseSave('{}').hud).toBe('simple')
+    expect(parseSave('{"coins":3}').hud).toBe('pro')
+    expect(parseSave('{"hud":"pro"}').hud).toBe('pro')
+    expect(parseSave('{"coins":3,"hud":"simple"}').hud).toBe('simple')
   })
 
   it('雪場自由滑可以選操控以前的存檔，維持輕鬆操控', () => {
