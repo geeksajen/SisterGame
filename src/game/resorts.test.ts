@@ -40,9 +40,9 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
   it('滑道上沒有樹、柱子或房子', () => {
     for (const run of resort.runs) {
       for (let s = 0; s < run.length; s += 5) {
-        const p = resort.pointOn(run, s)
+        const p = resort.pointOn(run, s), width = resort.widthAt(run, s)
         for (const side of [-0.7, 0, 0.7]) {
-          const x = p.x + Math.cos(p.heading) * side * run.width, z = p.z + Math.sin(p.heading) * side * run.width
+          const x = p.x + Math.cos(p.heading) * side * width, z = p.z + Math.sin(p.heading) * side * width
           expect(resort.postAt(x, z, 0.35), `${run.name} ${s}`).toBeNull()
           expect(resort.buildingAt(x, z), `${run.name} ${s}`).toBeNull()
         }

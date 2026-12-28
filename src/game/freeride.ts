@@ -39,6 +39,14 @@ const SETTLE_TIME = 0.7
 /** 保持距離繞過別人時補充的加速能量 */
 const POLITE_BOOST = 0.08
 
+/** 在 BEND 公尺內轉超過 HAIRPIN 弧度的彎，放開方向鍵時會先慢下來；再多 HAIRPIN_SPAN 就是髮夾彎，慢到 HAIRPIN_SPEED */
+const BEND = 20
+const HAIRPIN = 1.3
+const HAIRPIN_SPAN = 0.7
+const HAIRPIN_SPEED = 7
+/** 半寬在這以內的窄路才需要這樣帶，寬的滑道轉得過去 */
+const PATH_HALF = 7
+
 /** 騰空超過這麼久才報告這一跳，雪面小起伏不算 */
 const LEAP_TIME = 0.5
 
@@ -86,6 +94,8 @@ export class FreeRide extends Skater {
 
   protected slideVy = 0
   private settled = 0
+  /** 前方有髮夾彎 0..1 */
+  protected tight = 0
   private candidate: Run | null = null
   protected slow = 0
   /** 最後一次在滑道上的位置 */
@@ -243,7 +253,7 @@ export class FreeRide extends Skater {
   protected follow(steering: boolean): Nearby | null {
     let best: Nearby | null = null, bestScore = Infinity
     for (const n of this.resort.near(this.x, this.z)) {
-      if (n.left < 18 || n.gap > n.run.width + 20) continue
+      if (n.left < 18 || n.gap > n.width + 20) continue
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
@@ -256,13 +266,23 @@ export class FreeRide extends Skater {
     return best
   }
 
+  /** 窄路前方不遠有沒有髮夾彎 0..1；一般的滑道都是 0。 */
+  protected hairpin(here: Nearby | null) {
+    if (!here || here.width > PATH_HALF) return 0
+    const { resort } = this, reach = here.along + 8 + this.speed * 1.8
+    let turn = 0
+    for (let s = here.along; s <= reach; s += 5) turn = Math.max(turn, Math.abs(wrap(resort.pointOn(here.run, s + BEND / 2).heading - resort.pointOn(here.run, s - BEND / 2).heading)))
+    return clamp((turn - HAIRPIN) / HAIRPIN_SPAN, 0, 1)
+  }
+
   /** 放開方向鍵時慢慢轉向的目標與力道。 */
   protected guide(here: Nearby | null) {
     const { goal } = this
     if (goal) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: Math.hypot(goal.x - this.x, goal.z - this.z) < 3 ? 0 : 3 }
     if (here) {
-      const p = this.resort.pointOn(here.run, here.along + 16 + this.speed * 0.45)
-      return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 1.9 }
+      // 髮夾彎要看近一點、轉快一點，才不會切過彎內側的樹林
+      const p = this.resort.pointOn(here.run, here.along + lerp(16 + this.speed * 0.45, 5 + this.speed * 0.35, this.tight))
+      return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: lerp(1.9, 4, this.tight) }
     }
     const line = this.resort.toFinish(this.x, this.z)
     if (line.gap < 130) return { heading: Math.atan2(line.x - this.x, -(line.z - this.z)), pull: 1.2 }
@@ -277,6 +297,7 @@ export class FreeRide extends Skater {
     const steering = Math.abs(input.steer) > 0.1
     const here = this.finished ? null : this.follow(steering)
     this.run = here?.run ?? null
+    this.tight = this.hairpin(here)
 
     const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1)
     if (this.airborne) {
@@ -287,7 +308,7 @@ export class FreeRide extends Skater {
       // 已經快橫過來時越轉越慢，按住不放會變成斜滑，而不是原地打轉
       const across = this.finished ? 0 : clamp((-off * Math.sign(this.steer) - 0.85) / 0.55, 0, 1)
       this.heading += this.steer * nimble * lerp(1, this.braking ? 0.5 : 0.14, across) * dt
-      if (!steering) this.heading += clamp(off * pull, -1.5, 1.5) * (1 - Math.min(1, Math.abs(this.steer))) * dt
+      if (!steering) this.heading += clamp(off * pull, -1.5 - this.tight, 1.5 + this.tight) * (1 - Math.min(1, Math.abs(this.steer))) * dt
       this.accelerate(dt, steering)
     }
 
@@ -323,11 +344,13 @@ export class FreeRide extends Skater {
     if (steering) target *= 0.94
     const { goal } = this
     if (this.finished) target = Math.min(target, FOOT_SPEED)
+    const easing = steering ? 0 : this.tight
+    if (easing) target = Math.min(target, lerp(MAX_SPEED, HAIRPIN_SPEED, easing))
     // 到了搭車處就停下來等，按著方向鍵或加速則繼續滑
     if (goal && !steering) target = Math.min(target, Math.max(0, Math.hypot(goal.x - this.x, goal.z - this.z) - 2) * 0.9)
     if (this.boosting) target = target * 1.25 + 6
     if (this.braking) target *= 0.32
-    const losing = this.braking ? 1.8 : goal && !steering ? 2 : 0.42 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
+    const losing = this.braking ? 1.8 : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
     this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 2.4 : 0.85) : losing, dt)
   }
 

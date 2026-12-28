@@ -1,6 +1,7 @@
 // 把真實滑雪場的公開資料轉成遊戲用的檔案。
 // 用法：npm run resort -- naeba
 //   --refresh      重新下載原始圖資，換掉專案裡存的那份
+//   --keep-map     滑道、纜車、建築沿用現在的雪場檔，只套用設定檔的 trace、width 並重算地形；連不上 OpenStreetMap 時用
 //   --drop-starts  真的要拿掉某個起點時才加；玩家在那裡的紀錄和挑戰會失效
 import { readFile, writeFile } from 'node:fs/promises'
 import { openSource, TREE_COVER } from './resort-sources.mjs'
@@ -17,9 +18,16 @@ const FINISH_ENDS = 60
 
 const id = process.argv[2]
 if (!/^[a-z0-9-]+$/.test(id ?? '')) throw new Error('請指定滑雪場，例如：npm run resort -- naeba')
-const flags = process.argv.slice(3), unknown = flags.find((f) => !['--refresh', '--drop-starts'].includes(f))
+const flags = process.argv.slice(3), unknown = flags.find((f) => !['--refresh', '--keep-map', '--drop-starts'].includes(f))
 if (unknown) throw new Error(`不認得的選項：${unknown}`)
 const { default: config } = await import(`./resorts/${id}.mjs`)
+const keepMap = flags.includes('--keep-map')
+const out = new URL(`../src/game/resorts/${config.id}.json`, import.meta.url)
+/** 現在的雪場檔 */
+const before = await readFile(out, 'utf8').then(JSON.parse, (e) => {
+  if (e.code === 'ENOENT' && !keepMap) return { starts: [] }
+  throw e
+})
 const { loadHeights, loadLandCover, loadOsm, keep } = openSource(id, flags.includes('--refresh'))
 
 // ---- 座標：x 向東、z 向南，原點在範圍中心，單位公尺 ----
@@ -36,12 +44,12 @@ const near = boundsOf(halfX + 20, halfZ + 20)
 const far = boundsOf(farX + 200, farZ + 200)
 
 const [osm, height, farHeight, cover] = await Promise.all([
-  loadOsm(near, config.osmDate),
+  keepMap ? [] : loadOsm(near, config.osmDate),
   loadHeights(near, [{ id: 'dem5a', zoom: 15 }, { id: 'dem', zoom: 14 }]),
   loadHeights(far, [{ id: 'dem', zoom: 12 }]),
   loadLandCover(far),
 ])
-await keep()
+if (!keepMap) await keep()
 const heightAt = (x, z) => height(...toLatLon(x, z))
 const inside = ([x, z]) => Math.abs(x) < halfX && Math.abs(z) < halfZ
 
@@ -75,6 +83,32 @@ function smooth(path, reach) {
   })
 }
 
+/** 用設定檔的 trace 換掉路線的一段，分成上面、重描的一段、下面；沒有 trace 就照原樣。 */
+function retrace(path, trace) {
+  if (!trace) return { above: [], line: path, below: [] }
+  const line = trace.map(([lat, lon]) => toLocal({ lat, lon }))
+  const nearest = (to) => path.reduce((best, p, i) => (Math.hypot(p[0] - to[0], p[1] - to[1]) < Math.hypot(path[best][0] - to[0], path[best][1] - to[1]) ? i : best), 0)
+  const from = nearest(line[0]), to = nearest(line.at(-1))
+  if (from >= to) throw new Error('trace 要從山上往山下描')
+  return { above: path.slice(0, from), line, below: path.slice(to + 1) }
+}
+/** trace 指定了半寬的地方變寬，離開那一段以後在 TAPER 公尺內收回原本的寬度。沒有指定就是 undefined。 */
+const TAPER = 60
+function widthsOf(path, trace, width) {
+  const wide = (trace ?? []).filter((p) => p[2]).map(([lat, lon, half]) => [...toLocal({ lat, lon }), half])
+  if (!wide.length) return undefined
+  return path.map(([x, z]) => {
+    let best = { gap: Infinity }
+    wide.slice(1).forEach((b, i) => {
+      const a = wide[i], dx = b[0] - a[0], dz = b[1] - a[1]
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
+      const gap = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)
+      if (gap < best.gap) best = { gap, half: a[2] + (b[2] - a[2]) * t }
+    })
+    return +(width + (best.half - width) * Math.max(0, 1 - best.gap / TAPER)).toFixed(1)
+  })
+}
+
 const missing = new Set()
 const lookup = (table, name) => {
   if (name && !table[name]) missing.add(name)
@@ -98,18 +132,25 @@ function join(parts) {
   return list
 }
 const pistes = osm.filter((w) => w.tags['piste:type'] && w.geometry.length > 1)
-const drawn = join(pistes.map((w) => {
+const drawn = keepMap ? before.runs.map((r) => {
+  const own = config.runs[r.ja] ?? {}, width = own.width ?? r.width
+  // 現在的路線已經拉順過，只處理重描的一段和它的接縫
+  const { above, line, below } = retrace(r.path, own.trace)
+  const path = own.trace ? [...above.slice(0, -4), ...resample(smooth([...above.slice(-4), ...line, ...below.slice(0, 4)], own.smooth ?? SMOOTH), own.step ?? 10), ...below.slice(4)] : r.path
+  return { ...r, tag: r.ja, width, widths: widthsOf(path, own.trace, width), path }
+}) : join(pistes.map((w) => {
   const tag = w.tags.name ?? ''
   // 同名但不同條的滑道，可以用 OSM 的編號分開設定
   const own = config.runs[`w${w.id}`] ?? lookup(config.runs, tag), ja = own.ja ?? tag
   const path = w.geometry.map(toLocal)
   if (heightAt(...path[0]) < heightAt(...path.at(-1))) path.reverse()
   return { own, tag, name: own.name ?? '', ja, level: own.level ?? LEVELS[w.tags['piste:difficulty']] ?? 'easy', width: own.width ?? (ja ? WIDTH : 9), path }
-}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, path: resample(smooth(r.path, own.smooth ?? SMOOTH), 10) }))
+}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: resample(smooth(Object.values(retrace(r.path, own.trace)).flat(), own.smooth ?? SMOOTH), own.step ?? 10) }))
+  .map(({ own, ...r }) => ({ ...r, widths: widthsOf(r.path, own.trace, r.width) }))
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 
 // ---- 纜車 ----
-const lifts = osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
+const lifts = keepMap ? before.lifts.map((l) => ({ ...l, own: { both: l.both } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
   const own = lookup(config.lifts, w.tags.name)
   let path = w.geometry.map(toLocal)
   // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
@@ -132,9 +173,9 @@ const goesOn = (run, all) => {
     || all.some((r) => r !== run && r.path.slice(0, -4).some((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) < 45))
 }
 // 沒有名稱又通不到山下的，多半是回纜車站的小路
-const runs = drawn.filter((r) => r.name || goesOn(r, drawn))
+const runs = keepMap ? drawn : drawn.filter((r) => r.name || goesOn(r, drawn))
 // 有名稱的滑道如果盡頭是死路，從半路補一條連接道到最近、而且不用爬坡的滑道
-for (const run of [...runs]) {
+for (const run of keepMap ? [] : [...runs]) {
   if (goesOn(run, runs)) continue
   let best = { gap: 130 }
   run.path.slice(Math.floor(run.path.length * 0.3)).forEach((from) => {
@@ -152,7 +193,7 @@ for (const run of [...runs]) {
 }
 
 // 地圖上沒有滑道接到的纜車站，從最近的滑道補一條聯絡道
-for (const link of config.links ?? []) {
+for (const link of keepMap ? [] : config.links ?? []) {
   const lift = lifts.find((l) => l.tag === link.lift)
   // to 是從山上的車站滑到某條滑道的起點或另一座車站；沒有名稱的是出站必經的接駁路，有名稱的只是多一個選擇
   const next = link.to && (runs.find((r) => r.tag === link.to) ?? lifts.find((l) => l.tag === link.to))
@@ -181,7 +222,7 @@ for (let j = 0; j < rows; j++) {
   for (let i = 0; i < cols; i++) {
     const x = i * CELL - halfX, z = j * CELL - halfZ
     let gap = Infinity
-    for (const r of runs) for (const p of r.path) gap = Math.min(gap, Math.hypot(p[0] - x, p[1] - z) - r.width)
+    for (const r of runs) r.path.forEach((p, n) => { gap = Math.min(gap, Math.hypot(p[0] - x, p[1] - z) - (r.widths?.[n] ?? r.width)) })
     const weight = 0.85 * Math.min(1, Math.max(0, 1 - gap / 16))
     let sum = 0, total = 0
     if (weight > 0) {
@@ -196,6 +237,17 @@ for (let j = 0; j < rows; j++) {
       }
     }
     groomed[j * cols + i] = weight > 0 ? raw[j * cols + i] * (1 - weight) + (sum / total) * weight : raw[j * cols + i]
+  }
+}
+
+// 沿用現在的滑道時，雪場檔裡的路線已經取過整數，重算會差一兩公寸；離重描的地方夠遠的，一律維持原樣
+if (keepMap) {
+  const old = Buffer.from(before.heights, 'base64')
+  const only = (a, b) => a.filter((p) => !b.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1))
+  const moved = runs.flatMap((r, i) => (config.runs[r.tag]?.trace ? [...only(r.path, before.runs[i].path), ...only(before.runs[i].path, r.path)] : []))
+  for (let n = 0; n < groomed.length; n++) {
+    const x = (n % cols) * CELL - halfX, z = Math.floor(n / cols) * CELL - halfZ
+    if (!moved.some((p) => Math.hypot(p[0] - x, p[1] - z) < 60)) groomed[n] = before.base + old.readUInt16LE(n * 2) / 10
   }
 }
 
@@ -236,7 +288,7 @@ const nearest = (x, z, only) => {
 }
 const starts = []
 /** 雙向都能搭的纜椅，兩端都是起點。 */
-const tops = lifts.filter((l) => l.whole).flatMap((l) => [
+const tops = keepMap ? [] : lifts.filter((l) => l.whole).flatMap((l) => [
   { ...l, at: l.path.at(-1), key: l.own.key, run: l.own.run },
   ...(l.own.both ? [{ ...l, at: l.path[0], key: l.own.key && `${l.own.key}-down`, name: l.own.down, run: l.own.downRun }] : []),
 ])
@@ -252,15 +304,16 @@ for (const lift of tops) {
   if (!choices.includes(run) && !(runs[run].top && choices.length)) choices.unshift(run)
   starts.push({ id: `${config.id}-${lift.key}`, name: lift.name, ja: lift.ja, x, z, run, index, choices, height: Math.round(heightAt(px, pz)) })
 }
+// 沿用現在的滑道時，起點也沿用，只是路線重描過，要重新找最近的點
+if (keepMap) for (const s of before.starts) {
+  const { path } = runs[s.run], gap = ([x, z]) => Math.hypot(x - s.x, z - s.z)
+  const index = path.reduce((best, p, i) => (i < path.length - 6 && gap(p) < gap(path[best]) ? i : best), 0)
+  starts.push({ ...s, index, height: Math.round(heightAt(...path[index])) })
+}
 starts.sort((a, b) => b.height - a.height)
 const twice = starts.find((s, i) => starts.findIndex((o) => o.id === s.id) !== i)
 if (twice) throw new Error(`兩個起點用了同一個 key：${twice.id}`)
 // 玩家的紀錄、影子和挑戰碼都用起點 id 對應，所以原本有的不能不見
-const out = new URL(`../src/game/resorts/${config.id}.json`, import.meta.url)
-const before = await readFile(out, 'utf8').then(JSON.parse, (e) => {
-  if (e.code === 'ENOENT') return { starts: [] }
-  throw e
-})
 const lost = before.starts.filter((s) => !starts.some((n) => n.id === s.id)).map((s) => s.id)
 if (lost.length && !flags.includes('--drop-starts')) throw new Error(`這些起點不見了，雪場檔沒有更新：${lost.join('、')}`)
 
@@ -284,11 +337,12 @@ const area = (path) => Math.abs(path.reduce((s, p, i) => {
   return s + p[0] * q[1] - q[0] * p[1]
 }, 0)) / 2
 let blocking = 0
-const buildings = osm.filter((w) => w.tags.building).flatMap((w) => {
+const clear = (path) => !runs.some((r) => r.path.some((p, n) => path.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < (r.widths?.[n] ?? r.width))))
+const buildings = keepMap ? before.buildings.filter((b) => clear(b.path)) : osm.filter((w) => w.tags.building).flatMap((w) => {
   const path = w.geometry.slice(0, -1).map(toLocal)
   if (path.length < 3 || !path.every(inside) || area(path) < 30) return []
   // 蓋在滑道正中間的（多半是纜車站）會擋路，遊戲裡另外有站房
-  if (runs.some((r) => r.path.some((p) => path.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < r.width)))) {
+  if (!clear(path)) {
     blocking++
     return []
   }
@@ -318,11 +372,13 @@ function doorOf({ name, near }) {
 }
 
 const whole = (path) => path.map((p) => p.map(Math.round))
+/** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
+const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
   id: config.id, name: config.name, base, cell: CELL, cols, rows, heights: packed(groomed, base),
   forest: bits(cols * rows, (i) => isTree((i % cols) * CELL - halfX, Math.floor(i / cols) * CELL - halfZ)),
-  far: { cell: FAR_CELL, cols: farCols, rows: farRows, heights: packed(farValues, base), forest: bits(farValues.length, (i) => isTree(...farAt(i))) },
-  runs: runs.map(({ name, ja, level, width, path }) => ({ name, ja, level, width, path: whole(path) })),
+  far: keepMap ? before.far : { cell: FAR_CELL, cols: farCols, rows: farRows, heights: packed(farValues, base), forest: bits(farValues.length, (i) => isTree(...farAt(i))) },
+  runs: runs.map(({ name, ja, level, width, widths, path }) => ({ name, ja, level, width, ...(widths && { widths }), path: fine(path) })),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), path: whole(path) })),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
   finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),

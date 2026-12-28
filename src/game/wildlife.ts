@@ -152,7 +152,7 @@ export class Wildlife {
     let best: { x: number; z: number; way: number; score: number } | null = null
     for (let i = 0; i < 16; i++) {
       const along = clamp(around + this.between(-70, 70), 50, home.length - 60), side = this.rnd() < 0.5 ? -1 : 1
-      const p = resort.pointOn(home, along), off = side * Math.max(home.width * 0.45, home.width + this.between(low, high))
+      const p = resort.pointOn(home, along), wide = resort.widthAt(home, along), off = side * Math.max(wide * 0.45, wide + this.between(low, high))
       const x = p.x + Math.cos(p.heading) * off, z = p.z + Math.sin(p.heading) * off
       if (eye && Math.hypot(x - eye.x, z - eye.z) < HIDDEN) continue
       if (!this.open(x, z, 1.6)) continue
@@ -284,12 +284,12 @@ export class Wildlife {
     if (!here) return
     const p = resort.pointOn(h.home, here.along + 4)
     const side = (a.x - p.x) * Math.cos(p.heading) + (a.z - p.z) * Math.sin(p.heading) > 0 ? 1 : -1
-    const needed = (h.home.width * 2 + 4) / dash
+    const wide = resort.widthAt(h.home, here.along + 4), needed = (wide * 2 + 4) / dash
     if (seconds > needed + 1.4) return
     // 不管跑不跑，這次靠近只考慮一次
     h.crossing = false
     if (seconds < needed + 0.6) return
-    const off = -side * (h.home.width + 2.5), x = p.x + Math.cos(p.heading) * off, z = p.z + Math.sin(p.heading) * off
+    const off = -side * (wide + 2.5), x = p.x + Math.cos(p.heading) * off, z = p.z + Math.sin(p.heading) * off
     const way = headingTo(x - a.x, z - a.z), length = Math.hypot(x - a.x, z - a.z)
     if (this.room(a, way, length, this.around((x + a.x) / 2, (z + a.z) / 2, length / 2 + 2)) < length - 0.5) return
     const crowded = people.some((o) => {

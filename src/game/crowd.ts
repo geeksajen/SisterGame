@@ -76,6 +76,10 @@ interface Body { x: number; z: number; speed: number; heading: number; crash: nu
 /** 每隔幾公尺一群人 */
 const SPACING: Record<Level, number> = { easy: 85, intermediate: 105, advanced: 125 }
 const BUSY = 0.55
+/** 半寬不到這麼多的滑道不放人，不然留不出過得去的路 */
+const NARROW = 7
+/** 滑道快變窄時，提早這麼遠開始往中間靠 */
+const FUNNEL = 18
 const MIX: Record<Level, [GroupKind, number][]> = {
   easy: [['lesson', 0.24], ['beginner', 0.26], ['skiers', 0.28], ['rest', 0.22]],
   intermediate: [['lesson', 0.08], ['beginner', 0.06], ['skiers', 0.64], ['rest', 0.22]],
@@ -123,7 +127,7 @@ export class Crowd {
     this.rnd = createRandom(seed)
     if (level === 'empty') return
     for (const run of resort.runs) {
-      if (!run.name || run.length < 200) continue
+      if (!run.name || run.length < 200 || run.width < NARROW) continue
       const end = this.endOf(run), count = Math.round(end / (SPACING[run.level] * (level === 'busy' ? BUSY : 1)))
       for (let i = 0; i < count; i++) this.addGroup(run, ((i + 0.15 + this.rnd() * 0.7) * end) / count)
     }
@@ -171,8 +175,8 @@ export class Crowd {
   /** 把一群人放到自己滑道上的某個位置。 */
   private settle(g: Group, along: number) {
     const { home } = g
-    const room = Math.max(0, home.width - this.ampOn(g, home) - 1.3)
-    const lane = g.kind === 'rest' ? (this.rnd() < 0.5 ? -1 : 1) * (home.width - this.between(1.2, 2.6)) : this.between(-room, room)
+    const width = this.widthFor(home, along), room = Math.max(0, width - this.ampOn(g, home) - 1.3)
+    const lane = g.kind === 'rest' ? (this.rnd() < 0.5 ? -1 : 1) * (width - this.between(1.2, 2.6)) : this.between(-room, room)
     const phase = this.rnd() * Math.PI * 2, sitting = g.kind === 'rest' && !g.people.some((p) => p.facing)
     for (const p of g.people) {
       Object.assign(p, { run: home, along: Math.max(0, along - p.back), lane, phase, dodge: 0, dock: null, gone: false, down: 0, sit: sitting ? 1 : 0, speed: g.pace })
@@ -268,12 +272,14 @@ export class Crowd {
       p.turn = damp(p.turn, -Math.sin(a) * clamp(p.speed / 7, 0, 1), 8, dt)
       this.follow(p, eye)
       if (p.gone || p.dock) continue
-      const room = Math.max(0, p.run.width - amp - 1.3)
+      const room = Math.max(0, this.widthFor(p.run, p.along) - amp - 1.3)
       p.lane = damp(p.lane, clamp(p.lane, -room, room), 0.9, dt)
       this.place(p, dt)
     }
   }
 
+  /** 人可以用的半寬：現在這裡和前面一點，取窄的。 */
+  private widthFor(run: Run, along: number) { return Math.min(this.resort.widthAt(run, along), this.resort.widthAt(run, along + FUNNEL)) }
   private ampOn(g: Group, run: Run) { return Math.min(g.amp, run.width * 0.42) }
 
   /** 滑道中線上的位置。方向是前後各看一段取平均，折角處才不會突然往旁邊跳。 */
@@ -286,7 +292,7 @@ export class Crowd {
   private place(p: Person, dt: number) {
     const { run, along, group } = p, c = this.centre(run, along), amp = this.ampOn(group, run)
     // 剛從別條滑道接過來的人可能還在外側，讓他慢慢靠進來
-    const edge = Math.max(run.width - 0.8, Math.abs(p.lane) + amp)
+    const edge = Math.max(this.widthFor(run, along) - 0.8, Math.abs(p.lane) + amp)
     const side = clamp(p.lane + p.dodge + amp * Math.sin(along * group.wave + p.phase), -edge, edge)
     p.way = c.way
     const x = c.x + Math.cos(p.way) * side, z = c.z + Math.sin(p.way) * side
@@ -372,7 +378,7 @@ export class Crowd {
     const side = p.lane + p.dodge
     let turn = off > 0 ? -1 : 1
     // 那一邊已經到滑道邊緣了，改從另一邊過
-    if (side * turn > p.run.width - 3.5) turn = -turn
+    if (side * turn > this.widthFor(p.run, p.along) - 3.5) turn = -turn
     p.dodge += turn * 3 * dt
     return first < 5 && Math.abs(off) < 1.3 ? Math.min(pace, other * 0.8 + 0.6) : pace
   }

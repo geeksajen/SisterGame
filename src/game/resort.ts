@@ -9,7 +9,16 @@ import { clamp, hash2, lerp } from './terrain'
 export type Point = [number, number]
 export type Level = 'easy' | 'intermediate' | 'advanced'
 
-interface RunData { name: string; ja: string; level: Level; width: number; path: Point[] }
+interface RunData {
+  name: string
+  ja: string
+  level: Level
+  /** 半寬 */
+  width: number
+  /** 每個點的半寬；整條一樣寬的沒有。用 Resort.widthAt 讀 */
+  widths?: number[]
+  path: Point[]
+}
 interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
 export interface ResortData extends Grid {
   id: string
@@ -102,7 +111,7 @@ export interface Outlook {
 }
 
 /** 某個位置相對於一條滑道的關係。 */
-export interface Nearby { run: Run; gap: number; along: number; left: number }
+export interface Nearby { run: Run; gap: number; along: number; left: number; width: number }
 
 /** 離線段 a–b 不到 reach 公尺的地方不長樹；柱子和搭車處的 a、b 是同一點 */
 interface Keepout { a: Point; b: Point; reach: number }
@@ -142,6 +151,9 @@ function toSegment(x: number, z: number, a: Point, b: Point) {
   const t = size ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / size, 0, 1) : 0
   return { gap: Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), t }
 }
+
+/** 滑道第 i 段上某個比例位置的半寬。 */
+const widthIn = ({ width, widths }: Run, i: number, t: number) => (widths ? lerp(widths[i - 1], widths[i], t) : width)
 
 /** 纜繩上某個長度位置。上山的車廂在右側，下山的在左側。 */
 export function onLift({ supports, reach, length }: Lift, along: number, side = ROPE_SIDE) {
@@ -352,7 +364,7 @@ export class Resort {
       const { gap, t } = toSegment(x, z, run.path[i - 1], run.path[i])
       if (gap > REACH || gap >= (found.get(run)?.gap ?? Infinity)) continue
       const along = lerp(run.reach[i - 1], run.reach[i], t)
-      found.set(run, { run, gap, along, left: run.length - along })
+      found.set(run, { run, gap, along, left: run.length - along, width: widthIn(run, i, t) })
     }
     return [...found.values()]
   }
@@ -457,12 +469,15 @@ export class Resort {
   /** 離整理過的滑道邊緣多遠；0 以下代表在滑道上，附近沒有滑道時是 Infinity。 */
   clearance(x: number, z: number) {
     let best = Infinity
-    for (const [run, i] of this.segments(x, z)) best = Math.min(best, toSegment(x, z, run.path[i - 1], run.path[i]).gap - run.width)
+    for (const [run, i] of this.segments(x, z)) {
+      const { gap, t } = toSegment(x, z, run.path[i - 1], run.path[i])
+      best = Math.min(best, gap - widthIn(run, i, t))
+    }
     return best
   }
 
-  /** 滑道上某個長度位置的座標與前進方向。 */
-  pointOn(run: Run, along: number) {
+  /** 滑道上某個長度位置在哪一段（從 1 算起），以及在那一段的比例。 */
+  private segmentAt(run: Run, along: number) {
     const s = clamp(along, 0, run.length)
     // 第一個長度不小於 s 的點，用二分搜尋；每一幀要查上百次
     let i = 1, last = run.path.length - 1
@@ -471,8 +486,19 @@ export class Resort {
       if (run.reach[mid] < s) i = mid + 1
       else last = mid
     }
-    const a = run.path[i - 1], b = run.path[i]
-    const t = (s - run.reach[i - 1]) / Math.max(0.001, run.reach[i] - run.reach[i - 1])
+    return { i, t: (s - run.reach[i - 1]) / Math.max(0.001, run.reach[i] - run.reach[i - 1]) }
+  }
+
+  /** 滑道在某個長度位置的半寬。 */
+  widthAt(run: Run, along: number) {
+    if (!run.widths) return run.width
+    const { i, t } = this.segmentAt(run, along)
+    return widthIn(run, i, t)
+  }
+
+  /** 滑道上某個長度位置的座標與前進方向。 */
+  pointOn(run: Run, along: number) {
+    const { i, t } = this.segmentAt(run, along), a = run.path[i - 1], b = run.path[i]
     return { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), heading: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }
   }
 
