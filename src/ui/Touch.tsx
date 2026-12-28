@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { Engine, GameState } from '../game/engine'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
-import { Fingers, Thumb, type Pad } from '../game/touch'
-import { still, tapped } from './taps'
+import { Fingers, Thumb, type Pad, type Spot } from '../game/touch'
+import { SLOP, still, tapped } from './taps'
 
 /** 坐纜車時，手指滑過一像素轉多少（弧度） */
 const GAZE = 0.006
@@ -73,22 +73,26 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
   engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; guide?: boolean; remind?: boolean; walking?: boolean
 }) {
   const [idle, setIdle] = useState(false), place = walking ? 'walk' : 'ski'
-  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = layer.current!, circle = ring.current!, knob = circle.querySelector<HTMLElement>('.knob')!
     const arrows = [...circle.querySelectorAll<HTMLElement>('[data-action]')]
     const thumb = new Thumb(engine.press, engine.lift, walking), free = still(el)
     const wait = setTimeout(() => setIdle(!tried[place]), IDLE)
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
+    const spotOf = ({ clientX: x, clientY: y }: globalThis.PointerEvent): Spot => {
+      const { left, top, width, height } = rest.current!.getBoundingClientRect()
+      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : 'open'
+    }
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
       tried[place] = true
       clearTimeout(wait)
       setIdle(false)
-      thumb.down(e.pointerId, e.clientX, e.clientY, e.timeStamp)
+      thumb.down(e.pointerId, e.clientX, e.clientY, e.timeStamp, spotOf(e))
     })
     on('pointermove', (e) => thumb.move(e.pointerId, e.clientX, e.clientY))
-    on('pointerup', (e) => thumb.up(e.pointerId, e.timeStamp))
+    on('pointerup', (e) => { if (thumb.up(e.pointerId, e.timeStamp)) engine.pause() })
     on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
 
     let id = 0
@@ -120,6 +124,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       {idle && remind && !guide && (
         <p className="nudge">{walking ? '按住畫面，往想走的方向滑' : <>按住畫面，往左右滑就轉彎<small>往上{up}，往下{down}，點一下跳</small></>}</p>
       )}
+      {/* 只畫出來，不自己收手指：從這裡開始滑也要能轉彎，點一下才是暫停 */}
+      <div className="pause-button" ref={rest}><i /><i /></div>
       <div className="halo" ref={ring} hidden={!guide}>
         {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
         <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>點一下</small><b>跳</b></span>
@@ -170,5 +176,5 @@ export function Touch({ engine, state: { ride, gate, players } }: { engine: Engi
   )
 }
 
-/** 左上角的暫停。 */
+/** 暫停。單手滑時由 OneHand 畫在左下角（或右下角），坐纜車和選雪道時才用這一個。 */
 export const PauseButton = ({ engine }: { engine: Engine }) => <button className="pause-button" aria-label="暫停" tabIndex={-1} {...tapped(engine.pause)}><i /><i /></button>

@@ -12,12 +12,35 @@ const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面
 /** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。 */
 export function PausePanel({ engine, save, aside, beginner, rival }: { engine: Engine; save: SaveData; aside: boolean; beginner: boolean; rival: Challenge | null }) {
   const [settings, setSettings] = useState(false)
+  const [help, setHelp] = useState(false)
   if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
+  const controls = <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} grip={engine.grip} />
+  // 單手滑：選單從下面升上來，愈常用的愈下面，拇指不用移動就按得到
+  const again = save.mode === 'resort' && !aside && !beginner
+  if (engine.grip === 'thumb') return (
+    <div className="veil low">
+      <div className="panel pause sheet" role="dialog" aria-label="暫停">
+        <h2>暫停中</h2>
+        {help && controls}
+        <div className="actions">
+          <button className="minor" onClick={() => setSettings(true)}>設定</button>
+          <button className="minor" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? '收起說明' : '怎麼操作'}</button>
+          <button className="minor" onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
+          {save.mode === 'resort' && !aside && <button className="wide" onClick={engine.backToRun}>回到滑道</button>}
+          {save.mode === 'resort' && !rival && <button className={again ? '' : 'wide'} onClick={engine.openMap}>換個起點</button>}
+          {again && <button className={rival ? 'wide' : ''} onClick={engine.restart}>{rival ? '重新出發' : '從起點重滑'}</button>}
+          {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
+          {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
+          <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
+        </div>
+      </div>
+    </div>
+  )
   return (
     <div className="veil">
       <div className="panel pause" role="dialog" aria-label="暫停">
         <h2>暫停中</h2>
-        <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} grip={engine.grip} />
+        {controls}
         <div className="actions">
           <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
           <button onClick={() => setSettings(true)}>設定</button>
