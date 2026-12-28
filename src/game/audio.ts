@@ -128,6 +128,9 @@ export class GameAudio {
   /** 撞到人：比撞樹輕，後面兩聲像在說對不起 */
   bump() { this.thud(800, 0.3, 0.55); [440, 349].forEach((f, i) => this.tone(f, 0.12 + i * 0.16, 0.2, 0.12, 'sine')) }
   polite() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.16, 0.07, 'sine')) }
+  /** 饅頭道：跟上節奏時愈連愈高，被彈起來是悶悶的一聲 */
+  mogul(streak: number) { this.thud(700, 0.12, 0.2); this.tone(523 * 2 ** ([0, 2, 4, 7, 9][(streak - 1) % 5] / 12 + (streak > 5 ? 1 : 0)), 0, 0.12, 0.05, 'sine') }
+  jolt() { this.thud(500, 0.22, 0.5) }
   /** 遇到動物：輕快的三個高音 */
   critter() { [1319, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.06, 0.1, 0.05, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }

@@ -423,6 +423,9 @@ const groves = (config.groves ?? []).map(({ name, ja, level, path: points, find 
   const [x, z] = toLocal({ lat: find.at[0], lon: find.at[1] })
   return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), find: { name: find.name, x: Math.round(x), z: Math.round(z) } }
 })
+/** 鋪雪包的路段：flat 是哪一邊留一條平的，1 是往下看的右邊。 */
+const moguls = (config.moguls ?? []).map(({ run, from, to, flat }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1 }))
+if (moguls.some((m) => m.run < 0)) throw new Error('設定檔的 moguls 找不到滑道')
 /** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
 const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
@@ -432,6 +435,7 @@ const data = {
   runs: runs.map(({ name, ja, level, width, widths, path }) => ({ name, ja, level, width, ...(widths && { widths }), path: fine(path) })),
   ...(slopes.length && { slopes }),
   ...(groves.length && { groves }),
+  ...(moguls.length && { moguls }),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
   ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),

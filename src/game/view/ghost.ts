@@ -69,8 +69,8 @@ export class GhostView {
 
     const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
-    this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(resort.gradeAlong(x, z, heading, 1.2)), 16, dt)
-    this.roll = damp(this.roll, airborne ? 0 : -Math.atan(resort.gradeAlong(x, z, heading + Math.PI / 2, 1)), 12, dt)
+    this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(resort.tiltAt(x, z, heading)), 16, dt)
+    this.roll = damp(this.roll, airborne ? 0 : -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1)), 12, dt)
     // 沒有記下有沒有蹲低，直直往前又快的時候就當作有
     const tuck = shade.board ? clamp((speed - 13) / 8, 0, 1) * clamp(1 - Math.abs(this.lean) * 3, 0, 1) : 0
     skier.update({
