@@ -35,5 +35,7 @@ export const gear = (id: BoardId) => {
 export const rig = (board: BoardId | null, solo: boolean) => (board ? `競速操控、${gear(board)}` : `輕鬆操控${solo ? '、單板' : ''}`)
 /** 雪場自由滑的兩種操控 */
 export const HANDLINGS: [Handling, string][] = [['easy', '輕鬆'], ['race', '競速']]
+/** 兩種操控差在哪裡 */
+export const MANNERS: Record<Handling, string> = { easy: '一按就轉，好上手，還能加速和做特技', race: '像真的刻滑，要挑雪板、顧抓地力' }
 /** 雪場人潮的三種選擇 */
 export const CROWDS: [CrowdLevel, string][] = [['empty', '清場'], ['normal', '普通'], ['busy', '熱鬧']]
