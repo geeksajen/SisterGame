@@ -16,7 +16,7 @@ export function dateOf(day: Day) {
 }
 
 /** 場地或算法改了就加一；挑戰碼裡有寫，日期一樣但賽道已經不同時才看得出來。 */
-export const EDITION = 1
+export const EDITION = 2
 
 /** 三種項目輪流，每塊雪板都有擅長的日子。 */
 const ORDER: Discipline[] = ['gs', 'sl', 'sg']

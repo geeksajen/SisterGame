@@ -352,10 +352,11 @@ export class MountainView {
     const spots: { x: number; z: number; color: string }[] = []
     for (const run of this.resort.runs) {
       if (!run.name) continue
-      for (let s = 12; s < run.length; s += 26) {
+      // 窄路的急彎多，桿子插密一點才看得出路往哪裡轉
+      for (let s = 12; s < run.length; s += run.width < 7 ? 12 : 26) {
         const p = this.resort.pointOn(run, s)
         for (const side of [-1, 1]) {
-          const d = side * (run.width + 0.6)
+          const d = side * (this.resort.widthAt(run, s) + 0.6)
           const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
           if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color: LEVEL_COLORS[run.level] })
         }
@@ -398,7 +399,7 @@ export class MountainView {
     const spotAt = (s: number) => {
       const p = resort.pointOn(run, s)
       return [1, -1].map((side) => {
-        const d = side * (run.width + 1.6)
+        const d = side * (resort.widthAt(run, s) + 1.6)
         const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
         return { x, z, heading: p.heading, room: resort.clearance(x, z) }
       }).sort((a, b) => b.room - a.room)[0]

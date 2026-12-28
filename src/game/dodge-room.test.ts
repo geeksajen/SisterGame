@@ -12,14 +12,14 @@ describe('閃人的空間', () => {
         c.update(DT, eye)
         if (i % 30) continue
         for (let s = 0; s < start.run.length; s += 6) {
-          const here = naeba.pointOn(start.run, s)
+          const here = naeba.pointOn(start.run, s), width = naeba.widthAt(start.run, s)
           if (Math.hypot(here.x - eye.x, here.z - eye.z) > 200) continue
           const sides = c.near.flatMap((p) => {
             const dx = p.x - here.x, dz = p.z - here.z
             const along = dx * Math.sin(here.heading) - dz * Math.cos(here.heading), side = dx * Math.cos(here.heading) + dz * Math.sin(here.heading)
-            return Math.abs(along) < 3 && Math.abs(side) < start.run.width ? [side] : []
+            return Math.abs(along) < 3 && Math.abs(side) < width ? [side] : []
           }).sort((a, b) => a - b)
-          const walls = [-start.run.width - 1, ...sides, start.run.width + 1]
+          const walls = [-width - 1, ...sides, width + 1]
           const widest = Math.max(...walls.slice(1).map((v, k) => v - walls[k]))
           checks++
           if (widest < 6) tight++
