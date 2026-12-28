@@ -24,7 +24,8 @@ interface RunData {
 /** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現 */
 interface GroveData extends RunData { find: { name: string; x: number; z: number } }
 /** 整片壓過的大雪坡：path 是邊界，trees 是中間留著的樹叢，都頭尾相接 */
-interface SlopeData { path: Point[]; trees?: Point[][] }
+/** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
+interface SlopeData { path: Point[]; trees?: Point[][]; lone?: Point[] }
 interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
 export interface ResortData extends Grid {
   id: string
@@ -120,6 +121,23 @@ export interface Dock {
 /** 飯店的大門。x、z 是門前停下來的地方，door 是門在牆上的位置，heading 朝外。 */
 export interface Hotel { name: string; x: number; z: number; heading: number; door: { x: number; z: number } }
 export interface Building { height: number; path: Point[]; minX: number; maxX: number; minZ: number; maxZ: number }
+/** 滑道兩側的雪坡每 SHOULDER_STEP 公尺有多寬（從中線算起），以及站在那裡的樹和柱子；side 是在中線右邊幾公尺 */
+export interface Shoulders { left: number[]; right: number[]; things: { along: number; side: number; radius: number }[] }
+export const SHOULDER_STEP = 10
+/** 最寬到中線外幾公尺、彎道上最多是轉彎半徑的幾成，以及每往前一公尺可以寬多少 */
+const SHOULDER = 48
+/** 滑道開頭這麼長一段不散開，路邊有名牌 */
+const SHOULDER_FROM = 60
+const SHOULDER_BEND = 0.4
+const SHOULDER_TAPER = 0.35
+/** 樹的編號，每一格都不同 */
+const treeKey = (i: number, j: number) => i * 8192 + j
+/** 單獨的樹比旁邊林子裡的大一點 */
+const LONE_SCALE = 1.45
+/** 放開方向鍵繞過大雪坡上的東西時，離它多遠 */
+const SKIRT = 3.2
+/** 半徑小於這麼多的才會和旁邊的合在一起 */
+const CLUSTER = 12
 export interface Tree { x: number; z: number; scale: number; rot: number; key: number }
 export interface Post { x: number; z: number; radius: number; height: number }
 /** 車站旁邊的小木屋；path 是下車的人滑過去休息的路 */
@@ -289,6 +307,11 @@ export class Resort {
   private readonly hash = new Map<number, [Run, number][]>()
   /** 每一格附近不長樹的範圍。整座雪場有幾十萬棵樹要判斷，不能每棵都和所有柱子比一次 */
   private readonly keepouts = new Map<number, Keepout[]>()
+  private readonly sides = new Map<Run, Shoulders>()
+  /** 大雪坡上擋路的東西，用圓圈代表；lone 是單獨的樹 */
+  private readonly bulky: { x: number; z: number; radius: number; lone: boolean }[] = []
+  /** 單獨站在大雪坡上的樹，以樹木格點為鍵 */
+  private readonly loners = new Map<number, Tree>()
   private readonly junctions = new Map<Run, Junction[]>()
   /** 每條滑道最後會滑到哪一條終點線；通不到山下的沒有 */
   private readonly goals = new Map<Run, Point[]>()
@@ -312,10 +335,14 @@ export class Resort {
       return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
     }
     this.runs = data.runs.map(measured)
-    this.slopes = (data.slopes ?? []).map(({ path, trees = [] }) => {
+    this.slopes = (data.slopes ?? []).map(({ path, trees = [], lone = [] }) => {
       const xs = path.map((p) => p[0]), zs = path.map((p) => p[1])
-      return { path, trees, edges: edgesOf([path, ...trees]), clumps: edgesOf(trees), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+      return { path, trees, lone, edges: edgesOf([path, ...trees]), clumps: edgesOf(trees), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
     })
+    for (const { lone } of this.slopes) for (const [x, z] of lone) {
+      const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
+      this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), rot: hash2(j, i) * 40, key: treeKey(i, j) })
+    }
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i)
       return { ...grove, through: grove.length }
@@ -384,6 +411,7 @@ export class Resort {
       this.docks.push({ ...this.dock(back ? turned(this.lifts[first]) : this.lifts[first], then.start, bottom, this.nearestDock(bottom.x, bottom.z).dock.start), then })
     }
 
+    this.findBulky()
     for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
     for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
     for (const d of this.docks) this.keepOut([d.x, d.z], [d.x, d.z], 16)
@@ -399,6 +427,28 @@ export class Resort {
     }
     if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
+  }
+
+  /** 找出大雪坡上放開方向鍵時要繞過去的東西。 */
+  private findBulky() {
+    const add = (ring: Point[], radius = 0, lone = false) => {
+      const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length, z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length
+      this.bulky.push({ x, z, radius: Math.max(...ring.map((p) => Math.hypot(p[0] - x, p[1] - z))) + radius + SKIRT, lone })
+    }
+    for (const s of this.slopes) {
+      for (const ring of s.trees) add(ring)
+      for (const p of s.lone) add([p], 0, true)
+    }
+    for (const p of this.posts) if (this.offSlope(p.x, p.z) < 0) add([[p.x, p.z]], p.radius)
+    // 靠在一起的樹和柱子當成一個，才不會繞過這個又撞上那個
+    for (let k = 0; k < this.bulky.length; k++) {
+      const a = this.bulky[k], other = this.bulky.findIndex((b, n) => n > k && a.radius < CLUSTER && b.radius < CLUSTER && Math.hypot(a.x - b.x, a.z - b.z) < a.radius + b.radius + 1.5)
+      if (other < 0) continue
+      const [b] = this.bulky.splice(other, 1), gap = Math.hypot(a.x - b.x, a.z - b.z)
+      const radius = Math.max(a.radius, b.radius, (gap + a.radius + b.radius) / 2), t = clamp((radius - a.radius) / gap, 0, 1)
+      this.bulky[k--] = { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), radius, lone: a.lone || b.lone }
+    }
+    for (const { path } of this.buildings) if (path.some(([x, z]) => this.offSlope(x, z) < 25)) add(path)
   }
 
   /** 把不長樹的範圍記到它碰得到的每一格。 */
@@ -825,8 +875,59 @@ export class Resort {
     return lerp(lerp(forest[o], forest[o + 1], u - i), lerp(forest[o + cols], forest[o + cols + 1], u - i), v - j)
   }
 
+  /** 滑道兩側壓過的雪坡各有多寬，給雪場裡的人用；不在大雪坡上的就是滑道的寬度。 */
+  shoulders(run: Run): Shoulders {
+    const known = this.sides.get(run)
+    if (known) return known
+    const end = this.ending(run)?.at ?? run.length, count = Math.ceil(run.length / SHOULDER_STEP) + 1
+    const measure = (side: 1 | -1) => {
+      const wide = Array.from({ length: count }, (_, i) => {
+        const along = Math.min(i * SHOULDER_STEP, run.length), own = this.widthAt(run, along)
+        if (along < SHOULDER_FROM || along >= end) return own
+        const { x, z, heading } = this.pointOn(run, along), cos = Math.cos(heading) * side, sin = Math.sin(heading) * side
+        // 彎道不能站太外面，不然裡面的人會倒退、外面的人會飛快
+        const a = this.pointOn(run, along - 15).heading, b = this.pointOn(run, along + 15).heading
+        const most = Math.min(SHOULDER, (SHOULDER_BEND * 30) / Math.max(0.01, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))))
+        let far = own
+        while (far + 2 <= most && this.roomy(run, x + cos * (far + 3), z + sin * (far + 3))) far += 2
+        return far
+      })
+      // 寬窄慢慢變，頭尾收回滑道的寬度
+      const last = Math.min(count - 1, Math.floor(end / SHOULDER_STEP))
+      wide[0] = this.widthAt(run, 0)
+      wide[last] = this.widthAt(run, last * SHOULDER_STEP)
+      const taper = (i: number, from: number) => { wide[i] = Math.max(this.widthAt(run, i * SHOULDER_STEP), Math.min(wide[i], wide[from] + SHOULDER_STEP * SHOULDER_TAPER)) }
+      for (let i = 1; i < count; i++) taper(i, i - 1)
+      for (let i = count - 2; i >= 0; i--) taper(i, i + 1)
+      return wide
+    }
+    const left = measure(-1), right = measure(1), things: Shoulders['things'] = []
+    if (Math.max(...left, ...right) > run.width + 2) {
+      for (const p of [...this.posts, ...[...this.loners.values()].map(({ x, z, scale }) => ({ x, z, radius: scale * 0.6 }))]) {
+        let best = { gap: SHOULDER + 5, along: 0, side: 0 }
+        for (let i = 1; i < run.path.length; i++) {
+          const [a, b] = [run.path[i - 1], run.path[i]], { gap, t } = toSegment(p.x, p.z, a, b)
+          if (gap < best.gap) best = { gap, along: lerp(run.reach[i - 1], run.reach[i], t), side: Math.sign((b[0] - a[0]) * (p.z - a[1]) - (b[1] - a[1]) * (p.x - a[0])) }
+        }
+        if (best.side) things.push({ along: best.along, side: best.side * best.gap, radius: p.radius })
+      }
+    }
+    const found = { left, right, things }
+    this.sides.set(run, found)
+    return found
+  }
+  /** 這裡是不是壓過的雪坡，而且不在別條滑道、雪包或房子旁邊。 */
+  private roomy(run: Run, x: number, z: number) {
+    return this.offSlope(x, z) < -1 && !this.mogulsAt(x, z, 4) && !this.buildingAt(x, z, 4) && !this.near(x, z).some((n) => n.run !== run && n.gap < n.width + 1)
+  }
+
+  /** 這一格是不是單獨站在大雪坡上的樹。 */
+  isLone(i: number, j: number) { return this.loners.has(treeKey(i, j)) }
+
   /** 樹木格點上的樹；同一格永遠得到同一棵，碰撞與畫面才會一致。 */
   treeAt(i: number, j: number): Tree | null {
+    const lone = this.loners.get(treeKey(i, j))
+    if (lone) return lone
     const x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
     const luck = hash2(i, j + 6151)
     if (this.outside(x, z) > -2) return null
@@ -840,7 +941,33 @@ export class Resort {
     for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
     if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)
-    return { x, z, scale: 1 + size * size * 1.1, rot: size * 40, key: i * 8192 + j }
+    return { x, z, scale: 1 + size * size * 1.1, rot: size * 40, key: treeKey(i, j) }
+  }
+
+  /**
+   * 在大雪坡上往 heading 滑，reach 公尺內會太靠近擋路的東西時，改從比較順的那一側繞過去；不用繞就照原本的方向。
+   * loose 代表不在滑道上，除了單獨的樹，也要繞過樹叢、柱子和房子；滑道上本來就沒有這些。
+   */
+  skirt(x: number, z: number, heading: number, reach: number, loose: boolean) {
+    let first = reach, turned = heading
+    for (const t of this.bulky) {
+      if (!loose && !t.lone) continue
+      const dx = t.x - x, dz = t.z - z, far = Math.hypot(dx, dz), early = far - t.radius * 1.6
+      if (early > first) continue
+      // 從圓圈的切線過去；已經在圓圈裡就先橫著走出來
+      const middle = Math.atan2(dx, -dz), half = far > t.radius ? Math.asin(t.radius / far) : Math.PI / 2
+      const off = Math.atan2(Math.sin(heading - middle), Math.cos(heading - middle))
+      if (Math.abs(off) >= half) continue
+      const open = (side: number) => {
+        const px = t.x + Math.cos(middle) * side * t.radius, pz = t.z + Math.sin(middle) * side * t.radius
+        // 正旁邊和再早一點的地方都要是雪坡
+        return [0, 0.7].every((k) => this.clearance(px - Math.sin(middle) * t.radius * k, pz + Math.cos(middle) * t.radius * k) < -1) && !this.postAt(px, pz, 1.5)
+      }
+      const near = off < 0 ? -1 : 1
+      first = early
+      turned = middle + half * (!open(near) && open(-near) ? -near : near)
+    }
+    return turned
   }
 
   /** 柱子、纜車站這類不會倒的東西。 */

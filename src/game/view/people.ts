@@ -157,7 +157,7 @@ export class PeopleView {
     }
     this.poles = batch(upper(true), 120)
     this.free = batch(upper(false), 260)
-    this.far = batch(distant(), 760, false)
+    this.far = batch(distant(), 960, false)
   }
 
   private material() {
