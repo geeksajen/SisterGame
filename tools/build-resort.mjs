@@ -235,7 +235,7 @@ for (const link of keepMap ? [] : config.links ?? []) {
   runs.push({ name: link.name, ja: '', level: link.level, width: 10, path: link.rejoin ? resample(smooth([start, to, along(link.rejoin)], 25), 10) : resample([start, to], 10) })
 }
 
-// ---- 大雪坡：整片壓過的雪坡，trees 是中間留著的樹叢，lone 是單獨的樹；地形保留原本的起伏，不另外整平 ----
+// ---- 大雪坡：整片壓過的雪坡，trees 是中間留著的樹叢，lone 是單獨的樹，flow 是太平的地方放開方向鍵時順著滑的線；地形保留原本的起伏，不另外整平 ----
 /** 單獨的樹離纜繩至少這麼遠；空拍圖上長在纜繩正下方的往旁邊挪，椅子才不會從樹裡穿過去。 */
 const CABLE_ROOM = 6.5
 const besideCables = ([x, z]) => {
@@ -249,9 +249,9 @@ const besideCables = ([x, z]) => {
   }
   return [Math.round(x), Math.round(z)]
 }
-const slopes = (config.slopes ?? []).map(({ outline, trees = [], lone = [] }) => {
+const slopes = (config.slopes ?? []).map(({ outline, trees = [], lone = [], flow = [] }) => {
   const ring = (points) => points.map(([lat, lon]) => toLocal({ lat, lon }).map(Math.round))
-  return { path: ring(outline), ...(trees.length && { trees: trees.map(ring) }), ...(lone.length && { lone: lone.map(([lat, lon]) => besideCables(toLocal({ lat, lon }))) }) }
+  return { path: ring(outline), ...(trees.length && { trees: trees.map(ring) }), ...(lone.length && { lone: lone.map(([lat, lon]) => besideCables(toLocal({ lat, lon }))) }), ...(flow.length && { flow: flow.map(ring) }) }
 })
 // ---- 高度：滑道範圍內抹平小起伏，像壓雪車整理過 ----
 const cols = (halfX * 2) / CELL + 1, rows = (halfZ * 2) / CELL + 1

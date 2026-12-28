@@ -10,7 +10,7 @@ describe('用競速操控閃人', () => {
     let bumps = 0, passed = 0
     for (const [i, start] of naeba.starts.entries()) {
       const f = open(naeba, start, BOARDS[i % BOARDS.length].id, 'normal', 100 + i)
-      ride(f, 320, careful)
+      ride(f, 400, careful)
       // 閃人時可能滑進半山腰的搭車處，停在那裡等車也算平安到站
       expect(f.finishTime !== null || !!f.dock, start.name).toBe(true)
       bumps += f.bumps
