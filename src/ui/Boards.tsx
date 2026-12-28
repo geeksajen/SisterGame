@@ -133,8 +133,8 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
         <ol className="marks" aria-label="每一門：綠色是乾淨，黃色是打滑，紅色是漏門">{[...marks].map((m, i) => <li key={i} className={m} />)}</ol>
         <dl className="stats">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <p className="advice">{advice(result, rival)}</p>
-        <div className="start">{verdict === 'won' ? <>{share}{again}</> : <>{again}{share}</>}</div>
         <div className="start">
+          {verdict === 'won' ? <>{share}{again}</> : <>{again}{share}</>}
           <button disabled={!ready} onClick={engine.openBoards}>換雪板</button>
           <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
         </div>

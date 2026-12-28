@@ -356,9 +356,9 @@ export class ResortMode {
     }
   }
 
-  /** 坐上旁邊的纜車。 */
-  board() {
-    const { dock } = this.rider.sim
+  /** 坐上旁邊的纜車；滑完一趟以後是第 at 個選擇，離得遠也直接帶過去。 */
+  board(at = 0) {
+    const dock = this.rider.exits[at] ?? (at ? null : this.rider.sim.dock)
     if (this.ascent || this.alight || this.lobby || !dock) return false
     this.ascent = new Ascent(dock)
     this.rider.board()
@@ -491,6 +491,7 @@ export class ResortMode {
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       fork: this.fork && { ways: this.fork.ways.map(({ run }) => ({ name: run.name, level: run.level })), at: this.fork.at },
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress, cue: !ascent.near ? null : ascent.timed !== null || ascent.dock.lift.kind === 'gondola' ? 'done' : ascent.now ? 'now' : 'ready' },
+      onward: ascent || this.alight || this.lobby ? null : state.onward,
       alighting: !!this.alight,
       lobby: this.lobby && indoorsOf(this.lobby, this.resort.hotel!.name),
     }
