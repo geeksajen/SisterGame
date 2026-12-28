@@ -83,16 +83,27 @@ function smooth(path, reach) {
   })
 }
 
-/** 用設定檔的 trace 換掉路線的一段，分成上面、重描的一段、下面；沒有 trace 就照原樣。 */
+/** 用設定檔的 trace 換掉路線的一段，分成上面、重描的一段、下面。 */
 function retrace(path, trace) {
-  if (!trace) return { above: [], line: path, below: [] }
   const line = trace.map(([lat, lon]) => toLocal({ lat, lon }))
   const nearest = (to) => path.reduce((best, p, i) => (Math.hypot(p[0] - to[0], p[1] - to[1]) < Math.hypot(path[best][0] - to[0], path[best][1] - to[1]) ? i : best), 0)
   const from = nearest(line[0]), to = nearest(line.at(-1))
   if (from >= to) throw new Error('trace 要從山上往山下描')
   return { above: path.slice(0, from), line, below: path.slice(to + 1) }
 }
-/** trace 指定了半寬的地方變寬，離開那一段以後在 TAPER 公尺內收回原本的寬度。沒有指定就是 undefined。 */
+/** 點 p 離線段 a–b 多遠。 */
+function toSegment(p, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], size = dx * dx + dz * dz
+  const t = size ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / size)) : 0
+  return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t)
+}
+/** 路線先拉順，再換上重描的一段；只處理那一段和它的接縫，其他地方不動。 */
+function retraced(path, own) {
+  if (!own.trace) return path
+  const { above, line, below } = retrace(path, own.trace)
+  return [...above.slice(0, -4), ...resample(smooth([...above.slice(-4), ...line, ...below.slice(0, 4)], own.smooth ?? SMOOTH), own.step ?? 10), ...below.slice(4)]
+}
+/** trace 指定了半寬的地方改用那個寬度，離開那一段以後在 TAPER 公尺內收回原本的寬度。沒有指定就是 undefined。 */
 const TAPER = 60
 function widthsOf(path, trace, width) {
   const wide = (trace ?? []).filter((p) => p[2]).map(([lat, lon, half]) => [...toLocal({ lat, lon }), half])
@@ -134,9 +145,10 @@ function join(parts) {
 const pistes = osm.filter((w) => w.tags['piste:type'] && w.geometry.length > 1)
 const drawn = keepMap ? before.runs.map((r) => {
   const own = config.runs[r.ja] ?? {}, width = own.width ?? r.width
-  // 現在的路線已經拉順過，只處理重描的一段和它的接縫
-  const { above, line, below } = retrace(r.path, own.trace)
-  const path = own.trace ? [...above.slice(0, -4), ...resample(smooth([...above.slice(-4), ...line, ...below.slice(0, 4)], own.smooth ?? SMOOTH), own.step ?? 10), ...below.slice(4)] : r.path
+  const path = retraced(r.path, own)
+  // 之前就重描過、這次沒改的，不要再拉順一次
+  const off = Math.max(...path.map((p) => Math.min(...r.path.map((q, i) => toSegment(p, r.path[Math.max(0, i - 1)], q)))))
+  if (off < 1.5) return { ...r, tag: r.ja }
   return { ...r, tag: r.ja, width, widths: widthsOf(path, own.trace, width), path }
 }) : join(pistes.map((w) => {
   const tag = w.tags.name ?? ''
@@ -145,7 +157,7 @@ const drawn = keepMap ? before.runs.map((r) => {
   const path = w.geometry.map(toLocal)
   if (heightAt(...path[0]) < heightAt(...path.at(-1))) path.reverse()
   return { own, tag, name: own.name ?? '', ja, level: own.level ?? LEVELS[w.tags['piste:difficulty']] ?? 'easy', width: own.width ?? (ja ? WIDTH : 9), path }
-}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: resample(smooth(Object.values(retrace(r.path, own.trace)).flat(), own.smooth ?? SMOOTH), own.step ?? 10) }))
+}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: retraced(resample(smooth(r.path, own.trace ? SMOOTH : own.smooth ?? SMOOTH), 10), own) }))
   .map(({ own, ...r }) => ({ ...r, widths: widthsOf(r.path, own.trace, r.width) }))
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 

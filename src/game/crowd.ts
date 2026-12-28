@@ -76,7 +76,7 @@ interface Body { x: number; z: number; speed: number; heading: number; crash: nu
 /** 每隔幾公尺一群人 */
 const SPACING: Record<Level, number> = { easy: 85, intermediate: 105, advanced: 125 }
 const BUSY = 0.55
-/** 半寬不到這麼多的滑道不放人，不然留不出過得去的路 */
+/** 半寬不到這麼多的路段不放人，不然留不出過得去的路 */
 const NARROW = 7
 /** 滑道快變窄時，提早這麼遠開始往中間靠 */
 const FUNNEL = 18
@@ -127,14 +127,22 @@ export class Crowd {
     this.rnd = createRandom(seed)
     if (level === 'empty') return
     for (const run of resort.runs) {
-      if (!run.name || run.length < 200 || run.width < NARROW) continue
-      const end = this.endOf(run), count = Math.round(end / (SPACING[run.level] * (level === 'busy' ? BUSY : 1)))
-      for (let i = 0; i < count; i++) this.addGroup(run, ((i + 0.15 + this.rnd() * 0.7) * end) / count)
+      if (!run.name || run.length < 200) continue
+      const top = this.topOf(run), end = this.endOf(run) - top
+      if (end < 100) continue
+      const count = Math.round(end / (SPACING[run.level] * (level === 'busy' ? BUSY : 1)))
+      for (let i = 0; i < count; i++) this.addGroup(run, top + ((i + 0.15 + this.rnd() * 0.7) * end) / count)
     }
   }
 
   private between(a: number, b: number) { return lerp(a, b, this.rnd()) }
   private pick<T>(list: readonly T[]) { return list[Math.floor(this.rnd() * list.length)] }
+  /** 從哪裡開始可以有人：最後一段窄路以後。整條都窄就沒有。 */
+  private topOf(run: Run) {
+    if (!run.widths) return run.width < NARROW ? run.length : 0
+    const last = run.widths.findLastIndex((w) => w < NARROW)
+    return last < 0 ? 0 : run.reach[last] + FUNNEL
+  }
   /** 滑到哪裡就要接到下一條滑道，或到了終點。 */
   private endOf(run: Run) { return this.resort.ending(run)?.at ?? run.length }
 
@@ -193,7 +201,7 @@ export class Crowd {
 
   /** 找個玩家看不到、旁邊也沒有別人的地方重新出發。 */
   private restart(g: Group, eye: { x: number; z: number }) {
-    const end = this.endOf(g.home), length = g.people.at(-1)!.back
+    const end = this.endOf(g.home), length = this.topOf(g.home) + g.people.at(-1)!.back
     for (let i = 0; i < 4; i++) {
       const along = g.kind === 'rest' || i ? this.between(length + 5, Math.max(length + 6, end * 0.85)) : length + 4
       const { x, z } = this.resort.pointOn(g.home, along)
