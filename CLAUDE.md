@@ -81,6 +81,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 每日賽道是 `daily.ts` 的 `dailyEvent(day)`，只靠日期算出來，不能用到雪場資料；`findEvent` 連每日賽道一起找。`day` 是從 2000 年算起的天數，由 `Engine.today` 用玩家當地的日期取得，規則裡不要自己呼叫 `new Date()`。改 `VENUES` 或 `RULES` 會讓同一天變成不同的賽道，要把 `EDITION` 加一（挑戰碼裡有寫）。
 - `Engine.event` 是現在選的賽道；選雪板時換賽道是 `chooseCourse`，可能要換到另一座雪場。
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
+- 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板和「出發」，其他選項按「更多選項」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 
@@ -111,7 +112,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 按鈕：手指在哪個按鈕上由 `touch.ts` 的 `Fingers` 決定，`Touch.tsx` 只負責量位置和畫。按鈕亮不亮看 `engine.holding`，不看手指，因為暫停、上車時按著的都不算了。
 - 滑行中要點的按鈕用 `taps.ts` 的 `tapped`，不要用 `onClick`：另一隻手指按著時，手機不會送出 `click`。整片拿來拖曳的地方加 `ref={still}`，不然 iPhone 長按會跳出放大鏡。
 - 用手指玩時，畫面上不能出現 `Enter`、`R` 這類按鍵名稱，要做的事都要有按鈕；沒有按鈕的提示對手機的人沒有用。
-- 選起點的畫面，直拿手機時（`ResortMap.tsx` 的 `SLIM`，寬度和 `index.css` 的一樣）只有清單會捲，其他選項收在 `Kit`。加新的選項時，`Kit`、`summary` 和寬畫面的面板都要加。難度篩選只決定列出哪些起點，選好的起點一定要在清單裡。
+- 選起點的畫面，直拿手機時（`ResortMap.tsx` 的 `SLIM`，寬度和 `index.css` 的一樣）只有清單會捲，其他選項收在 `Kit`（`Kit.tsx`，首頁點那行設定也是打開它）。加新的選項時，`Kit`、`summary` 和寬畫面的面板都要加。難度篩選只決定列出哪些起點，選好的起點一定要在清單裡。
 - 選起點的地圖只有用手指玩時（`engine.touch`）會靠近：`engine.aimMap` 讓鏡頭飛到選好的起點，路線由 `Resort.routesFrom` 算（`routes.test.ts` 檢查每個起點都接到終點線）、`ResortMap` 畫；`CROWDED` 決定編號多近就縮成小點。電腦和滑到一半的大地圖（`Atlas`）一直看整座山，沒有這些。被面板、瀏海和資料來源蓋住的地方用 `coverMap` 說，鏡頭才會讓開。
 - 四個邊用 `index.css` 的 `--safe-*` 讓開瀏海，高度用 `dvh`。改滑行畫面時，402×700（直拿）和 874×340（橫拿）都要看過。
 - 做好的是雪場；競速練習、飯店和雪崩山路 1 人只排到不會互相擋住。2 人比賽不在手機上提供。

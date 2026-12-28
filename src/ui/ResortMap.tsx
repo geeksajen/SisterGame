@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
-import { boardsOf, findBoard } from '../game/carve'
+import { findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { Level, Start } from '../game/resort'
 import { recordKey, type SaveData } from '../game/save'
 import { GROVE_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { Credits } from './About'
-import { clock, CROWDS, gear, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES } from './format'
+import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES, summary } from './format'
 import { GUIDE } from './guide'
+import { BoardPick, Kit } from './Kit'
 import { Pick, SportPick } from './Pick'
-import { useEscape } from './ready'
 import { still } from './taps'
 
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
@@ -26,56 +26,6 @@ const CROWDED = 40
 const LABEL_EDGE = 10
 /** 直拿時，「看整座山」離下面的面板多遠 */
 const ZOOM_GAP = 10
-
-const named = <T extends string>(options: [T, string][], id: T) => options.find(([o]) => o === id)![1]
-/** 出發前看得到自己選了什麼 */
-const summary = ({ board, handling, sky, crowd }: SaveData) => [
-  handling === 'race' ? gear(board) : findBoard(board).sport === 'board' ? '單板' : '雙板',
-  named(HANDLINGS, handling), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
-]
-
-const BoardPick = ({ engine, save }: { engine: Engine; save: SaveData }) => (
-  <Pick name="board" legend="雪板" options={boardsOf(findBoard(save.board).sport).map((b) => [b.id, b.name])} value={save.board} onPick={engine.chooseBoard} kind="sky three" />
-)
-
-/** 直拿手機時從下面拉出來的「這趟設定」。選了馬上生效，「完成」只是收起來。 */
-function Kit({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
-  useEscape(onClose)
-  return (
-    <div className="kit-veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className="kit-sheet" role="dialog" aria-modal="true" aria-label="這趟設定">
-        <header>
-          <h2>這趟設定</h2>
-          <button autoFocus onClick={onClose}>完成</button>
-        </header>
-        <h3>滑什麼</h3>
-        <SportPick engine={engine} save={save} />
-        <h3>操控</h3>
-        <fieldset className="manners">
-          <legend>操控</legend>
-          {HANDLINGS.map(([id, name]) => (
-            <label key={id}>
-              <input type="radio" name="handling" checked={save.handling === id} onChange={() => engine.setHandling(id)} />
-              <b>{name}</b>
-              <small>{MANNERS[id]}</small>
-            </label>
-          ))}
-        </fieldset>
-        {save.handling === 'race' && (
-          <>
-            <h3>雪板</h3>
-            <BoardPick engine={engine} save={save} />
-            <p>{GUIDE[save.board].good}</p>
-          </>
-        )}
-        <h3>天色</h3>
-        <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
-        <h3>人潮</h3>
-        <Pick name="crowd" legend="人潮" options={CROWDS} value={save.crowd} onPick={engine.setCrowd} />
-      </section>
-    </div>
-  )
-}
 
 /** 立體地圖：在山上或清單裡選一個纜車站當起點。 */
 export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) {

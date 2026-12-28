@@ -75,6 +75,9 @@ kbd {
 .home nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
 .home nav small { display: block; font-size: 13px; font-weight: 500; }
+/* 點這行就能改操控、天色和人潮 */
+.where .tweak { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; margin-top: 6px; padding: 4px 6px 4px 12px; border-radius: 11px; background: #e7eefa; font-size: 14px; font-weight: 500; line-height: 1.3; text-align: left; }
+.tweak em { flex: none; padding: 3px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-style: normal; font-weight: 900; }
 /* 起點有哪些難度 */
 .grades { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: 1px; }
 .grades em { padding: 1px 8px; border-radius: 7px; background: var(--level); color: #fff; font-size: 13px; font-style: normal; font-weight: 900; }
@@ -418,6 +421,7 @@ kbd {
 :is(.skis, .courses) b { font-size: 18px; }
 :is(.skis, .courses) :is(span, small) { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .skis em { position: absolute; top: -7px; right: -3px; padding: 0 7px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 12px; font-style: normal; font-weight: 900; }
+.brief { display: grid; gap: 8px; font-size: 17px; }
 .guide { display: grid; gap: 5px; font-size: 15px; }
 .guide dl { display: grid; gap: 2px; font-size: 14px; }
 .guide dl div { display: flex; align-items: center; gap: 12px; }
@@ -770,6 +774,11 @@ kbd {
 .kit-sheet h3 { margin: 10px 0 5px; font-size: 15px; font-weight: 900; }
 .kit-sheet p { margin-top: 6px; font-size: 14px; }
 .kit-sheet .players.sky label { min-height: 44px; }
+/* 不是直拿手機時放在左邊，看得到人和天色跟著變 */
+@media (min-width: 701px), (orientation: landscape) {
+  .kit-veil { align-items: center; padding: max(18px, var(--safe-top)) max(18px, var(--safe-right)) max(18px, var(--safe-bottom)) max(18px, var(--safe-left)); background: #14284a33; }
+  .kit-sheet { width: min(430px, 100%); max-height: 100%; padding-inline: 22px; border-radius: 22px; }
+}
 .manners { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; border: 0; }
 .manners legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .manners label { position: relative; padding: 9px 13px 11px; border-radius: 11px; background: #e7eefa; cursor: pointer; }

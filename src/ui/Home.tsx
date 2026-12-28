@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState, type Ref } from 'react'
 import { sportOf } from '../game/carve'
 import type { Challenge, Trouble } from '../game/challenge'
 import type { Engine } from '../game/engine'
@@ -6,14 +6,13 @@ import type { Start } from '../game/resort'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { About, Credits } from './About'
-import { CROWDS, LEVEL_NAMES, rig, SKIES, stopwatch } from './format'
+import { CROWDS, LEVEL_NAMES, named, rig, SKIES, stopwatch } from './format'
+import { Kit } from './Kit'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 import type { Updater } from '../update'
-
-const named = <T extends string>(list: [T, string][], id: T) => list.find(([x]) => x === id)![1]
 
 const TROUBLES: Record<Trouble, string> = {
   broken: '這個挑戰不完整，可能是傳送時被截斷了。請朋友按「複製訊息」再傳一次。',
@@ -21,8 +20,8 @@ const TROUBLES: Record<Trouble, string> = {
   gone: '這個挑戰的賽道已經不在了，請朋友再傳一個新的。',
 }
 
-/** 要從哪裡滑下去，以及那裡有哪些難度。start 要等雪山準備好才知道。 */
-function Place({ engine, save, start, stranded }: { engine: Engine; save: SaveData; start: Start | null; stranded: boolean }) {
+/** 要從哪裡滑下去，以及那裡有哪些難度。start 要等雪山準備好才知道；onKit 是點那行設定。 */
+function Place({ engine, save, start, stranded, onKit, kitRef }: { engine: Engine; save: SaveData; start: Start | null; stranded: boolean; onKit: () => void; kitRef: Ref<HTMLButtonElement> }) {
   const { name, region } = RESORTS.find((r) => r.id === engine.home)!
   return (
     <>
@@ -31,9 +30,9 @@ function Place({ engine, save, start, stranded }: { engine: Engine; save: SaveDa
         <p>
           {start ? `從${start.name}出發` : '正在準備雪山'}
           {start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <em key={l} className={l}>{LEVEL_NAMES[l]}</em>)}</span>}
-          <small>
-            {rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}
-          </small>
+          <button className="tweak" ref={kitRef} aria-haspopup="dialog" onClick={onKit}>
+            <span>{rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
+          </button>
         </p>
       ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
     </>
@@ -59,6 +58,11 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
 export function Home({ engine, save, scenic, stranded, trouble, updater }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
+  const [kit, setKit] = useState(false), tweak = useRef<HTMLButtonElement>(null)
+  const closeKit = useCallback(() => {
+    setKit(false)
+    tweak.current?.focus()
+  }, [])
   const { invitation } = engine, { taught } = save, solo = sportOf(save.board) === 'board'
   const start = scenic ? engine.freeRide!.start : null
   const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
@@ -69,7 +73,7 @@ export function Home({ engine, save, scenic, stranded, trouble, updater }: { eng
         <h1>雪崩快遞</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
         <div className={invitation ? 'where invited' : 'where'}>
-          {invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} />}
+          {invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
         </div>
         {/* 換了內容就重新對準主要的按鈕 */}
         <div className="start" key={invitation ? 'invited' : 'own'}>
@@ -96,6 +100,7 @@ export function Home({ engine, save, scenic, stranded, trouble, updater }: { eng
         <button onClick={() => setSettings(true)}>設定</button>
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
+      {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
       {about && <About onClose={() => setAbout(false)} />}
       {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>

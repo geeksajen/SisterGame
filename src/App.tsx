@@ -43,7 +43,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
-      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} />}
+      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} brief={state.brief} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={state.rival} />

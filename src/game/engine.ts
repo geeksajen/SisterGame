@@ -6,7 +6,7 @@ import { cleanName, findChallenge, markOf, outcome, pending, readChallenge, star
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { GateMode, type Against, type GateResult } from './gate-mode'
 import type { GateState } from './gate-rider'
-import { EVENTS, findEvent, type RaceEvent } from './gates'
+import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
 import { levelsFor, Pace } from './quality'
@@ -60,6 +60,8 @@ export interface GameState {
   /** 競速練習的狀態與剛滑完的成績，其他玩法為 null */
   gate: GateState | null
   gateResult: GateResult | null
+  /** 第一次來競速練習：選雪板的畫面只留推薦的雪板和出發 */
+  brief: boolean
   /** 正在前往哪一座雪場、準備到哪裡（0 到 1） */
   bound: ResortId
   loading: number
@@ -164,7 +166,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, sharing: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, sharing: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -277,7 +279,7 @@ export class Engine {
     }
     this.event = findEvent(challenge.course.event)!
     this.saveWith(takeBoard(this.state.save, challenge.board!))
-    this.set({ rival: challenge })
+    this.set({ rival: challenge, brief: false })
     this.travel(this.event.resort, this.openBoards)
   }
   /** 先學一分鐘再比；教完回首頁，挑戰還在。 */
@@ -451,13 +453,17 @@ export class Engine {
   openStarts = () => {
     if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
   }
-  /** 從首頁去競速練習。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始。 */
+  /** 從首頁去競速練習。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
     this.event = this.seasoned ? dailyEvent(this.today) : EVENTS[0]
-    this.set({ rival: null })
+    const { save } = this.state
+    if (!this.seasoned && save.handling === 'easy') this.saveWith(takeBoard(save, NATURAL[sportOf(save.board)][this.event.kind]))
+    this.set({ rival: null, brief: !this.seasoned })
     this.travel(this.event.resort, this.openBoards)
   }
+  /** 第一次來的人想自己選賽道、雪板和天色。 */
+  showChoices = () => this.set({ brief: false })
   /** 雪崩山路的入口：選一個人送貨或兩個人比賽。 */
   openRoad = () => {
     // 兩個人比賽要用鍵盤
@@ -538,8 +544,12 @@ export class Engine {
   /** 上次選的起點；在這座雪場還沒選過，就從有初級道的地方出發。 */
   private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? gentlest }
   chooseStart = (start: string) => this.saveWith({ start })
-  /** 自由滑的操控，下次出發時生效。 */
-  setHandling = (handling: Handling) => this.saveWith({ handling })
+  /** 自由滑的操控，下次出發時生效；在首頁馬上換好。 */
+  setHandling = (handling: Handling) => {
+    this.saveWith({ handling })
+    // 首頁按「開始滑」是直接滑出去，所以要先換好
+    if (this.state.screen === 'menu' && this.state.scenic) this.stageHome(false)
+  }
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
     const start = this.place?.starts.find((s) => s.id === this.state.save.start)
@@ -687,15 +697,16 @@ export class Engine {
   }
   /** 站上起點選雪板；滑完或暫停時呼叫就是換一塊。雪場要先準備好。 */
   openBoards = () => {
-    const ready = this.shelf.take(this.event.resort)
-    if (this.state.screen === 'playing' || !ready) return
+    const { screen, brief } = this.state, ready = this.shelf.take(this.event.resort)
+    if (screen === 'playing' || !ready) return
     if (!this.gates) {
       this.gates = new GateMode(this.stage, ready, this.event)
       this.enter(ready)
     }
     this.lineUp(false)
     this.saveWith({ mode: 'gates' })
-    this.set({ screen: 'boards' })
+    // 暫停或滑完再來是為了換雪板，直接給全部的選項
+    this.set({ screen: 'boards', brief: brief && screen !== 'paused' && screen !== 'over' })
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
     this.advance(0)
     this.draw()
