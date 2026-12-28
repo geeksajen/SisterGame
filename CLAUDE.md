@@ -81,6 +81,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 每日賽道是 `daily.ts` 的 `dailyEvent(day)`，只靠日期算出來，不能用到雪場資料；`findEvent` 連每日賽道一起找。`day` 是從 2000 年算起的天數，由 `Engine.today` 用玩家當地的日期取得，規則裡不要自己呼叫 `new Date()`。改 `VENUES` 或 `RULES` 會讓同一天變成不同的賽道，要把 `EDITION` 加一（挑戰碼裡有寫）。
 - `Engine.event` 是現在選的賽道；選雪板時換賽道是 `chooseCourse`，可能要換到另一座雪場。
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
+- 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板和「出發」，其他選項按「更多選項」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 

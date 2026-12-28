@@ -421,6 +421,7 @@ kbd {
 :is(.skis, .courses) b { font-size: 18px; }
 :is(.skis, .courses) :is(span, small) { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .skis em { position: absolute; top: -7px; right: -3px; padding: 0 7px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 12px; font-style: normal; font-weight: 900; }
+.brief { display: grid; gap: 8px; font-size: 17px; }
 .guide { display: grid; gap: 5px; font-size: 15px; }
 .guide dl { display: grid; gap: 2px; font-size: 14px; }
 .guide dl div { display: flex; align-items: center; gap: 12px; }
