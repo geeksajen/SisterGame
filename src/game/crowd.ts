@@ -1,3 +1,4 @@
+import { knock, THEIR_TIME, Tumble, TWIRL, type Knock } from './knock'
 import { SHOULDER_STEP, type Dock, type Level, type Resort, type Run } from './resort'
 import { clamp, createRandom, damp, lerp } from './terrain'
 
@@ -34,6 +35,8 @@ export interface Person {
   sit: number
   /** 還要坐在雪地上幾秒 */
   down: number
+  /** 剛被玩家撞出去，還沒站好 */
+  thrown: Tumble | null
   /** 滑道在這裡的前進方向 */
   way: number
   run: Run
@@ -109,10 +112,10 @@ const TOUCH = 0.85
 const POLITE = 2.2
 /** 玩家慢到這樣就不會撞倒人 */
 const SLOW = 3
+/** 往旁邊讓開時走多快 */
+const ASIDE = 5
 /** 離這麼遠就不算是繞過他 */
 const PASS_RANGE = 9
-/** 被撞到後坐多久才爬起來 */
-const SIT_TIME = 2.6
 /** 配色：前三種留給教練和學生 */
 export const LOOKS = { coach: 0, pupils: [1, 2, 3], guests: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }
 
@@ -174,7 +177,7 @@ export class Crowd {
     const add = (stance: Stance, scale: number, look: number, poles: boolean, back: number, facing = 0) => {
       group.people.push({
         group, stance, scale, look, poles, back, facing, run, along: 0, open: false, lane: 0, phase: 0, x: 0, y: 0, z: 0, heading: 0, speed: 0,
-        turn: 0, sit: 0, down: 0, way: 0, dodge: 0, dock: null, queue: 0, gone: true,
+        turn: 0, sit: 0, down: 0, thrown: null, way: 0, dodge: 0, dock: null, queue: 0, gone: true,
       })
     }
     const guest = (back: number, facing = 0, board = 0.4) => {
@@ -212,7 +215,7 @@ export class Crowd {
     if (!open) lane = g.kind === 'rest' ? (this.rnd() < 0.5 ? -1 : 1) * (width - this.between(1.2, 2.6)) : this.between(-room, room)
     const phase = this.rnd() * Math.PI * 2, sitting = g.kind === 'rest' && !g.people.some((p) => p.facing)
     for (const p of g.people) {
-      Object.assign(p, { open, run: home, along: Math.max(0, along - p.back), lane, phase, dodge: 0, dock: null, gone: false, down: 0, sit: sitting ? 1 : 0, speed: g.pace })
+      Object.assign(p, { open, run: home, along: Math.max(0, along - p.back), lane, phase, dodge: 0, dock: null, gone: false, down: 0, thrown: null, sit: sitting ? 1 : 0, speed: g.pace })
       if (g.kind === 'skiers' && p.back) {
         // 一起滑的朋友各走各的，不會踩同一條線
         p.lane = this.within(p, lane + (p.back % 2 ? 4 : -4) * (lane > 0 ? -1 : 1), amp)
@@ -267,7 +270,7 @@ export class Crowd {
       for (const p of g.people) if (!p.gone && Math.hypot(p.x - eye.x, p.z - eye.z) < NEAR) near.push(p)
     }
     this.near = near
-    if (skier) for (const p of near) this.giveWay(p, skier)
+    if (skier) for (const p of near) this.giveWay(p, skier, dt)
   }
 
   /** 一群人裡離得最近的；都離開了則是 Infinity。 */
@@ -290,6 +293,11 @@ export class Crowd {
       p.down = Math.max(0, p.down - dt)
       const resting = g.kind === 'rest' && !p.facing
       p.sit = damp(p.sit, p.down > 0 || resting ? 1 : 0, 9, dt)
+      if (p.thrown) {
+        hold ||= g.kind === 'lesson'
+        this.toss(p, p.thrown, dt)
+        continue
+      }
       if (g.kind === 'rest') continue
       if (p.dock) {
         this.line(p, dt, eye)
@@ -310,6 +318,27 @@ export class Crowd {
       p.lane = damp(p.lane, this.within(p, p.lane, amp), 0.9, dt)
       this.place(p, dt)
     }
+  }
+
+  /** 被撞出去的人先飛再滑，不會撞倒別人；站好以後，從停下來的地方接回滑道。 */
+  private toss(p: Person, thrown: Tumble, dt: number) {
+    // 遠處的人很久才更新一次，分成小步才不會穿過樹
+    const steps = Math.ceil(dt / 0.02)
+    for (let i = 0; i < steps; i++) {
+      const { x, z } = thrown.step(dt / steps)
+      if (this.resort.solidAt(p.x + x, p.z + z)) thrown.stop()
+      else {
+        p.x += x
+        p.z += z
+        p.heading += Math.hypot(x, z) * TWIRL[thrown.blow] * (p.look % 2 ? 1 : -1)
+      }
+    }
+    p.y = this.resort.heightAt(p.x, p.z) + thrown.height
+    p.turn = damp(p.turn, 0, 8, dt)
+    if (p.group.kind !== 'rest') p.speed = 0
+    if (thrown.age < THEIR_TIME[thrown.blow]) return
+    p.thrown = null
+    if (p.group.kind !== 'rest' && !p.dock) this.join(p, p.run, p.along)
   }
 
   /** 人可以用的半寬：現在這裡和前面一點，取窄的。 */
@@ -369,15 +398,19 @@ export class Crowd {
       p.dodge = 0
       return
     }
+    this.join(p, next, resort.ending(p.run)!.along)
+  }
+
+  /** 從現在站的地方接上一條滑道，位置和擺動都接得起來；guess 是大概在滑道的哪裡。 */
+  private join(p: Person, next: Run, guess: number) {
     const { group } = p
-    let along = resort.near(p.x, p.z).find((n) => n.run === next)?.along ?? resort.ending(p.run)!.along
+    let along = this.resort.near(p.x, p.z).find((n) => n.run === next)?.along ?? guess
     let c = this.centre(next, along)
     // 平滑過的方向和路線本身差一點，前後挪到剛好在他的正旁邊
     for (let i = 0; i < 12; i++) {
       along = clamp(along + (p.x - c.x) * Math.sin(c.way) - (p.z - c.z) * Math.cos(c.way), 0, next.length)
       c = this.centre(next, along)
     }
-    // 換到新滑道的座標，位置和擺動都要接得起來
     p.phase += (p.along - along) * group.wave
     p.run = next
     p.along = along
@@ -439,12 +472,13 @@ export class Crowd {
   }
 
   /** 玩家停在旁邊或已經過終點時，人會讓開一步，不會疊在一起。 */
-  private giveWay(p: Person, skier: Body) {
+  private giveWay(p: Person, skier: Body, dt: number) {
     const dx = p.x - skier.x, dz = p.z - skier.z, gap = Math.hypot(dx, dz)
-    if (gap > 1.3 || gap < 0.01 || skier.crash > 0 || p.down > 0) return
+    if (gap > 1.3 || gap < 0.01 || skier.crash > 0 || p.down > 0 || p.thrown) return
     // 玩家正快速往他衝過去時，要由玩家來閃
     if (!skier.finished && Math.abs(skier.speed) >= SLOW && dx * Math.sin(skier.heading) - dz * Math.cos(skier.heading) > 0) return
-    const push = 1.3 - gap
+    // 剛撞完、一起爬起來時靠得很近，也是走開，不是跳開
+    const push = Math.min(1.3 - gap, ASIDE * dt)
     p.x += (dx / gap) * push
     p.z += (dz / gap) * push
     p.dodge += Math.sign(dx * Math.cos(p.way) + dz * Math.sin(p.way)) * push
@@ -452,16 +486,21 @@ export class Crowd {
 
   // ---- 和玩家的互動 ----
   /** 玩家撞到誰；above 是玩家離雪面多高，跳得夠高就碰不到。 */
-  hit(skier: Body, above: number): Person | null {
+  hit(skier: Body, above: number): Knock | null {
     if (Math.abs(skier.speed) < SLOW) return null
     const sin = Math.sin(skier.heading), cos = -Math.cos(skier.heading)
     for (const p of this.near) {
       const dx = p.x - skier.x, dz = p.z - skier.z
       if (Math.hypot(dx, dz) > TOUCH || dx * sin + dz * cos < -0.2) continue
       if (above > (p.sit > 0.5 ? 1.2 : 2) * p.scale) continue
-      p.down = SIT_TIME
+      const result = knock({ x: sin * skier.speed, z: cos * skier.speed }, { x: Math.sin(p.heading) * p.speed, z: -Math.cos(p.heading) * p.speed }, { x: dx, z: dz })
+      if (!result) continue
+      const { blow, them } = result
+      p.thrown = new Tumble(blow, them)
+      // 只是碰到，踉蹌兩步就站穩了
+      if (blow !== 'bump') p.down = THEIR_TIME[blow]
       if (p.group.watch) p.group.watch.hit = true
-      return p
+      return result
     }
     return null
   }

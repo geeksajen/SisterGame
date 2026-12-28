@@ -1,3 +1,4 @@
+import type { Blow } from './knock'
 import type { Gate, Obstacle } from './course'
 import type { GroupKind } from './crowd'
 import type { Run } from './resort'
@@ -41,7 +42,7 @@ export type SimEvent =
   | { type: 'land'; impact: number }
   | { type: 'trick'; name: string; points: number }
   | { type: 'near'; points: number }
-  | { type: 'crash'; kind: CrashKind }
+  | { type: 'crash'; kind: CrashKind; blow?: Blow }
   | { type: 'recover' }
   | { type: 'boost' }
   | { type: 'caught' }

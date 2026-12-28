@@ -1,3 +1,4 @@
+import type { Blow } from './knock'
 import { clamp } from './terrain'
 
 /** 所有聲音都即時合成，不需要音檔。 */
@@ -125,8 +126,17 @@ export class GameAudio {
   trick() { [784, 988, 1175].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 0.14)) }
   near() { this.tone(1400, 0, 0.09, 0.06, 'sine') }
   crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }
-  /** 撞到人：比撞樹輕，後面兩聲像在說對不起 */
-  bump() { this.thud(800, 0.3, 0.55); [440, 349].forEach((f, i) => this.tone(f, 0.12 + i * 0.16, 0.2, 0.12, 'sine')) }
+  /** 撞到人：撞得愈快愈重，噴飛時還有一聲往下掉的口哨；後面兩聲像在說對不起 */
+  bump(blow: Blow) {
+    const n = blow === 'blast' ? 2 : blow === 'spill' ? 1 : 0, sorry = [0.12, 0.3, 1.1][n]
+    this.thud([700, 1100, 1900][n], [0.22, 0.35, 0.6][n], [0.35, 0.7, 1.1][n])
+    if (n) this.tone([0, 170, 150][n], 0, 0.3, 0.16, 'square', 60)
+    if (n === 2) {
+      this.tone(1250, 0.1, 0.62, 0.1, 'sine', 330)
+      this.tone(120, 0.72, 0.25, 0.2, 'sine', 55)
+    }
+    ;[440, 349].forEach((f, i) => this.tone(f, sorry + i * 0.16, 0.2, 0.12, 'sine'))
+  }
   polite() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.16, 0.07, 'sine')) }
   /** 饅頭道：跟上節奏時愈連愈高，被彈起來是悶悶的一聲 */
   mogul(streak: number) { this.thud(700, 0.12, 0.2); this.tone(523 * 2 ** ([0, 2, 4, 7, 9][(streak - 1) % 5] / 12 + (streak > 5 ? 1 : 0)), 0, 0.12, 0.05, 'sine') }

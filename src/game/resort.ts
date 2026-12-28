@@ -1016,6 +1016,17 @@ export class Resort {
   postAt(x: number, z: number, margin: number) {
     return this.posts.find((p) => Math.hypot(p.x - x, p.z - z) < p.radius + margin) ?? null
   }
+  /** 在雪上滑倒的人會不會撞上東西：樹、柱子或房子。 */
+  solidAt(x: number, z: number) {
+    const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
+    for (let a = i - 1; a <= i + 1; a++) {
+      for (let b = j - 1; b <= j + 1; b++) {
+        const tree = this.treeAt(a, b)
+        if (tree && Math.hypot(tree.x - x, tree.z - z) < 0.5 * tree.scale + 0.6) return true
+      }
+    }
+    return !!this.postAt(x, z, 0.6) || !!this.buildingAt(x, z, 0.6)
+  }
 
   buildingAt(x: number, z: number, margin = 0): Building | null {
     for (const b of this.buildings) {

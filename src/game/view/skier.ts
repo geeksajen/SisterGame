@@ -48,6 +48,8 @@ export interface Pose {
   tumble: number
   /** 跌坐在雪地上的程度 0..1 */
   sit?: number
+  /** 撞到人往前摔：turn 是在空中往前翻了多少（弧度），flat 0..1 是趴在雪上的程度，bare 是雪板和雪杖都飛掉了 */
+  fall?: { turn: number; flat: number; bare: boolean }
   speed: number
   visible: boolean
   /** 脫下雪板走路時才有：stride 是走了幾步，pace 0..1 是走多快，carry 是把雪板扛在肩上、背著包裹 */
@@ -66,6 +68,8 @@ const FIXED: Partial<Record<Slot, string>> = {
 export const USUAL_LENGTH = 193
 const BONE = 0.36
 const PIVOT = 1.05
+/** 趴在雪上時，身體往前倒多少（弧度） */
+const FLAT = 1.42
 const UP = new THREE.Vector3(0, 1, 0)
 /** 腳踝比靴底高多少 */
 const ANKLE = 0.255
@@ -95,6 +99,8 @@ export class SkierView {
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; boot: THREE.Mesh; ski: THREE.Mesh }[] = []
   /** 雙板的雪板和雪杖；滑單板和走路時收起來 */
   private readonly gear: THREE.Object3D[] = []
+  /** 其中摔倒時會飛出去的：雪杖和雪板 */
+  private readonly flying: THREE.Object3D[] = []
   /** 單板；第一次用到哪一塊才做哪一塊 */
   private readonly base = new THREE.Group()
   private readonly decks = new Map<BoardId, THREE.Group>()
@@ -183,8 +189,10 @@ export class SkierView {
       arm.position.set(s * 0.27, 0.46, -0.18)
       this.add(arm, 'jacket', [limb([0, 0, 0], [s * 0.25, -0.22, 0.03], 0.105), limb([s * 0.25, -0.22, 0.03], [s * 0.23, -0.28, -0.32], 0.095)])
       this.add(arm, 'trim', [ball(0.13, [s * 0.23, -0.28, -0.39])])
+      const pole = this.add(arm, 'dark', [limb([s * 0.23, -0.2, -0.42], [s * 0.43, -0.84, 0.73], 0.022)])
+      this.flying.push(pole)
       this.gear.push(
-        this.add(arm, 'dark', [limb([s * 0.23, -0.2, -0.42], [s * 0.43, -0.84, 0.73], 0.022)]),
+        pole,
         this.add(arm, 'accent', [placed(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8), { at: [s * 0.405, -0.76, 0.58] })]),
       )
       this.upper.add(arm)
@@ -199,6 +207,7 @@ export class SkierView {
       const ski = this.add(body, 'accent', [box(0.17, 0.05, 1.9, [0, 0.05, -0.1]), box(0.17, 0.05, 0.34, [0, 0.12, -1.18], [0.5, 0, 0])])
       ski.position.x = s * 0.22
       this.gear.push(ski)
+      this.flying.push(ski)
       const boot = this.add(body, 'trim', [box(0.21, 0.27, 0.38, [0, -0.12, -0.02])])
       boot.rotation.order = 'ZYX'
       this.legs.push({ side: s, thigh: leg(), shin: leg(), boot, ski })
@@ -297,6 +306,20 @@ export class SkierView {
   /** 送出包裹後，背上的箱子會重新彈出來。 */
   popPack() { this.packScale = 0 }
 
+  /** 雪板和雪杖脫落：照現在的位置各複製一份，中心就是東西的中間，交給 Loose 甩出去。 */
+  shed(): THREE.Object3D[] {
+    this.root.updateWorldMatrix(true, true)
+    const parts = this.base.visible ? [...this.decks.values()].filter((d) => d.visible) : this.flying.filter((o) => o.visible)
+    return parts.map((part) => {
+      const holder = new THREE.Object3D(), copy = part.clone()
+      new THREE.Box3().setFromObject(part).getCenter(holder.position)
+      part.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
+      holder.updateMatrixWorld()
+      holder.attach(copy)
+      return holder
+    })
+  }
+
   /** 背包目前的世界座標，作為飛出包裹的起點。 */
   packPosition(target: THREE.Vector3) { return this.pack.getWorldPosition(target) }
 
@@ -320,12 +343,16 @@ export class SkierView {
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0
     // 跌坐時整個人往後倒、腰放低，雪板前端翹起來；滑單板是往背後倒，腳尖那邊翹起來
     this.sit = damp(this.sit, p.sit ?? 0, 11, dt)
-    const back = this.sit * 0.95
-    this.pivot.rotation.set(p.flip - tumble + (board ? 0 : back), -p.spin, board ? board.toe * back : 0)
-    this.pivot.position.y = PIVOT - this.sit * 0.55
+    const back = this.sit * 0.95, { turn = 0, flat = 0, bare = false } = p.fall ?? {}
+    if (bare) {
+      for (const o of this.gear) o.visible = false
+      this.base.visible = false
+    }
+    this.pivot.rotation.set(p.flip - tumble - turn - flat * FLAT + (board ? 0 : back), -p.spin, board ? board.toe * back : 0)
+    this.pivot.position.y = PIVOT - this.sit * 0.55 - flat * 0.72
 
     this.crouch = damp(this.crouch, Math.max(p.crouch, this.sit), 14, dt)
-    this.air = damp(this.air, Math.max(p.air, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
+    this.air = damp(this.air, Math.max(p.air, flat, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
     if (board) this.sideways(p, board, time, dt)
     else this.forwards(p, time)
 
