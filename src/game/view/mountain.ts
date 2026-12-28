@@ -37,10 +37,12 @@ const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
 
 /** 遠處的樹在比較慢的電腦上只畫這個比例 */
 const SPARSE = 0.5
+/** 超過這麼多大塊的雪場（留壽都），離玩家 DISTANT 公尺以外的樹和整座山的地圖，一律只畫這個比例，手機才跑得動 */
+const VAST = 200, DISTANT = 1200
 
 /** 一塊地。woods 是上面的樹：全部有幾棵，以及比較慢的電腦要畫幾棵 */
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
-interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean }
+interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
 interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
 /** 纜車平常多快；玩家在車站旁邊時慢下來，門才來得及開 */
@@ -98,7 +100,7 @@ export class MountainView {
     const corners: [number, number][] = []
     for (let x = -resort.halfX; x < resort.halfX; x += BIG) for (let z = -resort.halfZ; z < resort.halfZ; z += BIG) corners.push([x, z])
     for (const [i, [x, z]] of corners.entries()) {
-      this.blocks.push({ x, z, far: this.build(x, z, BIG, 'far'), parts: new Map(), split: false })
+      this.blocks.push({ x, z, far: this.build(x, z, BIG, 'far'), parts: new Map(), split: false, distant: false })
       yield ((i + 1) / corners.length) * 0.8
     }
     const rest: (() => void)[] = [
@@ -120,8 +122,9 @@ export class MountainView {
   set sparse(v: boolean) {
     if (v === this.thin) return
     this.thin = v
-    for (const { far, parts } of this.blocks) for (const tile of [far, ...parts.values()]) for (const w of tile.woods) w.mesh.count = v ? w.few : w.all
+    for (const { far, parts, distant } of this.blocks) for (const tile of [far, ...parts.values()]) this.trim(tile, v || distant)
   }
+  private trim(tile: Tile, few: boolean) { for (const w of tile.woods) w.mesh.count = few ? w.few : w.all }
   /** 換到別座雪場時，把整座山從場景和顯示卡清掉。 */
   dispose() { discard(this.root, this.mat) }
   /** 立體地圖才顯示滑道線與纜車線。 */
@@ -131,7 +134,11 @@ export class MountainView {
   focus(at: { x: number; z: number } | null, all = false) {
     let budget = all ? Infinity : 1
     for (const b of this.blocks) {
-      const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity
+      const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity, distant = this.blocks.length > VAST && near > DISTANT
+      if (distant !== b.distant) {
+        b.distant = distant
+        this.trim(b.far, this.thin || distant)
+      }
       if (near > SPLIT + (b.parts.size ? HYSTERESIS : 0)) {
         if (!b.parts.size) continue
         for (const t of b.parts.values()) this.remove(t)

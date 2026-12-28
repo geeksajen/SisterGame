@@ -44,7 +44,7 @@ const near = boundsOf(halfX + 20, halfZ + 20)
 const far = boundsOf(farX + 200, farZ + 200)
 
 const [osm, height, farHeight, cover] = await Promise.all([
-  keepMap ? [] : loadOsm(near, config.osmDate),
+  keepMap ? [] : loadOsm(near, config.osmDate, config.overture),
   loadHeights(near, [{ id: 'dem5a', zoom: 15 }, { id: 'dem', zoom: 14 }]),
   loadHeights(far, [{ id: 'dem', zoom: 12 }]),
   loadLandCover(far),
@@ -169,7 +169,7 @@ const drawn = keepMap ? before.runs.map((r) => {
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 
 // ---- 纜車 ----
-const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
+const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both, share: l.share, side: l.side } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
   const own = lookup(config.lifts, w.tags.name)
   let path = w.geometry.map(toLocal)
   // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
@@ -246,11 +246,16 @@ const raw = new Float64Array(cols * rows)
 for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) raw[j * cols + i] = heightAt(i * CELL - halfX, j * CELL - halfZ)
 if (raw.some((v) => !Number.isFinite(v))) throw new Error('範圍內有缺少的高度資料')
 const groomed = new Float64Array(raw.length)
+/** 每條滑道整地碰得到的範圍；外面的格子不用量距離 */
+const spans = runs.map((r) => {
+  const reach = Math.max(r.width, ...(r.widths ?? [])) + 16, [xs, zs] = [0, 1].map((k) => r.path.map((p) => p[k]))
+  return { r, x0: Math.min(...xs) - reach, x1: Math.max(...xs) + reach, z0: Math.min(...zs) - reach, z1: Math.max(...zs) + reach }
+})
 for (let j = 0; j < rows; j++) {
   for (let i = 0; i < cols; i++) {
     const x = i * CELL - halfX, z = j * CELL - halfZ
     let gap = Infinity
-    for (const r of runs) r.path.forEach((p, n) => { gap = Math.min(gap, Math.hypot(p[0] - x, p[1] - z) - (r.widths?.[n] ?? r.width)) })
+    for (const { r, x0, x1, z0, z1 } of spans) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) r.path.forEach((p, n) => { gap = Math.min(gap, Math.hypot(p[0] - x, p[1] - z) - (r.widths?.[n] ?? r.width)) })
     const weight = 0.85 * Math.min(1, Math.max(0, 1 - gap / 16))
     let sum = 0, total = 0
     if (weight > 0) {
@@ -323,7 +328,8 @@ const tops = keepMap ? [] : lifts.filter((l) => l.whole).flatMap((l) => [
 for (const lift of tops) {
   const [x, z] = lift.at
   const { gap, run, index } = nearest(x, z, lift.run)
-  if (gap > 60 || starts.some((s) => Math.hypot(s.x - x, s.z - z) < 60)) continue
+  // apart 是離旁邊的起點很近，還是要自己一個；share 是和旁邊的共用
+  if (gap > 60 || lift.own.share || !lift.own.apart && starts.some((s) => Math.hypot(s.x - x, s.z - z) < 60)) continue
   if (!lift.key) throw new Error(`起點「${lift.name}」的纜車還沒有 key，請在 tools/resorts/${id}.mjs 加上，以後不要再改`)
   const [px, pz] = runs[run].path[index]
   // 從沒有名稱的接駁路出發時，看的是接駁路盡頭有哪些滑道
@@ -362,6 +368,13 @@ const finishes = config.bases.map((base) => {
   }, [])
   const beyond = (p, by) => p.map((v, i) => (i === axis ? v + by : v))
   return [beyond(line[0], -FINISH_ENDS), ...line, beyond(line.at(-1), FINISH_ENDS)]
+})
+
+// ---- 轉乘：到站後接著坐另一條；back 是第一條反過來坐 ----
+const transfers = keepMap ? before.transfers ?? [] : (config.transfers ?? []).map(({ from, back, to }) => {
+  const [first, second] = [from, to].map((tag) => lifts.findIndex((l) => l.tag === tag))
+  if (first < 0 || second < 0) throw new Error(`找不到轉乘的纜車：${from} → ${to}`)
+  return { first, ...(back && { back }), second }
 })
 
 const area = (path) => Math.abs(path.reduce((s, p, i) => {
@@ -419,7 +432,8 @@ const data = {
   runs: runs.map(({ name, ja, level, width, widths, path }) => ({ name, ja, level, width, ...(widths && { widths }), path: fine(path) })),
   ...(slopes.length && { slopes }),
   ...(groves.length && { groves }),
-  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), path: whole(path) })),
+  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
+  ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
   finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),
 }

@@ -21,6 +21,12 @@ const KNOWN: Record<ResortId, string[]> = {
     'nekoma-ホワイトバレーチェア', 'nekoma-アルツエクスプレス', 'nekoma-フレンドリーキャットエクスプレス', 'nekoma-バトウチェア',
     'nekoma-ファーストチェア',
   ],
+  rusutsu: [
+    'rusutsu-イゾラ第3クワッド', 'rusutsu-イゾラ第1クワッド', 'rusutsu-イゾラゴンドラ', 'rusutsu-イゾラ第2クワッド',
+    'rusutsu-イゾラ第4クワッド', 'rusutsu-イーストゴンドラ2号線', 'rusutsu-ウエストゴンドラ', 'rusutsu-ウエストタイガーペアリフト',
+    'rusutsu-イーストクワッド', 'rusutsu-ウエスト第2クワッド', 'rusutsu-アクロス第2ペアリフト', 'rusutsu-アクロス第1ペアリフト',
+    'rusutsu-ウエスト第1クワッド', 'rusutsu-イースト第1ペアリフト',
+  ],
 }
 
 it.each(RESORTS)('$name的起點 id 和玩家存檔裡的一樣，新的也登記了', ({ id }) => {

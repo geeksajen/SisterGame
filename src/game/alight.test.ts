@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Alight } from './alight'
 import { Ascent } from './ascent'
 import { loopOf, onLoop, type Dock, type Resort, type Way } from './resort'
-import { loadResort } from './resorts/local'
+import { loadResort, RESORTS } from './resorts/local'
 
 const DT = 1 / 60
 /** 從這一站下車，可能要滑去的每一個入口。 */
@@ -16,7 +16,7 @@ const finish = (ride: { done: boolean; update(dt: number): void }) => {
   return seconds
 }
 
-describe.each([loadResort('naeba'), loadResort('nekoma')])('$name的車站', (resort) => {
+describe.each(RESORTS.map(({ id }) => loadResort(id)))('$name的車站', (resort) => {
   it('兩頭都有車站，或是開進大房子裡', () => {
     for (const { name, supports, ends } of resort.lifts) {
       for (const [i, end] of [supports[0], supports.at(-1)!].entries()) {
@@ -45,7 +45,8 @@ describe.each([loadResort('naeba'), loadResort('nekoma')])('$name的車站', (re
   })
 
   it('每一站下車都會自己滑到雪道入口，沿路不撞東西，幾秒就到', () => {
-    for (const dock of resort.docks) {
+    // 轉乘的第一條不在這裡下車
+    for (const dock of resort.docks.filter((d) => !d.then)) {
       for (const way of waysOut(resort, dock)) {
         const name = `${dock.lift.name} → ${way.run.name}`, ride = new Alight(resort, dock, way, false, false)
         let seconds = 0
