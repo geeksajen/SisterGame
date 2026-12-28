@@ -2,6 +2,8 @@
 export default {
   id: 'naeba',
   name: '苗場',
+  /** 用哪個時間點的 OpenStreetMap；專案裡存的就是這一天的 */
+  osmDate: '2026-12-26T08:00:00Z',
   /** 遊玩範圍的中心，以及東西、南北各幾個 320 公尺的大區塊 */
   center: { lat: 36.79355, lon: 138.7721 },
   tiles: { x: 10, z: 8 },

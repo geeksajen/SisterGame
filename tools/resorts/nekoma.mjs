@@ -6,6 +6,8 @@
 export default {
   id: 'nekoma',
   name: '貓魔',
+  /** 用哪個時間點的 OpenStreetMap；專案裡存的就是這一天的 */
+  osmDate: '2026-12-26T11:00:00Z',
   /** 遊玩範圍的中心，以及東西、南北各幾個 320 公尺的大區塊 */
   center: { lat: 37.6066, lon: 140.0353 },
   tiles: { x: 8, z: 16 },

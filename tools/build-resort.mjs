@@ -1,8 +1,9 @@
 // 把真實滑雪場的公開資料轉成遊戲用的檔案。
 // 用法：npm run resort -- naeba
+//   --refresh      重新下載原始圖資，換掉專案裡存的那份
 //   --drop-starts  真的要拿掉某個起點時才加；玩家在那裡的紀錄和挑戰會失效
 import { readFile, writeFile } from 'node:fs/promises'
-import { loadHeights, loadLandCover, loadOsm, TREE_COVER } from './resort-sources.mjs'
+import { openSource, TREE_COVER } from './resort-sources.mjs'
 
 const CELL = 8
 const TILE = 320
@@ -16,9 +17,10 @@ const FINISH_ENDS = 60
 
 const id = process.argv[2]
 if (!/^[a-z0-9-]+$/.test(id ?? '')) throw new Error('請指定滑雪場，例如：npm run resort -- naeba')
-const flags = process.argv.slice(3), unknown = flags.find((f) => f !== '--drop-starts')
+const flags = process.argv.slice(3), unknown = flags.find((f) => !['--refresh', '--drop-starts'].includes(f))
 if (unknown) throw new Error(`不認得的選項：${unknown}`)
 const { default: config } = await import(`./resorts/${id}.mjs`)
+const { loadHeights, loadLandCover, loadOsm, keep } = openSource(id, flags.includes('--refresh'))
 
 // ---- 座標：x 向東、z 向南，原點在範圍中心，單位公尺 ----
 const KY = 111320, KX = KY * Math.cos((config.center.lat * Math.PI) / 180)
@@ -34,11 +36,12 @@ const near = boundsOf(halfX + 20, halfZ + 20)
 const far = boundsOf(farX + 200, farZ + 200)
 
 const [osm, height, farHeight, cover] = await Promise.all([
-  loadOsm(id, near),
+  loadOsm(near, config.osmDate),
   loadHeights(near, [{ id: 'dem5a', zoom: 15 }, { id: 'dem', zoom: 14 }]),
   loadHeights(far, [{ id: 'dem', zoom: 12 }]),
-  loadLandCover(id, far),
+  loadLandCover(far),
 ])
+await keep()
 const heightAt = (x, z) => height(...toLatLon(x, z))
 const inside = ([x, z]) => Math.abs(x) < halfX && Math.abs(z) < halfZ
 
