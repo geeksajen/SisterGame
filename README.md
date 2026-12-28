@@ -358,7 +358,7 @@ npm run dev
 
 ### 放上網路
 
-網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。
+網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本。
 
 要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量。
 

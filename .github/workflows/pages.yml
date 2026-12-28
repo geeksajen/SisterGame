@@ -32,6 +32,8 @@ jobs:
         env:
           # 網頁版用不到 Electron，不下載它的執行檔
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      # 測試沒過就停在這裡，網站維持原本的版本
+      - run: npm test
       - run: npm run build:web
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
