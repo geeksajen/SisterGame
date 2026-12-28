@@ -226,6 +226,40 @@ export const poleGeometry = () => merged([
   painted(new THREE.SphereGeometry(0.2, 7, 5), '#ffffff', { at: [0, 1.95, 0] }),
 ])
 
+/** 石頭刻的貓，坐著、圍紅色圍兜，頭上積了一點雪；面向 +z。 */
+const stoneCat = (x: number, z: number) => {
+  const stone = '#8f9aa8', at = (dx: number, y: number, dz: number): Vec3 => [x + dx, y, z + dz]
+  return [
+    painted(box(0.7, 0.5, 0.7), '#7a8492', { at: at(0, 0.25, 0) }),
+    painted(new THREE.ConeGeometry(0.3, 0.8, 7), stone, { at: at(0, 0.85, 0) }),
+    painted(new THREE.IcosahedronGeometry(0.24, 1), stone, { at: at(0, 1.25, 0.06) }),
+    ...[-1, 1].map((d) => painted(new THREE.ConeGeometry(0.09, 0.2, 4), stone, { at: at(d * 0.13, 1.5, 0.04) })),
+    painted(new THREE.CylinderGeometry(0.17, 0.25, 0.16, 7), '#d23b2f', { at: at(0, 1.03, 0.05) }),
+    painted(new THREE.IcosahedronGeometry(0.14, 0), '#ffffff', { at: at(0, 1.47, -0.05), size: [1, 0.5, 1] }),
+  ]
+}
+/** 樹林裡的小神社：積雪的小祠堂、兩隻石貓，前面立一座可以滑過去的鳥居；正面朝 +z。 */
+export const shrineGeometry = () => {
+  const red = '#d23b2f', dark = '#54382f', gate = 4.6
+  return merged([
+    painted(box(1.7, 0.9, 1.5), '#7a8492', { at: [0, 0.2, 0] }),
+    painted(box(1.2, 1.2, 1), '#a9794f', { at: [0, 1.2, 0] }),
+    painted(box(0.7, 0.85, 0.06), dark, { at: [0, 1.1, 0.51] }),
+    painted(new THREE.SphereGeometry(0.1, 6, 5), '#ffc531', { at: [0, 1.72, 0.62] }),
+    ...[-1, 1].flatMap((d) => [
+      painted(box(1.35, 0.1, 1.8), dark, { at: [d * 0.52, 2.1, 0], turn: [0, 0, -d * 0.6] }),
+      painted(box(1.3, 0.24, 1.7), '#ffffff', { at: [d * 0.54, 2.27, 0], turn: [0, 0, -d * 0.6] }),
+      painted(new THREE.CylinderGeometry(0.17, 0.21, 4.4, 8), red, { at: [d * 1.9, 2, gate], turn: [0, 0, d * 0.04] }),
+      painted(new THREE.CylinderGeometry(0.26, 0.28, 0.6, 8), '#2b3040', { at: [d * 1.98, 0.2, gate] }),
+      ...stoneCat(d * 1.6, 1.3),
+    ]),
+    painted(box(4.6, 0.24, 0.24), red, { at: [0, 3.35, gate] }),
+    painted(box(0.3, 0.6, 0.2), '#ffc531', { at: [0, 3.75, gate] }),
+    painted(box(5.6, 0.3, 0.4), red, { at: [0, 4.2, gate] }),
+    painted(box(5.8, 0.24, 0.5), '#ffffff', { at: [0, 4.45, gate] }),
+  ])
+}
+
 /** 名牌的木框與兩根腳；牌面朝 +z。 */
 export const signGeometry = () => merged([
   painted(box(4.7, 1.95, 0.16), '#6b4a3a', { at: [0, 2.6, 0] }),

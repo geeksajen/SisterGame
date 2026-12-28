@@ -218,7 +218,7 @@ export class MountainRider extends Rider {
       air: sim.airborne && sim.airTime > AIR_TIME && sim.log.current ? { height: sim.y - resort.heightAt(sim.x, sim.z), seconds: sim.airTime } : null,
       split: behind === null ? null : { seconds: behind, name: rival!.name },
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
-      run: run && !sim.finished && sim.clearance < 12 ? { name: run.name, level: run.level } : null,
+      run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint, elapsed: sim.time, finished: sim.finished,
       cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock),
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
@@ -245,6 +245,14 @@ export class MountainRider extends Rider {
         audio.critter()
         // 同一種只在這一趟第一次遇到時說
         if (e.first) this.toast(`遇到${SPECIES[e.kind]}了！`, 'place')
+        break
+      case 'grove':
+        audio.polite()
+        this.toast(e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place')
+        break
+      case 'found':
+        audio.win()
+        this.toast(`發現${e.name}！`, 'place')
         break
       case 'leap': {
         const far = Math.round(e.leap.distance), record = far > this.farthest

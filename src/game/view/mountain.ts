@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
-import { onLift, ROPE_SIDE, TREE_CELL, type Level, type Lift, type Point, type Resort, type Run, type Tree } from '../resort'
+import { onLift, ROPE_SIDE, TREE_CELL, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Tree } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Wildlife } from '../wildlife'
 import { AnimalsView } from './animals'
@@ -15,6 +15,9 @@ export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermedia
 
 /** 立體地圖上纜車線的顏色，避開滑道難度用的綠、紅、黑。 */
 export const LIFT_COLORS: Record<Lift['kind'], string> = { gondola: '#8a3fd1', chair: '#1f78e0' }
+
+/** 樹林區的名牌、邊界桿和地圖上的虛線。 */
+export const GROVE_COLOR = '#0c7f78'
 
 /** 飯店的門、箭頭和地圖上的標示。 */
 export const HOTEL_COLOR = '#c25a0a'
@@ -55,7 +58,7 @@ export class MountainView {
   private readonly lines: Line[] = []
   /** 立體地圖上的滑道線與纜車線，滑行時不顯示 */
   private readonly routes = new THREE.Group()
-  /** 搭車處上方的箭頭，會上下飄動 */
+  /** 搭車處和樹林區入口上方的箭頭，會上下飄動 */
   private readonly arrows: THREE.Mesh[] = []
   private readonly people: PeopleView
   private readonly animals: AnimalsView
@@ -92,7 +95,7 @@ export class MountainView {
     const rest: (() => void)[] = [
       () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()),
-      ...resort.runs.map((run) => () => this.addRun(run)), () => this.addLifts(), () => this.addLiftRoutes(),
+      ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)), () => this.addLifts(), () => this.addLiftRoutes(),
     ]
     for (const [i, make] of rest.entries()) {
       make()
@@ -257,7 +260,7 @@ export class MountainView {
 
   private colorAt(x: number, z: number, detail: Detail) {
     const { resort } = this
-    const forest = resort.forestAt(x, z)
+    const forest = resort.groveAt(x, z) ? 0.25 : resort.forestAt(x, z)
     const off = clamp(resort.clearance(x, z) / 4 + 0.5, 0, 1)
     const wild = blend(POWDER, detail === 'far' ? WOODS : SHADE, forest)
     const steep = off > 0.5 ? clamp((resort.fallLine(x, z, 6).grade - 1.1) * 2, 0, 1) : 0
@@ -350,15 +353,16 @@ export class MountainView {
   /** 滑道兩側的桿子，顏色代表難度；路口留空，不會擋在別條滑道上。 */
   private poles() {
     const spots: { x: number; z: number; color: string }[] = []
-    for (const run of this.resort.runs) {
+    for (const run of [...this.resort.runs, ...this.resort.groves]) {
       if (!run.name) continue
+      const color = 'find' in run ? GROVE_COLOR : LEVEL_COLORS[run.level]
       // 窄路的急彎多，桿子插密一點才看得出路往哪裡轉
       for (let s = 12; s < run.length; s += run.width < 7 ? 12 : 26) {
         const p = this.resort.pointOn(run, s)
         for (const side of [-1, 1]) {
           const d = side * (this.resort.widthAt(run, s) + 0.6)
           const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
-          if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color: LEVEL_COLORS[run.level] })
+          if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color })
         }
       }
     }
@@ -407,15 +411,54 @@ export class MountainView {
     // 通往車站的聯絡道沒有現場名稱，牌子盡量靠近岔路口，遠遠就看得到
     const { x, z, heading, room } = run.ja ? spotAt(46) : [10, 16, 22, 28, 34, 40, 46].map(spotAt).find((s) => s.room >= 0.5) ?? spotAt(46)
     if (room < 0.5) return
+    this.addSign(x, z, heading, run.name, run.ja, LEVEL_COLORS[run.level])
+  }
+
+  /** 立在路邊的名牌，面向往 heading 滑的人。 */
+  private addSign(x: number, z: number, heading: number, name: string, ja: string, color: string) {
     const board = new THREE.Group()
     const frame = new THREE.Mesh(models.signGeometry(), this.mat.painted)
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: signTexture(run.name, run.ja, LEVEL_COLORS[run.level]) }))
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: signTexture(name, ja, color) }))
     face.position.set(0, 2.6, 0.12)
     frame.castShadow = true
     board.add(frame, face)
-    board.position.set(x, resort.heightAt(x, z), z)
+    board.position.set(x, this.resort.heightAt(x, z), z)
     board.rotation.y = -heading
     this.root.add(board)
+  }
+
+  /** 樹林區：入口的牌子、裡面的小神社，以及地圖上的虛線。 */
+  private addGrove(grove: Grove) {
+    const { resort } = this, { find } = grove
+    // 牌子立在入口深處的一側，從滑道上就看得到，也不擋路
+    const mouth = resort.pointOn(grove, 12)
+    this.addSign(mouth.x + Math.cos(mouth.heading) * 7, mouth.z + Math.sin(mouth.heading) * 7, mouth.heading, grove.name, `${grove.ja}・樹林區`, GROVE_COLOR)
+
+    this.root.add(this.arrow(mouth.x, mouth.z, GROVE_COLOR))
+
+    // 小神社面向樹林中間，滑過來的人看得到鳥居
+    const near = grove.path.reduce((a, b) => (Math.hypot(b[0] - find.x, b[1] - find.z) < Math.hypot(a[0] - find.x, a[1] - find.z) ? b : a))
+    const shrine = new THREE.Mesh(models.shrineGeometry(), this.mat.painted)
+    shrine.position.set(find.x, resort.heightAt(find.x, find.z) - 0.1, find.z)
+    shrine.rotation.y = Math.atan2(near[0] - find.x, near[1] - find.z)
+    shrine.castShadow = shrine.receiveShadow = true
+    this.root.add(shrine)
+
+    for (const [width, color, order] of [[8.5, '#ffffff', 5], [5, GROVE_COLOR, 6]] as const) {
+      const position: number[] = [], index: number[] = []
+      for (let s = 0; s < grove.length; s += 26) {
+        const n = position.length / 3
+        for (const at of [s, Math.min(grove.length, s + 16)]) {
+          const p = resort.pointOn(grove, at)
+          for (const side of [-1, 1]) {
+            const x = p.x + Math.cos(p.heading) * side * width, z = p.z + Math.sin(p.heading) * side * width
+            position.push(x, resort.heightAt(x, z) + 3, z)
+          }
+        }
+        index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2)
+      }
+      this.addRoute(position, index, color, order)
+    }
   }
 
   /** 地圖上的一條線；不受地形遮擋，order 大的蓋在上面。 */
@@ -554,12 +597,17 @@ export class MountainView {
     const circle = new THREE.BufferGeometry()
     circle.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3))
     circle.setIndex(index)
-    const arrow = new THREE.Mesh(models.arrowGeometry(), new THREE.MeshBasicMaterial({ color, fog: false }))
-    arrow.userData.y = resort.heightAt(cx, cz) + 9
-    arrow.position.set(cx, arrow.userData.y, cz)
-    this.arrows.push(arrow)
-    group.add(new THREE.Mesh(circle, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })), arrow)
+    group.add(new THREE.Mesh(circle, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })), this.arrow(cx, cz, color))
     return group
+  }
+
+  /** 飄在上方、遠遠就看得到的箭頭。 */
+  private arrow(x: number, z: number, color: string) {
+    const arrow = new THREE.Mesh(models.arrowGeometry(), new THREE.MeshBasicMaterial({ color, fog: false }))
+    arrow.userData.y = this.resort.heightAt(x, z) + 9
+    arrow.position.set(x, arrow.userData.y, z)
+    this.arrows.push(arrow)
+    return arrow
   }
 
   /** 飯店的大門：亮著燈的玻璃門、積雪的雨遮和招牌。 */

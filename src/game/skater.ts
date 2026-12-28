@@ -50,6 +50,10 @@ export type SimEvent =
   | { type: 'leap'; leap: Leap }
   /** 滑進另一條滑道 */
   | { type: 'run'; run: Run }
+  /** 穿過整片樹林區滑出來；clean 代表一次都沒摔 */
+  | { type: 'grove'; name: string; clean: boolean }
+  /** 在樹林裡找到了小發現 */
+  | { type: 'found'; name: string }
   /** 從別人旁邊滑過去；streak 是連續第幾次保持距離，太靠近則為 0 */
   | { type: 'pass'; kind: GroupKind; streak: number }
   /** 遇到動物；first 代表這一趟第一次遇到這一種 */

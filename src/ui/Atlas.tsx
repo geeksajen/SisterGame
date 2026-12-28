@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
-import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { GROVE_COLOR, HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
 import { still } from './taps'
 
@@ -113,6 +113,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
           {(['easy', 'intermediate', 'advanced'] as const).map((l) => <li key={l}><i style={{ background: LEVEL_COLORS[l] }} />{LEVEL_NAMES[l]}</li>)}
           <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
           <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
+          {engine.place!.groves.length > 0 && <li><i className="lift" style={{ color: GROVE_COLOR }} />樹林區</li>}
           <li><i style={{ background: '#ffc531' }} />滑過的路</li>
         </ul>
         <p className="turn">{engine.touch ? '拖曳可以轉動山' : <><kbd>←</kbd> <kbd>→</kbd> 或拖曳，轉動山</>}</p>

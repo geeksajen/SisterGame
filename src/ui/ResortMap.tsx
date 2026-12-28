@@ -3,7 +3,7 @@ import { boardsOf, findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { Level, Start } from '../game/resort'
 import { recordKey, type SaveData } from '../game/save'
-import { LIFT_COLORS } from '../game/view/mountain'
+import { GROVE_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { Credits } from './About'
 import { clock, CROWDS, gear, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES } from './format'
 import { GUIDE } from './guide'
@@ -163,6 +163,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
               {LEVELS.map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
               <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
               <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
+              {place.groves.length > 0 && <li><i className="lift" style={{ color: GROVE_COLOR }} />樹林區</li>}
             </ul>
           </>
         )}

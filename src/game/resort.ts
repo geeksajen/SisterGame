@@ -19,6 +19,8 @@ interface RunData {
   widths?: number[]
   path: Point[]
 }
+/** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現 */
+interface GroveData extends RunData { find: { name: string; x: number; z: number } }
 interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
 export interface ResortData extends Grid {
   id: string
@@ -28,6 +30,7 @@ export interface ResortData extends Grid {
   /** 遊玩範圍外的低解析度遠景 */
   far: Grid
   runs: RunData[]
+  groves?: GroveData[]
   /** both 代表山上也能搭下來 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; path: Point[] }[]
   starts: { id: string; name: string; ja: string; x: number; z: number; run: number; index: number; choices: number[]; height: number }[]
@@ -47,6 +50,8 @@ export interface Run extends RunData {
   /** 最晚要在這個長度以前岔出去，之後是死路；一路通到山下的等於全長 */
   through: number
 }
+/** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
+export interface Grove extends Run { find: GroveData['find'] }
 export interface Start {
   id: string
   name: string
@@ -120,6 +125,12 @@ interface Keepout { a: Point; b: Point; reach: number }
 export const TREE_CELL = 6.6
 /** 樹林最密的地方，每一格有樹的機率 */
 const DENSE = 0.93
+/** 樹林區每一格除了固定的樹，另外多長一棵的機率 */
+const SPRIG = 0.12
+/** 樹林區中間這麼寬（中線到兩側）不長樹，順著走一定過得去 */
+export const GROVE_LANE = 3.4
+/** 小發現四周多遠不長樹 */
+const FIND_ROOM = 9
 const HASH_CELL = 40
 /** 查詢附近滑道時的最大範圍 */
 export const REACH = 48
@@ -186,6 +197,7 @@ export class Resort {
   readonly halfX: number
   readonly halfZ: number
   readonly runs: Run[]
+  readonly groves: Grove[]
   readonly lifts: Lift[]
   readonly starts: Start[]
   readonly stations: Station[]
@@ -222,18 +234,23 @@ export class Resort {
     this.forest = readBits(data)
     this.far = { cell: data.far.cell, cols: data.far.cols, rows: data.far.rows, heights: readHeights(data.far), forest: readBits(data.far) }
 
-    this.runs = data.runs.map((r, id) => {
+    const measured = <T extends RunData>(r: T, id: number) => {
       const reach = [0]
       for (let i = 1; i < r.path.length; i++) reach.push(reach[i - 1] + Math.hypot(r.path[i][0] - r.path[i - 1][0], r.path[i][1] - r.path[i - 1][1]))
       return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
+    }
+    this.runs = data.runs.map(measured)
+    this.groves = (data.groves ?? []).map((g, i) => {
+      const grove = measured(g, data.runs.length + i)
+      return { ...grove, through: grove.length }
     })
     for (const run of this.runs) this.index(run)
 
     this.finishes = data.finishes
 
     this.findThrough()
-    for (const run of this.runs) this.junctions.set(run, this.findJunctions(run))
-    for (const run of this.runs) this.findGoal(run)
+    for (const run of [...this.runs, ...this.groves]) this.junctions.set(run, this.findJunctions(run))
+    for (const run of [...this.runs, ...this.groves]) this.findGoal(run)
 
     this.buildings = data.buildings.map((b) => {
       const xs = b.path.map((p) => p[0]), zs = b.path.map((p) => p[1])
@@ -251,6 +268,7 @@ export class Resort {
     this.posts = [
       ...this.lifts.flatMap((l) => l.supports.filter((s) => s.tower).map((s) => ({ x: s.x, z: s.z, radius: 0.6, height: 9 }))),
       ...this.stations.map((s) => ({ x: s.x, z: s.z, radius: 2.5 * s.scale, height: 5 * s.scale })),
+      ...this.groves.map(({ find }) => ({ x: find.x, z: find.z, radius: 0.9, height: 2.5 })),
     ]
 
     this.starts = data.starts.map((s) => {
@@ -281,6 +299,7 @@ export class Resort {
     for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
     for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
     for (const d of this.docks) this.keepOut([d.x, d.z], [d.x, d.z], 16)
+    for (const { find } of this.groves) this.keepOut([find.x, find.z], [find.x, find.z], FIND_ROOM)
     if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
   }
@@ -404,7 +423,7 @@ export class Resort {
       if (next) end = { at: run.through, side: 0, run: next.run, along: next.along }
     }
     const forks: Junction[] = []
-    for (const other of this.runs) {
+    for (const other of [...this.runs, ...this.groves]) {
       if (other === run || !other.name) continue
       const [x, z] = other.path[0]
       const here = this.near(x, z).find((n) => n.run === run)
@@ -474,6 +493,22 @@ export class Resort {
       best = Math.min(best, gap - widthIn(run, i, t))
     }
     return best
+  }
+
+  /** 在哪個樹林區裡：離中線多遠、滑了多長。整理過的滑道上不算，要另外看 clearance。 */
+  groveAt(x: number, z: number) {
+    for (const grove of this.groves) {
+      let best = { gap: Infinity, along: 0, width: 0 }
+      for (let i = 1; i < grove.path.length; i++) {
+        const [a, b] = [grove.path[i - 1], grove.path[i]]
+        const { gap, t } = toSegment(x, z, a, b)
+        if (gap < best.gap) best = { gap, along: lerp(grove.reach[i - 1], grove.reach[i], t), width: widthIn(grove, i, t) }
+        // 還很遠，不用逐段看
+        else if (i === 1 && gap > grove.length + REACH * 2) break
+      }
+      if (best.gap < best.width) return { grove, ...best }
+    }
+    return null
   }
 
   /** 滑道上某個長度位置在哪一段（從 1 算起），以及在那一段的比例。 */
@@ -585,8 +620,14 @@ export class Resort {
   treeAt(i: number, j: number): Tree | null {
     const x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
     const luck = hash2(i, j + 6151)
+    if (this.outside(x, z) > -2) return null
+    const glade = this.groveAt(x, z)
+    if (glade) {
+      // 樹林區每隔一格交錯種一棵，中間穿得過去；再隨意多長幾棵，才不會太整齊
+      const spaced = j % 2 === 0 && (i + j / 2) % 2 === 0
+      if (glade.gap < GROVE_LANE || (!spaced && luck > SPRIG)) return null
     // 樹林裡幾乎每格都有，開闊處偶爾才有一棵
-    if (this.outside(x, z) > -2 || luck > lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
+    } else if (luck > lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1))) return null
     for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
     if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)

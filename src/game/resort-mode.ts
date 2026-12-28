@@ -49,6 +49,8 @@ export interface RideResult {
   manners: { passed: number; bumps: number } | null
   /** 遇到幾隻動物 */
   animals: Readonly<Record<Species, number>>
+  /** 在樹林裡找到的小發現 */
+  found: readonly string[]
   /** 競速操控時用的雪板，以及轉彎時有多少是乾淨的刻滑 0..1；輕鬆操控時是 null */
   carve: { board: BoardId; clean: number } | null
   /** 這一趟在和哪位朋友比；沒有的話是 null */
@@ -353,7 +355,7 @@ export class ResortMode {
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
-      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met },
+      farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met }, found: [...sim.found],
       carve: sim instanceof CarveRide ? { board: sim.board.id, clean: sim.clean } : null, rival, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
