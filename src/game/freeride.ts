@@ -1,5 +1,5 @@
 import type { Crowd } from './crowd'
-import { TREE_CELL, type Dock, type Nearby, type Resort, type Run, type Start } from './resort'
+import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start } from './resort'
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -47,6 +47,13 @@ const HAIRPIN_SPEED = 7
 /** 半寬在這以內的窄路才需要這樣帶，寬的滑道轉得過去 */
 const PATH_HALF = 7
 
+/** 樹林區的雪沒有壓過，但比旁邊的密林好滑：速度打這個折扣 */
+const GROVE_DRAG = 0.46
+/** 離小發現這麼近就算找到 */
+const FIND_RANGE = 11
+/** 至少滑過樹林區的這個比例，出來時才算穿過 */
+const CROSSED = 0.6
+
 /** 騰空超過這麼久才報告這一跳，雪面小起伏不算 */
 const LEAP_TIME = 0.5
 
@@ -80,6 +87,12 @@ export class FreeRide extends Skater {
   /** 這一趟的紀錄，過了終點線就不再增加 */
   readonly log: RideLog
   finishTime: number | null = null
+  /** 正在哪個樹林區裡，滑到哪裡 */
+  grove: { grove: Grove; along: number } | null = null
+  /** 這次從樹林區的哪裡進來，有沒有摔過 */
+  private entered = { along: 0, clean: true }
+  /** 這一趟找到的小發現 */
+  readonly found: string[] = []
   /** 旁邊可以搭的纜車 */
   dock: Dock | null = null
   /** 飯店大門就在旁邊 */
@@ -130,7 +143,7 @@ export class FreeRide extends Skater {
     this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.faceForward()
-    this.graze = this.hint = null
+    this.graze = this.hint = this.grove = null
   }
 
   /** 迷路或卡住時回到滑道。lost 為 true 代表是滑出範圍被帶回來的。 */
@@ -185,6 +198,24 @@ export class FreeRide extends Skater {
     if (this.wildlife) this.watch(this.wildlife, dt)
   }
 
+  /** 是不是在樹林區裡；整理過的滑道優先。 */
+  protected explore() {
+    const at = this.finished || this.clearance <= 0 ? null : this.resort.groveAt(this.x, this.z)
+    if (at && at.grove !== this.grove?.grove) this.entered = { along: at.along, clean: true }
+    // 滑出來才算穿過；從旁邊跑掉的不算
+    const was = this.grove
+    if (was && !at && was.along - this.entered.along > was.grove.length * CROSSED) this.events.push({ type: 'grove', name: was.grove.name, clean: this.entered.clean })
+    this.grove = at
+  }
+
+  /** 樹林裡的小發現，一趟只算一次。 */
+  private search() {
+    const find = this.grove?.grove.find
+    if (!find || this.found.includes(find.name) || Math.hypot(find.x - this.x, find.z - this.z) > FIND_RANGE) return
+    this.found.push(find.name)
+    this.events.push({ type: 'found', name: find.name })
+  }
+
   /** 動物看著玩家的新位置行動，所以一定來得及跳開。 */
   private watch(wildlife: Wildlife, dt: number) {
     wildlife.update(dt, this, this, this.crowd?.near)
@@ -219,6 +250,7 @@ export class FreeRide extends Skater {
       this.goalAge = 0
     }
     this.seeHotel()
+    this.search()
     if (this.finished) this.away = gap
     else if (this.run && this.clearance <= 0) {
       const here = this.resort.near(this.x, this.z).find((n) => n.run === this.run)
@@ -229,6 +261,15 @@ export class FreeRide extends Skater {
       if (this.settled > SETTLE_TIME && this.run.name && this.visited.at(-1) !== this.run) {
         this.visited.push(this.run)
         this.events.push({ type: 'run', run: this.run })
+      }
+    } else if (this.grove) {
+      const { grove } = this.grove
+      this.away = 0
+      this.settled = this.candidate === grove ? this.settled + dt : 0
+      this.candidate = grove
+      if (this.settled > SETTLE_TIME && this.visited.at(-1) !== grove) {
+        this.visited.push(grove)
+        this.events.push({ type: 'run', run: grove })
       }
     } else {
       this.settled = 0
@@ -284,6 +325,11 @@ export class FreeRide extends Skater {
       const p = this.resort.pointOn(here.run, here.along + lerp(16 + this.speed * 0.45, 5 + this.speed * 0.35, this.tight))
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: lerp(1.9, 4, this.tight) }
     }
+    if (this.grove) {
+      // 順著樹林中間沒有樹的地方；彎彎的，所以看近一點
+      const p = this.resort.pointOn(this.grove.grove, this.grove.along + 6 + this.speed * 0.4)
+      return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 2.6 }
+    }
     const line = this.resort.toFinish(this.x, this.z)
     if (line.gap < 130) return { heading: Math.atan2(line.x - this.x, -(line.z - this.z)), pull: 1.2 }
     const fall = this.resort.fallLine(this.x, this.z, 9)
@@ -295,7 +341,8 @@ export class FreeRide extends Skater {
     this.readControls(dt, input)
     this.clearance = resort.clearance(this.x, this.z)
     const steering = Math.abs(input.steer) > 0.1
-    const here = this.finished ? null : this.follow(steering)
+    this.explore()
+    const here = this.finished || this.grove ? null : this.follow(steering)
     this.run = here?.run ?? null
     this.tight = this.hairpin(here)
 
@@ -339,7 +386,7 @@ export class FreeRide extends Skater {
   private accelerate(dt: number, steering: boolean) {
     const grade = this.resort.gradeAlong(this.x, this.z, this.heading)
     // 滑道外的雪比較深，樹林裡更深
-    const deep = clamp(this.clearance / 7, 0, 1) * lerp(0.24, 0.5, this.resort.forestAt(this.x, this.z))
+    const deep = clamp(this.clearance / 7, 0, 1) * (this.grove ? GROVE_DRAG : lerp(0.24, 0.5, this.resort.forestAt(this.x, this.z)))
     let target = clamp(SKATING + SPEED_PER_GRADE * grade, grade > -0.3 ? 3 : 0, MAX_SPEED) * (1 - deep)
     if (steering) target *= 0.94
     const { goal } = this
@@ -430,6 +477,7 @@ export class FreeRide extends Skater {
   }
 
   protected doCrash(kind: CrashKind) {
+    this.entered.clean = false
     this.crash = CRASH_TIME
     this.fell = kind
     this.speed *= kind === 'landing' ? 0.25 : kind === 'person' ? -0.1 : -0.24

@@ -162,6 +162,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `trace` 是照空拍圖重描的一段路線（國土地理院 `seamlessphoto`），可以在每個點指定半寬。滑道不一定整條一樣寬：讀寬度用 `resort.widthAt(run, along)` 或 `Nearby.width`，不要直接用 `run.width`（旗門例外，它要固定的寬度）。連不上 OpenStreetMap 時用 `-- <id> --keep-map`：滑道、纜車、建築沿用現在的雪場檔，只套用 `trace`、`width`，重描附近以外的地形一律不變；已經重描過又沒改的滑道不會再動。
 
+`groves` 是樹林區（貓魔的霧冰樹林 A）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著中線滑（`GROVE_LANE` 不長樹）。`find` 是裡面的小發現。`grove.test.ts` 會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。
+
 雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然兩座都會被包進去。
 
 新增雪場：加 `tools/resorts/<id>.mjs`（當起點的纜車都要寫 `key`），產生 JSON 後把起點 id 登記在 `start-ids.test.ts`，並在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。

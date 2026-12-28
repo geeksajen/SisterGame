@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import type { Outlook, Level, Resort } from '../game/resort'
-import { HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { GROVE_COLOR, HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { tapped } from './taps'
 
 /** 小地圖的一邊是幾公尺 */
@@ -27,7 +27,9 @@ function drawMap(resort: Resort) {
   const lifts = resort.docks.map(({ lift, x, z }) => ({ path: line((lift.reverse ?? lift).supports.map((s) => [s.x, s.z] as const)), color: LIFT_COLORS[lift.kind], x, z }))
   const finish = new Path2D()
   for (const f of resort.finishes) finish.addPath(line(f))
-  return { runs, lifts, finish }
+  const groves = new Path2D()
+  for (const g of resort.groves) groves.addPath(line(g.path))
+  return { runs, lifts, finish, groves }
 }
 
 /** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。 */
@@ -38,7 +40,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   useEffect(() => {
     const el = canvas.current!, c = el.getContext('2d')!
-    const { runs, lifts, finish } = drawMap(engine.place!), { hotel } = engine.place!
+    const { runs, lifts, finish, groves } = drawMap(engine.place!), { hotel } = engine.place!
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
@@ -68,9 +70,14 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
       c.strokeStyle = '#ffb400'
       c.lineWidth = 20
       c.stroke(finish)
+      // 樹林區：短虛線
+      c.lineWidth = 14
+      c.lineCap = 'butt'
+      c.strokeStyle = GROVE_COLOR
+      c.setLineDash([16, 10])
+      c.stroke(groves)
       // 纜車：虛線是路線，圓點是搭車處
       c.lineWidth = 9
-      c.lineCap = 'butt'
       c.setLineDash([24, 14])
       for (const l of lifts) {
         c.strokeStyle = l.color

@@ -316,8 +316,12 @@ for (const lift of tops) {
   if (!choices.includes(run) && !(runs[run].top && choices.length)) choices.unshift(run)
   starts.push({ id: `${config.id}-${lift.key}`, name: lift.name, ja: lift.ja, x, z, run, index, choices, height: Math.round(heightAt(px, pz)) })
 }
-// 沿用現在的滑道時，起點也沿用，只是路線重描過，要重新找最近的點
+// 沿用現在的滑道時，起點也沿用；只有路線重描過的，要重新找最近的點
 if (keepMap) for (const s of before.starts) {
+  if (!config.runs[runs[s.run].tag]?.trace) {
+    starts.push(s)
+    continue
+  }
   const { path } = runs[s.run], gap = ([x, z]) => Math.hypot(x - s.x, z - s.z)
   const index = path.reduce((best, p, i) => (i < path.length - 6 && gap(p) < gap(path[best]) ? i : best), 0)
   starts.push({ ...s, index, height: Math.round(heightAt(...path[index])) })
@@ -384,6 +388,12 @@ function doorOf({ name, near }) {
 }
 
 const whole = (path) => path.map((p) => p.map(Math.round))
+/** 樹林區照設定檔描的路線拉順；沒有整地，所以不影響地形。 */
+const groves = (config.groves ?? []).map(({ name, ja, level, path: points, find }) => {
+  const path = resample(smooth(points.map(([lat, lon]) => toLocal({ lat, lon })), 20), 8)
+  const [x, z] = toLocal({ lat: find.at[0], lon: find.at[1] })
+  return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), find: { name: find.name, x: Math.round(x), z: Math.round(z) } }
+})
 /** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
 const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
@@ -391,6 +401,7 @@ const data = {
   forest: bits(cols * rows, (i) => isTree((i % cols) * CELL - halfX, Math.floor(i / cols) * CELL - halfZ)),
   far: keepMap ? before.far : { cell: FAR_CELL, cols: farCols, rows: farRows, heights: packed(farValues, base), forest: bits(farValues.length, (i) => isTree(...farAt(i))) },
   runs: runs.map(({ name, ja, level, width, widths, path }) => ({ name, ja, level, width, ...(widths && { widths }), path: fine(path) })),
+  ...(groves.length && { groves }),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), path: whole(path) })),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
   finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),

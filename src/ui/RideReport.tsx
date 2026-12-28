@@ -89,6 +89,7 @@ export function RideReport({ engine, result }: { engine: Engine; result: RideRes
         </p>
       )}
       {animals.length > 0 && <p className="route">遇到 {animals.join('、')}</p>}
+      {result.found.length > 0 && <p className="route">發現 {result.found.join('、')}</p>}
       {result.runs.length > 0 && <p className="route">滑過 {result.runs.join('、')}{result.tricks > 0 && `，空中特技 ${result.tricks} 圈`}</p>}
       <div className="acts">
         {rival && <button onClick={engine.rematch}><kbd>R</kbd> 再比一次</button>}

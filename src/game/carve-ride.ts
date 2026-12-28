@@ -96,7 +96,8 @@ export class CarveRide extends FreeRide implements Glide {
 
   /** 現在跟著哪條滑道。 */
   protected choose(input: Input): Run | null {
-    this.here = this.follow(!!input.steer)
+    this.explore()
+    this.here = this.grove ? null : this.follow(!!input.steer)
     this.tight = this.hairpin(this.here)
     return this.here?.run ?? null
   }
