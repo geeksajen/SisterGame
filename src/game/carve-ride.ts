@@ -77,7 +77,8 @@ export class CarveRide extends FreeRide implements Glide {
     // 山腳和等車的地方很擠，過了終點線或放手滑向車站時，用輕鬆的滑法慢慢停好
     // 髮夾彎也一樣：放開左右有一陣子了，就慢慢帶過去
     const eased = this.tight > 0 && !input.steer && this.loose > LET_GO
-    if (this.finished || (this.goal && !input.steer) || eased) {
+    // 饅頭道要一直跳著換邊，刻滑轉不了這麼急
+    if (this.finished || (this.goal && !input.steer) || eased || this.rhythm) {
       const loose = this.loose + dt
       this.relax(dt)
       super.stepRiding(dt, input)
@@ -91,7 +92,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.readControls(dt, input)
     this.clearance = resort.clearance(x, z)
     this.run = this.choose(input)
-    const before = resort.heightAt(x, z)
+    const before = resort.slopeHeight(x, z)
     if (this.airborne) soar(this, this.board, dt, this.playful ? 0 : input.steer)
     else this.slide(dt, input)
     this.travelled += Math.hypot(this.x - x, this.z - z)

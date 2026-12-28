@@ -54,6 +54,12 @@ export type SimEvent =
   | { type: 'grove'; name: string; clean: boolean }
   /** 在樹林裡找到了小發現 */
   | { type: 'found'; name: string }
+  /** 在饅頭道上跟著節奏換了邊；streak 是連續第幾顆 */
+  | { type: 'mogul'; streak: number }
+  /** 直直衝，被雪包彈起來 */
+  | { type: 'jolt' }
+  /** 滑完整片雪包；best 是最多連續幾顆 */
+  | { type: 'moguls'; best: number }
   /** 從別人旁邊滑過去；streak 是連續第幾次保持距離，太靠近則為 0 */
   | { type: 'pass'; kind: GroupKind; streak: number }
   /** 遇到動物；first 代表這一趟第一次遇到這一種 */

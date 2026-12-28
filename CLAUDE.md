@@ -34,7 +34,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`freeride`、`crowd`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -170,6 +170,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 `slopes` 是整片壓過的大雪坡（苗場飯店前、男子和女子大迴轉、大斜面中段、筍平）：`outline` 是照空拍圖描的邊界，`trees` 是中間留著的樹叢。它只決定哪裡是壓過的雪、哪裡不長樹，地形不另外整平；路線、人潮、旗門和放開方向鍵時跟著誰，還是看滑道。`Resort.clearance` 把大雪坡算進去，`offRun` 只看滑道（纜車柱子、站房、名牌和動物用它，才會留在雪坡上）。`FreeRide.run` 在大雪坡上可能是 `null`。`links` 也可以寫 `trace`，描出整條聯絡道。`slope.test.ts` 會檢查。
 
 `groves` 是樹林區（貓魔的霧冰樹林 A）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著中線滑（`GROVE_LANE` 不長樹）。`find` 是裡面的小發現。`grove.test.ts` 會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。
+
+`moguls` 是鋪雪包的路段（苗場的世界盃饅頭道）：`moguls.ts` 沿著一條直線排雪包，`Resort.heightAt` 包含雪包，`slopeHeight` 不包含。算坡度、速度和起跳都用不含雪包的（`gradeAlong`、`slopeAt`、`fallLine`），貼著雪面的樣子用 `tiltAt`。`FreeRide.rhythm` 有值代表人在雪包上，怎麼滑由 `rhythm.ts` 決定，競速操控在這裡也用同一套，所以 `MountainRider.carver` 是 `null`。畫面上雪包另外用細格子畫（`MountainView.addMoguls`），底下的地形往下沉，兩邊要一起改。鋪了雪包的滑道不放人。`moguls.test.ts` 會檢查：放開方向鍵不會彈起來、跟上節奏最快、直直衝不會摔。
 
 雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然每座都會被包進去。
 

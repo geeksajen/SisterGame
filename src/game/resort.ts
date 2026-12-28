@@ -1,3 +1,4 @@
+import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
 
@@ -35,6 +36,8 @@ export interface ResortData extends Grid {
   runs: RunData[]
   slopes?: SlopeData[]
   groves?: GroveData[]
+  /** 鋪了雪包的路段（饅頭道） */
+  moguls?: MogulData[]
   /** both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
   /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
@@ -262,6 +265,7 @@ export class Resort {
   readonly runs: Run[]
   readonly slopes: Slope[]
   readonly groves: Grove[]
+  readonly moguls: (MogulField & { run: Run })[]
   readonly lifts: Lift[]
   readonly starts: Start[]
   readonly stations: Station[]
@@ -311,6 +315,10 @@ export class Resort {
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i)
       return { ...grove, through: grove.length }
+    })
+    this.moguls = (data.moguls ?? []).map((m) => {
+      const run = this.runs[m.run]
+      return { ...layMoguls(m, this.widthAt(run, (m.from + m.to) / 2), (along) => this.pointOn(run, along)), run }
     })
     for (const run of this.runs) this.index(run)
 
@@ -403,8 +411,23 @@ export class Resort {
   }
 
   // ---- 地形 ----
-  /** 雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  /** 雪面高度，包含雪包。 */
   heightAt(x: number, z: number) {
+    const spot = this.moguls.length ? this.mogulsAt(x, z) : null
+    return this.slopeHeight(x, z) + (spot ? mogulAt(spot) : 0)
+  }
+
+  /** 在哪片雪包的哪裡；pad 大於 0 時連旁邊這麼寬也算。 */
+  mogulsAt(x: number, z: number, pad = 0) {
+    for (const m of this.moguls) {
+      const spot = spotOn(m, x, z, pad)
+      if (spot) return spot
+    }
+    return null
+  }
+
+  /** 不算雪包的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  slopeHeight(x: number, z: number) {
     const { cols, rows, heights } = this
     const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
@@ -418,25 +441,31 @@ export class Resort {
     return row(j - 1) * b0 + row(j) * b1 + row(j + 1) * b2 + row(j + 2) * b3
   }
 
-  /** 沿著 heading 方向往前走一公尺會下降多少；負值代表上坡。 */
+  /** 沿著 heading 方向往前走一公尺會下降多少，不算雪包；負值代表上坡。 */
   gradeAlong(x: number, z: number, heading: number, span = 3) {
     const dx = Math.sin(heading) * span, dz = -Math.cos(heading) * span
-    return (this.heightAt(x - dx, z - dz) - this.heightAt(x + dx, z + dz)) / (span * 2)
+    return (this.slopeHeight(x - dx, z - dz) - this.slopeHeight(x + dx, z + dz)) / (span * 2)
   }
 
   /** 雪面往東、往南，每公尺升高多少。 */
   slopeAt(x: number, z: number, span = 2.5) {
     return {
-      east: (this.heightAt(x + span, z) - this.heightAt(x - span, z)) / (span * 2),
-      south: (this.heightAt(x, z + span) - this.heightAt(x, z - span)) / (span * 2),
+      east: (this.slopeHeight(x + span, z) - this.slopeHeight(x - span, z)) / (span * 2),
+      south: (this.slopeHeight(x, z + span) - this.slopeHeight(x, z - span)) / (span * 2),
     }
   }
 
   /** 最陡的下坡方向與坡度。 */
   fallLine(x: number, z: number, span = 5) {
-    const dx = this.heightAt(x - span, z) - this.heightAt(x + span, z)
-    const dz = this.heightAt(x, z - span) - this.heightAt(x, z + span)
+    const dx = this.slopeHeight(x - span, z) - this.slopeHeight(x + span, z)
+    const dz = this.slopeHeight(x, z - span) - this.slopeHeight(x, z + span)
     return { heading: Math.atan2(dx, -dz), grade: Math.hypot(dx, dz) / (span * 2) }
+  }
+
+  /** 貼著雪面時，沿著 heading 方向要往前傾多少（每公尺下降多少），雪包也算。 */
+  tiltAt(x: number, z: number, heading: number, span = 1.2) {
+    const dx = Math.sin(heading) * span, dz = -Math.cos(heading) * span
+    return (this.heightAt(x - dx, z - dz) - this.heightAt(x + dx, z + dz)) / (span * 2)
   }
 
   /** 超出遊玩範圍的距離，負值代表還在裡面。 */
