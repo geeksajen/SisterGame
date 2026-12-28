@@ -214,6 +214,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
 - `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。
+- 網頁版自動更新在 `src/update.ts`：打包時 `stampVersion` 在 `index.html` 寫下時間當版本，遊戲重新抓 `index.html` 比對。能不能重新載入看 `Engine.interruptible`；加新畫面時，會打斷玩家的不要放進去。桌面版和開發時沒有版本，不會動作。
 - 要用到完整網址的地方（分享預覽圖、桌面版和被放在框裡時的挑戰連結）都讀 `src/site.ts` 的 `SITE`（現在是 GitHub Pages 的網址）；清空也要能運作。
 - `.github/workflows/pages.yml` 會把網頁版公開到網路上：master 有新的 commit 就自動執行，測試通過才發布，所以推送或合併到 master 等於公開發布，沒被要求就不要做。也可以手動觸發，但沒被要求就不要自己觸發。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。

@@ -240,7 +240,8 @@ kbd {
 .chooser .start button { flex: 1; }
 .credits { position: absolute; right: max(12px, var(--safe-right)); bottom: max(8px, var(--safe-bottom)); max-width: calc(100vw - 420px - var(--safe-left) - var(--safe-right)); padding: 2px 10px; border-radius: 7px; background: #ffffffb8; font-size: 11px; }
 .credits a, .about-game a { color: inherit; text-underline-offset: 2px; }
-.credits button { min-height: 0; margin-left: 10px; padding: 1px 9px; border-radius: 6px; background: var(--ink); color: #fff; box-shadow: none; font-size: 11px; }
+.credits button { min-height: 0; margin: 0 10px; padding: 1px 9px; border-radius: 6px; background: var(--ink); color: #fff; box-shadow: none; font-size: 11px; }
+.credits .version { font-weight: 900; white-space: nowrap; }
 .credits button:hover:not(:disabled) { background: #26427a; }
 .panel.about-game { width: min(680px, 100%); font-size: 15px; }
 .about-game > p + p { margin-top: 8px; }

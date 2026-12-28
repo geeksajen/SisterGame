@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { RESORTS } from '../game/resorts'
+import { currentVersion, versionLabel, type Updater } from '../update'
 import { useEscape } from './ready'
 
 /** 外面的網頁：網頁版開新分頁，桌面版用平常的瀏覽器打開。 */
@@ -11,11 +12,18 @@ const ESA = 'https://esa-worldcover.org/en/data-access'
 /** 打包好的網頁版才有這些檔案 */
 const WEB = import.meta.env.MODE === 'web'
 
+/** 網頁版的版本，讓玩家看得出手機上是不是最新的。 */
+function Version({ updater }: { updater: Updater }) {
+  const latest = useSyncExternalStore(updater.subscribe, () => updater.latest)
+  return <span className="version">版本 {versionLabel(currentVersion()!)}{latest && '（最新）'}</span>
+}
+
 /** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
-export const Credits = ({ onOpen }: { onOpen?: () => void }) => (
+export const Credits = ({ onOpen, updater }: { onOpen?: () => void; updater?: Updater | null }) => (
   <p className="credits">
     地形：<Out to={GSI}>国土地理院 標高タイル</Out>を加工，滑道與建築：<Out to={OSM}>© OpenStreetMap contributors</Out>，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）
     {onOpen && <button onClick={onOpen}>關於這個遊戲</button>}
+    {updater && <Version updater={updater} />}
   </p>
 )
 

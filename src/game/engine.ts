@@ -213,6 +213,8 @@ export class Engine {
   }
   getState = () => this.state
   get touch() { return this.state.touch }
+  /** 在選單裡，重新載入網頁也不會打斷什麼。正在說明挑戰為什麼打不開時不算，不然來不及看。 */
+  get interruptible() { return ['menu', 'road', 'closet', 'resorts'].includes(this.state.screen) && !this.state.trouble }
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
