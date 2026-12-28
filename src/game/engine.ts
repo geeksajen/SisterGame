@@ -298,6 +298,7 @@ export class Engine {
     if (!start || this.gates || (screen !== 'playing' && screen !== 'paused')) return
     this.stage.spray.clear()
     this.depart(start, true, this.termsOf(rival))
+    this.resort!.offer()
     this.measure()
     this.set({ screen: 'playing', ride: this.resort!.snapshot() })
   }
@@ -534,6 +535,7 @@ export class Engine {
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
     this.depart(start, true)
+    this.resort.offer()
     this.measure()
     this.set({ screen: 'playing', ride: this.resort.snapshot() })
   }
@@ -572,6 +574,13 @@ export class Engine {
     else this.stage.audio.unlock()
     this.set({ screen: open ? 'atlas' : 'playing' })
   }
+  /** 從選好的雪道出發；at 是由左數來第幾條，沒寫就是現在面向的那條。 */
+  leave = (at?: number) => {
+    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.leave(at)) return false
+    this.stage.audio.unlock()
+    this.set({ ride: this.resort!.snapshot() })
+    return true
+  }
   /** 坐上旁邊的纜車。 */
   board = () => {
     if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.board()) return
@@ -592,7 +601,7 @@ export class Engine {
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {
     if (!this.away || this.gates || this.resort!.ascent || this.resort!.lobby || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
-    this.freeRide!.returnToRun()
+    if (!this.state.ride?.fork) this.freeRide!.returnToRun()
     this.resume()
   }
   setSky = (sky: ThemeId) => {
@@ -888,7 +897,7 @@ export class Engine {
       else this.backToRun()
     }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && this.away) {
-      if (!this.visit()) this.board()
+      if (!this.leave() && !this.visit()) this.board()
       e.preventDefault()
     }
     this.keys.forEach((map, i) => {
@@ -1004,6 +1013,7 @@ export class Engine {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()
       this.depart(top, false)
+      resort.offer()
       this.measure()
       rider.animate(0, this.time, lookOf(resort.sky))
       this.chooseStart(top.id)

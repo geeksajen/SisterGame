@@ -331,6 +331,18 @@ kbd {
 
 .ride .toasts { top: calc(150 * var(--u)); }
 .toast em { margin: 0 -8px 0 12px; padding: 1px 12px; border-radius: 99px; background: #97190c; color: #fff; font-style: normal; font-size: .8em; }
+/* 站在起點選雪道：並排在上面，不擋住人 */
+.fork { top: calc(26 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); padding: 10px 14px 11px; pointer-events: auto; animation: pop .25s; }
+.fork h2 { font-size: 18px; font-weight: 900; }
+.fork div { display: flex; justify-content: center; gap: 9px; }
+.fork button { display: grid; justify-items: center; min-width: 96px; min-height: 60px; padding: 6px 10px 7px; border: 0; border-radius: 13px; background: var(--level); color: #fff; font-size: 17px; font-weight: 900; line-height: 1.25; cursor: pointer; touch-action: none; }
+.fork button.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold); }
+.fork button b { font-size: 20px; line-height: 1; }
+.fork button small { font-size: 13px; font-weight: 500; }
+.fork p { font-size: 14px; }
+.touch .fork { top: var(--top); }
+.touch .fork button.on { box-shadow: none; }
+
 /* 第一趟邊滑邊教 */
 .lesson { top: calc(150 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
 .lesson kbd { padding: 3px 12px; font-size: .86em; }
@@ -849,6 +861,7 @@ kbd {
 .touch .hud:not(.ride) .boost { display: none; }
 .touch .share textarea { font-size: 16px; }
 @media (orientation: portrait) {
+  .touch .fork { top: calc(var(--top) + 92px); }
   .touch .sign { top: calc(var(--top) + 92px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
