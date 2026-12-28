@@ -1,8 +1,11 @@
-# 把網頁版放上 GitHub Pages。只有自己在 Actions 按下執行才會跑，平常推送程式不會公開任何東西。
+# 把網頁版放上 GitHub Pages。master 有新的 commit 就自動執行，也可以自己在 Actions 按下執行。
 # 步驟寫在 README 的「放上網路」。
 name: 放上網頁版
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
