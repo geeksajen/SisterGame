@@ -121,7 +121,7 @@ export interface Dock {
   /** 到站後直接轉乘這一條，坐完才下車；start 是最後到的地方 */
   then?: Dock
 }
-const LEVEL_RANK: Record<Level, number> = { easy: 0, intermediate: 1, advanced: 2 }
+export const LEVEL_RANK: Record<Level, number> = { easy: 0, intermediate: 1, advanced: 2 }
 /** 滑完一趟，最遠推薦幾公尺外的纜車，以及最多差多高；再遠就不像同一個山腳 */
 const STROLL = 900
 const STROLL_RISE = 60
@@ -1176,11 +1176,11 @@ export class Resort {
     return lift.kind === 'gondola' ? { ...at, heading: at.heading + (lift.side * Math.PI) / 2 } : at
   }
 
-  /** 下車以後，滑到 way 的入口（往前 lead 公尺）的路。 */
-  leadOut({ lift, door }: Dock, { run, along }: Way, lead = 8): Trail {
+  /** 下車以後，滑到 way 的入口（往前 lead 公尺）的路。滑到一半換一條的話，from 是現在的位置。 */
+  leadOut({ lift, door }: Dock, { run, along }: Way, lead = 8, from?: { x: number; z: number; heading: number }): Trail {
     const to = this.pointOn(run, along + lead)
-    if (door) return bend({ x: door.x - Math.sin(door.heading) * 1.5, z: door.z + Math.cos(door.heading) * 1.5, heading: door.heading }, to, 0, (x, z) => (this.postAt(x, z, 0.9) ? 30 : 0))
-    const get = this.landing(lift), near = this.posts.filter((o) => Math.hypot(o.x - get.x, o.z - get.z) < 60)
-    return bend(get, to, lift.side, (x, z) => this.hazard(lift, x, z, near) + (this.buildingAt(x, z, 0.8) ? 30 : 0))
+    if (door) return bend(from ?? { x: door.x - Math.sin(door.heading) * 1.5, z: door.z + Math.cos(door.heading) * 1.5, heading: door.heading }, to, 0, (x, z) => (this.postAt(x, z, 0.9) ? 30 : 0))
+    const get = from ?? this.landing(lift), near = this.posts.filter((o) => Math.hypot(o.x - get.x, o.z - get.z) < 60)
+    return bend(get, to, from ? 0 : lift.side, (x, z) => this.hazard(lift, x, z, near) + (this.buildingAt(x, z, 0.8) ? 30 : 0))
   }
 }

@@ -44,4 +44,42 @@ describe('站在起點選雪道', () => {
       expect(f.travelled).toBeGreaterThan(50)
     }
   })
+
+  // 剛滑出去的那幾秒，點別的牌子
+  const pairs = RESORTS.flatMap(({ id }) => {
+    const resort = loadResort(id)
+    return resort.starts.flatMap((start) => {
+      const ways = resort.waysFrom(start)
+      return ways.length < 2 ? [] : ways.flatMap((from) => ways.filter((to) => to !== from).map((to) => ({ name: `${start.name}：${from.run.name} → ${to.run.name}`, resort, start, from, to })))
+    })
+  })
+  it.each(pairs)('$name：出發後才換也轉得過去，不會撞到東西', ({ resort, start, from, to }) => {
+    for (const board of [null, 'sl', 'dh'] as (BoardId | null)[]) for (const wait of [0, 1.5, 4]) {
+      const f = board ? new CarveRide(resort, start, board, 'instant') : new FreeRide(resort, start, 'instant')
+      f.standAt(from)
+      f.leave()
+      while (f.time < wait) f.update(DT, idle)
+      f.events = []
+      // 離得太遠的，畫面會跳接到那條的入口
+      if (!f.turnTo(to.run)) continue
+      const till = f.time + 14
+      while (f.time < till && f.finishTime === null) {
+        f.update(DT, idle)
+        expect(f.events.filter((e) => e.type === 'crash' || e.type === 'return'), `${board} ${wait}`).toEqual([])
+        f.events = []
+      }
+      expect(f.visited.map((r) => r.name), `${board} ${wait}`).toContain(to.run.name)
+    }
+  })
+
+  it('轉過去的路上自己按左右，就照玩家的', () => {
+    const start = nekoma.starts.find((s) => s.name === '霧冰纜椅')!, [a, , c] = nekoma.waysFrom(start), f = new FreeRide(nekoma, start, 'instant')
+    f.standAt(a)
+    f.leave()
+    f.update(DT, idle)
+    f.turnTo(c.run)
+    const { heading } = f
+    for (let i = 0; i < 40; i++) f.update(DT, { ...idle, steer: 1 })
+    expect(f.heading).toBeGreaterThan(heading + 0.3)
+  })
 })

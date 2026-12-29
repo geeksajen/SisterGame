@@ -78,6 +78,7 @@ kbd {
 .trouble { display: grid; justify-items: start; gap: 8px; }
 .home nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
+.home nav .from { display: block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home nav small { display: block; font-size: 13px; font-weight: 500; }
 /* 點這行就能換起點，或改操控、天色和人潮 */
 .where .tweak { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; margin-top: 6px; padding: 4px 6px 4px 12px; border-radius: 11px; background: #e7eefa; font-size: 14px; font-weight: 500; line-height: 1.3; text-align: left; }
@@ -383,16 +384,15 @@ kbd {
 .ride .toasts { top: calc(150 * var(--u)); }
 .toast em { margin: 0 -8px 0 12px; padding: 1px 12px; border-radius: 99px; background: #97190c; color: #fff; font-style: normal; font-size: .8em; }
 /* 站在起點選雪道：並排在上面，不擋住人 */
-.fork { top: calc(26 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); padding: 10px 14px 11px; pointer-events: auto; animation: pop .25s; }
-.fork h2 { font-size: 18px; font-weight: 900; }
-.fork div { display: flex; justify-content: center; gap: 9px; }
-.fork button { display: grid; justify-items: center; min-width: 96px; min-height: 60px; padding: 6px 10px 7px; border: 0; border-radius: 13px; background: var(--level); color: #fff; font-size: 17px; font-weight: 900; line-height: 1.25; cursor: pointer; touch-action: none; }
-.fork button.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold); }
-.fork button b { font-size: 20px; line-height: 1; }
+/* 有哪些雪道可以滑：只是提示，亮著的是現在要去的那條 */
+.fork { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; display: flex; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); pointer-events: none; animation: pop .25s; }
+.fork button { display: grid; justify-items: center; align-content: center; min-width: 92px; min-height: 52px; padding: 5px 10px 6px; border: 0; border-radius: 13px; background: var(--level); color: #fff; font-size: 16px; font-weight: 900; line-height: 1.2; cursor: pointer; pointer-events: auto; touch-action: none; opacity: .82; }
+.fork button.on { opacity: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold); }
+.fork button b { font-size: 16px; line-height: 1; }
 .fork button small { font-size: 13px; font-weight: 500; }
-.fork p { font-size: 14px; }
-.touch .fork { top: var(--top); }
-.touch .fork button.on { box-shadow: none; }
+.ride:has(.fork) .dash { display: none; }
+/* 坐車時下面有「準備下車」 */
+.ride:has(.boost) .fork { bottom: 104px; }
 
 /* 第一趟邊滑邊教 */
 .lesson { top: calc(150 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
@@ -421,7 +421,19 @@ kbd {
 .onward h2 { font-size: 18px; font-weight: 900; }
 .onward div { display: flex; gap: 9px; }
 .onward button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 60px; padding: 8px 8px 9px; border: 0; border-radius: 13px; color: #fff; font-size: 14px; line-height: 1.3; cursor: pointer; touch-action: none; }
-.onward .browse { flex: 0 1 160px; background: var(--ink); }
+.onward .browse { background: var(--ink); }
+.onward .others { flex: 0 1 160px; flex-direction: column; gap: 6px; }
+.onward .others button { flex: 1 1 auto; min-height: 40px; }
+.onward .promised { flex-direction: row; min-height: 50px; background: var(--red); }
+/* 第一次滑到山腳：蓋一個章，旁邊帶去下一個 */
+.stamped { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 10px; border-radius: 13px; background: #eaf0fa; text-align: left; }
+.stamped > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 3px solid var(--red); border-radius: 50%; background: #fff; color: var(--red); font-size: 13px; font-style: normal; font-weight: 900; line-height: 1; rotate: -12deg; animation: press .3s cubic-bezier(.3, 1.6, .5, 1); }
+.stamped > span { flex: 1; min-width: 0; line-height: 1.25; }
+.stamped b { display: block; font-size: 16px; font-weight: 900; line-height: 1.15; }
+.stamped small { font-size: 14px; font-variant-numeric: tabular-nums; }
+.onward .stamped button { flex: none; min-height: 44px; padding: 4px 13px; background: var(--red); font-size: 15px; font-weight: 900; }
+@keyframes press { from { scale: 2.2; opacity: 0; } }
+.onward .dare { background: #dfe8f7; color: var(--ink); }
 .onward button b { font-size: 17px; font-weight: 900; }
 .onward kbd { margin-right: 6px; }
 .onward p { font-size: 13px; }
@@ -439,6 +451,8 @@ kbd {
   html:not(.touch) .onward { gap: 5px; padding: 7px 10px 9px; }
   html:not(.touch) .onward div { flex-direction: column; gap: 5px; }
   html:not(.touch) .onward button { flex: none; min-height: 36px; padding: 5px 8px 6px; }
+  html:not(.touch) .onward .others { flex: none; flex-direction: row; }
+  html:not(.touch) .onward .others button { flex: 1 1 0; }
 }
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
 .board kbd { margin-right: 4px; }
@@ -516,6 +530,11 @@ kbd {
 .finish button:disabled { cursor: default; opacity: .6; }
 .finish .start { flex-wrap: wrap; gap: 10px 14px; }
 .finish .start button { flex: 1 0 calc(50% - 7px); padding-inline: 8px; }
+.finish .trio { gap: 9px; }
+.finish .trio button { flex: 1 0 calc(50% - 5px); padding-inline: 4px; }
+/* 第一排兩顆大的，其他排在第二排 */
+.finish .trio button:nth-child(n + 3) { flex: 1 1 0; min-height: 46px; font-size: 15px; white-space: nowrap; }
+
 
 .race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
 .race .timer b { font-size: calc(48 * var(--u)); }
@@ -625,6 +644,7 @@ kbd {
 .share .message { padding: 12px 15px; border-radius: 12px; background: #eaf0fa; font-size: 15px; }
 .share .message { white-space: pre-line; }
 .share .message span { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a56b8; }
+.share .actions button { padding-inline: 8px; white-space: nowrap; }
 .share .bad { color: #a3271a; font-weight: 900; }
 .stats > div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #14284a1f; }
 .stats dd { font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -688,10 +708,9 @@ kbd {
   .result .panel .actions { margin-top: 14px; }
   .result .total { font-size: 46px; }
   .result .stats > div { padding: 4px 0; }
-  .finish .advice { display: none; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
-  .finish .stats > div:nth-child(5) { display: none; }
+  .finish .stats .minor { display: none; }
   .panel.pause { width: min(580px, 100%); padding: 20px 26px 24px; }
   .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
   .pause .controls dt { width: auto; }
@@ -733,6 +752,22 @@ kbd {
   .tag { padding: 2px 9px; font-size: 13px; }
   .tag.here-now { font-size: 15px; }
 }
+@media (max-height: 430px) {
+  .fork button { grid-auto-flow: column; gap: 6px; min-height: 44px; }
+  /* 左邊是左右鍵，右邊是跳躍鍵，排在中間 */
+  .touch .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); left: calc(var(--left) + 200 * var(--p)); width: auto; max-width: none; translate: none; }
+  .touch .fork button { min-width: 0; padding-inline: 9px; gap: 4px; font-size: 15px; }
+}
+/* 橫拿手機：標題和時間排在同一行，數字排兩欄，才不用捲 */
+@media (max-height: 430px) and (orientation: landscape) {
+  .finish:not(.duel) { display: grid; grid-template-columns: auto 1fr; align-items: center; width: min(430px, calc(100vw - 36px)); }
+  .finish:not(.duel) > * { grid-column: 1 / -1; }
+  .finish:not(.duel) > h1 { grid-column: 1; font-size: 30px; }
+  .finish:not(.duel) > .total { grid-column: 2; justify-self: end; }
+  .finish:not(.duel) .gap { justify-self: start; }
+  .finish:not(.duel) .stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .finish:not(.duel) .start button { min-height: 50px; }
+}
 /* 地圖資料來源在這個寬度會變成兩行 */
 @media (max-width: 800px) {
   .home { padding-bottom: max(56px, var(--safe-bottom)); }
@@ -743,6 +778,11 @@ kbd {
 /* 窄的時候面板放在下面 */
 @media (max-width: 700px) and (orientation: portrait) {
   .chooser { top: auto; bottom: calc(40px + max(8px, var(--safe-bottom))); max-height: 56dvh; }
+  /* 成績要一眼看完，不用捲：收起次要的數字，建議留著 */
+  .chooser.finish { bottom: max(14px, var(--safe-bottom)); max-height: calc(100dvh - 28px); }
+  .finish .total { font-size: 54px; }
+  .finish .stats .minor { display: none; }
+  .chooser.finish > .advice { display: block; }
   .credits { left: 12px; max-width: none; }
   .atlas-card { top: auto; bottom: max(18px, var(--safe-bottom)); left: 18px; width: auto; }
 }
@@ -919,6 +959,8 @@ kbd {
 /* 往下滑時人在畫面中間，提示和按鈕放在兩隻手中間 */
 .touch .tip { top: auto; bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: max-content; max-width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); font-size: 16px; text-align: center; white-space: normal; }
 /* 抓地力表也在這裡時，提示放在它上面 */
+.touch .fork { bottom: var(--bottom); }
+.touch .ride:has(.boost) .fork { bottom: calc(var(--bottom) + 84px); }
 .touch .ride:has(.grip) { --above: 42px; }
 .touch .race:has(.grip) { --above: 60px; }
 .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + var(--above)); }
@@ -958,7 +1000,10 @@ kbd {
 @media (orientation: portrait) {
   .touch .duel-line { top: calc(var(--top) + 84px); }
   .touch .bubble.theirs:not(.follow) { top: calc(var(--top) + 122px); }
-  .touch .fork { top: calc(var(--top) + 92px); }
+  /* 排在左右鍵上面，讓開右邊的跳躍鍵；單手滑沒有按鈕，可以用整排 */
+  .touch:not(.thumb) .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); }
+  .touch .fork { right: 10px; left: 10px; width: auto; translate: none; }
+  .touch .fork button { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 4px; font-size: 14px; }
   .touch .sign { top: calc(var(--top) + 92px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
@@ -969,7 +1014,8 @@ kbd {
   .touch :is(.onward, .folded) { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .onward div { flex-direction: column; gap: 7px; }
   .onward button { flex: none; min-height: 46px; }
-  .onward .browse { flex: none; }
+  .onward .others { flex: none; flex-direction: row; }
+  .onward .others button { flex: 1 1 0; padding-inline: 4px; }
   .touch .dash { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .ride .coach { top: calc(var(--top) + 172px); right: 0; left: 0; width: max-content; margin: 0 auto; }
   .touch .race > .grip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
@@ -1010,6 +1056,7 @@ kbd {
 .thumb .ride:has(.grip) .tip { right: var(--beside-right); bottom: calc(var(--bottom) + var(--above)); left: var(--beside-left); }
 .thumb :is(.onward, .folded) { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
 .pads:has(~ .hud :is(.tip, .onward, .folded)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.touch.thumb .ride .fork { bottom: calc(var(--bottom) + 84px); }
 .thumb .dash, .thumb .race > .grip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); max-width: 320px; margin: 0 auto; }
 .touch.thumb .ride .boost, .touch.thumb .ride .boost.beside { right: var(--beside-right); left: var(--beside-left); }
 /* 暫停鍵在拇指旁邊，下面的東西都排在它旁邊；上面空出來的地方留給時速 */
@@ -1168,7 +1215,7 @@ kbd {
 .side.empty b { font-size: 16px; white-space: normal; }
 .room > p { grid-column: 1 / -1; }
 .room > p, p.room { display: block; padding: 10px 16px; border-radius: 16px; background: var(--paper); font-weight: 900; }
-.dueling .start { flex-wrap: wrap; }
+.dueling .start { flex-wrap: wrap; min-height: var(--go); }
 .dueling .start .primary { font-size: 22px; }
 .dueling .start > button:not(.primary, .small) { flex: 1; min-height: var(--go); }
 

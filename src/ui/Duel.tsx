@@ -14,7 +14,7 @@ import { BoardArt } from './board-art'
 import { FaceArt } from './faces'
 import { DISCIPLINES, gear, stopwatch } from './format'
 import { Crown, Icon } from './icons'
-import { address, inLine, lineShare, margin, PHONE, VERDICTS } from './invite'
+import { address, margin, PHONE, sendToLine, VERDICTS } from './invite'
 import { useReady } from './ready'
 import { tapped } from './taps'
 
@@ -71,8 +71,7 @@ function Invite({ code }: { code: string }) {
     <>
       {line ? (
         <>
-          {/* 沒有裝 LINE 時會打開網頁，開在新分頁才不會離開房間 */}
-          <button className="primary" onClick={() => { if (inLine) location.href = lineShare(message); else window.open(lineShare(message), '_blank', 'noopener') }}>傳到 LINE</button>
+          <button className="primary" onClick={() => sendToLine(message)}>傳到 LINE</button>
           <button className="small" aria-label="複製邀請連結" onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} size={26} />{copied === 'yes' ? '好了' : '複製'}</button>
         </>
       ) : <button className="primary" onClick={copy}>{copied === 'yes' ? '複製好了，貼給朋友吧' : '複製邀請連結'}</button>}

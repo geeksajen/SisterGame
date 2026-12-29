@@ -8,11 +8,12 @@ import type { AccountState } from '../game/keeper'
 import type { SaveData } from '../game/save'
 import { AccountPanel } from './Account'
 import { About, Credits } from './About'
-import { CROWDS, LEVEL_NAMES, named, rig, SKIES, stopwatch } from './format'
+import { CROWDS, LEVEL_NAMES, named, number, rig, SKIES, stopwatch } from './format'
 import { DuelInvitation, NameField } from './Duel'
 import { Kit } from './Kit'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
+import { useEscape } from './ready'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 import type { Updater } from '../update'
@@ -58,8 +59,31 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
   )
 }
 
+/** 從 LINE 帶過來的進度，收下才算；連結可能是別人傳的，所以要先問。 */
+function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; onTake: () => void }) {
+  useEscape(engine.dropParcel)
+  const starts = new Set(Object.keys(parcel.times).map((key) => key.split('+')[0])).size
+  return (
+    <div className="veil">
+      <div className="panel" role="dialog" aria-modal="true" aria-label="帶過來的進度">
+        <h2>把進度帶過來？</h2>
+        <dl className="stats">
+          {parcel.name && <div><dt>名字</dt><dd>{parcel.name}</dd></div>}
+          <div><dt>滑過</dt><dd>{starts} 個起點</dd></div>
+          <div><dt>金幣</dt><dd>{number(parcel.coins)}</dd></div>
+          <div><dt>造型</dt><dd>{parcel.owned.length} 套</dd></div>
+        </dl>
+        <div className="actions">
+          <button className="primary" autoFocus onClick={onTake}>帶過來</button>
+          <button onClick={engine.dropParcel}>不用</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
-export function Home({ engine, save, account, scenic, stranded, trouble, duel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | null; duel: DuelScene | null; updater: Updater | null }) {
+export function Home({ engine, save, account, scenic, stranded, trouble, duel, parcel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | null; duel: DuelScene | null; parcel: SaveData | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -69,6 +93,8 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
     tweak.current?.focus()
   }, [])
   const { invitation } = engine, { taught } = save
+  // 沒玩過的人從朋友的房間來，也可以先學
+  const learnable = duel?.phase === 'invited' && !taught
   const start = scenic ? engine.freeRide!.start : null
   const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
   return (
@@ -86,30 +112,33 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
           {duel ? (
             <>
               {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>加入對戰</button>}
-              <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>
+              {learnable ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button> : <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>}
             </>
           ) : <>
           <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
           {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
-            : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
+            : invitation ? <button className="secondary" onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要'}</button>
               : null}
           </>}
         </div>
       </section>
       <nav aria-label="其他">
-        {duel ? null : taught ? (
+        {duel ? learnable && <button onClick={engine.leaveDuel}>先不要對戰</button> : taught ? (
           <>
             <button onClick={engine.practise}><span>{engine.duels ? '即時對戰' : '競速練習'}{engine.fresh && <em>今天有新賽道</em>}</span><small>{engine.duels ? '和朋友比過旗門' : '過旗門比時間'}</small></button>
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>
-        ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
-        {!duel && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
+        ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要挑戰'}</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
+        {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{engine.shelved.name}的挑戰</span><small>還沒比</small></button>}
+        {/* 一次只提醒一件事，小視窗才放得下 */}
+        {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
         {taught && !duel ? <button onClick={engine.openProfile}>我的</button> : <button onClick={() => setSettings(true)}>設定</button>}
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
+      {parcel && <Parcel engine={engine} parcel={parcel} onTake={() => { engine.unpackParcel(); setSaving(engine.accounts && !save.owner) }} />}
       {about && <About onClose={() => setAbout(false)} />}
       {saving && <AccountPanel engine={engine} save={save} account={account} onClose={() => setSaving(false)} />}
       {settings && <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} />}

@@ -53,9 +53,9 @@ describe('合併兩台裝置的進度', () => {
     expect(exchange(next.save, next.raw, TODAY).raw).toBe(next.raw)
   })
   it('雲端壞掉就用這台的；不存這台的設定和收到的挑戰', () => {
-    const { raw } = exchange(save({ best: 7, challenge: 'abc', owner: 'me' }), '{oops', TODAY)
+    const { raw } = exchange(save({ best: 7, challenge: 'abc', shelved: true, owner: 'me' }), '{oops', TODAY)
     expect(JSON.parse(raw).best).toBe(7)
-    for (const key of ['challenge', 'owner', 'muted', 'purse', 'hand']) expect(JSON.parse(raw)).not.toHaveProperty(key)
+    for (const key of ['challenge', 'shelved', 'owner', 'muted', 'purse', 'hand']) expect(JSON.parse(raw)).not.toHaveProperty(key)
   })
 })
 

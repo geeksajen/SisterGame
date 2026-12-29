@@ -13,8 +13,8 @@ export const SEAT = { chair: 3.36, gondola: 3.86 }
 const DROP = 0.5
 /** 扛著雪板走幾公尺、走多快，以及花幾秒穿上雪板 */
 const WALK = { chair: 0, gondola: 7.5 }, STROLL = 4, FIT = 0.6
-/** 滑過去的速度：下車時、路上最慢和最快，以及停在入口前 */
-const START = 4.2, SLOWEST = 6.5, FASTEST = 10, STOP = 1.2
+/** 滑過去的速度：下車時，以及路上最慢和最快 */
+const START = 4.2, SLOWEST = 6.5, FASTEST = 10
 /** 路愈長滑得愈快，大約都是這麼多秒滑完 */
 const GLIDING = 4.8
 /** 抓準時機站起來，滑過去快這麼多倍 */
@@ -24,7 +24,8 @@ const FAR = 55, GLIDE = 34
 
 export class Alight {
   readonly dock: Dock
-  readonly way: Way
+  /** 要滑去哪一條的入口；路上可以用 turnTo 換 */
+  way: Way
   /** 站起來的時機抓得很準 */
   readonly timely: boolean
   x = 0
@@ -45,26 +46,26 @@ export class Alight {
   private along = 0
   private fitting = 0
   private readonly resort: Resort
-  private readonly path: Trail
-  private readonly walk: number
+  private path: Trail
+  /** 還要扛著雪板走到哪裡 */
+  private walk: number
+  private shod: boolean
   private readonly cruise: number
   /** 看得到的路有多長 */
-  private readonly stretch: number
+  private stretch: number
   private readonly seat: number
-  private readonly rolling: boolean
 
-  /** rolling 代表到了入口直接滑下去，不用停下來選雪道。 */
-  constructor(resort: Resort, dock: Dock, way: Way, timely: boolean, rolling: boolean) {
+  constructor(resort: Resort, dock: Dock, way: Way, timely: boolean) {
     this.resort = resort
     this.dock = dock
     this.way = way
     this.timely = timely
-    this.rolling = rolling
     this.path = resort.leadOut(dock, way)
     this.stretch = this.path.length > FAR ? GLIDE : this.path.length
     this.cruise = clamp(this.stretch / GLIDING, SLOWEST, FASTEST)
     const { lift, door, to } = dock
     this.walk = door ? WALK.gondola * 0.6 : WALK[lift.kind]
+    this.shod = !this.walk
     this.seat = door ? -Infinity : onLift(lift, to).y - SEAT[lift.kind]
     this.speed = this.walk ? 0 : START
     this.place()
@@ -78,22 +79,33 @@ export class Alight {
       this.gait = 'walk'
       this.speed = STROLL * clamp(this.time / 0.4, 0.2, 1)
       this.stride += (this.speed * dt) / 0.8
-    } else if (walk && this.fitting < FIT) {
+    } else if (!this.shod) {
       this.gait = 'fit'
       this.fitting += dt
+      this.shod = this.fitting >= FIT
       this.speed = 0
     } else {
       this.gait = 'ski'
-      const left = path.length - this.along, quick = this.timely ? SPRY : 1
-      // 要停下來選雪道的，最後幾公尺慢下來
-      const goal = this.rolling ? this.cruise : Math.min(this.cruise, Math.sqrt(STOP * STOP + 9 * left))
-      this.speed += clamp(goal * quick - this.speed, -9 * dt, 6 * quick * dt)
+      const quick = this.timely ? SPRY : 1
+      this.speed += clamp(this.cruise * quick - this.speed, -9 * dt, 6 * quick * dt)
     }
     this.along += this.speed * dt
     this.arrived = this.along >= path.length - 0.05
     if (this.arrived || this.along >= this.stretch) this.done = true
     this.place()
   }
+
+  /** 改去另一條的入口：從現在的位置轉過去。 */
+  turnTo(way: Way) {
+    const { x, z, heading } = this
+    this.way = way
+    this.path = this.resort.leadOut(this.dock, way, 8, { x, z, heading })
+    this.stretch = this.path.length > FAR ? GLIDE : this.path.length
+    this.walk = Math.max(0, this.walk - this.along)
+    this.along = 0
+  }
+  /** 離入口還有多遠（公尺）。 */
+  get left() { return this.path.length - this.along }
 
   /** 不想等，直接站到入口。 */
   skip() { this.done = true }
