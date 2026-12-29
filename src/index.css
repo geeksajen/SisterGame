@@ -1302,7 +1302,7 @@ kbd {
   .tally { top: 84px; }
   .passes { grid-area: 1 / 1; align-self: end; margin: 0 0 0 max(var(--side), var(--safe-left)); padding: 0; }
   .about-course { top: 84px; left: auto; right: max(92px, calc(var(--safe-right) + 60px)); width: 380px; }
-  .about-board { left: max(var(--side), var(--safe-left)); right: auto; bottom: calc(var(--bank, 110px) + 12px); width: 400px; }
+  .about-board { left: max(var(--side), var(--safe-left)); right: auto; bottom: calc(var(--foot, 330px) + 14px); width: 400px; }
 }
 @media (orientation: landscape) and (max-height: 640px) {
   .pit { --rack: 118px; --go: 58px; }
@@ -1332,6 +1332,13 @@ kbd {
   .pit .credits { margin-top: 8px; font-size: 9.5px; }
   .pit-card { top: 8px; bottom: auto; max-height: calc(100dvh - 16px); padding: 14px 16px; }
   .about-course .course-map { width: 120px; }
+  /* 雪板架上面放不下，改放在右邊，開著也能換板 */
+  .about-board { left: calc(var(--left) + 12px); right: calc(max(var(--side), var(--safe-right)) + 60px); width: auto; max-height: calc(100dvh - var(--bank, 90px) - 26px); gap: 6px; padding-block: 10px; }
+  .about-board dl { gap: 5px; }
+  .about-board > button:not(.shut) { min-height: 40px; padding-block: 4px; }
+  .about-board h2 { font-size: 16px; line-height: 1.2; text-wrap: wrap; }
+  .about-board :is(h2 small, p) { font-size: 14px; line-height: 1.25; }
+  .about-board dt { font-size: 15px; line-height: 1.25; }
   .about-course dl { gap: 4px; }
   .side { min-height: 66px; }
   .side > i { height: 50px; }
