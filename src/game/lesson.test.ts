@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
-import { Lesson, LESSON, type LessonStep } from './lesson'
+import { dailyEvent } from './daily'
+import { EVENTS } from './gates'
+import { courseOf, DUEL_PAGE, isDuelPage, Lesson, LESSON, type LessonStep } from './lesson'
 import { loadResort } from './resorts/local'
+import { parseSave } from './save'
 import type { Input, JumpMode } from './skater'
 
 const DT = 1 / 60
@@ -103,5 +106,17 @@ describe('第一趟的教學', () => {
     expect(lesson.step).toBe('free')
     expect(crashes).toBe(0)
     expect(f.finished).toBe(true)
+  })
+})
+
+describe('「即時對戰」的專用網址', () => {
+  it('只認得這一個，房間和挑戰的連結不算', () => {
+    for (const hash of [DUEL_PAGE, '#Duel']) expect(isDuelPage(hash)).toBe(true)
+    for (const hash of ['', '#', '#duel2', '#d=ABCDEFGHIJ', '#c=AAAAAAAAAAAA']) expect(isDuelPage(hash)).toBe(false)
+  })
+  it('第一次來的人站在固定的賽道，用競速操控滑過的人站在今天的賽道', () => {
+    const race = { time: 2, missed: 0, splits: [1, 2] }
+    expect(courseOf(parseSave(null), 9000)).toBe(EVENTS[0])
+    expect(courseOf(parseSave(JSON.stringify({ races: { 'naeba-gs+gs': race } })), 9000)).toEqual(dailyEvent(9000))
   })
 })
