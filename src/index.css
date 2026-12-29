@@ -408,6 +408,23 @@ kbd {
 .home .intro > .name { max-width: 460px; padding: 10px 18px; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
 .duel-line { top: calc(20 * var(--u)); left: 50%; translate: -50% 0; font-size: max(14px, calc(20 * var(--u))); font-weight: 900; font-variant-numeric: tabular-nums; text-align: center; }
 .duel-line button { display: block; margin: 8px auto 2px; pointer-events: auto; }
+.duel-line.passing { background: var(--gold); animation: pop .25s; }
+.duel-line.passed { background: var(--red); color: #fff; animation: pop .25s; }
+/* 超車時說的話 */
+.bubble { position: absolute; top: 0; left: 0; pointer-events: none; will-change: transform; }
+.bubble span { display: flex; align-items: center; gap: 6px; padding: 4px 14px 4px 6px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); font-size: 17px; font-weight: 900; white-space: nowrap; animation: pop .25s; }
+.bubble.mine span { border-bottom-left-radius: 4px; }
+.bubble.theirs span { background: #6a4bd8; color: #fff; }
+.bubble.theirs:not(.follow) { top: calc(20 * var(--u) + 48px); left: 50%; translate: -50% 0; }
+:has(> .bubble.theirs:not(.follow)) > .toasts { margin-top: 44px; }
+.face { flex: none; }
+.face .skin { fill: #f4c9a2; }
+.face .hat { fill: var(--red); }
+.face .goggles { fill: var(--ink); stroke: #fff; stroke-width: 1.2; }
+.face .line { fill: none; stroke: var(--gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.face .mouth { fill: none; stroke: #14284a; stroke-width: 2; stroke-linecap: round; }
+.face .mouth.full { fill: #14284a; stroke: none; }
+.face .tongue { fill: var(--red); }
 /* 結果：兩個人並排，贏的那邊戴皇冠 */
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 4px 8px; padding: 0; list-style: none; }
 .scores li { position: relative; display: grid; align-content: start; justify-items: center; gap: 2px; padding: 16px 8px 11px; border-radius: 16px; background: #e7eefa; text-align: center; }
@@ -836,6 +853,7 @@ kbd {
 .pause-button i { width: 6px; height: 18px; border-radius: 2px; background: var(--ink); }
 .speed { top: var(--top); left: calc(var(--left) + 50px); display: flex; align-items: baseline; justify-content: center; gap: 4px; min-width: 104px; height: 44px; padding: 0 12px; border-radius: 14px; font-size: 14px; font-weight: 900; line-height: 44px; white-space: nowrap; }
 .speed b { font-size: 22px; line-height: 44px; }
+.touch .bubble.theirs:not(.follow) { top: calc(var(--top) + 36px); }
 .touch .duel-line { top: var(--top); padding: 4px 14px; border-radius: 12px; font-size: 14px; white-space: nowrap; }
 .touch .timer { top: var(--top); right: calc(var(--right) + 90px); min-width: 0; padding: 4px 13px; border-radius: 14px; }
 .touch .timer > span { display: none; }
@@ -891,6 +909,7 @@ kbd {
 .touch .share textarea { font-size: 16px; }
 @media (orientation: portrait) {
   .touch .duel-line { top: calc(var(--top) + 84px); }
+  .touch .bubble.theirs:not(.follow) { top: calc(var(--top) + 122px); }
   .touch .fork { top: calc(var(--top) + 92px); }
   .touch .sign { top: calc(var(--top) + 92px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }

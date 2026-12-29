@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { copyText } from '../copy'
+import type { Banter, Line } from '../game/banter'
 import type { BoardId } from '../game/carve'
 import { NAME_LENGTH, outcome, weakest } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
@@ -10,6 +11,7 @@ import { MISS_PENALTY, type RaceEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { BoardArt } from './board-art'
+import { FaceArt } from './faces'
 import { DISCIPLINES, gear, stopwatch } from './format'
 import { Crown, Icon } from './icons'
 import { address, margin, VERDICTS } from './invite'
@@ -107,16 +109,43 @@ export function DuelStart({ engine, duel }: { engine: Engine; duel: DuelScene })
 }
 
 /** 滑行中：對方滑到第幾門；自己先到時等對方。 */
-export function DuelLine({ engine, room: { room }, passed, total, finished }: { engine: Engine; room: InRoom; passed: number; total: number; finished: boolean }) {
+export function DuelLine({ engine, room: { room, banter }, passed, total, finished }: { engine: Engine; room: InRoom; passed: number; total: number; finished: boolean }) {
   const { match, online } = room
   if (!match) return null
   const { friend: { name }, out } = match, theirs = Math.min(match.passed, total)
   const news = out === 'me' ? '你離開太久，這一場算棄權' : out === 'friend' ? `${name}離開了，你可以滑完` : !online ? '網路斷了，正在重新連線' : null
+  if (banter && !news && !finished) return <div className={`card duel-line ${banter.mine ? 'passing' : 'passed'}`} role="status">{banter.mine ? `你超過${name}了！` : `${name}超過你了！`}</div>
   return (
     <div className="card duel-line">
       {news ?? (match.theirs ? `${name}抵達終點了！` : `${name}過了 ${theirs}／${total} 門${!finished && theirs !== passed ? (theirs > passed ? '，領先' : '，落後') : ''}`)}
       {finished && !match.settled && <button {...tapped(engine.stopWaiting)}>先看我的成績</button>}
     </div>
+  )
+}
+
+/** 超車時兩個人各說一句：自己的在頭旁邊，對方的在影子頭上；看不到影子就放在上面。 */
+export function BanterBubbles({ engine, banter }: { engine: Engine; banter: Banter }) {
+  const mine = useRef<HTMLDivElement>(null), theirs = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    let id = 0, x = 0, y = 0, followed = false
+    const place = () => {
+      id = requestAnimationFrame(place)
+      const head = engine.headSpot, tag = engine.ghostTag, half = theirs.current!.offsetWidth / 2 + 8
+      mine.current!.style.transform = `translate(${Math.min(head.x + 42, innerWidth - mine.current!.offsetWidth - 8).toFixed(1)}px, ${head.y.toFixed(1)}px) translateY(-50%)`
+      if (tag && !followed) theirs.current!.classList.toggle('follow', followed = true)
+      // 影子跑出畫面時，留在最後看到的地方
+      if (tag) [x, y] = [Math.min(Math.max(tag.x, half), innerWidth - half), tag.y]
+      if (followed) theirs.current!.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, calc(-100% - 38px))`
+    }
+    place()
+    return () => cancelAnimationFrame(id)
+  }, [engine])
+  const say = ({ face, words }: Line) => <span><FaceArt face={face} />{words}</span>
+  return (
+    <>
+      <div className="bubble theirs" ref={theirs}>{say(banter.friend)}</div>
+      <div className="bubble mine" ref={mine}>{say(banter.me)}</div>
+    </>
   )
 }
 

@@ -164,5 +164,7 @@ export class GameAudio {
   chirp() { const f = 2900 + Math.random() * 700; for (let i = 0; i < 3; i++) this.tone(f, i * 0.09, 0.06, 0.018, 'sine', f * 1.22) }
   crackle() { this.thud(2400 + Math.random() * 2600, 0.05, 0.03 + Math.random() * 0.07) }
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
+  /** 對戰時超車：超過別人往上揚，被超過往下掉。 */
+  overtake(mine: boolean) { (mine ? [659, 880, 1319] : [659, 523, 392]).forEach((f, i) => this.tone(f, i * 0.09, 0.22, 0.13)) }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
 }

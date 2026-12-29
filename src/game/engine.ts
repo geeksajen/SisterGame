@@ -5,6 +5,7 @@ import { CarveRide } from './carve-ride'
 import { cleanName, SOMEONE, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { DUELS } from '../firebase'
+import { banterOf, lastOvertake, type Banter } from './banter'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
 import { GateMode, type Against, type GateResult, type Opponent } from './gate-mode'
 import { COUNT_IN } from './gate-ride'
@@ -94,7 +95,7 @@ export interface GameState {
 export type DuelScene =
   | { phase: 'joining' }
   | { phase: 'invited'; from: Gear; event: RaceEvent; mine: boolean }
-  | { phase: 'room'; room: DuelState; /** 比賽中打開選單；比賽不會停 */ menu: boolean; /** 不等對方，先看自己的成績 */ early: boolean }
+  | { phase: 'room'; room: DuelState; /** 比賽中打開選單；比賽不會停 */ menu: boolean; /** 不等對方，先看自己的成績 */ early: boolean; /** 剛剛有人超車，兩個人各說一句 */ banter: Banter | null }
   | { phase: 'trouble'; trouble: DuelTrouble }
 
 /** 自由滑一趟的條件：用哪塊雪板（輕鬆操控是 null）、單板時哪隻腳在前（雙板是 null）、有多少人、和誰比。 */
@@ -122,6 +123,10 @@ const IDLE_WAIT = 0.4
 
 /** 對戰時一幀最多推進幾秒；更久的話是畫面停住了，時間照算 */
 const DUEL_STEP = 0.25
+/** 頭離雪面多高 */
+const HEAD = 1.7
+/** 超車時說的話留幾秒 */
+const SHOUT = 2.6
 /** 站上起點以後最多等幾毫秒就開始倒數 */
 const PATIENCE = 5000
 
@@ -246,6 +251,11 @@ export class Engine {
   get whereabouts() { return this.resort?.whereabouts ?? null }
   /** 一起滑的影子在哪裡；沒有影子時是 null。 */
   get ghostSpot() { return this.stage.ghost.spot }
+  /** 自己的頭在畫面上的哪裡，對戰時說的話放在旁邊。 */
+  get headSpot() {
+    const { sim: { x, y, z }, camera } = this.gates!.rider, p = this.at.set(x, y + HEAD, z).project(camera)
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }
+  }
   /** 影子的名牌要畫在畫面上的哪裡。 */
   get ghostTag() { return this.stage.ghost.tag((this.gates ?? this.resort!).rider.camera) }
 
@@ -425,9 +435,9 @@ export class Engine {
     if (this.state.screen === 'boards') this.equip()
     this.tellRoom()
   }
-  private tellRoom(patch: { menu?: boolean; early?: boolean } = {}) {
-    const { duel } = this.state, before = duel?.phase === 'room' ? duel : { menu: false, early: false }
-    if (this.duel) this.set({ duel: { phase: 'room', menu: before.menu, early: before.early, ...patch, room: this.duel.snapshot() } })
+  private tellRoom(patch: { menu?: boolean; early?: boolean; banter?: Banter | null } = {}) {
+    const { duel } = this.state, before = duel?.phase === 'room' ? duel : { menu: false, early: false, banter: null }
+    if (this.duel) this.set({ duel: { phase: 'room', menu: before.menu, early: before.early, banter: before.banter, ...patch, room: this.duel.snapshot() } })
   }
   setReady = (ready: boolean) => {
     this.stage.audio.unlock()
@@ -484,9 +494,11 @@ export class Engine {
         this.setOffAt = Math.min(at - COUNT_IN * 1000, duel.now + PATIENCE)
         this.lineUp(false)
         this.set({ screen: 'playing' })
-        this.tellRoom({ menu: false, early: false })
+        this.shouted = -1
+        this.tellRoom({ menu: false, early: false, banter: null })
       }
     }
+    if (this.shouting > 0 && (this.shouting -= raw) <= 0) this.tellRoom({ banter: null })
     this.duelClock += raw
     if (this.duelClock > HUD_INTERVAL) {
       this.duelClock = 0
@@ -495,6 +507,18 @@ export class Engine {
     }
   }
   private duelClock = 0
+  /** 上次超車是在第幾門，以及那句話還要留幾秒 */
+  private shouted = -1
+  private shouting = 0
+  /** 有人超車就讓兩個人各說一句；滑完以後不說。 */
+  private shout(gates: GateMode) {
+    const { sim } = gates.rider, duel = this.duel!, overtake = sim.finished ? null : lastOvertake(sim.splits, duel.theirSplits, gates.track.gates.length)
+    if (!overtake || overtake.gate === this.shouted || duel.snapshot().match?.out) return
+    this.shouted = overtake.gate
+    this.shouting = SHOUT
+    this.stage.audio.overtake(overtake.mine)
+    this.tellRoom({ banter: banterOf(overtake, duel.heat) })
+  }
   /** 對戰什麼時候開始倒數（毫秒，兩邊共用的時間） */
   private setOffAt = 0
   /** 對戰時推進遊戲：時間一直走，畫面停住的部分算進成績。 */
@@ -513,6 +537,7 @@ export class Engine {
     if (this.duel && !sim.waiting && !sim.countdown) {
       const { x, z, y, speed, splits, marks, missed, finished } = sim
       duel.report(raw, { x, z, speed, lift: y - gates.track.resort.heightAt(x, z), splits, marks, missed, finished })
+      this.shout(gates)
     }
   }
 
