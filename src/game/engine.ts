@@ -4,7 +4,7 @@ import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
 import { CarveRide } from './carve-ride'
 import { cleanName, SOMEONE, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
-import { DUELS } from '../firebase'
+import { ACCOUNTS, DUELS } from '../firebase'
 import { banterOf, lastOvertake, type Banter } from './banter'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
 import { GateMode, type Against, type GateResult, type Opponent } from './gate-mode'
@@ -12,7 +12,9 @@ import { COUNT_IN } from './gate-ride'
 import type { GateState } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { homeOf, LESSON } from './lesson'
+import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
 import { findOutfit } from './outfits'
+import { worthKeeping } from './progress'
 import { levelsFor, Pace } from './quality'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
@@ -24,7 +26,7 @@ import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { hasCarved, loadSave, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
+import { earn, hasCarved, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -89,6 +91,8 @@ export interface GameState {
   /** 單手滑時按了繼續，等拇指放上畫面才開始滑；這時遊戲停住 */
   poised: boolean
   save: SaveData
+  /** 用 Google 登入的帳號，進度存到雲端 */
+  account: AccountState
 }
 
 /** joining 是正在連線；invited 是打開了朋友的房間連結，還沒加入；room 是在房間裡。 */
@@ -210,7 +214,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -230,6 +234,7 @@ export class Engine {
     addEventListener('hashchange', this.openLink)
     this.resize()
     this.renderer.setAnimationLoop(this.frame)
+    if (ACCOUNTS) this.keeper.start()
   }
 
   /** 玩家 1 的規則狀態，方便在主控台查看。 */
@@ -267,7 +272,7 @@ export class Engine {
   getState = () => this.state
   get touch() { return this.state.touch }
   /** 在選單裡，重新載入網頁也不會打斷什麼。正在說明挑戰為什麼打不開時不算，不然來不及看。 */
-  get interruptible() { return ['menu', 'road', 'closet', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel }
+  get interruptible() { return ['menu', 'road', 'closet', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel && !this.state.account.busy }
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
@@ -276,9 +281,37 @@ export class Engine {
     this.listeners.forEach((fn) => fn())
   }
   private saveWith(patch: Partial<SaveData>) {
-    const save = { ...this.state.save, ...patch }
+    const look = 'outfit' in patch || 'board' in patch || 'stance' in patch || 'name' in patch
+    const save = { ...this.state.save, ...patch, ...(look ? { lookAt: Date.now() } : {}) }
     writeSave(save)
     this.set({ save })
+    this.keeper.touch()
+  }
+
+  // ---- 帳號 ----
+  /** 用 Google 登入、存檔、登出。介面直接呼叫它。 */
+  readonly keeper = new Keeper({
+    save: () => this.state.save,
+    adopt: (save) => this.adopt(save),
+    tell: (account) => this.set({ account }),
+    open: () => import('../account').then(({ open }) => open()).catch((error) => { throw error instanceof VaultError || navigator.onLine ? error : new VaultError('offline') }),
+    today: () => this.today,
+    newId: () => crypto.randomUUID().slice(0, 8),
+  })
+  /** 換成和雲端合好的存檔。滑到一半時角色先不換，回到選單才換。 */
+  private adopt(save: SaveData) {
+    const before = this.state.save, { screen, fitting } = this.state
+    writeSave(save)
+    this.set({ save, ...(fitting && save.owned.includes(fitting) ? { fitting: null } : {}) })
+    if (screen === 'menu' && (before.taught !== save.taught || before.resort !== save.resort)) this.goHome()
+    else if (['menu', 'road', 'closet'].includes(screen) && (['outfit', 'board', 'stance'] as const).some((key) => before[key] !== save[key])) this.equip()
+  }
+  /** 該不該提醒可以登入保存進度；看過一次就不再提醒。 */
+  get nudging() { const { save } = this.state; return ACCOUNTS && !save.owner && !save.nudged && worthKeeping(save) }
+  /** 打開帳號的畫面。 */
+  openAccount = () => {
+    if (!this.state.save.nudged) this.saveWith({ nudged: true })
+    void this.keeper.prepare()
   }
 
   // ---- 影子 ----
@@ -376,6 +409,8 @@ export class Engine {
   // ---- 雙人對戰 ----
   /** 這個版本能不能對戰。 */
   get duels() { return DUELS }
+  /** 能不能登入帳號。 */
+  get accounts() { return ACCOUNTS }
   /** 是從朋友的連結來的，不是自己開的房間 */
   get visiting() { return !!this.doorway }
   private get gear(): Gear {
@@ -626,6 +661,7 @@ export class Engine {
     this.stage.audio.ambience(0, 0, 0)
     this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null, fitting: null })
     this.goHome()
+    if (!this.state.account.safe) this.keeper.save()
   }
 
   // ---- 首頁 ----
@@ -1033,6 +1069,7 @@ export class Engine {
       if (this.duelMenu) this.tellRoom({ menu: false })
       audio.ambience(0, 0, 0)
       this.set({ screen: 'over', gate: gates.snapshot(), gateResult: gates.lastResult })
+      this.keeper.save()
       return
     }
     audio.ambience(rider.sim.speed, rider.carving, 0, rider.skidding)
@@ -1100,7 +1137,7 @@ export class Engine {
       if (coins < outfit.price) return
       this.stage.audio.unlock()
       this.stage.audio.buy()
-      this.saveWith({ coins: coins - outfit.price, owned: [...owned, id], outfit: id })
+      this.saveWith({ ...pay(this.state.save, outfit.price), owned: [...owned, id], outfit: id })
       this.riders[0].burst()
     } else {
       this.saveWith({ outfit: id })
@@ -1148,14 +1185,14 @@ export class Engine {
     const coins = this.riders.reduce((sum, r) => sum + r.sim.coins, 0)
     if (this.race) {
       // 比賽不算個人紀錄，但兩人撿的金幣都會存起來
-      this.saveWith({ coins: save.coins + coins })
+      this.saveWith(earn(save, coins))
       return null
     }
     const { score } = this.sim
     const distance = Math.floor(this.sim.distance)
     const isBest = score > save.best
     this.saveWith({
-      coins: save.coins + coins, best: Math.max(save.best, score), bestDistance: Math.max(save.bestDistance, distance),
+      ...earn(save, coins), best: Math.max(save.best, score), bestDistance: Math.max(save.bestDistance, distance),
     })
     return { score, distance, coins, deliveries: this.sim.deliveries, tricks: this.sim.tricks, bestCombo: this.sim.bestCombo, isBest }
   }
@@ -1228,7 +1265,11 @@ export class Engine {
   }
   private onBlur = () => this.pause()
   /** 手機切到別的 App，或鎖上螢幕。 */
-  private onHide = () => { if (document.hidden) this.pause() }
+  private onHide = () => {
+    if (document.hidden) this.pause()
+    // 離開前把還沒存的存上去；回來時看看別台有沒有新的
+    if (!document.hidden || !this.state.account.safe) this.keeper.save()
+  }
   /** 碰到遊戲畫面就換成用手指玩；點選單的按鈕不算，不然畫面一變就會點歪。 */
   private onPointer = (e: PointerEvent) => {
     if (this.state.poised) this.set({ poised: false })

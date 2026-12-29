@@ -4,7 +4,9 @@ import type { Challenge, Trouble } from '../game/challenge'
 import type { DuelScene, Engine } from '../game/engine'
 import type { Start } from '../game/resort'
 import { RESORTS } from '../game/resorts'
+import type { AccountState } from '../game/keeper'
 import type { SaveData } from '../game/save'
+import { AccountPanel } from './Account'
 import { About, Credits } from './About'
 import { CROWDS, LEVEL_NAMES, named, rig, SKIES, stopwatch } from './format'
 import { DuelInvitation, NameField } from './Duel'
@@ -57,9 +59,10 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
 }
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
-export function Home({ engine, save, scenic, stranded, trouble, duel, updater }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null; duel: DuelScene | null; updater: Updater | null }) {
+export function Home({ engine, save, account, scenic, stranded, trouble, duel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | null; duel: DuelScene | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [kit, setKit] = useState(false), tweak = useRef<HTMLButtonElement>(null)
   const closeKit = useCallback(() => {
     setKit(false)
@@ -101,12 +104,14 @@ export function Home({ engine, save, scenic, stranded, trouble, duel, updater }:
             <button onClick={engine.openCloset}>更衣室</button>
           </>
         ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
+        {!duel && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
         <button onClick={() => setSettings(true)}>設定</button>
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
       {about && <About onClose={() => setAbout(false)} />}
-      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
+      {saving && <AccountPanel engine={engine} save={save} account={account} onClose={() => setSaving(false)} />}
+      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onAccount={engine.accounts ? () => { setSettings(false); setSaving(true) } : undefined} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>
   )
 }

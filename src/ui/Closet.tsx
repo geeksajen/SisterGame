@@ -1,8 +1,10 @@
 import { sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { findOutfit, OUTFITS, type Outfit } from '../game/outfits'
+import type { AccountState } from '../game/keeper'
 import type { SaveData } from '../game/save'
 import type { Stance } from '../game/skater'
+import { AccountBox } from './Account'
 import { number, STANCES } from './format'
 import { Icon } from './icons'
 import { Back, Bank, Card, SportSwitch } from './pit'
@@ -33,15 +35,16 @@ const Feet = ({ stance }: { stance: Stance }) => (
 )
 
 /** 更衣室：選雙板或單板，用在雪崩山路撿到的金幣換造型，每種玩法都跟著換。還沒買的點一下就能試穿，fitting 是正在試穿的。 */
-export function Closet({ engine, save, fitting }: { engine: Engine; save: SaveData; fitting: string | null }) {
+export function Closet({ engine, save, account, fitting }: { engine: Engine; save: SaveData; account: AccountState; fitting: string | null }) {
   const solo = sportOf(save.board) === 'board', shown = findOutfit(fitting ?? save.outfit), short = shown.price - save.coins
-  const { card, setCard, toggle, close } = useCard<'how'>(), root = usePit(engine, `${solo}`)
+  const { card, setCard, toggle, close } = useCard<'how' | 'account'>(), root = usePit(engine, `${solo}`)
   return (
     <main className="map pit closet" ref={root}>
       <h1>更衣室</h1>
       <Back engine={engine} />
       <div className="pit-tools">
         <button className="round" aria-label="說明" title="說明" aria-expanded={card === 'how'} onClick={() => toggle('how')}><Icon name="info" size={30} /></button>
+        {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label="保存進度" title="保存進度" aria-expanded={card === 'account'} onClick={() => toggle('account')}><Icon name={account.email ? 'cloud' : 'person'} /></button>}
         <span className="wallet" role="status" aria-label={`有 ${number(save.coins)} 枚金幣`}><i className="coin" />{number(save.coins)}</span>
       </div>
       {solo && (
@@ -81,7 +84,8 @@ export function Closet({ engine, save, fitting }: { engine: Engine; save: SaveDa
           </div>
         </Bank>
       </div>
-      {card && (
+      {card === 'account' && <Card name="about-closet" label="保存進度" onClose={close}><AccountBox engine={engine} save={save} account={account} /></Card>}
+      {card === 'how' && (
         <Card name="about-closet" label="更衣室的說明" onClose={close}>
           <h2>去雪崩山路撿金幣，回來換新造型<small>點一下就能試穿。去哪裡滑都會穿著。</small></h2>
           {solo && <p><b>哪隻腳在前？</b>想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。</p>}

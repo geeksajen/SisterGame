@@ -1,18 +1,18 @@
 // 檢查 database.rules.json：該寫的寫得進去，別人的東西改不了。
 // 用 npm run test:rules 執行，會開 Firebase 的模擬器（要有 Java），不會連到真的專案。
 import { deleteApp, initializeApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth'
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInAnonymously, signInWithCredential } from 'firebase/auth'
 import { connectDatabaseEmulator, get, getDatabase, ref, set, update } from 'firebase/database'
 
-const CODE = 'Abcdef_-12', apps = []
+const CODE = 'Abcdef_-12', GOOGLE = ['winter', 'summer'], apps = []
 async function join(name) {
   const app = initializeApp({ apiKey: 'demo', projectId: 'demo-snow', databaseURL: 'http://127.0.0.1:9000/?ns=demo-snow-default-rtdb' }, name), auth = getAuth(app), db = getDatabase(app)
   apps.push(app)
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectDatabaseEmulator(db, '127.0.0.1', 9000)
-  const me = name === 'nobody' ? 'nobody' : (await signInAnonymously(auth)).user.uid
+  const me = name === 'nobody' ? 'nobody' : (await (GOOGLE.includes(name) ? signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email: `${name}@example.com`, email_verified: true }))) : signInAnonymously(auth))).user.uid
   const at = (path, code = CODE) => ref(db, `rooms/${code}${path && `/${path}`}`)
-  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')) }
+  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')), keep: (who, v) => set(ref(db, `saves/${who.me}`), v), look: (who) => get(ref(db, `saves/${who.me}`)), saves: () => get(ref(db, 'saves')) }
 }
 let failed = 0
 async function check(name, allowed, act) {
@@ -61,6 +61,19 @@ await check('客人離開', true, () => guest.change({ guest: null, [`players/${
 await check('空出來以後換別人進來', true, () => third.change(enter(third)))
 await check('房主關掉房間', true, () => host.put('', null))
 await check('關掉以後還在傳', false, () => third.put(`runs/${third.me}/spot`, { t: 1, x: 1, z: 1, lift: 0 }))
+
+const [winter, summer] = await Promise.all(GOOGLE.map(join))
+await check('用 Google 登入的人存進度', true, () => winter.keep(winter, '{"best":5}'))
+await check('讀自己的進度', true, () => winter.look(winter))
+await check('讀別人的進度', false, () => summer.look(winter))
+await check('改別人的進度', false, () => summer.keep(winter, '{}'))
+await check('刪別人的進度', false, () => summer.keep(winter, null))
+await check('列出所有人的進度', false, () => winter.saves())
+await check('匿名的人存進度', false, () => host.keep(host, '{}'))
+await check('沒有登入的人讀進度', false, () => nobody.look(winter))
+await check('進度寫成別的東西', false, () => winter.keep(winter, { best: 5 }))
+await check('進度太大', false, () => winter.keep(winter, 'x'.repeat(2000001)))
+await check('刪掉自己的進度', true, () => winter.keep(winter, null))
 
 await Promise.all(apps.map(deleteApp))
 console.log(failed ? `${failed} 項不對` : '全部正確')

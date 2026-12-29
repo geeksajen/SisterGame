@@ -1,12 +1,10 @@
 import { initializeApp } from 'firebase/app'
 import { browserSessionPersistence, connectAuthEmulator, inMemoryPersistence, initializeAuth, signInAnonymously } from 'firebase/auth'
 import { connectDatabaseEmulator, get, getDatabase, onDisconnect, onValue, ref, serverTimestamp, set, update } from 'firebase/database'
-import { EMULATED, PROJECT, type Project } from './firebase'
+import { EMULATED, LOCAL, PROJECT } from './firebase'
 import type { Wire } from './game/duel'
 
 /** 雙人對戰的線路：用 Firebase 的 Realtime Database 傳話，匿名登入。按下「和朋友對戰」或打開房間連結時才下載。 */
-
-const LOCAL: Project = { apiKey: 'demo', authDomain: 'localhost', databaseURL: 'http://127.0.0.1:9000/?ns=demo-snow-default-rtdb', projectId: 'demo-snow', appId: 'demo' }
 
 export async function connect(): Promise<Wire> {
   const app = initializeApp(EMULATED ? LOCAL : PROJECT!)

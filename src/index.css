@@ -116,6 +116,22 @@ kbd {
 .choice input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
 .choice small { grid-column: 2; font-size: 14px; line-height: 1.5; }
 
+/* ---- 帳號 ---- */
+.settings header span { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.panel.account { position: relative; }
+.account-box { display: grid; gap: 12px; }
+.panel .account-box h2 { margin: 0; padding-right: 34px; font-size: 24px; }
+.account-box p { font-size: 15px; }
+.account-box .member { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: #eaf0fa; font-size: 16px; }
+.account-box .member span { min-width: 0; }
+.account-box .member b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-box .google { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border: 2px solid var(--ink); background: #fff; font-size: 19px; }
+.account-box .pair { display: flex; gap: 10px; }
+.account-box .pair button { flex: 1; min-height: 46px; padding: 6px 10px; font-size: 16px; }
+.account-box a { color: inherit; font-weight: 900; }
+.round.fresh::after { content: ''; position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: var(--red); }
+.pit-tools .round { position: relative; }
+
 /* ---- 遊戲中 ---- */
 .hud { position: fixed; inset: 0; pointer-events: none; }
 .card { position: absolute; padding: 10px 16px; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); font-size: 14px; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BOARDS, boardsOf, findBoard } from './carve'
-import { hasCarved, parseSave, recordKey, stanceOn, takeBoard } from './save'
+import { earn, hasCarved, parseSave, pay, recordKey, stanceOn, takeBoard } from './save'
 
 describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
@@ -8,6 +8,7 @@ describe('存檔', () => {
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
       handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '',
+      purses: {}, purse: '', owner: '', lookAt: 0, nudged: false,
     })
   })
 
@@ -18,8 +19,17 @@ describe('存檔', () => {
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
       handling: 'race', board: 'hh', spare: 'dh', stance: 'goofy', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
       shadow: false, oneHand: false, hand: 'right', ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a',
+      purses: { a1: [150, 150], b2: [42, 0] }, purse: 'a1', owner: 'winter', lookAt: 1798000000000, nudged: true,
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
+  })
+
+  it('加入帳號以前的存檔，花掉的金幣從買過的造型算，剩下的不變', () => {
+    const save = parseSave('{"coins":42,"owned":["courier","mint","sakura"]}')
+    expect(save).toMatchObject({ coins: 42, purses: { '': [492, 450] } })
+    expect(earn(save, 8).coins).toBe(50)
+    expect(pay(save, 40)).toEqual({ coins: 2, purses: { '': [492, 490] } })
+    expect(parseSave('{"coins":9,"purses":{"a":[5,-1],"b":"x","c":[7,2]}}')).toMatchObject({ coins: 5, purses: { c: [7, 2] } })
   })
 
   it('加入競速練習以前的存檔，原本的紀錄都還在', () => {
@@ -28,7 +38,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '' })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
