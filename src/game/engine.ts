@@ -278,17 +278,20 @@ export class Engine {
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
-  /** 換場的聲音已經播到哪個畫面 */
+  /** 換場的聲音播到哪個畫面。暫停、大地圖和結算不算換場，所以繼續和重滑不會出聲 */
   private heard: Screen = 'menu'
-  /** 換到另一個畫面的聲音。等這一輪做完才播：第一次畫新的場景會卡一下，太早播開頭會不見。 */
-  private announce = () => {
-    const from = this.heard, { screen, ride } = this.state, { audio } = this.stage
-    this.heard = screen
+  /** 換到另一個畫面的聲音。要趕在準備新畫面之前播，不然那段時間卡住，聽起來就慢半拍；所以要花時間準備的地方自己先呼叫，其他由 set 呼叫。 */
+  private announce(screen: Screen, ride = this.state.ride) {
+    const from = this.heard, { audio } = this.stage
     if (from === screen) return
-    // 重滑、從大地圖回來和競速練習的倒數都不是從頭出發；要先選雪道的話，選好才推出去
     if (screen === 'playing') {
-      if (['menu', 'map', 'road', 'loading', 'profile'].includes(from) && !this.gates && !this.race && !ride?.fork) audio.push()
-    } else if (isPlace(screen)) audio.visit(screen)
+      this.heard = screen
+      // 競速練習和兩個人比賽有倒數；要先選雪道的話，選好才推出去
+      if (!this.gates && (this.away || !this.race) && !ride?.fork) audio.push()
+    } else if (isPlace(screen)) {
+      this.heard = screen
+      audio.visit(screen)
+    }
   }
   /** 面板滑上來、滑下去的聲音。 */
   sheet = (open: boolean) => {
@@ -296,7 +299,7 @@ export class Engine {
     this.stage.audio.sheet(open)
   }
   private set(patch: Partial<GameState>) {
-    if (patch.screen && patch.screen !== this.state.screen) setTimeout(this.announce)
+    if (patch.screen) this.announce(patch.screen, patch.ride)
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((fn) => fn())
   }
@@ -676,6 +679,7 @@ export class Engine {
     this.set({ poised: this.waits })
   }
   toMenu = () => {
+    this.announce('menu')
     this.hangUp()
     if (!this.away) this.bank()
     this.gates?.dispose()
@@ -776,6 +780,7 @@ export class Engine {
   /** 回到山路的起點，站在拱門前面。 */
   private toRoad(screen: Scene) {
     this.stage.audio.unlock()
+    this.announce(screen)
     if (this.away) this.leaveResort()
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
@@ -847,6 +852,7 @@ export class Engine {
     const ready = this.shelf.take(id)
     // 滑到一半要先暫停；滑完一趟在選接下來去哪裡時，可以直接打開
     if ((this.state.screen === 'playing' && !this.state.ride?.onward) || !ready) return
+    this.announce('map')
     this.skiers.forEach((r) => r.release())
     this.enter(ready)
     ready.showMap()
@@ -1014,6 +1020,7 @@ export class Engine {
   openBoards = () => {
     const { screen, brief } = this.state, ready = this.shelf.take(this.event.resort)
     if (screen === 'playing' || !ready) return
+    this.announce('boards')
     if (!this.gates) {
       this.gates = new GateMode(this.stage, ready, this.event)
       this.gates.rider.pit = this.pit
@@ -1312,6 +1319,8 @@ export class Engine {
   }
   /** 碰到遊戲畫面就換成用手指玩；點選單的按鈕不算，不然畫面一變就會點歪。 */
   private onPointer = (e: PointerEvent) => {
+    // 第一次打開聲音要一點時間，手指一碰到就先準備，放開時才來得及
+    this.stage.audio.unlock()
     if (this.state.poised) this.set({ poised: false })
     if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
   }
