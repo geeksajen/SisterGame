@@ -940,6 +940,14 @@ export class Engine {
     this.stage.spray.clear()
     this.set({ ride: this.resort!.snapshot() })
   }
+  /** 正在問接下來去哪裡，而且沒有收起來。 */
+  get asking() { return this.state.screen === 'playing' && !!this.state.ride?.onward && !this.state.ride.hotel && !this.state.ride.folded }
+  /** 收起或打開「接下來去哪裡」。 */
+  fold = (folded: boolean) => {
+    if (!this.state.ride?.onward || this.state.screen !== 'playing') return
+    this.resort!.rider.folded = folded
+    this.set({ ride: this.resort!.snapshot() })
+  }
   /** 坐纜車時轉頭看風景 amount 弧度。 */
   gaze = (amount: number) => { if (this.resort?.ascent) this.resort.rider.gaze(amount) }
   /** 坐車時畫面上的按鈕，和跳躍鍵一樣：直接到站、站起來，或不等下車直接站到入口。 */
@@ -1300,7 +1308,8 @@ export class Engine {
       e.preventDefault()
     }
     const { onward } = this.state.ride ?? {}, pick = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
-    if (onward && this.state.screen === 'playing' && pick >= 0 && !e.repeat) {
+    if (e.code === 'Digit0' && !e.repeat) this.fold(this.asking)
+    if (onward && this.asking && pick >= 0 && !e.repeat) {
       if (pick < onward.length) this.board(pick)
       else if (pick === onward.length) this.openMap()
       return
@@ -1330,6 +1339,8 @@ export class Engine {
     // 第一次打開聲音要一點時間，手指一碰到就先準備，放開時才來得及
     this.stage.audio.unlock()
     if (this.state.poised) this.set({ poised: false })
+    // 用滑鼠點視窗外面的雪山，就收起來；用手指玩時由 Touch 分辨是點一下還是要轉彎
+    if (this.asking && e.target === this.renderer.domElement) this.fold(true)
     if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
   }
   /** 貼上朋友傳來的訊息，就能打開裡面的挑戰。 */

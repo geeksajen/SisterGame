@@ -27,9 +27,12 @@ export class Fingers {
     this.lift = lift
   }
 
+  /** 回傳 false 代表按在空白的地方。 */
   down(id: number, x: number, y: number, pads: readonly Pad[]) {
+    const pad = this.nearest(x, y, pads, REACH)
     this.on.set(id, null)
-    this.put(id, this.nearest(x, y, pads, REACH))
+    this.put(id, pad)
+    return !!pad
   }
   move(id: number, x: number, y: number, pads: readonly Pad[]) {
     const now = this.on.get(id)
@@ -92,8 +95,8 @@ const side = (offset: number, need: number, now: number) => (Math.abs(offset) > 
  * 已經有一根手指按著時，另一根手指碰到螢幕就跳，按多久算多久。
  * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
  */
-/** 手指按在哪裡：平常的地方、暫停鍵上，或停住時放上來準備繼續滑。後兩種點一下都不會跳。 */
-export type Spot = 'open' | 'pause' | 'start'
+/** 手指按在哪裡：平常的地方、暫停鍵上、停住時放上來準備繼續滑，或有視窗開著時的空白處。只有平常的地方點一下會跳。 */
+export type Spot = 'open' | 'pause' | 'start' | 'aside'
 
 export class Thumb {
   /** 正在控制方向的手指：中心和手指的位置；沒有就是 null */
@@ -104,8 +107,8 @@ export class Thumb {
   /** 上次看方向時，手指在哪裡 */
   private from = { x: 0, y: 0 }
   private readonly others = new Set<number>()
-  /** 轉彎時，另一根手指按著暫停鍵 */
-  private other: number | null = null
+  /** 轉彎時，另一根手指按著暫停鍵，或視窗旁邊的空白處 */
+  private other: { id: number; on: 'pause' | 'aside' } | null = null
   private hopEnd = 0
   private jumping = false
   private readonly press: (action: Action) => void
@@ -121,8 +124,8 @@ export class Thumb {
 
   down(id: number, x: number, y: number, now: number, on: Spot = 'open') {
     if (this.lead) {
-      if (on === 'pause') {
-        this.other = id
+      if (on === 'pause' || on === 'aside') {
+        this.other = { id, on }
         return
       }
       this.others.add(id)
@@ -142,25 +145,26 @@ export class Thumb {
     const dx = x - spot.cx, dy = y - spot.cy
     this.aim(side(dx, this.even ? TURN : TURN + Math.abs(dy) * SLANT, this.steer), side(dy, this.even ? TURN : PUSH, this.push))
   }
-  /** 回傳 true 代表點了暫停鍵。從暫停鍵開始滑的不算，照樣是轉彎。 */
-  up(id: number, now: number) {
-    if (this.other === id) {
+  /** 回傳點了暫停鍵（pause）還是視窗旁邊的空白處（aside），其他都是 null。從那裡開始滑的不算，照樣是轉彎。 */
+  up(id: number, now: number): 'pause' | 'aside' | null {
+    if (this.other?.id === id) {
+      const { on } = this.other
       this.other = null
-      return true
+      return on
     }
     if (this.others.delete(id)) this.tick(now)
-    if (this.lead?.id !== id) return false
+    if (this.lead?.id !== id) return null
     const { since, slid, on } = this.lead
     this.drop()
-    if (on === 'pause') return !slid && now - since < PRESS
-    if (slid || on === 'start' || now - since > TAP) return false
+    if (on === 'pause' || on === 'aside') return !slid && now - since < PRESS ? on : null
+    if (slid || on === 'start' || now - since > TAP) return null
     this.hopEnd = now + HOP
     this.jump()
-    return false
+    return null
   }
   /** 手機把這次觸控收走了，例如往上滑回主畫面，不算點一下。 */
   cancel(id: number, now: number) {
-    if (this.other === id) this.other = null
+    if (this.other?.id === id) this.other = null
     if (this.others.delete(id)) this.tick(now)
     if (this.lead?.id === id) this.drop()
   }

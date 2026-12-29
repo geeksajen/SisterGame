@@ -7,6 +7,7 @@ import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, GhostTag, Toasts } from './Hud'
+import { Icon } from './icons'
 import { Ahead, Coach, Gauge, Grip, Slope, Speed, Tape } from './Instruments'
 import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
@@ -135,11 +136,12 @@ const Leads = ({ to: { runs, drop } }: { to: Boarding }) => (
 
 const WHY: Record<Onward['why'], string> = { again: '再滑一次', higher: '去更高的地方', other: '換個地方滑' }
 
-/** 滑完一趟，接下來去哪裡：搭最近的纜車、去別的地方，或看地圖自己選。選了就直接帶過去。 */
+/** 滑完一趟，接下來去哪裡：搭最近的纜車、去別的地方，或看地圖自己選。選了就直接帶過去；想自己在山腳滑就收起來。 */
 function Next({ engine, onward, hotel }: { engine: Engine; onward: Onward[]; hotel?: string }) {
   return (
     <div className="card onward" role="group" aria-label="接下來去哪裡">
       <h2>接下來去哪裡？</h2>
+      <button className="shut" tabIndex={-1} aria-label="收起來" title="收起來（0）" {...tapped(() => engine.fold(true))}><Icon name="close" /></button>
       <div>
         {onward.map((to, i) => (
           <button key={i} tabIndex={-1} {...tapped(() => engine.board(i))} style={{ background: LIFT_COLORS[to.kind] }}>
@@ -164,6 +166,20 @@ function Beat({ moguls: { streak, next }, grip }: { moguls: NonNullable<RideStat
       <b className={next > 0 ? 'on' : ''}>→</b>
     </div>
   )
+}
+
+/** 旁邊的纜車；卡住或離滑道太遠時，改成回去的辦法。 */
+function Nearby({ engine, ride: { dock, hint, finished } }: { engine: Engine; ride: RideState }) {
+  if (dock) return (
+    <button className="card tip board" {...tapped(() => engine.board())} style={{ background: LIFT_COLORS[dock.kind] }}>
+      <kbd>Enter</kbd> 搭{dock.name}{dock.rise < 0 ? '下山' : '上山'}
+      <Leads to={dock} />
+    </button>
+  )
+  if (!hint) return null
+  const why = hint === 'stuck' ? '卡住了嗎？' : '有點遠了', way = finished ? '到最近的車站' : '回到滑道'
+  return engine.touch ? <button className="card tip board back" {...tapped(engine.backToRun)}>{why}{hint === 'far' && '，'}{way}</button>
+    : <div className="card tip">{why}按 <kbd>R</kbd> {way}</div>
 }
 
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
@@ -197,16 +213,12 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
       {hotel ? (
         <button className="card tip board" {...tapped(engine.visit)} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 走進{hotel}</button>
-      ) : ride.onward ? <Next engine={engine} onward={ride.onward} hotel={engine.place!.hotel?.name} /> : dock ? (
-        <button className="card tip board" {...tapped(() => engine.board())} style={{ background: LIFT_COLORS[dock.kind] }}>
-          <kbd>Enter</kbd> 搭{dock.name}{dock.rise < 0 ? '下山' : '上山'}
-          <Leads to={dock} />
-        </button>
-      ) : ride.hint && touch ? (
-        <button className="card tip board back" {...tapped(engine.backToRun)}>{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了，'}{ride.finished ? '到最近的車站' : '回到滑道'}</button>
-      ) : ride.hint ? (
-        <div className="card tip">{ride.hint === 'stuck' ? '卡住了嗎？' : '有點遠了'}按 <kbd>R</kbd> {ride.finished ? '到最近的車站' : '回到滑道'}</div>
-      ) : null}
+      ) : ride.onward && !ride.folded ? <Next engine={engine} onward={ride.onward} hotel={engine.place!.hotel?.name} /> : ride.onward ? (
+        <div className="folded">
+          <button className="card reopen" tabIndex={-1} {...tapped(() => engine.fold(false))}><kbd>0</kbd> 接下來去哪裡？</button>
+          <Nearby engine={engine} ride={ride} />
+        </div>
+      ) : <Nearby engine={engine} ride={ride} />}
     </>
   )
 }

@@ -57,6 +57,8 @@ export interface RideState {
   dock: Boarding | null
   /** 滑完一趟，接下來可以搭的纜車，第一條是最近的；還沒滑完、正在歡呼或在飯店門口時是 null */
   onward: Onward[] | null
+  /** 玩家把「接下來去哪裡」收起來了，想在山腳自己滑 */
+  folded: boolean
   /** 旁邊可以走進去的飯店 */
   hotel: string | null
   /** 人在飯店裡 */
@@ -162,6 +164,8 @@ export class MountainRider extends Rider {
   private readonly style = new CarveLook()
   /** 過終點線後過了多久 */
   private rest = 0
+  /** 收起「接下來去哪裡」；下一趟滑到山腳會再打開 */
+  folded = false
   /** 站在起點等著出發（首頁），以及出發後要給的速度 */
   private waiting = false
   private pace = 0
@@ -201,6 +205,7 @@ export class MountainRider extends Rider {
     this.rival = rival
     this.clear()
     this.shake = this.orbit = this.rest = this.posing = this.turnAround = 0
+    this.folded = false
     this.waiting = false
     this.guide = null
     this.swoop = 0
@@ -344,7 +349,7 @@ export class MountainRider extends Rider {
       run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint,
       moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, elapsed: sim.time, finished: sim.finished,
-      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(),
+      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(), folded: this.folded,
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
   }
