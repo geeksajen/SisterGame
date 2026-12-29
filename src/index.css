@@ -105,7 +105,8 @@ kbd {
 .settings.panel { width: min(760px, 100%); }
 
 /* ---- 設定 ---- 直拿從下面升上來，橫的放在中間；從「我的」打開時放在左邊 */
-.tune { background: #14284a40; }
+.tune { background: #14284a40; overflow: hidden; animation: fade .2s ease-out; }
+.tune.leaving { opacity: 0; transition: opacity .2s ease-in; pointer-events: none; }
 .tune .panel { display: grid; gap: 12px; width: min(430px, 100%); max-height: 100%; padding: 16px 20px 20px; border-radius: 26px; overflow-y: auto; overscroll-behavior: contain; }
 .tune header { display: flex; align-items: center; gap: 8px; }
 .tune h2 { flex: 1; margin: 0; font-size: 24px; line-height: 1.2; }
@@ -137,7 +138,8 @@ kbd {
 .tune footer button { padding: 0 8px; background: none; box-shadow: none; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
 @media (orientation: portrait) {
   .veil.tune { place-items: end center; padding: max(18px, var(--safe-top)) 0 0; }
-  .tune .panel { width: min(520px, 100%); padding-bottom: max(14px, var(--safe-bottom)); border-radius: 28px 28px 0 0; animation: slide .2s ease-out; }
+  .tune .panel { width: min(520px, 100%); padding-bottom: max(14px, var(--safe-bottom)); border-radius: 28px 28px 0 0; animation: slide .32s cubic-bezier(.2, .8, .2, 1); }
+  .tune.leaving .panel { transform: translateY(100%); transition: transform .2s ease-in; }
 }
 @media (orientation: landscape) {
   .veil.aside { place-items: center start; padding-left: max(32px, var(--safe-left)); }
@@ -639,6 +641,7 @@ kbd {
 
 @keyframes pop { from { scale: 1.35; } }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes fade { from { opacity: 0; } }
 @keyframes flash { from { opacity: 1; } }
 @keyframes alarm { to { background: #7d120b; } }
 @keyframes throb { to { scale: 1.05; } }

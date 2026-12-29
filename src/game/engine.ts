@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GameAudio } from './audio'
+import { GameAudio, isPlace } from './audio'
 import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
 import { CarveRide } from './carve-ride'
 import { cleanName, SOMEONE, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
@@ -278,7 +278,25 @@ export class Engine {
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
+  /** 換場的聲音已經播到哪個畫面 */
+  private heard: Screen = 'menu'
+  /** 換到另一個畫面的聲音。等這一輪做完才播：第一次畫新的場景會卡一下，太早播開頭會不見。 */
+  private announce = () => {
+    const from = this.heard, { screen, ride } = this.state, { audio } = this.stage
+    this.heard = screen
+    if (from === screen) return
+    // 重滑、從大地圖回來和競速練習的倒數都不是從頭出發；要先選雪道的話，選好才推出去
+    if (screen === 'playing') {
+      if (['menu', 'map', 'road', 'loading', 'profile'].includes(from) && !this.gates && !this.race && !ride?.fork) audio.push()
+    } else if (isPlace(screen)) audio.visit(screen)
+  }
+  /** 面板滑上來、滑下去的聲音。 */
+  sheet = (open: boolean) => {
+    this.stage.audio.unlock()
+    this.stage.audio.sheet(open)
+  }
   private set(patch: Partial<GameState>) {
+    if (patch.screen && patch.screen !== this.state.screen) setTimeout(this.announce)
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((fn) => fn())
   }
@@ -757,6 +775,7 @@ export class Engine {
   openProfile = () => this.toRoad('profile')
   /** 回到山路的起點，站在拱門前面。 */
   private toRoad(screen: Scene) {
+    this.stage.audio.unlock()
     if (this.away) this.leaveResort()
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
@@ -896,6 +915,7 @@ export class Engine {
   leave = (at?: number) => {
     if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.leave(at)) return false
     this.stage.audio.unlock()
+    this.stage.audio.push()
     this.set({ ride: this.resort!.snapshot() })
     return true
   }

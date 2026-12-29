@@ -1,6 +1,11 @@
 import type { Blow } from './knock'
 import { clamp } from './terrain'
 
+/** 換過去時有聲音的畫面；雪場列表和選起點只有雪掃過的聲音 */
+const PLACES = ['menu', 'road', 'closet', 'profile', 'boards', 'resorts', 'map'] as const
+export type Place = typeof PLACES[number]
+export const isPlace = (screen: string): screen is Place => (PLACES as readonly string[]).includes(screen)
+
 /** 所有聲音都即時合成，不需要音檔。 */
 export class GameAudio {
   private ctx: AudioContext | null = null
@@ -90,9 +95,9 @@ export class GameAudio {
     osc.stop(t + length + 0.02)
   }
 
-  private thud(frequency: number, length: number, volume: number) {
+  private thud(frequency: number, length: number, volume: number, at = 0) {
     if (!this.ctx) return
-    const t = this.ctx.currentTime
+    const t = this.ctx.currentTime + at
     const source = this.ctx.createBufferSource()
     source.buffer = this.noise
     const filter = this.ctx.createBiquadFilter()
@@ -105,6 +110,59 @@ export class GameAudio {
     source.connect(filter).connect(gain).connect(this.master)
     source.start(t, Math.random())
     source.stop(t + length)
+  }
+
+  /** 雪掃過去：音高先往上再往下 */
+  private swish(from: number, peak: number, to: number, length: number, volume: number, at = 0) {
+    if (!this.ctx) return
+    const t = this.ctx.currentTime + at
+    const source = this.ctx.createBufferSource()
+    source.buffer = this.noise
+    const filter = this.ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 0.8
+    filter.frequency.setValueAtTime(from, t)
+    filter.frequency.exponentialRampToValueAtTime(peak, t + length * 0.4)
+    filter.frequency.exponentialRampToValueAtTime(to, t + length)
+    const gain = this.ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(volume, t + length * 0.4)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start(t, Math.random())
+    source.stop(t + length)
+  }
+
+  /** 換到另一個畫面：雪掃過去，再加上那個地方自己的聲音。 */
+  visit(to: Place) {
+    if (to === 'menu') this.swish(1900, 1300, 380, 0.55, 1.1)
+    else this.swish(420, 2300, 620, 0.55, 1.1)
+    this.thud(520, 0.2, 0.35, 0.3)
+    if (to === 'closet') {
+      // 衣架輕輕碰在一起
+      ;[2093, 2637, 2349, 2794].forEach((f, i) => this.tone(f, 0.24 + i * 0.065, 0.16, 0.045))
+    } else if (to === 'profile') {
+      // 蓋章
+      this.thud(1300, 0.12, 0.75, 0.38)
+      this.tone(170, 0.38, 0.16, 0.34, 'sine', 70)
+    } else if (to === 'road') {
+      // 遠遠的雪崩
+      this.thud(240, 1.3, 1.5, 0.12)
+      this.tone(74, 0.16, 1, 0.22, 'sine', 40)
+    } else if (to === 'boards') [660, 660].forEach((f, i) => this.tone(f, 0.26 + i * 0.14, 0.12, 0.1))
+    else if (to === 'menu') [784, 1047].forEach((f, i) => this.tone(f, 0.22 + i * 0.1, 0.5, 0.075, 'sine'))
+  }
+
+  /** 面板滑上來、滑下去 */
+  sheet(open: boolean) {
+    if (open) this.swish(700, 1700, 1500, 0.24, 0.42)
+    else this.swish(1500, 900, 500, 0.2, 0.34)
+  }
+
+  /** 出發時用力推兩下 */
+  push() {
+    ;[0, 0.26].forEach((at, i) => this.swish(1500, 4200, 1800, 0.24, 0.6 + i * 0.25, at))
+    this.tone(523, 0, 0.18, 0.08, 'sine', 784)
   }
 
   coin() {
