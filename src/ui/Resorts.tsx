@@ -10,7 +10,7 @@ export function ResortList({ engine, save }: { engine: Engine; save: SaveData })
     <main className="resorts">
       <header>
         <h1>選雪場</h1>
-        <button className="secondary" onClick={engine.toMenu}>回主畫面</button>
+        <button className="secondary" onClick={engine.leaveResorts}>{engine.backToMap ? '回地圖' : '回主畫面'}</button>
       </header>
       <ul>
         {RESORTS.map((r) => (

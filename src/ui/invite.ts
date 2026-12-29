@@ -45,6 +45,11 @@ export const PHONE = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|i
 export const inLine = typeof navigator !== 'undefined' && / Line\//.test(navigator.userAgent)
 /** 打開 LINE 選朋友或群組，訊息已經填好。只有手機的 LINE 支援。 */
 export const lineShare = (message: string) => `https://line.me/R/share?text=${encodeURIComponent(message)}`
+/** 打開 LINE 傳出去。在 LINE 裡面直接換網址；其他瀏覽器沒有裝 LINE 時會打開網頁，開在新分頁才不會離開遊戲。 */
+export function sendToLine(message: string) {
+  if (inLine) location.href = lineShare(message)
+  else window.open(lineShare(message), '_blank', 'noopener')
+}
 
 /** 每一門過得怎樣的顏色：乾淨、打滑、漏門 */
 const SQUARES: Record<string, string> = { c: '🟩', s: '🟨', m: '🟥' }

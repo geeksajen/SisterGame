@@ -184,8 +184,12 @@ export class Engine {
   private away = false
   /** 在雪崩山路的入口或更衣室；已經出發是 null */
   private staged: Scene | null = null
-  /** 更衣室是從「我的」打開的，穿好了要回到那裡 */
-  private fromProfile = false
+  /** 更衣室是從哪裡打開的，穿好了要回到那裡 */
+  private closetFrom: 'menu' | 'profile' | 'road' = 'menu'
+  /** 雪場列表是從選起點的地圖打開的，返回時回到地圖 */
+  private fromMap = false
+  /** 從首頁的小按鈕重新打開收起來的挑戰；這時才能刪掉 */
+  private reopened = false
   /** 選雪板、入口和更衣室的畫面空出來的地方，見 framePit */
   private pit: Pit | null = null
   private mapCover = { left: 0, right: 0, bottom: 0, top: 0 }
@@ -352,7 +356,11 @@ export class Engine {
 
   // ---- 朋友的挑戰 ----
   /** 首頁要顯示的挑戰。 */
-  get invitation() { return this.postponed ? null : this.state.challenge }
+  get invitation() { return this.postponed || this.state.save.shelved ? null : this.state.challenge }
+  /** 按過「先不要」、收在首頁小按鈕裡的挑戰。 */
+  get shelved() { return this.state.save.shelved ? this.state.challenge : null }
+  /** 首頁的挑戰是第二次看，「先不要」換成「不比了」。 */
+  get reconsidering() { return this.reopened }
   /** 收到一段文字；裡面有挑戰就回首頁顯示，讀不出來就說明原因。 */
   private receive(text: string) {
     const room = findRoom(text)
@@ -362,10 +370,10 @@ export class Engine {
     }
     const found = findChallenge(text)
     if (!found) return
-    this.postponed = false
+    this.postponed = this.reopened = false
     if (typeof found === 'string') this.set({ trouble: found })
     else {
-      this.saveWith({ challenge: writeChallenge(found) })
+      this.saveWith({ challenge: writeChallenge(found), shelved: false })
       this.set({ challenge: found, trouble: null })
     }
     this.toMenu()
@@ -411,9 +419,22 @@ export class Engine {
     this.goHome()
     this.go()
   }
-  /** 不比了。 */
+  /** 先不要比：挑戰收成首頁的小按鈕，之後還找得到。 */
+  shelve = () => {
+    this.reopened = false
+    this.saveWith({ shelved: true })
+    this.goHome()
+  }
+  /** 從首頁的小按鈕重新看收起來的挑戰。 */
+  unshelve = () => {
+    this.reopened = true
+    this.saveWith({ shelved: false })
+    this.goHome()
+  }
+  /** 不比了，刪掉挑戰。 */
   decline = () => {
-    this.saveWith({ challenge: '' })
+    this.reopened = false
+    this.saveWith({ challenge: '', shelved: false })
     this.set({ challenge: null, rival: null })
     if (this.state.screen === 'menu') this.goHome()
     else if (this.state.screen === 'boards') this.equip()
@@ -433,7 +454,7 @@ export class Engine {
   private settleDuel(time: number) {
     const { rival } = this.state
     if (!rival || outcome(time, rival.time) !== 'won') return
-    this.saveWith({ challenge: '' })
+    this.saveWith({ challenge: '', shelved: false })
     this.set({ challenge: null })
   }
 
@@ -779,10 +800,12 @@ export class Engine {
     this.toRoad('road')
   }
   openCloset = () => {
-    this.fromProfile = this.state.screen === 'profile'
+    const { screen } = this.state
+    // 滑完雪崩山路來換衣服的，穿好了接著滑
+    this.closetFrom = screen === 'profile' ? 'profile' : screen === 'over' ? 'road' : 'menu'
     this.toRoad('closet')
   }
-  leaveCloset = () => (this.fromProfile ? this.openProfile() : this.toMenu())
+  leaveCloset = () => (this.closetFrom === 'profile' ? this.openProfile() : this.closetFrom === 'road' ? this.openRoad() : this.toMenu())
   /** 「我的」：滑雪護照、成績、帳號和設定。 */
   openProfile = () => this.toRoad('profile')
   /** 回到山路的起點，站在拱門前面。 */
@@ -807,8 +830,13 @@ export class Engine {
     if (this.state.screen !== 'menu' && this.state.screen !== 'map') return
     this.stage.audio.unlock()
     this.listed = 0
+    this.fromMap = this.state.screen === 'map'
     this.set({ screen: 'resorts', ride: null })
   }
+  /** 雪場列表的返回會回到地圖，不是首頁。 */
+  get backToMap() { return this.fromMap }
+  /** 沒有換雪場，回到原本的畫面。 */
+  leaveResorts = () => (this.fromMap ? this.openMap() : this.toMenu())
   /** 從列表選一座雪場；還沒準備好就先顯示載入畫面。 */
   chooseResort = (id: ResortId) => {
     if (this.state.screen !== 'resorts') return
@@ -1291,7 +1319,8 @@ export class Engine {
       else if (this.state.screen === 'boards' && this.duel) return
       else if (this.state.screen === 'atlas') this.toggleAtlas()
       else if (this.state.screen === 'closet') this.leaveCloset()
-      else if (['resorts', 'map', 'boards', 'road', 'profile'].includes(this.state.screen)) this.toMenu()
+      else if (this.state.screen === 'resorts') this.leaveResorts()
+      else if (['map', 'boards', 'road', 'profile'].includes(this.state.screen)) this.toMenu()
       else this.resume()
     }
     if (this.duelMenu) return

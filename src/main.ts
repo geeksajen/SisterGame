@@ -10,7 +10,7 @@ import { portraitOf } from './ui/portraits'
 import { watchUpdates } from './update'
 
 // 這個檔案很小，會先跑起來：放上雪場的照片，再下載遊戲。從朋友的挑戰連結打開時，先說是誰要挑戰
-const save = loadSave(), challenge = pending(location.hash, save.challenge)
+const save = loadSave(), challenge = pending(location.hash, save.shelved ? '' : save.challenge)
 // 從「即時對戰」的網址打開時不經過首頁，所以先下載比賽的那座
 const home = isDuelPage(location.hash) ? courseOf(save, dayOf(new Date())).resort : homeOf(save, challenge)
 document.querySelector<HTMLImageElement>('#root .cover')!.src = portraitOf(home)

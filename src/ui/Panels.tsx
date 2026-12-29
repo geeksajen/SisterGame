@@ -48,6 +48,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
           <button onClick={() => setSettings(true)}>設定</button>
           {save.mode === 'resort' && !aside && <button onClick={engine.backToRun}>回到滑道</button>}
           {save.mode === 'resort' && (rival ? <button onClick={engine.rematch}>重新出發</button> : <button onClick={engine.openMap}>換個起點</button>)}
+          {again && !rival && <button onClick={engine.restart}>從起點重滑</button>}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
           {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
           <button onClick={engine.toMenu}>{LEAVE[save.mode]}</button>

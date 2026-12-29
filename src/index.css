@@ -78,6 +78,7 @@ kbd {
 .trouble { display: grid; justify-items: start; gap: 8px; }
 .home nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .home nav button { min-height: 48px; padding: 8px 20px; background: var(--paper); font-size: 17px; }
+.home nav .from { display: block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home nav small { display: block; font-size: 13px; font-weight: 500; }
 /* 點這行就能換起點，或改操控、天色和人潮 */
 .where .tweak { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; margin-top: 6px; padding: 4px 6px 4px 12px; border-radius: 11px; background: #e7eefa; font-size: 14px; font-weight: 500; line-height: 1.3; text-align: left; }
@@ -421,7 +422,10 @@ kbd {
 .onward h2 { font-size: 18px; font-weight: 900; }
 .onward div { display: flex; gap: 9px; }
 .onward button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 60px; padding: 8px 8px 9px; border: 0; border-radius: 13px; color: #fff; font-size: 14px; line-height: 1.3; cursor: pointer; touch-action: none; }
-.onward .browse { flex: 0 1 160px; background: var(--ink); }
+.onward .browse { background: var(--ink); }
+.onward .others { flex: 0 1 160px; flex-direction: column; gap: 6px; }
+.onward .others button { flex: 1 1 auto; min-height: 40px; }
+.onward .dare { background: #dfe8f7; color: var(--ink); }
 .onward button b { font-size: 17px; font-weight: 900; }
 .onward kbd { margin-right: 6px; }
 .onward p { font-size: 13px; }
@@ -439,6 +443,8 @@ kbd {
   html:not(.touch) .onward { gap: 5px; padding: 7px 10px 9px; }
   html:not(.touch) .onward div { flex-direction: column; gap: 5px; }
   html:not(.touch) .onward button { flex: none; min-height: 36px; padding: 5px 8px 6px; }
+  html:not(.touch) .onward .others { flex: none; flex-direction: row; }
+  html:not(.touch) .onward .others button { flex: 1 1 0; }
 }
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
 .board kbd { margin-right: 4px; }
@@ -625,6 +631,7 @@ kbd {
 .share .message { padding: 12px 15px; border-radius: 12px; background: #eaf0fa; font-size: 15px; }
 .share .message { white-space: pre-line; }
 .share .message span { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a56b8; }
+.share .actions button { padding-inline: 8px; white-space: nowrap; }
 .share .bad { color: #a3271a; font-weight: 900; }
 .stats > div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #14284a1f; }
 .stats dd { font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -969,7 +976,8 @@ kbd {
   .touch :is(.onward, .folded) { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .onward div { flex-direction: column; gap: 7px; }
   .onward button { flex: none; min-height: 46px; }
-  .onward .browse { flex: none; }
+  .onward .others { flex: none; flex-direction: row; }
+  .onward .others button { flex: 1 1 0; padding-inline: 4px; }
   .touch .dash { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .ride .coach { top: calc(var(--top) + 172px); right: 0; left: 0; width: max-content; margin: 0 auto; }
   .touch .race > .grip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
@@ -1168,7 +1176,7 @@ kbd {
 .side.empty b { font-size: 16px; white-space: normal; }
 .room > p { grid-column: 1 / -1; }
 .room > p, p.room { display: block; padding: 10px 16px; border-radius: 16px; background: var(--paper); font-weight: 900; }
-.dueling .start { flex-wrap: wrap; }
+.dueling .start { flex-wrap: wrap; min-height: var(--go); }
 .dueling .start .primary { font-size: 22px; }
 .dueling .start > button:not(.primary, .small) { flex: 1; min-height: var(--go); }
 

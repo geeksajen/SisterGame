@@ -61,7 +61,7 @@ function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: Ride
     <>
       {!touch && <div className={`sign ${result ? 'beside' : ''}`}>{name}</div>}
       <div className="card timer"><span>海拔（公尺）</span><b>{number(ride.altitude)}</b></div>
-      {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} grip={engine.grip} hand={engine.getState().save.hand} /> : <RideReport engine={engine} result={result} />)}
+      {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} grip={engine.grip} hand={engine.getState().save.hand} duels={engine.duels} /> : <RideReport engine={engine} result={result} />)}
       <div className={`card boost ${result ? 'beside' : ''} ${cue === 'now' ? 'now' : ''}`}>
         {touch ? <span className="keys">{cue ? <b>{tip}</b> : name}{cue !== 'done' && <button {...tapped(engine.skipLift)}>{cue ? '站起來' : '直接到站'}</button>}</span>
           : cue ? <span className="keys"><b>{tip}</b>{cue !== 'done' && <span><kbd>空白鍵</kbd> 站起來</span>}</span>
@@ -150,7 +150,10 @@ function Next({ engine, onward, hotel }: { engine: Engine; onward: Onward[]; hot
             <Leads to={to} />
           </button>
         ))}
-        <button className="browse" tabIndex={-1} {...tapped(engine.openMap)}><b><kbd>{onward.length + 1}</kbd>看地圖自己選</b></button>
+        <div className="others">
+          <button className="browse" tabIndex={-1} {...tapped(engine.openMap)}><b><kbd>{onward.length + 1}</kbd>{engine.canShare ? '看地圖選' : '看地圖自己選'}</b></button>
+          {engine.canShare && <button className="dare" tabIndex={-1} {...tapped(engine.share)}><b>向朋友挑戰</b></button>}
+        </div>
       </div>
       {hotel && <p>也可以滑去橘色箭頭的{hotel}</p>}
     </div>

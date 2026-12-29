@@ -91,7 +91,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
           ) : <>
           <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
           {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
-            : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
+            : invitation ? <button className="secondary" onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要'}</button>
               : null}
           </>}
         </div>
@@ -103,8 +103,10 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>
-        ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
-        {!duel && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
+        ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要挑戰'}</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
+        {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{engine.shelved.name}的挑戰</span><small>還沒比</small></button>}
+        {/* 一次只提醒一件事，小視窗才放得下 */}
+        {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
         {taught && !duel ? <button onClick={engine.openProfile}>我的</button> : <button onClick={() => setSettings(true)}>設定</button>}
       </nav>

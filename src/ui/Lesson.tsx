@@ -36,7 +36,7 @@ export function LessonTip({ lesson: { step, at, praised }, jumpMode, grip }: { l
 }
 
 /** 第一次坐纜車時，介紹接下來可以做什麼。waiting 是先學再比的人還沒比的挑戰；hand 是單手滑時暫停鍵在哪一邊。 */
-export function Welcome({ result, hotel, waiting, grip, hand }: { result: RideResult; hotel?: string; waiting: Challenge | null; grip: Engine['grip']; hand: SaveData['hand'] }) {
+export function Welcome({ result, hotel, waiting, grip, hand, duels }: { result: RideResult; hotel?: string; waiting: Challenge | null; grip: Engine['grip']; hand: SaveData['hand']; duels: boolean }) {
   const touch = grip !== 'keys', corner = grip === 'pads' ? '左上角' : hand === 'right' ? '右下角' : '左下角'
   return (
     <section className="panel-dark report welcome" aria-label="第一趟完成">
@@ -49,7 +49,7 @@ export function Welcome({ result, hotel, waiting, grip, hand }: { result: RideRe
         {touch ? <li><b>點小地圖看整座山</b>滑到哪個纜車站，都可以搭上去</li>
           : <li><b>按 <kbd>M</kbd> 看整座山</b>滑到哪個纜車站，都可以按 <kbd>Enter</kbd> 搭上去</li>}
         {hotel && <li><b>山腳的橘色箭頭</b>是{hotel}，可以走進去</li>}
-        <li><b>{touch ? `按${corner}的暫停，回主畫面` : <>按 <kbd>Esc</kbd> 回主畫面</>}</b>{waiting ? `接受${waiting.name}的挑戰` : `可以換成單板，還有另外 ${RESORTS.length - 1} 座雪場、競速練習和雪崩山路`}</li>
+        <li><b>{touch ? `按${corner}的暫停，回主畫面` : <>按 <kbd>Esc</kbd> 回主畫面</>}</b>{waiting ? `接受${waiting.name}的挑戰` : `可以換成單板，還有另外 ${RESORTS.length - 1} 座雪場、${duels ? '即時對戰' : '競速練習'}和雪崩山路`}</li>
       </ul>
     </section>
   )
