@@ -127,7 +127,7 @@ export class GateRider extends Rider {
         this.touch(e.index, e.aside)
         if (e.missed) {
           audio.miss()
-          this.toast(`漏門，加 ${MISS_PENALTY} 秒`, 'bad')
+          this.toast(`MISS！加 ${MISS_PENALTY} 秒`, 'bad')
         } else audio.gate()
         this.toastsChanged = true
         break
