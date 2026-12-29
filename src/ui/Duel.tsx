@@ -174,7 +174,7 @@ export function DuelPause({ engine, room: { match } }: { engine: Engine; room: D
   )
 }
 
-const missedIn = ({ missed }: End) => (missed ? `漏 ${missed} 門，加 ${missed * MISS_PENALTY} 秒` : '每一門都過了')
+const missedIn = ({ missed }: End) => (missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了')
 
 /** 比完了：誰贏、差多少、差在哪裡。 */
 export function DuelResultPanel({ engine, result, room }: { engine: Engine; result: GateResult; room: DuelState }) {

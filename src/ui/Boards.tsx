@@ -41,7 +41,7 @@ function CourseCard({ engine, onClose }: { engine: Engine; onClose: () => void }
           <div><dt><Icon name="length" size={28} /><span>長度</span></dt><dd>{number(Math.round(length))}<small>公尺</small></dd></div>
           <div><dt><Icon name="drop" size={28} /><span>落差</span></dt><dd>{start.drop}<small>公尺</small></dd></div>
         </dl>
-        <em>漏一門 +{MISS_PENALTY} 秒</em>
+        <em>MISS +{MISS_PENALTY} 秒</em>
       </div>
     </Card>
   )
@@ -88,7 +88,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
       </div>
       {rival ? (
         <div className="versus">
-          <b>{rival.name}</b><strong>{stopwatch(rival.time)}</strong><small title={manner(rival)}>{rival.missed ? `漏了 ${rival.missed} 門` : '每一門都過了'}</small>
+          <b>{rival.name}</b><strong>{stopwatch(rival.time)}</strong><small title={manner(rival)}>{rival.missed ? `MISS ${rival.missed} 門` : '每一門都過了'}</small>
           <button onClick={engine.decline}>不比了</button>
         </div>
       ) : !brief && !duel && (
@@ -119,7 +119,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             <SportSwitch engine={engine} sport={board.sport} onPick={() => setCard(null)} />
           )}
         </div>
-        {brief ? <p className="brief"><Through /><span>從兩支旗子中間滑過去<small>漏一門 +{MISS_PENALTY} 秒，不用回頭</small></span></p> : (
+        {brief ? <p className="brief"><Through /><span>從兩支旗子中間滑過去<small>MISS +{MISS_PENALTY} 秒，不用回頭</small></span></p> : (
           <fieldset className="rack">
             <legend>雪板</legend>
             {boardsOf(board.sport).map((b) => (
@@ -164,7 +164,7 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
   const board = findBoard(save.board), verdict = rival && outcome(time, rival.time)
   const gap = before && Math.round((time - before.time) * 100) / 100
   const rows: [string, string][] = [
-    ['旗門', missed ? `漏了 ${missed} 門，加 ${missed * MISS_PENALTY} 秒` : '每一門都過了'],
+    ['旗門', missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了'],
     ['最高時速', `${result.topSpeed} 公里`],
     ['乾淨刻滑', `${Math.round(result.clean * 100)}%${result.falls ? `，滑倒 ${result.falls} 次` : ''}`],
     ...(rival ? [[`${rival.name}的成績`, stopwatch(rival.time)], ['自己的最佳', isBest ? '這一趟！' : stopwatch(before!.time)]] as [string, string][] : [daily ? ['每日賽道', `連續滑了 ${engine.streak} 天`] : ['雪板', board.name]] as [string, string][]),
@@ -181,7 +181,7 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
             {gap === null ? `用${board.name}的第一個成績` : gap === 0 ? '和最佳成績一樣快' : gap < 0 ? `比之前的最佳快 ${(-gap).toFixed(2)} 秒` : `比最佳 ${stopwatch(before!.time)} 慢 ${gap.toFixed(2)} 秒`}
           </p>
         )}
-        <ol className="marks" aria-label="每一門：綠色是乾淨，黃色是打滑，紅色是漏門">{[...marks].map((m, i) => <li key={i} className={m} />)}</ol>
+        <ol className="marks" aria-label="每一門：綠色是乾淨，黃色是打滑，紅色是 MISS">{[...marks].map((m, i) => <li key={i} className={m} />)}</ol>
         <dl className="stats">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <p className="advice">{advice(result, rival)}</p>
         <div className="start">

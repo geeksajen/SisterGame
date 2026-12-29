@@ -25,7 +25,7 @@ describe('傳給朋友的訊息', () => {
 
   it('說清楚在哪裡、用什麼滑，贏了才說贏多少', () => {
     const say = (beaten?: Challenge) => messageFor(race, { site: 'https://example.com/', beaten }).words
-    expect(say()).toBe('我在《雪崩快遞》滑出 0:15.00。苗場的男子大迴轉，大迴轉板，漏了 1 門。換你來挑戰！')
+    expect(say()).toBe('我在《雪崩快遞》滑出 0:15.00。苗場的男子大迴轉，大迴轉板，MISS 1 門。換你來挑戰！')
     expect(say({ ...race, time: 15.35 })).toMatch(/^我贏你 0\.35 秒！/)
     expect(say({ ...race, time: 14.9 })).toBe(say())
     expect(placeOf(ride, '黑谷快速纜椅')).toBe('貓魔，從黑谷快速纜椅滑到山腳')
@@ -33,13 +33,13 @@ describe('傳給朋友的訊息', () => {
     expect(manner(ride)).toBe('輕鬆操控，雪場裡有其他人')
     expect(manner({ ...ride, board: 'sl', course: { resort: 'nekoma', start: 77, crowded: false } })).toBe('競速操控、迴轉板，清場')
     // 滑單板的話要寫出來，光看板名認不出來
-    expect(manner({ ...race, board: 'hh', stance: 'goofy' })).toBe('單板（錘頭板），漏了 1 門')
+    expect(manner({ ...race, board: 'hh', stance: 'goofy' })).toBe('單板（錘頭板），MISS 1 門')
     expect(manner({ ...ride, stance: 'regular' })).toBe('輕鬆操控、單板，雪場裡有其他人')
   })
 
   it('每日賽道寫日期和地點，每一門一個方塊', () => {
     const daily: Challenge = { ...race, course: { event: 'daily-9857' } }, { words, tail } = messageFor(daily, { site: 'https://example.com/', marks: 'cs' })
-    expect(words).toBe('我在《雪崩快遞》滑出 0:15.00。12/27 的每日賽道，貓魔的黑谷 1，超級大迴轉，大迴轉板，漏了 1 門。\n🟩🟨\n換你來挑戰！')
+    expect(words).toBe('我在《雪崩快遞》滑出 0:15.00。12/27 的每日賽道，貓魔的黑谷 1，超級大迴轉，大迴轉板，MISS 1 門。\n🟩🟨\n換你來挑戰！')
     expect(findChallenge(`${words}\n${tail}`)).toEqual(daily)
     // 太長就分成差不多長的幾行，手機的聊天視窗才放得下
     expect(squares('c'.repeat(12)).split('\n').map((row) => [...row].length)).toEqual([12])

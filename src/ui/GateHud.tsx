@@ -1,6 +1,5 @@
 import type { DuelScene, Engine } from '../game/engine'
 import type { GateState } from '../game/gate-rider'
-import { MISS_PENALTY } from '../game/gates'
 import { stopwatch } from './format'
 import { BanterBubbles, DuelLine } from './Duel'
 import { GhostTag, Toasts } from './Hud'
@@ -18,7 +17,7 @@ export function GateHud({ engine, gate, coach, rival, room }: { engine: Engine; 
       <div className="flash" key={`cut${gate.cut}`} />
       <div className="card timer count">
         <span>旗門</span><b>{gate.passed}<small>／{gate.total}</small></b>
-        {missed > 0 && <em className="slower">漏 {missed} 門，加 {missed * MISS_PENALTY} 秒</em>}
+        {missed > 0 && <em className="slower">MISS {missed}</em>}
       </div>
       <div className="card timer">
         <span>時間</span><b>{stopwatch(time)}</b>
