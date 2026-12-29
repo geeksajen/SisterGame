@@ -19,12 +19,12 @@ const SINK = 200
 export function useSheet(onClose: () => void) {
   const first = useRef<HTMLButtonElement>(null), [leaving, setLeaving] = useState(false)
   useEffect(() => first.current?.focus({ preventScroll: true }), [])
-  useEffect(() => {
-    if (!leaving) return
-    const id = setTimeout(onClose, SINK)
-    return () => clearTimeout(id)
+  // 計時從按下去開始，之後畫面怎麼更新都不會重算
+  const close = useCallback(() => {
+    if (leaving) return
+    setLeaving(true)
+    setTimeout(onClose, SINK)
   }, [leaving, onClose])
-  const close = useCallback(() => setLeaving(true), [])
   useEscape(close)
   return { first, leaving, close }
 }
