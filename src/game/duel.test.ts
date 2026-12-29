@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { AWAY, type Duel, enterRoom, findRoom, openRoom, peek, readRoom, ROOM_LINK, type Gear, type Runner, type Wire } from './duel'
+import { AWAY, type Duel, enterRoom, findRoom, HOLD, openRoom, peek, readRoom, ROOM_LINK, type Gear, type Runner, type Wire } from './duel'
 import { EVENTS } from './gates'
 
 /** 放在記憶體裡的房間，代替 Firebase：寫下去，兩邊馬上都收到。 */
@@ -11,7 +11,7 @@ class Hub {
   wire(me: string) {
     const read = (code: string) => structuredClone(this.rooms[code] ?? null)
     const wire = {
-      me, online: true as boolean, now: () => this.time,
+      me, memo: '', online: true as boolean, now: () => this.time,
       read: async (code: string) => read(code),
       write: async (code: string, values: Record<string, unknown>) => {
         for (const [path, value] of Object.entries(values)) this.put([code, ...path.split('/').filter(Boolean)], value)
@@ -96,6 +96,104 @@ describe('房間', () => {
     const room = readRoom({ info, guest: 'b', players: { a: 5, b: { name: 9, outfit: {}, board: 'nope' } }, heat: { n: 'x' }, runs: { b: { heat: 1, spot: { t: 'x' }, splits: [300, 200, null], end: { splits: 'x' } } } }, hub.time)
     expect(room).toMatchObject({ heat: null })
     expect(typeof room === 'object' && room.runs.get('b')).toEqual({ heat: 1, spot: null, splits: [3], end: null })
+  })
+})
+
+describe('房主關掉遊戲', () => {
+  /** 關掉以後，伺服器記下時間；同一台裝置再打開時代號和記住的字都還在。 */
+  const close = async (me: string, code: string) => {
+    const wire = wires[me === 'a' ? 0 : 1]
+    wire.online = false
+    await wire.write(code, { [`players/${me}/gone`]: hub.time })
+  }
+  const reopen = () => Object.assign(hub.wire('a'), { memo: wires[0].memo })
+  const wait = (seconds: number) => { hub.time += seconds * 1000 }
+  /** 客人的畫面跑一下，等他問清楚房主在不在。 */
+  const settle = async (d: Duel) => {
+    d.tick(FRAME)
+    await new Promise((done) => setTimeout(done))
+  }
+  let room: Duel
+  beforeEach(async () => {
+    wires[0].memo = ''
+    room = await openRoom(wires[0], EVENTS[0], ANNA)
+  })
+
+  it(`還沒有人加入，${HOLD} 秒內點自己的連結就回得來，還是房主`, async () => {
+    await close('a', room.code)
+    wait(HOLD - 1)
+    const back = await enterRoom(reopen(), room.code, ANNA)
+    expect(back.snapshot()).toMatchObject({ hosting: true, closed: false, holding: null })
+    expect(hub.rooms[room.code]).not.toHaveProperty('players.a.gone')
+  })
+  it('超過時間，誰點連結都說關掉了，房主點的時候順便清掉', async () => {
+    await close('a', room.code)
+    wait(HOLD)
+    await expect(enterRoom(wires[1], room.code, BEN)).rejects.toMatchObject({ trouble: 'gone' })
+    await expect(enterRoom(reopen(), room.code, ANNA)).rejects.toMatchObject({ trouble: 'gone' })
+    expect(hub.rooms[room.code]).toBeUndefined()
+  })
+  it('房主不在時朋友先加入：看得到倒數，房主回來就停', async () => {
+    await close('a', room.code)
+    wait(30)
+    const guest = await enterRoom(hub.wire('c'), room.code, BEN)
+    expect(guest.snapshot().holding).toBe(HOLD - 30)
+    wait(60)
+    await settle(guest)
+    expect(guest.snapshot()).toMatchObject({ holding: HOLD - 90, closed: false })
+    const back = await enterRoom(reopen(), room.code, ANNA)
+    expect(back.snapshot()).toMatchObject({ hosting: true, friend: { name: '小班' } })
+    expect(guest.snapshot()).toMatchObject({ holding: null, closed: false, friend: { gone: false } })
+  })
+  it('朋友等到時間數完，房間就關掉', async () => {
+    await close('a', room.code)
+    const guest = await enterRoom(hub.wire('c'), room.code, BEN)
+    wait(HOLD)
+    await settle(guest)
+    expect(guest.snapshot().closed).toBe(true)
+  })
+  it(`兩個人都到過，只等 ${AWAY} 秒；房主自己也回不來`, async () => {
+    await close('a', anna.code)
+    expect(ben.snapshot().holding).toBe(AWAY)
+    wires[0].memo = `${anna.code}+`
+    wait(AWAY)
+    await expect(peek(reopen(), anna.code)).rejects.toMatchObject({ trouble: 'gone' })
+    expect(ben.snapshot().closed).toBe(true)
+  })
+  it('朋友來過又離開，就再等得了兩分鐘', async () => {
+    const guest = await enterRoom(hub.wire('c'), room.code, BEN)
+    expect(wires[0].memo).toBe(`${room.code}+`)
+    guest.leave()
+    expect(wires[0].memo).toBe(room.code)
+  })
+  it('頁面還開著，只是切出去太久才連回來，房間一樣關掉', async () => {
+    await close('a', room.code)
+    wait(HOLD + 1)
+    wires[0].online = true
+    await wires[0].write(room.code, {})
+    expect(room.snapshot().closed).toBe(true)
+    expect(hub.rooms[room.code]).toBeUndefined()
+  })
+  it('切出去一下就回來，房間還在', async () => {
+    await close('a', room.code)
+    wait(HOLD - 10)
+    wires[0].online = true
+    await wires[0].write(room.code, {})
+    expect(room.snapshot().closed).toBe(false)
+    expect(hub.rooms[room.code]).not.toHaveProperty('players.a.gone')
+  })
+  it('房主其實已經回來、只是消息還沒到，不會把房間關掉', async () => {
+    const wire = hub.wire('c'), guest = await enterRoom(wire, room.code, BEN)
+    await close('a', room.code)
+    wire.online = false
+    wait(AWAY + 5)
+    await hub.wire('a').write(room.code, { 'players/a/gone': null })
+    await settle(guest)
+    expect(guest.snapshot().closed).toBe(false)
+  })
+  it('再開一間時，把自己上次的房間清掉', async () => {
+    const next = await openRoom(wires[0], EVENTS[0], ANNA)
+    expect(Object.keys(hub.rooms).sort()).toEqual([anna.code, next.code].sort())
   })
 })
 

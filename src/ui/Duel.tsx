@@ -4,7 +4,7 @@ import type { Banter, Line } from '../game/banter'
 import type { BoardId } from '../game/carve'
 import { NAME_LENGTH, outcome, weakest } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
-import { AWAY, ROOM_LINK, type DuelState, type DuelTrouble, type End } from '../game/duel'
+import { AWAY, HOLD, ROOM_LINK, type DuelState, type DuelTrouble, type End } from '../game/duel'
 import type { DuelScene, Engine } from '../game/engine'
 import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY, type RaceEvent } from '../game/gates'
@@ -14,7 +14,7 @@ import { BoardArt } from './board-art'
 import { FaceArt } from './faces'
 import { DISCIPLINES, gear, stopwatch } from './format'
 import { Crown, Icon } from './icons'
-import { address, margin, VERDICTS } from './invite'
+import { address, inLine, lineShare, margin, PHONE, VERDICTS } from './invite'
 import { useReady } from './ready'
 import { tapped } from './taps'
 
@@ -24,7 +24,7 @@ type InRoom = Extract<DuelScene, { phase: 'room' }>
 
 const TROUBLES: Record<DuelTrouble, string> = {
   offline: '連不上對戰的房間。請檢查網路，再試一次。',
-  gone: '這個房間已經關掉了，請朋友再開一間。',
+  gone: '這個房間已經關掉了。要再比的話，重新開一間。',
   full: '房間裡已經有兩個人了。',
   version: '你和朋友的遊戲版本不一樣。兩個人都重新整理網頁，再開一間新的房間。',
 }
@@ -40,7 +40,7 @@ export function DuelInvitation({ duel }: { duel: DuelScene }) {
   if (duel.phase !== 'invited') return <p role="status">正在找朋友的房間</p>
   return (
     <>
-      <h2>{duel.mine ? '你開的房間還在' : `${duel.from.name}找你對戰！`}</h2>
+      <h2>{duel.from.name}找你對戰！</h2>
       <p>{courseOf(duel.event)}<small>兩個人同時出發，看誰先到。雪板可以自己選。</small></p>
     </>
   )
@@ -61,18 +61,27 @@ export function NameField({ engine, name }: { engine: Engine; name: string }) {
   )
 }
 
-/** 傳連結給朋友。 */
+/** 傳連結給朋友：手機直接打開 LINE 選人，電腦版的 LINE 不支援，所以用複製的。 */
 function Invite({ code }: { code: string }) {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
   const site = address(), link = `${site}${ROOM_LINK}${code}`
   const message = site ? `來《雪崩快遞》和我對戰！兩個人同時出發，看誰先到。\n${link}` : `來《雪崩快遞》和我對戰！打開遊戲，在主畫面按 Ctrl+V 貼上這段訊息。${link}`
+  const line = PHONE && site, copy = async () => setCopied(await copyText(message) ? 'yes' : 'failed')
   return (
     <>
-      <button className="primary" onClick={async () => setCopied(await copyText(message) ? 'yes' : 'failed')}>{copied === 'yes' ? '複製好了，貼給朋友吧' : '複製邀請連結'}</button>
+      {line ? (
+        <>
+          {/* 沒有裝 LINE 時會打開網頁，開在新分頁才不會離開房間 */}
+          <button className="primary" onClick={() => { if (inLine) location.href = lineShare(message); else window.open(lineShare(message), '_blank', 'noopener') }}>傳到 LINE</button>
+          <button className="small" aria-label="複製邀請連結" onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} size={26} />{copied === 'yes' ? '好了' : '複製'}</button>
+        </>
+      ) : <button className="primary" onClick={copy}>{copied === 'yes' ? '複製好了，貼給朋友吧' : '複製邀請連結'}</button>}
       {copied === 'failed' && <input readOnly value={link} aria-label="邀請連結" autoFocus onFocus={(e) => e.target.select()} />}
     </>
   )
 }
+
+const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
 /** 房間裡的兩個人面對面，以及現在在等什麼。 */
 export function Room({ engine, save, duel }: { engine: Engine; save: SaveData; duel: DuelScene }) {
@@ -84,8 +93,8 @@ export function Room({ engine, save, duel }: { engine: Engine; save: SaveData; d
     <div className="room">
       <Side ready={ready} board={save.board} state={ready ? '準備好了' : '還沒準備'}><NameField engine={engine} name={save.name} /></Side>
       <strong aria-hidden="true">VS</strong>
-      {friend ? <Side ready={friend.ready && !friend.gone} board={friend.board} state={friend.gone ? '暫時斷線' : friend.ready ? '準備好了' : '還沒準備'}><b>{friend.name}</b></Side>
-        : <div className="side empty" role="status"><i>?</i><b>等朋友加入</b></div>}
+      {friend ? <Side ready={friend.ready && !friend.gone} board={friend.board} state={room.holding !== null ? `等房主回來 ${countdown(room.holding)}` : friend.gone ? '暫時斷線' : friend.ready ? '準備好了' : '還沒準備'}><b>{friend.name}</b></Side>
+        : <div className="side empty" role="status"><i>?</i><div><b>等朋友加入</b><small>離開後留 {HOLD / 60} 分鐘</small></div></div>}
       {!room.online && <p role="status">網路斷了，正在重新連線</p>}
     </div>
   )
