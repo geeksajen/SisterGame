@@ -366,6 +366,8 @@ export class Engine {
   // ---- 雙人對戰 ----
   /** 這個版本能不能對戰。 */
   get duels() { return DUELS }
+  /** 是從朋友的連結來的，不是自己開的房間 */
+  get visiting() { return !!this.doorway }
   private get gear(): Gear {
     const { name, outfit, board } = this.state.save
     return { name, outfit, board, stance: this.stance }
@@ -401,7 +403,7 @@ export class Engine {
   openDuel = () => {
     if (this.state.screen !== 'boards' || this.duel) return
     this.stage.audio.unlock()
-    this.set({ rival: null })
+    this.set({ rival: null, brief: false })
     void this.dial((wire) => openRoom(wire, this.event, this.gear), this.moveIn, (duel) => duel.leave())
   }
   /** 加入朋友的房間，再去準備雪場。 */
@@ -664,7 +666,7 @@ export class Engine {
   openStarts = () => {
     if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
   }
-  /** 從首頁去競速練習。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
+  /** 從首頁去即時對戰和競速練習的起點。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
     this.event = this.seasoned ? dailyEvent(this.today) : EVENTS[0]

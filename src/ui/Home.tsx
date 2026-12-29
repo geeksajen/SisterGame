@@ -96,7 +96,7 @@ export function Home({ engine, save, scenic, stranded, trouble, duel, updater }:
       <nav aria-label="其他">
         {duel ? null : taught ? (
           <>
-            <button onClick={engine.practise}><span>競速練習{engine.fresh && <em>今天有新賽道</em>}</span><small>過旗門比時間</small></button>
+            <button onClick={engine.practise}><span>{engine.duels ? '即時對戰' : '競速練習'}{engine.fresh && <em>今天有新賽道</em>}</span><small>{engine.duels ? '和朋友比過旗門' : '過旗門比時間'}</small></button>
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>

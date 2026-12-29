@@ -63,17 +63,24 @@ function BoardCard({ engine, save, onClose }: { engine: Engine; save: SaveData; 
   )
 }
 
-/** 競速練習：站在起點選賽道和雪板。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
+/** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
 export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
   const { card, setCard, toggle, close } = useCard<'course' | 'board'>()
   const { event } = engine.track!, { streak, today } = engine
   const board = findBoard(save.board), natural = NATURAL[board.sport][event.kind], best = save.races[raceKey(event.id, board.id)]
   const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival}`)
+  const versus = engine.duels && !rival && !duel
+  /** 連不上，或房間關了：留在原地也要有事可以做 */
+  const stuck = duel?.phase === 'trouble' || (duel?.phase === 'room' && duel.room.closed)
+  const alone = () => {
+    engine.leaveDuel()
+    engine.launch()
+  }
   const sky = SKIES.findIndex(([id]) => id === save.sky)
   return (
     <main className={`map pit${brief ? ' first' : ''}${duel ? ' dueling' : ''}`} ref={root}>
-      <h1>{duel ? '和朋友對戰' : '競速練習'}</h1>
+      <h1>{duel ? '和朋友對戰' : versus ? '即時對戰' : '競速練習'}</h1>
       <button className="round pit-top" aria-label={duel ? '離開房間' : '回主畫面'} title={duel ? '離開房間' : '回主畫面'} onClick={duel ? engine.leaveDuel : engine.toMenu}><Icon name="back" /></button>
       <div className="pit-tools">
         {!brief && <button className="round" aria-label={`天色：${SKIES[sky][1]}`} title={`天色：${SKIES[sky][1]}`} onClick={() => engine.setSky(SKIES[(sky + 1) % SKIES.length][0])}><Icon name={save.sky} /></button>}
@@ -125,9 +132,9 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
         )}
         <Bank>
           <div className="start">
-            {duel ? <DuelStart engine={engine} duel={duel} /> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>}
-            {brief && <button className="secondary" onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}>更多選項</button>}
-            {engine.duels && !brief && !rival && !duel && <button className="small" aria-label="和朋友對戰" onClick={engine.openDuel}><Icon name="friends" size={28} />對戰</button>}
+            {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? '再試一次' : '自己開房間'}</button> : duel ? <DuelStart engine={engine} duel={duel} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>找朋友對戰</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>}
+            {(versus || stuck) && <button className="small" aria-label="自己練習" onClick={stuck ? alone : engine.launch}><Icon name="flag" size={26} />練習</button>}
+            {brief && <button className="small" aria-label="更多選項" onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}><Icon name="more" size={26} />更多</button>}
             {engine.canShare && !rival && !duel && <button className="small" aria-label="向朋友挑戰" onClick={engine.share}><Icon name="send" size={26} />挑戰</button>}
           </div>
           <Credits />

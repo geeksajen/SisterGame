@@ -84,7 +84,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
 - 選雪板的畫面（`Boards.tsx`，樣式是 `index.css` 的 `.pit`；雪崩山路入口 `Road.tsx` 和更衣室 `Closet.tsx` 用同一套，共用的元件在 `ui/pit.tsx`、`ui/use-pit.ts`）沒有大面板，雪山和角色是主角，**字要少**：說明一律收在 i 裡（`CourseCard`、`BoardCard`），不要加回畫面上。`usePit` 量好按鈕和雪板架佔掉的地方，用 `engine.framePit` 交給 `GateRider` 或 `RoadRider`，由 `view/pit.ts` 的 `fitPit` 移動和放大鏡頭，讓拱門貼著上緣、人站在剩下的地方；上面不要留白。直拿、橫拿、720×480 和對戰房間都要看過。
 - 雪板架的單板用 `deckArt` 照角色腳下那塊畫；賽道小地圖是 `course-line.ts`，沒去過的雪場沒有資料，先用 `sketch` 畫成直的。
-- 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板和「出發」，其他選項按「更多選項」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
+- 首頁的按鈕是「即時對戰」，進去後主要的按鈕是「找朋友對戰」（`openDuel`），「練習」（`launch`）是旁邊的小按鈕；`engine.duels` 是 `false` 時沒有對戰，才變回「競速練習」和「出發」。連不上或房間關了時，`Boards` 的 `stuck` 會換成重試和「練習」，不會沒有按鈕。
+- 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板、「找朋友對戰」和「練習」，其他選項按「更多」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 

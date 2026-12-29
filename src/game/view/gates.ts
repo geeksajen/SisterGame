@@ -50,7 +50,7 @@ export class GatesView {
     const line = new THREE.Mesh(models.checkerGeometry([across(-run.width), across(run.width)], this.height), materials.ramp)
     line.receiveShadow = true
     const gateway = centreOf(track.resort, run, start.along + AHEAD), arch = (at: Line, half: number, name: string, small: string, paint: number) => raiseArch(at, half, name, small, this.paints[paint], COLORS[paint], this.height, materials)
-    const entrance = arch(gateway, 4.6, event.name, '競速練習　START', BLUE)
+    const entrance = arch(gateway, 4.6, event.name, '競速　START', BLUE)
     this.sign = entrance.sign
     this.root.add(
       ...this.flags, new THREE.Mesh(this.stripes(), materials.ramp), line,
