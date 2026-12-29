@@ -2,7 +2,7 @@ import type { DuelScene, Engine } from '../game/engine'
 import type { GateState } from '../game/gate-rider'
 import { MISS_PENALTY } from '../game/gates'
 import { stopwatch } from './format'
-import { DuelLine } from './Duel'
+import { BanterBubbles, DuelLine } from './Duel'
 import { GhostTag, Toasts } from './Hud'
 import { Coach, Gauge, Grip, Speed } from './Instruments'
 import { tapped } from './taps'
@@ -34,6 +34,7 @@ export function GateHud({ engine, gate, coach, rival, room }: { engine: Engine; 
           : time < 0.8 && <div className="shout launch">出發！</div>}
       {gate.hint ? (touch ? <button className="card tip board back" {...tapped(room ? engine.unstick : engine.launch)}>{lost}{back}</button> : <div className="card tip">{lost}按 <kbd>R</kbd> {back}</div>)
         : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} falls thumb={engine.grip === 'thumb'} />}
+      {room?.banter && !finished && <BanterBubbles key={room.banter.gate} engine={engine} banter={room.banter} />}
     </div>
   )
 }

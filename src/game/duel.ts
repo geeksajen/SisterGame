@@ -307,6 +307,8 @@ export class Duel {
     this.send({ 'heat/out': this.wire.me })
   }
 
+  /** 第幾場 */
+  get heat() { return this.last }
   /** 對方過每一門的時間。 */
   get theirSplits(): readonly number[] { return this.match?.theirs?.splits ?? [] }
   private get out() {
