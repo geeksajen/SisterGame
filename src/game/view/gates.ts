@@ -32,6 +32,8 @@ export class GatesView {
   /** 正在晃的旗子，以及已經晃了幾秒。每一門兩支：第 i 門的內側是 2i，外側是 2i + 1 */
   private readonly swinging = new Map<number, number>()
   private readonly dummy = new THREE.Object3D()
+  /** 起點拱門上那塊名牌的正中央 */
+  readonly sign = new THREE.Vector3()
 
   constructor(scene: THREE.Scene, materials: Materials, track: Track) {
     this.track = track
@@ -49,9 +51,11 @@ export class GatesView {
     const across = (d: number): [number, number] => [finish.x + Math.cos(finish.heading) * d, finish.z + Math.sin(finish.heading) * d]
     const line = new THREE.Mesh(models.checkerGeometry([across(-run.width), across(run.width)], this.height), materials.ramp)
     line.receiveShadow = true
+    const gateway = centreOf(track.resort, run, start.along + AHEAD), entrance = this.arch(gateway, 4.6, event.name, '競速練習　START', BLUE)
+    entrance.children.at(-1)!.getWorldPosition(this.sign).setX(gateway.x).setZ(gateway.z)
     this.root.add(
       ...this.flags, new THREE.Mesh(this.stripes(), materials.ramp), line,
-      this.arch(centreOf(track.resort, run, start.along + AHEAD), 4.6, event.name, '競速練習　START', BLUE),
+      entrance,
       this.arch(finish, 9, '終點', 'FINISH', RED),
     )
     scene.add(this.root)

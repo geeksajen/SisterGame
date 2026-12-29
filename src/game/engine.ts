@@ -8,7 +8,7 @@ import { DUELS } from '../firebase'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
 import { GateMode, type Against, type GateResult, type Opponent } from './gate-mode'
 import { COUNT_IN } from './gate-ride'
-import type { GateState } from './gate-rider'
+import type { GateState, Pit } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
@@ -170,6 +170,8 @@ export class Engine {
   private postponed = false
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
+  /** 選雪板的畫面空出來的地方，見 framePit */
+  private pit: Pit | null = null
   private mapCover = { left: 0, right: 0, bottom: 0, top: 0 }
 
   private last = 0
@@ -904,6 +906,7 @@ export class Engine {
     if (screen === 'playing' || !ready) return
     if (!this.gates) {
       this.gates = new GateMode(this.stage, ready, this.event)
+      this.gates.rider.pit = this.pit
       this.enter(ready)
     }
     this.opponent = null
@@ -914,6 +917,11 @@ export class Engine {
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
     this.advance(0)
     this.draw()
+  }
+  /** 介面量好按鈕和雪板架佔掉哪裡以後呼叫，起點的拱門和人就會放進剩下的空間。回傳拱門到第幾個像素。 */
+  framePit = (pit: Pit) => {
+    this.pit = pit
+    return this.gates?.rider.frame(pit) ?? pit.top
   }
   chooseBoard = (board: BoardId) => {
     this.saveWith(takeBoard(this.state.save, board))

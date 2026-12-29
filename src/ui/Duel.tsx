@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { copyText } from '../copy'
+import type { BoardId } from '../game/carve'
 import { NAME_LENGTH, outcome, weakest } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import { AWAY, ROOM_LINK, type DuelState, type DuelTrouble, type End } from '../game/duel'
@@ -8,7 +9,9 @@ import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY, type RaceEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
+import { BoardArt } from './board-art'
 import { DISCIPLINES, gear, stopwatch } from './format'
+import { Crown, Icon } from './icons'
 import { address, margin, VERDICTS } from './invite'
 import { useReady } from './ready'
 import { tapped } from './taps'
@@ -69,7 +72,7 @@ function Invite({ code }: { code: string }) {
   )
 }
 
-/** 房間裡的兩個人，以及現在在等什麼。 */
+/** 房間裡的兩個人面對面，以及現在在等什麼。 */
 export function Room({ engine, save, duel }: { engine: Engine; save: SaveData; duel: DuelScene }) {
   if (duel.phase === 'trouble') return <p className="room" role="alert">{TROUBLES[duel.trouble]}</p>
   if (duel.phase !== 'room') return <p className="room" role="status">正在連線</p>
@@ -77,13 +80,20 @@ export function Room({ engine, save, duel }: { engine: Engine; save: SaveData; d
   if (room.closed) return <p className="room" role="alert">房間關掉了。要再比的話，請重新開一間。</p>
   return (
     <div className="room">
-      <NameField engine={engine} name={save.name} />
-      <ul>
-        <li className={ready ? 'ready' : ''}><b>你</b><span>{gear(save.board)}</span><em>{ready ? '準備好了' : '還沒準備'}</em></li>
-        {friend ? <li className={friend.ready ? 'ready' : ''}><b>{friend.name}</b><span>{gear(friend.board)}</span><em>{friend.gone ? '暫時斷線' : friend.ready ? '準備好了' : '還沒準備'}</em></li>
-          : <li className="empty">還沒有人加入。把連結傳給朋友，他打開就會出現在這裡。</li>}
-      </ul>
+      <Side ready={ready} board={save.board} state={ready ? '準備好了' : '還沒準備'}><NameField engine={engine} name={save.name} /></Side>
+      <strong aria-hidden="true">VS</strong>
+      {friend ? <Side ready={friend.ready && !friend.gone} board={friend.board} state={friend.gone ? '暫時斷線' : friend.ready ? '準備好了' : '還沒準備'}><b>{friend.name}</b></Side>
+        : <div className="side empty" role="status"><i>?</i><b>等朋友加入</b></div>}
       {!room.online && <p role="status">網路斷了，正在重新連線</p>}
+    </div>
+  )
+}
+/** 其中一個人：名字、用哪塊雪板、準備好了沒。 */
+function Side({ ready, board, state, children }: { ready: boolean; board: BoardId; state: string; children: ReactNode }) {
+  return (
+    <div className={ready ? 'side ready' : 'side'}>
+      <i title={gear(board)}><BoardArt id={board} /></i>
+      <div>{children}<small>{ready && <Icon name="check" size={16} />}{state}</small></div>
     </div>
   )
 }
@@ -145,8 +155,9 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
         {!here && <p className="news" role="status">{name}離開了房間。</p>}
         {here && friend.ready && !ready && <p className="news" role="status">{friend.name}想再來一場！</p>}
         <ol className="scores">
-          {[{ who: '你', end: record as End, mine: true }, { who: name, end: theirs, mine: false }].sort((a, b) => (a.end?.time ?? Infinity) - (b.end?.time ?? Infinity)).map(({ who, end, mine }) => (
-            <li key={mine ? 'me' : 'friend'} className={mine ? 'mine' : ''}>
+          {[{ who: '你', end: record as End, mine: true }, { who: name, end: theirs, mine: false }].map(({ who, end, mine }) => (
+            <li key={mine ? 'me' : 'friend'} className={`${mine ? 'mine' : ''}${verdict && verdict !== 'tied' && (verdict === 'won') === mine ? ' winner' : ''}`}>
+              {verdict && verdict !== 'tied' && (verdict === 'won') === mine && <Crown />}
               <b>{who}</b><strong>{end ? stopwatch(end.time) : out === 'friend' ? '沒有滑完' : '還在滑'}</strong>
               {end && <small>{missedIn(end)}</small>}
               {end && <span className="marks" aria-hidden="true">{[...end.marks].map((m, i) => <i key={i} className={m} />)}</span>}
