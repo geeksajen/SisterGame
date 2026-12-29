@@ -3,6 +3,7 @@ import { EVENTS } from './gates'
 import { markOf } from './challenge'
 import { LESSON } from './lesson'
 import { loadResort, RESORTS } from './resorts/local'
+import { STARTS } from './resorts/starts'
 import type { ResortId } from './resorts'
 
 /**
@@ -35,6 +36,11 @@ const KNOWN: Record<ResortId, string[]> = {
 
 it.each(RESORTS)('$name的起點 id 和玩家存檔裡的一樣，新的也登記了', ({ id }) => {
   expect(loadResort(id).starts.map((s) => s.id).sort()).toEqual([...KNOWN[id]].sort())
+})
+
+it.each(RESORTS)('滑雪護照列出的$name起點，名稱、順序和難度都和雪場檔一樣', ({ id }) => {
+  const rank = ['easy', 'intermediate', 'advanced']
+  expect(STARTS[id]).toEqual(loadResort(id).starts.map((s) => [s.id, s.name, rank.find((level) => s.choices.some((r) => r.level === level))]))
 })
 
 it('同一座雪場的起點，在挑戰碼裡的記號不重複', () => {

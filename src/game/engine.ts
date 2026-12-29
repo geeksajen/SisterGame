@@ -24,7 +24,7 @@ import type { Resort, Start } from './resort'
 import type { ResortId } from './resorts'
 import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
-import { RoadRider, type Moment, type PlayerState } from './road-rider'
+import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
 import type { CrowdLevel } from './crowd'
 import { earn, hasCarved, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
 import { Sim } from './sim'
@@ -37,8 +37,8 @@ import type { Pit } from './view/pit'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 
-/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
-export type Screen = 'menu' | 'road' | 'closet' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
+/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「我的」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
+export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
 }
@@ -183,7 +183,9 @@ export class Engine {
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
   /** 在雪崩山路的入口或更衣室；已經出發是 null */
-  private staged: 'road' | 'closet' | null = null
+  private staged: Scene | null = null
+  /** 更衣室是從「我的」打開的，穿好了要回到那裡 */
+  private fromProfile = false
   /** 選雪板、入口和更衣室的畫面空出來的地方，見 framePit */
   private pit: Pit | null = null
   private mapCover = { left: 0, right: 0, bottom: 0, top: 0 }
@@ -272,7 +274,7 @@ export class Engine {
   getState = () => this.state
   get touch() { return this.state.touch }
   /** 在選單裡，重新載入網頁也不會打斷什麼。正在說明挑戰為什麼打不開時不算，不然來不及看。 */
-  get interruptible() { return ['menu', 'road', 'closet', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel && !this.state.account.busy }
+  get interruptible() { return ['menu', 'road', 'closet', 'profile', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel && !this.state.account.busy }
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
@@ -304,7 +306,7 @@ export class Engine {
     writeSave(save)
     this.set({ save, ...(fitting && save.owned.includes(fitting) ? { fitting: null } : {}) })
     if (screen === 'menu' && (before.taught !== save.taught || before.resort !== save.resort)) this.goHome()
-    else if (['menu', 'road', 'closet'].includes(screen) && (['outfit', 'board', 'stance'] as const).some((key) => before[key] !== save[key])) this.equip()
+    else if (['menu', 'road', 'closet', 'profile'].includes(screen) && (['outfit', 'board', 'stance'] as const).some((key) => before[key] !== save[key])) this.equip()
   }
   /** 該不該提醒可以登入保存進度；看過一次就不再提醒。 */
   get nudging() { const { save } = this.state; return ACCOUNTS && !save.owner && !save.nudged && worthKeeping(save) }
@@ -744,9 +746,15 @@ export class Engine {
     if (this.state.save.mode !== 'duo' || this.state.touch) this.saveWith({ mode: 'solo' })
     this.toRoad('road')
   }
-  openCloset = () => this.toRoad('closet')
+  openCloset = () => {
+    this.fromProfile = this.state.screen === 'profile'
+    this.toRoad('closet')
+  }
+  leaveCloset = () => (this.fromProfile ? this.openProfile() : this.toMenu())
+  /** 「我的」：滑雪護照、成績、帳號和設定。 */
+  openProfile = () => this.toRoad('profile')
   /** 回到山路的起點，站在拱門前面。 */
-  private toRoad(screen: 'road' | 'closet') {
+  private toRoad(screen: Scene) {
     if (this.away) this.leaveResort()
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
@@ -772,6 +780,15 @@ export class Engine {
     if (this.state.screen !== 'resorts') return
     this.saveWith({ resort: id })
     this.travel(id, this.openMap)
+  }
+  /** 從「我的」直接去滑一個起點。 */
+  rideFrom = (resort: ResortId, start: string) => {
+    if (this.state.screen !== 'profile') return
+    this.saveWith({ mode: 'resort', resort, start })
+    this.travel(resort, () => {
+      this.enter(this.shelf.take(resort)!)
+      this.ride()
+    })
   }
   /** 前往一座雪場，準備好了再做 arrive；要等的話先顯示載入畫面。 */
   private travel(id: ResortId, arrive: () => void) {
@@ -1159,7 +1176,7 @@ export class Engine {
   /** 準備一條新賽道，玩家站在起點。 */
   private prepare() {
     const { mode, jumpMode } = this.state.save
-    const players = mode === 'duo' && this.staged !== 'closet' ? 2 : 1
+    const players = mode === 'duo' && (!this.staged || this.staged === 'road') ? 2 : 1
     const seed = (Math.random() * 2 ** 31) | 0
     this.race = players === 2 ? new Race(seed, jumpMode) : null
     while (this.pool.length < players) this.pool.push(new RoadRider(this.stage))
@@ -1228,7 +1245,8 @@ export class Engine {
       // 在房間裡不小心按到，朋友就找不到人了
       else if (this.state.screen === 'boards' && this.duel) return
       else if (this.state.screen === 'atlas') this.toggleAtlas()
-      else if (['resorts', 'map', 'boards', 'road', 'closet'].includes(this.state.screen)) this.toMenu()
+      else if (this.state.screen === 'closet') this.leaveCloset()
+      else if (['resorts', 'map', 'boards', 'road', 'profile'].includes(this.state.screen)) this.toMenu()
       else this.resume()
     }
     if (this.duelMenu) return
@@ -1439,11 +1457,14 @@ export class Engine {
     if (riders.some((r) => r.seesAvalanche)) this.avalanche.update(-sim.avalanche - riders[0].looming, time, this.stage.spray)
     this.stage.spray.update(dt)
 
-    if (this.state.screen === 'road' || this.state.screen === 'closet') return
+    if (this.waiting) return
     const loudest = (of: (r: RoadRider) => number) => Math.max(...riders.map(of))
     if (sim.over) this.stage.audio.ambience(0, 0, Math.max(0, 1 - sim.overTime / 2.5))
     else this.stage.audio.ambience(moment.waiting ? 0 : loudest((r) => r.sim.speed), loudest((r) => r.carving), loudest((r) => r.danger))
   }
+
+  /** 站在山路的拱門前，還沒出發。 */
+  private get waiting() { return ['road', 'closet', 'profile'].includes(this.state.screen) }
 
   /** 一人時畫滿整個視窗；兩人比賽時左右各畫一次。還沒出發時只畫一次。 */
   private draw() {
@@ -1458,7 +1479,7 @@ export class Engine {
       else this.resort!.drawRide(renderer, scene, atmosphere, this.snowfall, this.time)
       return
     }
-    const split = riders.length > 1 && this.state.screen !== 'road' && this.state.screen !== 'closet'
+    const split = riders.length > 1 && !this.waiting
     const half = Math.round(innerWidth / 2)
     riders.forEach((r, i) => {
       if (!split && i > 0) {

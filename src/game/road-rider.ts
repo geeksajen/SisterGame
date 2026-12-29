@@ -25,11 +25,12 @@ export interface PlayerState {
 }
 
 /** 出發前站在哪裡給人看：road 是雪崩山路的入口，closet 是更衣室。 */
-export type Scene = 'road' | 'closet'
+export type Scene = 'road' | 'closet' | 'profile'
 /** 拱門的名牌、顏色和位置；half 是柱子離中央多遠，出發時鏡頭繞到背後才不會撞上；鏡頭離人多遠、多高（負的 back 是在人的下坡，回頭看得到雪崩），看向哪裡。aside 是直拿時人往右站多少，左邊放小卡片；turn 是人要轉多少才面對鏡頭。 */
 const SCENES = {
   road: { name: '雪崩山路', small: '送貨快遞　START', color: '#e8402f', arch: 5, half: 7, back: -10.5, rise: 1.8, reach: 9, look: 4.4, aside: 0, turn: Math.PI * -0.14 },
   closet: { name: '更衣室', small: '造型　STYLE', color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.7, turn: Math.PI * 0.86 },
+  profile: { name: '我的', small: '滑雪護照　PASSPORT', color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.95, turn: Math.PI * 0.86 },
 }
 const SCENE_FOV = 66
 /** 在入口時，雪崩畫得比規則裡近幾公尺，才看得出就在背後 */

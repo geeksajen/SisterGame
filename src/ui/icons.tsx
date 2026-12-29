@@ -18,15 +18,30 @@ const PATHS = {
   dawn: 'M3 18h18M7 18a5 5 0 0 1 10 0M12 9V4M9.5 6.5L12 4l2.5 2.5M4.5 11l1.5 1M19.5 11l-1.5 1',
   ice: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
   dusk: 'M3 18h18M7 18a5 5 0 0 1 10 0M12 4v5M9.5 6.5L12 9l2.5-2.5M4.5 11l1.5 1M19.5 11l-1.5 1',
+  gear: 'M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8',
+  saved: 'M7 19a4.5 4.5 0 0 1-.5-9a6 6 0 0 1 11.4 1A4 4 0 0 1 17.5 19ZM9.3 14l2 2l3.5-3.8',
+  pen: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19Z',
+  hanger: 'M9 5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.7L21 16.5c.8.6.4 2-.7 2H3.7c-1.1 0-1.5-1.4-.7-2L12 9.5',
+  mountain: 'M2.5 19L9 7l4 7l2.5-4L21.5 19Z',
+  jump: 'M3 19c5 0 7-3 8-8M8 12.5L11 10l2.5 3M15 6h6M18 3l3 3l-3 3',
+  tap: 'M4 20h16M12 17V6M8 9.5L12 5.5l4 4',
+  hold: 'M4 20h16M7 16.5h10M7 13h10M12 10V3.5M9 6l3-3l3 3',
+  thumb: 'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M9 13h6M10.5 11L9 13l1.5 2M13.5 11l1.5 2l-1.5 2',
+  pads: 'M4 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M6 12h3M15.5 12H18',
+  left: 'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M9.2 15v3M11 15v3',
+  right: 'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M13 15v3M14.8 15v3',
+  simple: 'M4 17a8 8 0 0 1 16 0M12 17l3.5-5',
+  pro: 'M3 13a5 5 0 0 1 10 0M8 13l2-3M16 6v12M19 6h-3M19 12h-3M19 18h-3M3 18h10',
   night: 'M19.5 14.5A8 8 0 0 1 9.5 4.5A8 8 0 1 0 19.5 14.5Z',
 } satisfies Record<ThemeId | string, string>
 
-export const Icon = ({ name, size = 24 }: { name: keyof typeof PATHS; size?: number }) => (
+export type IconName = keyof typeof PATHS
+export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
   <svg className="icon" aria-hidden="true" width={size} height={size} viewBox="0 0 24 24"><path d={PATHS[name]} /></svg>
 )
 /** 最適合這條賽道的雪板 */
 export const Star = () => <svg className="star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9l6.4.8l-4.7 4.5l1.2 6.4L12 17.3l-5.7 3.1l1.2-6.4L2.8 9.5l6.4-.8Z" /></svg>
-export const Flame = () => <svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path fill="#d93424" d="M7 .5C8 3.5 12.8 5.5 12.8 10A5.8 5.8 0 0 1 1.2 10C1.2 7.5 2.8 6.5 3.5 4.5C4.5 5 5 6 5 7C6.5 5.5 7 3 7 .5Z" /></svg>
+export const Flame = ({ size = 14 }: { size?: number }) => <svg aria-hidden="true" width={size} height={size * 8 / 7} viewBox="0 0 14 16"><path fill="#d93424" d="M7 .5C8 3.5 12.8 5.5 12.8 10A5.8 5.8 0 0 1 1.2 10C1.2 7.5 2.8 6.5 3.5 4.5C4.5 5 5 6 5 7C6.5 5.5 7 3 7 .5Z" /></svg>
 /** Google 的標誌，登入按鈕規定要有 */
 export const Google = () => (
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 48 48">
