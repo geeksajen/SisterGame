@@ -425,6 +425,15 @@ kbd {
 .onward .browse { background: var(--ink); }
 .onward .others { flex: 0 1 160px; flex-direction: column; gap: 6px; }
 .onward .others button { flex: 1 1 auto; min-height: 40px; }
+.onward .promised { flex-direction: row; min-height: 50px; background: var(--red); }
+/* 第一次滑到山腳：蓋一個章，旁邊帶去下一個 */
+.stamped { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 10px; border-radius: 13px; background: #eaf0fa; text-align: left; }
+.stamped > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 3px solid var(--red); border-radius: 50%; background: #fff; color: var(--red); font-size: 13px; font-style: normal; font-weight: 900; line-height: 1; rotate: -12deg; animation: press .3s cubic-bezier(.3, 1.6, .5, 1); }
+.stamped > span { flex: 1; min-width: 0; line-height: 1.25; }
+.stamped b { display: block; font-size: 16px; font-weight: 900; line-height: 1.15; }
+.stamped small { font-size: 14px; font-variant-numeric: tabular-nums; }
+.onward .stamped button { flex: none; min-height: 44px; padding: 4px 13px; background: var(--red); font-size: 15px; font-weight: 900; }
+@keyframes press { from { scale: 2.2; opacity: 0; } }
 .onward .dare { background: #dfe8f7; color: var(--ink); }
 .onward button b { font-size: 17px; font-weight: 900; }
 .onward kbd { margin-right: 6px; }
@@ -522,6 +531,11 @@ kbd {
 .finish button:disabled { cursor: default; opacity: .6; }
 .finish .start { flex-wrap: wrap; gap: 10px 14px; }
 .finish .start button { flex: 1 0 calc(50% - 7px); padding-inline: 8px; }
+.finish .trio { gap: 9px; }
+.finish .trio button { flex: 1 0 calc(50% - 5px); padding-inline: 4px; }
+/* 第一排兩顆大的，其他排在第二排 */
+.finish .trio button:nth-child(n + 3) { flex: 1 1 0; min-height: 46px; font-size: 15px; white-space: nowrap; }
+
 
 .race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
 .race .timer b { font-size: calc(48 * var(--u)); }
@@ -695,10 +709,9 @@ kbd {
   .result .panel .actions { margin-top: 14px; }
   .result .total { font-size: 46px; }
   .result .stats > div { padding: 4px 0; }
-  .finish .advice { display: none; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
-  .finish .stats > div:nth-child(5) { display: none; }
+  .finish .stats .minor { display: none; }
   .panel.pause { width: min(580px, 100%); padding: 20px 26px 24px; }
   .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
   .pause .controls dt { width: auto; }
@@ -740,6 +753,16 @@ kbd {
   .tag { padding: 2px 9px; font-size: 13px; }
   .tag.here-now { font-size: 15px; }
 }
+/* 橫拿手機：標題和時間排在同一行，數字排兩欄，才不用捲 */
+@media (max-height: 430px) and (orientation: landscape) {
+  .finish:not(.duel) { display: grid; grid-template-columns: auto 1fr; align-items: center; width: min(430px, calc(100vw - 36px)); }
+  .finish:not(.duel) > * { grid-column: 1 / -1; }
+  .finish:not(.duel) > h1 { grid-column: 1; font-size: 30px; }
+  .finish:not(.duel) > .total { grid-column: 2; justify-self: end; }
+  .finish:not(.duel) .gap { justify-self: start; }
+  .finish:not(.duel) .stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .finish:not(.duel) .start button { min-height: 50px; }
+}
 /* 地圖資料來源在這個寬度會變成兩行 */
 @media (max-width: 800px) {
   .home { padding-bottom: max(56px, var(--safe-bottom)); }
@@ -750,6 +773,11 @@ kbd {
 /* 窄的時候面板放在下面 */
 @media (max-width: 700px) and (orientation: portrait) {
   .chooser { top: auto; bottom: calc(40px + max(8px, var(--safe-bottom))); max-height: 56dvh; }
+  /* 成績要一眼看完，不用捲：收起次要的數字，建議留著 */
+  .chooser.finish { bottom: max(14px, var(--safe-bottom)); max-height: calc(100dvh - 28px); }
+  .finish .total { font-size: 54px; }
+  .finish .stats .minor { display: none; }
+  .chooser.finish > .advice { display: block; }
   .credits { left: 12px; max-width: none; }
   .atlas-card { top: auto; bottom: max(18px, var(--safe-bottom)); left: 18px; width: auto; }
 }

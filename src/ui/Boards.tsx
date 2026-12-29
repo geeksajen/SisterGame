@@ -163,12 +163,14 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
   const { record: { time, missed, marks }, before, isBest } = result, daily = dayIn(engine.track!.event.id) !== null
   const board = findBoard(save.board), verdict = rival && outcome(time, rival.time)
   const gap = before && Math.round((time - before.time) * 100) / 100
-  const rows: [string, string][] = [
+  // 最後一格是次要的，直拿手機放不下時先收起來
+  const rows: [string, string, 'minor'?][] = [
     ['旗門', missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了'],
-    ['最高時速', `${result.topSpeed} 公里`],
+    ['最高時速', `${result.topSpeed} 公里`, 'minor'],
     ['乾淨刻滑', `${Math.round(result.clean * 100)}%${result.falls ? `，滑倒 ${result.falls} 次` : ''}`],
-    ...(rival ? [[`${rival.name}的成績`, stopwatch(rival.time)], ['自己的最佳', isBest ? '這一趟！' : stopwatch(before!.time)]] as [string, string][] : [daily ? ['每日賽道', `連續滑了 ${engine.streak} 天`] : ['雪板', board.name]] as [string, string][]),
+    ...(rival ? [[`${rival.name}的成績`, stopwatch(rival.time)], ['自己的最佳', isBest ? '這一趟！' : stopwatch(before!.time), 'minor']] as [string, string, 'minor'?][] : [daily ? ['每日賽道', `連續滑了 ${engine.streak} 天`] : ['雪板', board.name, 'minor']] as [string, string, 'minor'?][]),
   ]
+  const versus = engine.duels && !rival
   const again = <button ref={first} className={verdict === 'won' ? '' : 'primary'} disabled={!ready} onClick={engine.launch}>{rival ? '再比一次' : '再滑一次'}</button>
   const share = engine.canShare && <button className={verdict === 'won' ? 'primary' : ''} disabled={!ready} onClick={engine.share}>{verdict === 'won' ? '傳回我的成績' : '向朋友挑戰'}</button>
   return (
@@ -182,11 +184,11 @@ export function GateResultPanel({ engine, result, save, rival }: { engine: Engin
           </p>
         )}
         <ol className="marks" aria-label="每一門：綠色是乾淨，黃色是打滑，紅色是 MISS">{[...marks].map((m, i) => <li key={i} className={m} />)}</ol>
-        <dl className="stats">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="stats">{rows.map(([k, v, minor]) => <div key={k} className={minor}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <p className="advice">{advice(result, rival)}</p>
-        <div className="start">
-          {verdict === 'won' ? <>{share}{again}</> : <>{again}{share}</>}
-          <button disabled={!ready} onClick={engine.openBoards}>換雪板</button>
+        <div className={versus ? 'start trio' : 'start'}>
+          {verdict === 'won' ? <>{share}{again}</> : <>{again}{versus && <button disabled={!ready} onClick={engine.findFriend}>找朋友對戰</button>}{share}</>}
+          <button disabled={!ready} onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>
           <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
         </div>
       </section>

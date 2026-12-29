@@ -26,12 +26,15 @@ export function AccountBox({ engine, save, account }: { engine: Engine; save: Sa
     if (!BOXED) engine.openAccount()
     return () => engine.keeper.rest()
   }, [engine])
+  // 網址要先準備好：點下去才做的話，LINE 不會打開瀏覽器
+  const [parcel, setParcel] = useState('')
+  useEffect(() => { if (inLine) void engine.packed().then(setParcel) }, [engine])
   const note = trouble && trouble !== 'closed' && <p role="alert"><b>{TROUBLES[trouble]}</b></p>
   if (BOXED) return (
     <div className="account-box">
       <h2>請用瀏覽器打開</h2>
-      <p>在聊天軟體裡不能用 Google 登入。改用 Safari 或 Chrome 打開遊戲，就能登入保存進度。</p>
-      {inLine ? <a href={`${address()}?openExternalBrowser=1`}>用瀏覽器打開</a> : <p>點畫面角落的選單，選「在瀏覽器中開啟」。</p>}
+      <p>在聊天軟體裡不能用 Google 登入。改用 Safari 或 Chrome 打開遊戲，就能登入保存進度。{parcel && '現在的成績、金幣和造型會一起帶過去。'}</p>
+      {inLine ? <a href={`${address()}?openExternalBrowser=1${parcel}`}>用瀏覽器打開</a> : <p>點畫面角落的選單，選「在瀏覽器中開啟」。</p>}
     </div>
   )
   if (!email) return (

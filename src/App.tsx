@@ -40,7 +40,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   }, [touch, thumb, hand])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} updater={updater} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} parcel={state.parcel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} account={state.account} fitting={state.fitting} />}
       {state.screen === 'profile' && <Profile engine={engine} save={state.save} account={state.account} />}
@@ -51,7 +51,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
-        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} waiting={state.save.shelved ? null : state.challenge} />
+        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting || state.ride?.fork) && <PauseButton engine={engine} />}
       {pads && state.poised && <p className="poised" role="status">拇指放上畫面，就繼續滑</p>}

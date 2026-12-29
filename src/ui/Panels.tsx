@@ -31,7 +31,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
           {save.mode === 'resort' && !rival && <button className={again ? '' : 'wide'} onClick={engine.openMap}>換個起點</button>}
           {again && <button className={rival ? 'wide' : ''} onClick={engine.restart}>{rival ? '重新出發' : '從起點重滑'}</button>}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
-          {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
+          {save.mode === 'gates' && <button onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>}
           {/* 不要 autoFocus：選單還在畫面外時，瀏覽器會為了露出這個按鈕先捲上去，選單就會飛過頭 */}
           <button className="primary" onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
         </div>
@@ -50,7 +50,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
           {save.mode === 'resort' && (rival ? <button onClick={engine.rematch}>重新出發</button> : <button onClick={engine.openMap}>換個起點</button>)}
           {again && !rival && <button onClick={engine.restart}>從起點重滑</button>}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
-          {save.mode === 'gates' && <button onClick={engine.openBoards}>換雪板</button>}
+          {save.mode === 'gates' && <button onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>}
           <button onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
         </div>
       </div>

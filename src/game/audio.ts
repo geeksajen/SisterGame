@@ -143,14 +143,19 @@ export class GameAudio {
       ;[2093, 2637, 2349, 2794].forEach((f, i) => this.tone(f, 0.05 + i * 0.065, 0.16, 0.045))
     } else if (to === 'profile') {
       // 蓋章
-      this.thud(1300, 0.12, 0.75, 0.1)
-      this.tone(170, 0.1, 0.16, 0.34, 'sine', 70)
+      this.stamp()
     } else if (to === 'road') {
       // 遠遠的雪崩
       this.thud(240, 1.3, 1.5, 0.02)
       this.tone(74, 0.04, 1, 0.22, 'sine', 40)
     } else if (to === 'boards') [660, 660].forEach((f, i) => this.tone(f, 0.04 + i * 0.14, 0.12, 0.1))
     else if (to === 'menu') [784, 1047].forEach((f, i) => this.tone(f, 0.04 + i * 0.1, 0.5, 0.075, 'sine'))
+  }
+
+  /** 蓋章 */
+  stamp() {
+    this.thud(1300, 0.12, 0.75, 0.1)
+    this.tone(170, 0.1, 0.16, 0.34, 'sine', 70)
   }
 
   /** 面板滑上來、滑下去 */

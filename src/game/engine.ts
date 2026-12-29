@@ -14,7 +14,9 @@ import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { courseOf, homeOf, isDuelPage, LESSON } from './lesson'
 import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
 import { findOutfit } from './outfits'
-import { worthKeeping } from './progress'
+import { isParcel, labelled, pack, unpack } from './parcel'
+import { nextStamp, passport } from './passport'
+import { merge, worthKeeping } from './progress'
 import { levelsFor, Pace } from './quality'
 import { Race } from './race'
 import type { RideState, Rival } from './mountain-rider'
@@ -82,6 +84,12 @@ export interface GameState {
   rival: Challenge | null
   /** 雙人對戰：正在連線、朋友找我、在房間裡，或連不上；沒有在對戰是 null */
   duel: DuelScene | null
+  /** 先去學一分鐘，學完要去比的房間 */
+  promised: { code: string; name: string } | null
+  /** 從 LINE 帶過來、還沒決定要不要收下的進度 */
+  parcel: SaveData | null
+  /** 剛滑完的這個起點是第一次滑到山腳：蓋章 */
+  stamped: Stamped | null
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
   /** 在更衣室試穿、還沒買的造型 */
@@ -94,6 +102,9 @@ export interface GameState {
   /** 用 Google 登入的帳號，進度存到雲端 */
   account: AccountState
 }
+
+/** 剛蓋的章：哪個起點、這座雪場蓋了幾個，以及下一個去哪裡蓋（全部蓋滿是 null）。 */
+export interface Stamped { name: string; resort: string; done: number; total: number; next: { resort: ResortId; start: string; place: string } | null }
 
 /** joining 是正在連線；invited 是打開了朋友的房間連結，還沒加入；room 是在房間裡。 */
 export type DuelScene =
@@ -220,7 +231,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -278,7 +289,7 @@ export class Engine {
   getState = () => this.state
   get touch() { return this.state.touch }
   /** 在選單裡，重新載入網頁也不會打斷什麼。正在說明挑戰為什麼打不開時不算，不然來不及看。 */
-  get interruptible() { return ['menu', 'road', 'closet', 'profile', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel && !this.state.account.busy }
+  get interruptible() { return ['menu', 'road', 'closet', 'profile', 'resorts'].includes(this.state.screen) && !this.state.trouble && !this.state.duel && !this.state.parcel && !this.state.account.busy }
   /** 現在用什麼滑：鍵盤、螢幕上的按鈕，或直拿手機的單手滑。 */
   get grip(): 'keys' | 'pads' | 'thumb' { return !this.state.touch ? 'keys' : this.state.save.oneHand && UPRIGHT.matches ? 'thumb' : 'pads' }
 
@@ -341,6 +352,24 @@ export class Engine {
     void this.keeper.prepare()
   }
 
+  // ---- 從 LINE 帶到瀏覽器 ----
+  /** 打開瀏覽器時接在網址後面的進度。 */
+  packed = () => {
+    const { save } = this.state, mine = labelled(save, crypto.randomUUID().slice(0, 8))
+    // 記號要留著，下次再帶才認得出是同一台
+    if (mine !== save) this.saveWith({ purse: mine.purse, purses: mine.purses })
+    return pack(mine)
+  }
+  /** 收下帶過來的進度，和這裡的合在一起。 */
+  unpackParcel = () => {
+    const { parcel, save } = this.state
+    if (!parcel) return
+    this.set({ parcel: null })
+    this.adopt(merge(labelled(save, crypto.randomUUID().slice(0, 8)), parcel, this.today))
+    this.keeper.touch()
+  }
+  dropParcel = () => this.set({ parcel: null })
+
   // ---- 影子 ----
   /** 有錄到路線的最快一趟；還沒有的話是 null。 */
   private recall(key: string): Challenge | null {
@@ -381,6 +410,11 @@ export class Engine {
   /** 網址裡有挑戰就收下來，是「即時對戰」的網址就直接過去；再把網址清乾淨，重新整理時才不會又跳出來。 */
   private openLink = () => {
     const { hash, pathname, search } = location
+    if (isParcel(hash)) {
+      history.replaceState(null, '', pathname)
+      void unpack(hash).then((parcel) => { if (parcel) this.set({ parcel }) })
+      return
+    }
     // 房間的連結留在網址上：手機切去傳訊息時，網頁可能會重新載入，這樣才回得來
     if (findRoom(hash) && DUELS) {
       this.receive(hash)
@@ -415,6 +449,15 @@ export class Engine {
   }
   /** 先學一分鐘再比；教完回首頁，挑戰還在。 */
   learnFirst = () => {
+    const { duel } = this.state, code = this.doorway
+    if (duel?.phase === 'invited') {
+      this.hangUp()
+      // 連結留在網址上，學到一半重新載入也回得到房間
+      history.replaceState(null, '', location.pathname + location.search + ROOM_LINK + code)
+      this.set({ promised: { code, name: duel.from.name } })
+      this.go()
+      return
+    }
     this.postponed = true
     this.goHome()
     this.go()
@@ -543,6 +586,8 @@ export class Engine {
       this.openBoards()
     }
   }
+  /** 學完了，去朋友的房間。 */
+  keepPromise = () => this.toMenu()
   private hangUp() {
     this.visitNumber++
     this.duel?.leave()
@@ -708,8 +753,10 @@ export class Engine {
     this.set({ poised: this.waits })
   }
   toMenu = () => {
+    const { promised } = this.state
     this.announce('menu')
     this.hangUp()
+    this.set({ promised: null })
     if (!this.away) this.bank()
     this.gates?.dispose()
     this.gates = null
@@ -717,6 +764,8 @@ export class Engine {
     this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null, fitting: null })
     this.goHome()
     if (!this.state.account.safe) this.keeper.save()
+    // 學完了回首頁，就接著看朋友的邀請；還沒學完就離開的也是，才不會找不到
+    if (promised) this.knock(promised.code)
   }
 
   // ---- 首頁 ----
@@ -791,6 +840,11 @@ export class Engine {
     this.set({ rival: null, brief: !this.seasoned })
     this.travel(this.event.resort, this.openBoards)
   }
+  /** 滑完競速練習，直接找朋友比同一條賽道。 */
+  findFriend = () => {
+    this.openBoards()
+    this.openDuel()
+  }
   /** 第一次來的人想自己選賽道、雪板和天色。 */
   showChoices = () => this.set({ brief: false })
   /** 雪崩山路的入口：選一個人送貨或兩個人比賽。 */
@@ -843,9 +897,12 @@ export class Engine {
     this.saveWith({ resort: id })
     this.travel(id, this.openMap)
   }
-  /** 從「我的」直接去滑一個起點。 */
+  /** 從「我的」，或剛蓋完章的時候，直接去滑一個起點。 */
   rideFrom = (resort: ResortId, start: string) => {
-    if (this.state.screen !== 'profile') return
+    const { screen, stamped } = this.state
+    if (screen !== 'profile' && !(screen === 'playing' && stamped)) return
+    // 還在滑的話 ride 不會重新出發
+    if (screen === 'playing') this.set({ screen: 'paused' })
     this.saveWith({ mode: 'resort', resort, start })
     this.travel(resort, () => {
       this.enter(this.shelf.take(resort)!)
@@ -940,7 +997,7 @@ export class Engine {
     // 輕鬆操控不放自己的影子，風景留給想慢慢滑的人
     this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest
-    this.set({ rival })
+    this.set({ rival, stamped: null })
   }
   /** 滑到一半打開或收起大地圖。 */
   toggleAtlas = () => {
@@ -1026,6 +1083,7 @@ export class Engine {
     const result = this.resort!.settle(times[id], this.state.rival)
     if (!result) return
     this.settleDuel(result.time)
+    const fresh = !Object.keys(times).some((key) => key.split('+')[0] === start.id)
     if (this.resort!.lesson) this.saveWith({ taught: true })
     // 留最佳那一趟的分段時間；還沒有的話先留這一趟
     const keep = !result.isBest && traces[id] && isBest(traces[id], times[id])
@@ -1033,6 +1091,21 @@ export class Engine {
     this.saveWith({
       times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace },
       ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board, stance: natural, course, time: result.time, missed: 0, splits: [] }, log.recorder.route),
+    })
+    if (fresh) this.stamp(start.id)
+  }
+
+  /** 第一次從這個起點滑到山腳，蓋章。 */
+  private stamp(start: string) {
+    const pages = passport(this.state.save.times), { resort, stamps, done } = pages.find((p) => p.resort.id === this.place!.id)!
+    const mark = stamps.find((s) => s.start === start), next = nextStamp(pages, resort.id)
+    if (!mark) return
+    this.stage.audio.stamp()
+    this.set({
+      stamped: {
+        name: mark.name, resort: resort.name, done, total: stamps.length,
+        next: next && { resort: next.resort.id, start: next.stamp.start, place: next.resort === resort ? next.stamp.name : `${next.resort.name}・${next.stamp.name}` },
+      },
     })
   }
 
