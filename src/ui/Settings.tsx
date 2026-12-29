@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Engine } from '../game/engine'
 import type { AccountState } from '../game/keeper'
 import type { HudStyle, SaveData } from '../game/save'
@@ -58,6 +58,7 @@ export function Settings({ engine, save, account, aside, onClose, onAccount, onT
   engine: Engine; save: SaveData; account: AccountState; aside?: boolean; onClose: () => void; onAccount?: () => void; onTeach?: () => void; onAbout?: () => void
 }) {
   const [explain, setExplain] = useState(false), { first, leaving, close } = useSheet(onClose)
+  useEffect(() => engine.sheet(!leaving), [engine, leaving])
   return (
     <div className={`veil tune ${aside ? 'aside' : ''} ${leaving ? 'leaving' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
       <section className="panel" role="dialog" aria-modal="true" aria-label="設定">
