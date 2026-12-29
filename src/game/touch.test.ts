@@ -189,11 +189,48 @@ describe('單手滑', () => {
     expect(new Set(log)).toEqual(new Set(['按left', '放left', '按right', '放right']))
   })
 
-  it('大致往上推不會歪掉，斜著推才是邊轉彎邊加速', () => {
+  it('拇指根部在手掌的一角，往旁邊滑會斜斜地上下跑，還是只算轉彎', () => {
+    // 左手和右手的根部在左下角、右下角；一次動多少像素都一樣
+    for (const root of [0, 400]) for (const reach of [30, 45, 60]) for (const steps of [60, 14]) {
+      make()
+      thumb.down(1, 200, 600, 0)
+      for (let i = 1; i <= steps * 10; i++) {
+        const x = 200 + Math.sin((i / steps) * Math.PI * 2) * reach
+        thumb.move(1, x, 800 - Math.sqrt(200 ** 2 * 2 - (x - root) ** 2))
+      }
+      expect(new Set(log), `${root} ${reach} ${steps}`).toEqual(new Set(['按left', '放left', '按right', '放right']))
+      thumb.up(1, 9000)
+    }
+  })
+
+  it('轉彎時直直往下拉照樣煞車，方向不會斷；斜斜退回來就放開', () => {
+    thumb.down(1, 200, 600, 0)
+    slide(40, 30)
+    expect([...held]).toEqual(['right'])
+    slide(4, PUSH + 6)
+    expect([...held].sort()).toEqual(['down', 'right'])
+    slide(-40, -40)
+    expect([...held]).toEqual(['left'])
+  })
+
+  it('慢慢往下拉，手指左右抖也煞得到', () => {
+    thumb.down(1, 200, 600, 0)
+    for (let i = 1; i <= PUSH + 12; i++) thumb.move(1, 200 + (i % 2), 600 + i)
+    expect([...held]).toEqual(['down'])
+  })
+
+  it('大致往上推不會歪掉，推上去以後再往旁邊滑，就是邊轉彎邊加速', () => {
     thumb.down(1, 200, 600, 0)
     slide(10, -60)
     expect([...held]).toEqual(['up'])
     slide(40, 0)
+    expect([...held].sort()).toEqual(['right', 'up'])
+  })
+
+  it('在飯店裡走路，斜著滑就是斜著走', () => {
+    make(true)
+    thumb.down(1, 200, 600, 0)
+    slide(40, -40)
     expect([...held].sort()).toEqual(['right', 'up'])
   })
 

@@ -73,6 +73,8 @@ export const PUSH = 34
 const LEAD = { side: 26, up: 46 }
 /** 推得愈高，左右也要偏得愈多才算，直直往上推才不會歪掉 */
 const SLANT = 0.2
+/** 手指每移動這麼遠，才看一次是往旁邊還是往上下；一次只動一兩個像素時看不準 */
+const STRIDE = 8
 /** 碰到螢幕後這麼快就離開，而且沒有滑動，就是點一下（毫秒） */
 export const TAP = 250
 /** 按暫停鍵可以慢一點，但停在上面更久就當成只是把手指放著（毫秒） */
@@ -86,6 +88,7 @@ const side = (offset: number, need: number, now: number) => (Math.abs(offset) > 
 
 /**
  * 直拿手機的單手玩法：手指按在哪裡，哪裡就是中心。往左右滑是轉彎，往上下滑是加速和煞車，點一下是跳。
+ * 拇指繞著手掌的一角轉，往旁邊滑時指尖會跟著上下跑，所以斜著滑只算轉彎，要比 45 度陡才算上下。
  * 已經有一根手指按著時，另一根手指碰到螢幕就跳，按多久算多久。
  * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
  */
@@ -98,6 +101,8 @@ export class Thumb {
   private lead: { id: number; x: number; y: number; since: number; slid: boolean; on: Spot } | null = null
   private steer = 0
   private push = 0
+  /** 上次看方向時，手指在哪裡 */
+  private from = { x: 0, y: 0 }
   private readonly others = new Set<number>()
   /** 轉彎時，另一根手指按著暫停鍵 */
   private other: number | null = null
@@ -126,11 +131,13 @@ export class Thumb {
     }
     this.lead = { id, x, y, since: now, slid: false, on }
     this.spot = { cx: x, cy: y, x, y }
+    this.from = { x, y }
   }
   move(id: number, x: number, y: number) {
     const { lead, spot } = this
     if (!lead || !spot || lead.id !== id) return
     if (Math.hypot(x - lead.x, y - lead.y) > TURN) lead.slid = true
+    if (!this.even) this.ignoreSwing(spot, x, y)
     Object.assign(spot, { x, y, cx: pull(spot.cx, x, LEAD.side), cy: pull(spot.cy, y, LEAD.up) })
     const dx = x - spot.cx, dy = y - spot.cy
     this.aim(side(dx, this.even ? TURN : TURN + Math.abs(dy) * SLANT, this.steer), side(dy, this.even ? TURN : PUSH, this.push))
@@ -170,6 +177,14 @@ export class Thumb {
     this.tick(Infinity)
   }
 
+  /** 往旁邊滑時順便帶到的上下，讓中心跟著走，就不會算成加速或煞車。往中心退回來的都算，才放得開。 */
+  private ignoreSwing(spot: { cy: number }, x: number, y: number) {
+    const { from } = this, mx = Math.abs(x - from.x), my = y - from.y, before = from.y - spot.cy
+    if (Math.hypot(mx, my) < STRIDE) return
+    const back = before * my < 0 ? Math.min(Math.abs(my), Math.abs(before)) : 0, out = Math.abs(my) - back
+    if (out > 0) spot.cy += Math.sign(my) * Math.min(out, (mx * out) / Math.abs(my))
+    this.from = { x, y }
+  }
   private drop() {
     this.lead = this.spot = null
     this.aim(0, 0)
