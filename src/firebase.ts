@@ -5,7 +5,13 @@ export interface Project { apiKey: string; authDomain: string; databaseURL: stri
  * 雙人對戰用哪個 Firebase 專案；null 就沒有對戰，按鈕也不會出現。
  * 這些設定本來就會讓每個玩家的瀏覽器看到，不是密碼；誰能讀寫什麼由 firebase/database.rules.json 決定。
  */
-export const PROJECT: Project | null = null
+export const PROJECT: Project | null = {
+  apiKey: 'AIzaSyBACsPSdyfDkYQ4i3rhqgqL4akZv1jaU-o',
+  authDomain: 'skigame-3dcf6.firebaseapp.com',
+  databaseURL: 'https://skigame-3dcf6-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'skigame-3dcf6',
+  appId: '1:589803796782:web:aed51cee4335263534e2bf',
+}
 
 /** 開發時加上 VITE_DUEL_EMULATOR=1，就連到自己電腦上的模擬器，不用真的專案。 */
 export const EMULATED = import.meta.env.DEV && !!import.meta.env.VITE_DUEL_EMULATOR
