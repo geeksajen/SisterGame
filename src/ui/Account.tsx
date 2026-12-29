@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Engine } from '../game/engine'
 import type { AccountState, VaultTrouble } from '../game/keeper'
 import type { SaveData } from '../game/save'
+import { progressOf } from './format'
 import { Google, Icon } from './icons'
 import { address } from './invite'
 import { useEscape } from './ready'
 
-/** 登入、登出和刪除帳號。更衣室和首頁的「保存進度」共用。 */
+/** 登入、登出和刪除帳號。更衣室、首頁和「我的」共用。 */
 
 const TROUBLES: Record<Exclude<VaultTrouble, 'closed'>, string> = {
   offline: '連不上網路，進度先留在這台裝置，連上以後會自己存。',
@@ -19,8 +20,8 @@ const TROUBLES: Record<Exclude<VaultTrouble, 'closed'>, string> = {
 /** 在聊天軟體裡打開的網頁，Google 不讓登入 */
 const LINE = / Line\//.test(navigator.userAgent), BOXED = LINE || /FBA[NV]|Instagram|MicroMessenger/.test(navigator.userAgent)
 
-export function AccountBox({ engine, save, account: { email, busy, trouble, safe } }: { engine: Engine; save: SaveData; account: AccountState }) {
-  const [sure, setSure] = useState(false), { keeper } = engine
+export function AccountBox({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
+  const { email, busy, trouble, safe } = account, [sure, setSure] = useState(false), { keeper } = engine
   useEffect(() => {
     if (!BOXED) engine.openAccount()
     return () => engine.keeper.rest()
@@ -47,7 +48,7 @@ export function AccountBox({ engine, save, account: { email, busy, trouble, safe
   return (
     <div className="account-box">
       <h2>進度存在雲端</h2>
-      <p className="member"><Icon name={safe ? 'check' : 'cloud'} /><span><b>{email}</b><small role="status">{busy === 'leaving' ? '正在登出' : busy === 'erasing' ? '正在刪除' : busy ? '正在存' : safe ? '都存好了' : '有新的進度，等一下會存'}</small></span></p>
+      <p className="member"><Icon name={safe ? 'check' : 'cloud'} /><span><b>{email}</b><small role="status">{progressOf(account)}</small></span></p>
       {note}
       {sure ? (
         <>
@@ -70,7 +71,7 @@ export function AccountBox({ engine, save, account: { email, busy, trouble, safe
   )
 }
 
-/** 首頁打開的視窗。 */
+/** 首頁和「我的」打開的視窗。 */
 export function AccountPanel({ engine, save, account, onClose }: { engine: Engine; save: SaveData; account: AccountState; onClose: () => void }) {
   useEscape(onClose)
   return (

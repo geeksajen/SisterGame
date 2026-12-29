@@ -41,7 +41,7 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
   return (
     <main className="map pit closet" ref={root}>
       <h1>更衣室</h1>
-      <Back engine={engine} />
+      <Back engine={engine} leave={engine.leaveCloset} />
       <div className="pit-tools">
         <button className="round" aria-label="說明" title="說明" aria-expanded={card === 'how'} onClick={() => toggle('how')}><Icon name="info" size={30} /></button>
         {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label="保存進度" title="保存進度" aria-expanded={card === 'account'} onClick={() => toggle('account')}><Icon name={account.email ? 'cloud' : 'person'} /></button>}
@@ -78,7 +78,7 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
         </fieldset>
         <Bank>
           <div className="start">
-            {!fitting ? <button className="primary" autoFocus onClick={engine.toMenu}>穿好了</button>
+            {!fitting ? <button className="primary" autoFocus onClick={engine.leaveCloset}>穿好了</button>
               : short > 0 ? <button className="primary" onClick={engine.openRoad}>去撿金幣</button>
                 : <button className="primary" onClick={engine.buy}><i className="coin" />{number(shown.price)} 買下來</button>}
           </div>

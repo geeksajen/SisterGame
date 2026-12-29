@@ -12,6 +12,7 @@ import { RaceHud } from './ui/RaceHud'
 import { ResortHud } from './ui/ResortHud'
 import { ResortMap } from './ui/ResortMap'
 import { Loading, ResortList } from './ui/Resorts'
+import { Profile } from './ui/Profile'
 import { Road } from './ui/Road'
 import { Share } from './ui/Share'
 import { PauseButton, Touch } from './ui/Touch'
@@ -42,6 +43,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} account={state.account} fitting={state.fitting} />}
+      {state.screen === 'profile' && <Profile engine={engine} save={state.save} account={state.account} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
@@ -53,7 +55,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting || state.ride?.fork) && <PauseButton engine={engine} />}
       {pads && state.poised && <p className="poised" role="status">拇指放上畫面，就繼續滑</p>}
-      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
+      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.gateResult && room && <DuelResultPanel engine={engine} result={state.gateResult} room={room.room} />}

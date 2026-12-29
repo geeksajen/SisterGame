@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Challenge } from '../game/challenge'
 import type { Engine, RaceResult, Result } from '../game/engine'
 import type { SaveData } from '../game/save'
+import type { AccountState } from '../game/keeper'
 import { Controls } from './Controls'
 import { number } from './format'
 import { useReady } from './ready'
@@ -10,10 +11,10 @@ import { Settings } from './Settings'
 const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面', gates: '回主畫面' }
 
 /** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。 */
-export function PausePanel({ engine, save, aside, beginner, rival }: { engine: Engine; save: SaveData; aside: boolean; beginner: boolean; rival: Challenge | null }) {
+export function PausePanel({ engine, save, account, aside, beginner, rival }: { engine: Engine; save: SaveData; account: AccountState; aside: boolean; beginner: boolean; rival: Challenge | null }) {
   const [settings, setSettings] = useState(false)
   const [help, setHelp] = useState(false)
-  if (settings) return <Settings engine={engine} save={save} onClose={() => setSettings(false)} />
+  if (settings) return <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} />
   const controls = <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} grip={engine.grip} />
   // 單手滑：選單從下面升上來，愈常用的愈下面，拇指不用移動就按得到
   const again = save.mode === 'resort' && !aside && !beginner

@@ -5,7 +5,7 @@ import { SPORTS } from './format'
 import { Icon } from './icons'
 import { useEscape } from './ready'
 
-/** 出發前的畫面（競速練習、雪崩山路、更衣室）共用的東西。排法見 docs/design.md，樣式是 index.css 的 .pit。 */
+/** 出發前的畫面（競速練習、雪崩山路、更衣室、我的）共用的東西。排法見 docs/design.md，樣式是 index.css 的 .pit。 */
 
 /** 點 i 才出現的說明。 */
 export function Card({ name, label, onClose, children }: { name: string; label: string; onClose: () => void; children: ReactNode }) {
@@ -18,8 +18,9 @@ export function Card({ name, label, onClose, children }: { name: string; label: 
   )
 }
 
-export const Back = ({ engine }: { engine: Engine }) => (
-  <button className="round pit-top" aria-label="回主畫面" title="回主畫面" onClick={engine.toMenu}><Icon name="back" /></button>
+/** leave 有值就不是回主畫面，而是回到前一個畫面。 */
+export const Back = ({ engine, leave }: { engine: Engine; leave?: () => void }) => (
+  <button className="round pit-top" aria-label={leave ? '返回' : '回主畫面'} title={leave ? '返回' : '回主畫面'} onClick={leave ?? engine.toMenu}><Icon name="back" /></button>
 )
 
 /** 最下面的雪堆，放最重要的按鈕。 */

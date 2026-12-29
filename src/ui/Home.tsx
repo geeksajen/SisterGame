@@ -105,13 +105,14 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
           </>
         ) : invitation ? <button onClick={engine.decline}>先不要挑戰</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
         {!duel && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
-        <button onClick={() => setSettings(true)}>設定</button>
+        {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
+        {taught && !duel ? <button onClick={engine.openProfile}>我的</button> : <button onClick={() => setSettings(true)}>設定</button>}
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
       {about && <About onClose={() => setAbout(false)} />}
       {saving && <AccountPanel engine={engine} save={save} account={account} onClose={() => setSaving(false)} />}
-      {settings && <Settings engine={engine} save={save} onClose={() => setSettings(false)} onAccount={engine.accounts ? () => { setSettings(false); setSaving(true) } : undefined} onTeach={taught ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
+      {settings && <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} />}
     </main>
   )
 }

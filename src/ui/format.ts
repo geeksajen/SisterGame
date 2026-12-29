@@ -2,6 +2,7 @@ import { findBoard, type BoardId, type Sport } from '../game/carve'
 import type { CrowdLevel } from '../game/crowd'
 import type { Discipline } from '../game/gates'
 import type { Handling, SaveData } from '../game/save'
+import type { AccountState } from '../game/keeper'
 import type { Level } from '../game/resort'
 import type { Stance } from '../game/skater'
 import type { ThemeId } from '../game/themes'
@@ -46,3 +47,5 @@ export const summary = ({ board, handling, sky, crowd }: SaveData) => [
   handling === 'race' ? gear(board) : findBoard(board).sport === 'board' ? '單板' : '雙板',
   named(HANDLINGS, handling), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
 ]
+/** 帳號的進度現在存得怎樣，一句話。 */
+export const progressOf = ({ busy, safe }: AccountState) => (busy === 'leaving' ? '正在登出' : busy === 'erasing' ? '正在刪除' : busy ? '正在存' : safe ? '都存好了' : '有新的進度，等一下會存')

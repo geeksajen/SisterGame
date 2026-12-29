@@ -21,7 +21,7 @@ export function usePit(engine: Engine, layout: string) {
   useLayoutEffect(() => {
     const measure = () => {
       const box = (name: string) => root.current?.querySelector(name)?.getBoundingClientRect()
-      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > .rack, .pit-foot > .brief')
+      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes)')
       if (!root.current || !back || !foot || !bank) return
       const upright = innerWidth < innerHeight, room = innerWidth - 2 * (back.width + 14)
       const arch = engine.framePit({
