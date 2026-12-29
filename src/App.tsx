@@ -2,6 +2,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { UPRIGHT, type Engine } from './game/engine'
 import { Atlas } from './ui/Atlas'
 import { Boards, GateResultPanel } from './ui/Boards'
+import { DuelPause, DuelResultPanel } from './ui/Duel'
 import { GateHud } from './ui/GateHud'
 import { Closet } from './ui/Closet'
 import { Home } from './ui/Home'
@@ -25,7 +26,8 @@ const watchTurn = (tell: () => void) => {
 export default function App({ engine, updater }: { engine: Engine; updater: Updater | null }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
   const riding = state.screen === 'playing' || state.screen === 'paused'
-  const { touch } = state, pads = touch && state.screen === 'playing' && !state.sharing
+  const { touch } = state, room = state.duel?.phase === 'room' ? state.duel : null
+  const pads = touch && state.screen === 'playing' && !state.sharing && !room?.menu
   useSyncExternalStore(watchTurn, () => UPRIGHT.matches)
   const thumb = engine.grip === 'thumb', { hand } = state.save
   // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」和「單手滑」
@@ -37,23 +39,25 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   }, [touch, thumb, hand])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} updater={updater} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
-      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} brief={state.brief} />}
+      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} duel={state.duel} brief={state.brief} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
-      {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={state.rival} />
+      {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
         : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} waiting={state.challenge} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting || state.ride?.fork) && <PauseButton engine={engine} />}
       {pads && state.poised && <p className="poised" role="status">拇指放上畫面，就繼續滑</p>}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
+      {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
-      {state.screen === 'over' && state.gateResult && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} />}
+      {state.screen === 'over' && state.gateResult && room && <DuelResultPanel engine={engine} result={state.gateResult} room={room.room} />}
+      {state.screen === 'over' && state.gateResult && !room && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} />}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
       {state.sharing && <Share engine={engine} run={state.sharing} rival={state.rival} name={state.save.name} />}
     </>

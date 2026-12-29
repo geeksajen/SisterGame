@@ -7,6 +7,8 @@ import { clamp, damp, lerp } from './terrain'
 /** 倒數幾拍、每拍幾秒 */
 const BEATS = 3
 const BEAT = 0.5
+/** 從開始倒數到出發幾秒 */
+export const COUNT_IN = BEATS * BEAT
 /** 從起跑門推出去的速度 */
 const KICK = 7
 /** 離滑道這麼遠就提示可以重新出發 */
@@ -34,7 +36,7 @@ export class GateRide extends CarveRide {
   /** 還在起點選雪板，go() 之後才開始倒數 */
   waiting = true
   /** 倒數剩幾秒，0 是已經出發 */
-  countdown = BEATS * BEAT
+  countdown = COUNT_IN
   /** 下一門是第幾門，從 0 開始 */
   next = 0
   missed = 0
@@ -59,6 +61,13 @@ export class GateRide extends CarveRide {
   go() {
     this.waiting = false
     this.events.push({ type: 'count', left: BEATS })
+  }
+  /** 畫面停住了 seconds 秒，但是對戰的時間照走：人留在原地，先扣掉倒數，再算進成績。 */
+  fallBehind(seconds: number) {
+    if (this.waiting || this.finished) return
+    const counted = Math.min(this.countdown, seconds)
+    if (counted) this.countIn(counted)
+    this.time += seconds - counted
   }
   /** 倒數還剩幾拍，0 是已經出發。 */
   get beats() { return Math.ceil(this.countdown / BEAT) }

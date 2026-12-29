@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState, type Ref } from 'react'
 import { sportOf } from '../game/carve'
 import type { Challenge, Trouble } from '../game/challenge'
-import type { Engine } from '../game/engine'
+import type { DuelScene, Engine } from '../game/engine'
 import type { Start } from '../game/resort'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { About, Credits } from './About'
 import { CROWDS, LEVEL_NAMES, named, rig, SKIES, stopwatch } from './format'
+import { DuelInvitation, NameField } from './Duel'
 import { Kit } from './Kit'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
@@ -56,7 +57,7 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
 }
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
-export function Home({ engine, save, scenic, stranded, trouble, updater }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null; updater: Updater | null }) {
+export function Home({ engine, save, scenic, stranded, trouble, duel, updater }: { engine: Engine; save: SaveData; scenic: boolean; stranded: boolean; trouble: Trouble | null; duel: DuelScene | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
   const [kit, setKit] = useState(false), tweak = useRef<HTMLButtonElement>(null)
@@ -73,19 +74,27 @@ export function Home({ engine, save, scenic, stranded, trouble, updater }: { eng
       <section className="intro">
         <h1>雪崩快遞</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
-        <div className={invitation ? 'where invited' : 'where'}>
-          {invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
+        <div className={invitation || duel ? 'where invited' : 'where'}>
+          {duel ? <DuelInvitation duel={duel} /> : invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
         </div>
+        {duel?.phase === 'invited' && <NameField engine={engine} name={save.name} />}
         {/* 換了內容就重新對準主要的按鈕 */}
-        <div className="start" key={invitation ? 'invited' : 'own'}>
+        <div className="start" key={duel ? duel.phase : invitation ? 'invited' : 'own'}>
+          {duel ? (
+            <>
+              {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>{duel.mine ? '回到房間' : '加入對戰'}</button>}
+              <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>
+            </>
+          ) : <>
           <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
           {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
             : invitation ? <button className="secondary" onClick={engine.decline}>先不要</button>
               : null}
+          </>}
         </div>
       </section>
       <nav aria-label="其他">
-        {taught ? (
+        {duel ? null : taught ? (
           <>
             <button onClick={engine.practise}><span>競速練習{engine.fresh && <em>今天有新賽道</em>}</span><small>過旗門比時間</small></button>
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>

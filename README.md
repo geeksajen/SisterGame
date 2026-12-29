@@ -367,6 +367,18 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 - 也可以複製整段訊息，在主畫面按 `Ctrl+V` 貼上。桌面版沒有自己的網址，傳出去的訊息會請對方這樣做。
 - 連結裡有名字、造型、成績和滑過的路線，約 400 字，滑得久會長到 1,600 字。這些都放在網址的 `#` 後面，不會傳給網站，只有拿到連結的人看得到。
 
+## 和朋友即時對戰
+
+兩個人各用自己的手機或電腦，在同一條競速賽道同時出發。要先設定好 Firebase（見「[雙人對戰的 Firebase](#雙人對戰的-firebase)」），還沒設定時不會出現按鈕。
+
+- **開房間**：在競速練習選好賽道，按「和朋友對戰」，再按「複製邀請連結」傳給朋友。賽道開好房間就固定了，雪板各選各的。
+- **出發**：兩個人都按「準備好了」，就一起倒數。
+- **比賽**：半透明的影子是對方現在的位置，大約晚半秒，撞不到。每過一門會比較兩人差幾秒。輸贏只看各自的時間，漏門一樣加秒數，不受網路快慢影響。
+- **不能暫停**：按暫停只會打開選單，時間照走。卡住時按 `R`（或畫面上的按鈕）回到賽道。
+- **離開或斷線**：10 秒內回來可以接著滑，超過就算棄權；另一個人可以滑完，成績照樣存下來。
+- **結果**：兩個人都滑完就一起看，先到的人也可以先看自己的成績。兩個人都按「再來一場」就重新倒數。
+- 房間最多留一天。房主離開，房間就關掉；客人離開，可以換別人進來。
+
 ## 指令
 
 | 指令 | 用途 |
@@ -380,6 +392,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 | `npm run build:web` | 打包網頁版到 `web/` |
 | `npm run preview:web` | 在瀏覽器看打包好的網頁版（要先 `build:web`） |
 | `npm test` | 測試遊戲規則與存檔 |
+| `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma`，留壽都是 `rusutsu`，Kiroro 是 `kiroro` |
 | `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一張就加 `-- nekoma` 或 `-- share` |
@@ -420,6 +433,20 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 
 首頁的「關於這個遊戲」旁邊寫著版本，也就是打包的時間；和網站上的一樣時會寫「（最新）」。GitHub Pages 剛發布完，可能要等幾分鐘才看得到新版。
 
+### 雙人對戰的 Firebase
+
+對戰用 Firebase 的 Realtime Database 傳話、匿名登入認人，免費方案就夠用（同時 100 人連線）。只要設定一次：
+
+1. 到 [Firebase 主控台](https://console.firebase.google.com/)建立專案，Google Analytics 可以關掉。
+2. **Authentication** → 開始使用 → 登入方式 → 啟用「匿名」。
+3. **Realtime Database** → 建立資料庫，位置選**新加坡**（之後不能改），選「鎖定模式」。
+4. 在 Realtime Database 的「規則」分頁，貼上 [firebase/database.rules.json](firebase/database.rules.json) 的全部內容，按「發布」。這個檔案改了就要再貼一次。
+5. 專案設定 → 你的應用程式 → 網頁（`</>`）→ 註冊，把畫面上的 `apiKey`、`authDomain`、`databaseURL`、`projectId`、`appId` 填進 `src/firebase.ts` 的 `PROJECT`。
+
+這些設定每個玩家的瀏覽器都看得到，不是密碼；誰能讀寫什麼由規則決定。
+
+開發時不用真的專案：執行 `npx firebase-tools@15 emulators:start --project demo-snow --only auth,database`，再用 `VITE_DUEL_EMULATOR=1 npm run dev:web` 打開兩個分頁，就能自己和自己比。
+
 ### 放上網路
 
 網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本。
@@ -455,11 +482,14 @@ tools/
 ├── overture.mjs     連不上 OpenStreetMap 時，改從 Overture Maps 下載同樣的滑道、纜車和建築
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存進 resorts/source/
 └── resorts/          每座雪場的範圍、中文名稱與修正；source/ 是下載時的原始圖資
+firebase/             雙人對戰的資料庫權限，以及檢查它的程式
 public/               網頁的圖示，以及連結貼到聊天軟體時的預覽圖
 src/
 ├── main.ts           最先執行：放上雪場照片，同時下載遊戲和雪場資料
 ├── play.tsx          建立引擎和介面
 ├── site.ts           網頁版放在哪個網址，預覽圖和挑戰連結要用
+├── firebase.ts       雙人對戰用哪個 Firebase 專案
+├── line.ts           雙人對戰的線路：連上 Firebase，按下對戰時才下載
 ├── update.ts         網頁版自動更新：看網站有沒有新版，不打斷玩家時重新載入
 ├── copy.ts           複製文字
 ├── game/
@@ -485,6 +515,8 @@ src/
 │   ├── ride-log.ts   一趟滑行的紀錄（路線、時速、坡度、跳躍）與快慢比較
 │   ├── ghost.ts      影子：記下一趟的路線，之後重播
 │   ├── challenge.ts  挑戰：把一趟的成績和路線寫成一串字、讀回來時的檢查、輸贏
+│   ├── duel.ts       雙人即時對戰的房間：準備、出發、傳什麼給對方、棄權和輸贏
+│   ├── live.ts       正在比賽的對手：把收到的位置接成順的動作
 │   ├── bits.ts       把整數寫成網址能用的字
 │   ├── carve.ts      競速的滑行物理：九塊雪板、壓刃、打滑、蹲低、煞車，以及單板不同的地方
 │   ├── carve-ride.ts 雪場的競速操控：雪場的規則加上刻滑，競速練習也以它為基礎
@@ -520,6 +552,7 @@ src/
     ├── ahead-names.ts  前方路況的岔路名稱怎麼排才不會重疊
     ├── Minimap.tsx、Atlas.tsx  小地圖與大地圖
     ├── Boards.tsx、GateHud.tsx  競速練習的選雪板與成績、滑行畫面
+    ├── Duel.tsx      雙人對戰的邀請、房間、比賽中和結果
     ├── guide.ts      每塊雪板的特色、滑法和搭配
     ├── Pick.tsx      一排單選的小按鈕，以及雙板和單板的切換
     ├── Share.tsx、invite.ts  向朋友挑戰的視窗，以及挑戰的說明文字和連結
@@ -558,6 +591,7 @@ src/
 | 打滑多久會摔倒、多慢就不會摔、放開多久站穩 | `carve.ts` 的 `BOARDS`（`forgive`，每塊板不同）；`gate-ride.ts` 的 `STEADY`、`SHAKY`、`REGAIN` |
 | 快摔倒時身體晃多大、多早開始閃紅燈 | `carve-look.ts` 的 `SWAY`；`carve-ride.ts` 的 `ALARM` |
 | 傳給朋友的訊息怎麼寫 | `ui/invite.ts` 的 `messageFor` |
+| 對戰時離開幾秒算棄權、多久傳一次位置、準備好後多久出發 | `duel.ts` 開頭的常數；對手的影子晚幾秒是 `live.ts` 的 `CUSHION` |
 | 影子多濃、離多近變淡 | `view/ghost.ts` 開頭的常數；多久記一點是 `ghost.ts` 的 `GAP` |
 | 人在大雪坡上散開多寬 | `resort.ts` 的 `SHOULDER` 開頭的常數 |
 | 放開方向鍵時多早開始繞過樹 | `freeride.ts` 的 `SKIRT_FROM`、`SKIRT_SECONDS`；離多遠是 `resort.ts` 的 `SKIRT` |

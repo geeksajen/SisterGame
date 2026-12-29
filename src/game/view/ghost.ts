@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { findBoard, type BoardId } from '../carve'
 import { Ghost, type Route } from '../ghost'
+import type { Live } from '../live'
 import { findOutfit } from '../outfits'
 import type { Resort } from '../resort'
 import { GRAVITY, type Stance } from '../skater'
@@ -8,7 +9,9 @@ import { clamp, damp } from '../terrain'
 import { USUAL_LENGTH, SkierView } from './skier'
 
 /** 影子是誰的、怎麼滑。board 是 null 代表輕鬆操控；stance 是滑單板時哪隻腳在前，雙板是 null。 */
-export interface Shade { name: string; route: Route; outfit: string; board: BoardId | null; stance: Stance | null }
+interface Look { name: string; outfit: string; board: BoardId | null; stance: Stance | null }
+/** 重播錄好的路線，或是正在比賽的對手。 */
+export type Shade = Look & ({ route: Route } | { live: Live })
 
 /** 平常多濃；離自己這麼近就慢慢變淡，近到 GONE 就看不見，才不會擋住自己 */
 const SOLID = 0.5
@@ -18,13 +21,13 @@ const GONE = 1.6
 const TAG_HEIGHT = 3
 const TAG_REACH = 260
 
-/** 影子：照著一條路線滑的半透明的人。所有玩法共用同一個，一次只出現一個。 */
+/** 影子：照著一條路線滑的半透明的人，也用來畫正在對戰的對手。所有玩法共用同一個，一次只出現一個。 */
 export class GhostView {
   /** 影子在哪裡，給小地圖用；沒有影子時是 null */
   spot: { x: number; z: number } | null = null
   private readonly skier = new SkierView()
   private readonly at = new THREE.Vector3()
-  private ghost: Ghost | null = null
+  private ghost: Ghost | Live | null = null
   private shade: Shade | null = null
   /** 出發後幾秒 */
   private clock = 0
@@ -51,7 +54,7 @@ export class GhostView {
   begin(shade: Shade | null) {
     this.hide()
     this.shade = shade
-    this.ghost = shade && new Ghost(shade.route)
+    this.ghost = shade && ('live' in shade ? shade.live : new Ghost(shade.route))
     this.clock = this.lean = this.pitch = this.roll = this.opacity = 0
     if (shade) this.skier.wear(findOutfit(shade.outfit))
   }
