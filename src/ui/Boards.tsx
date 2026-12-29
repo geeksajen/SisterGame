@@ -116,7 +116,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             <i><Icon name="info" size={20} /></i>
           </button>
           {!brief && (
-            <SportSwitch engine={engine} sport={board.sport} onPick={() => setCard(null)} />
+            <SportSwitch engine={engine} sport={board.sport} />
           )}
         </div>
         {brief ? <p className="brief"><Through /><span>從兩支旗子中間滑過去<small>MISS +{MISS_PENALTY} 秒，不用回頭</small></span></p> : (
@@ -124,7 +124,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             <legend>雪板</legend>
             {boardsOf(board.sport).map((b) => (
               <label key={b.id} title={b.name}>
-                <input type="radio" name="board" aria-label={`${b.name}${b.id === natural ? '，適合這條賽道' : ''}`} checked={b === board} onClick={() => { if (b === board) toggle('board') }} onChange={() => { setCard(null); engine.chooseBoard(b.id) }} />
+                <input type="radio" name="board" aria-label={`${b.name}${b.id === natural ? '，適合這條賽道' : ''}`} checked={b === board} onClick={() => { if (b === board) toggle('board') }} onChange={() => engine.chooseBoard(b.id)} />
                 <span><BoardArt id={b.id} />{b.id === natural && <em><Star /></em>}</span>
               </label>
             ))}
