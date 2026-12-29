@@ -17,6 +17,7 @@ npm run build:play          # 打包獨立的試玩版到 play/；使用者可�
 npm run play                # 開啟上次打包的試玩版，存檔和開發版分開
 npm run build:web           # 打包網頁版到 web/（靜態檔案，可以放在子目錄）
 npm run preview:web         # 在瀏覽器看打包好的網頁版
+npm run test:rules          # 檢查雙人對戰的資料庫權限（要有 Java），改 firebase/database.rules.json 後要跑
 npm run lint
 npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 40–80 秒
@@ -34,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`challenge`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`duel`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -100,6 +101,15 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；競速練習的挑戰走 `openBoards`，可以換雪板。
 - 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
 - 文字和連結都由 `ui/invite.ts` 產生，它不用 React。
+
+### 雙人即時對戰
+
+- 兩邊各自滑、各自計時，只經過房間交換狀況，輸贏只比兩人的時間。規則在 `duel.ts`，只認得 `Wire` 這個介面；`src/line.ts` 用 Firebase 做出 `Wire`，按下對戰才動態 `import`，不要讓別的檔案靜態 import 它。測試用記憶體裡的 `Hub` 代替。
+- `src/firebase.ts` 的 `PROJECT` 是 `null` 時整個功能不出現。設定不是密碼；權限在 `firebase/database.rules.json`，房間多寫一個欄位就要一起改並跑 `npm run test:rules`，而且要請使用者到 Firebase 主控台重新貼上。改房間的寫法或規則時把 `duel.ts` 的 `VERSION` 加一。
+- 房間裡的東西是對方寫的，都經過 `readRoom` 檢查。
+- `GameState.duel` 是 `DuelScene`；`Engine.duel` 是房間，`Engine.opponent` 有值代表正在比。`Engine.tickDuel` 每一幀都跑（包括載入時）；比賽中由 `advanceDuel` 推進，畫面停住的時間用 `GateRide.fallBehind` 算進成績，所以比賽中 `screen` 一直是 `playing`，選單是 `duel.menu`，不會進 `paused`。
+- `GhostView` 也畫對手：`Shade` 有 `live` 就是即時的（`Live`），有 `route` 是重播。
+- 房間代號留在網址的 `#d=`，手機切出去再回來、網頁重新載入時才回得到房間；離開時由 `hangUp` 清掉。
 
 ### 手機和平板
 

@@ -2,12 +2,13 @@ import { useRef } from 'react'
 import { boardsOf, carveLimit, findBoard } from '../game/carve'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
-import type { Engine } from '../game/engine'
+import type { DuelScene, Engine } from '../game/engine'
 import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY, NATURAL, type Discipline } from '../game/gates'
 import { raceKey, type SaveData } from '../game/save'
 import { DISCIPLINES, number, SKIES, stopwatch } from './format'
 import { Credits } from './About'
+import { DuelStart, Room } from './Duel'
 import { GUIDE } from './guide'
 import { manner, margin, VERDICTS } from './invite'
 import { Pick, SportPick } from './Pick'
@@ -20,8 +21,8 @@ const SETTING: Record<Discipline, string> = {
   sg: '旗門離得很遠，速度最快',
 }
 
-/** 競速練習：站在起點選賽道和雪板。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選。 */
-export function Boards({ engine, save, rival, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; brief: boolean }) {
+/** 競速練習：站在起點選賽道和雪板。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
+export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
   const { event, gates, length, start, run } = engine.track!, { streak, today } = engine, daily = dayIn(event.id)
   const board = findBoard(save.board), { good, weak, skill, match } = GUIDE[board.id], solo = board.sport === 'board', regular = save.stance === 'regular'
@@ -30,15 +31,15 @@ export function Boards({ engine, save, rival, brief }: { engine: Engine; save: S
     <main className="map">
       <section className="chooser boards">
         <header>
-          <h1>競速練習</h1>
-          <button onClick={engine.toMenu}>回主畫面</button>
+          <h1>{duel ? '和朋友對戰' : '競速練習'}</h1>
+          <button onClick={duel ? engine.leaveDuel : engine.toMenu}>{duel ? '離開房間' : '回主畫面'}</button>
         </header>
         {brief ? (
           <div className="brief">
             <p>從每一門的兩支旗子中間滑過去，看你幾秒到山下。漏一門加 {MISS_PENALTY} 秒，不用回頭。</p>
             <p>這裡是{engine.place!.name}的{run.name}。這趟用{board.name}{board.id === NATURAL[board.sport][event.kind] && '，最適合這條賽道'}。</p>
           </div>
-        ) : rival ? (
+        ) : duel ? <Room engine={engine} save={save} duel={duel} /> : rival ? (
           <div className="versus">
             <div><span>和{rival.name}比</span><b>{stopwatch(rival.time)}</b><small>{manner(rival)}</small></div>
             <button onClick={engine.decline}>不比了</button>
@@ -60,7 +61,7 @@ export function Boards({ engine, save, rival, brief }: { engine: Engine; save: S
         )}
         {!brief && <>
           <p>
-            {daily !== null && rival && `${dateOf(daily)} 的每日賽道，`}{engine.place!.name}的{run.name}，{DISCIPLINES[event.kind]}：{SETTING[event.kind]}。
+            {daily !== null && (rival || duel) && `${dateOf(daily)} 的每日賽道，`}{engine.place!.name}的{run.name}，{DISCIPLINES[event.kind]}：{SETTING[event.kind]}。
             <span className="extent">{gates.length} 道旗門，長 {number(Math.round(length))} 公尺，落差 {start.drop} 公尺，漏一門加 {MISS_PENALTY} 秒。</span>
           </p>
           <SportPick engine={engine} save={save} />
@@ -95,9 +96,10 @@ export function Boards({ engine, save, rival, brief }: { engine: Engine; save: S
           <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
         </>}
         <div className="start">
-          <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>
+          {duel ? <DuelStart engine={engine} duel={duel} /> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>}
           {brief && <button className="secondary" onClick={() => { engine.showChoices(); go.current?.focus() }}>更多選項</button>}
-          {engine.canShare && !rival && <button className="secondary" onClick={engine.share}>向朋友挑戰</button>}
+          {engine.duels && !brief && !rival && !duel && <button className="secondary" onClick={engine.openDuel}>和朋友對戰</button>}
+          {engine.canShare && !rival && !duel && <button className="secondary" onClick={engine.share}>向朋友挑戰</button>}
         </div>
       </section>
       <Credits />

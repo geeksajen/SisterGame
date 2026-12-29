@@ -14,12 +14,14 @@
     "build:web": "tsc -b && vite build --mode web",
     "preview:web": "vite preview --mode web",
     "test": "vitest run",
+    "test:rules": "npx firebase-tools@15 emulators:exec --project demo-snow --only auth,database \"node firebase/check-rules.mjs\"",
     "lint": "eslint .",
     "resort": "node tools/build-resort.mjs",
     "portraits": "electron tools/portraits.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-tc": "^6.0.0",
+    "firebase": "^13.5.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "three": "^0.188.0"

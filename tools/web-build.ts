@@ -84,6 +84,8 @@ export function openFiles(): Plugin {
       }
       const packages = new Set([...this.getModuleIds()].map((id) => /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.replaceAll('\\', '/'))?.[1]))
       const texts = [...packages].filter((name) => name !== undefined).sort().map((name) => {
+        // Firebase 的套件只寫了用 Apache 2.0，沒有附全文
+        if (/^(@firebase\/|firebase$)/.test(name)) return `${name}\n\nCopyright Google LLC\n\n${readFileSync(path.join(root, 'tools/licenses/apache-2.0.txt'), 'utf8').trim()}\n`
         const home = path.join(root, 'node_modules', name), file = readdirSync(home).find((f) => /^licen[cs]e/i.test(f))
         if (!file) throw new Error(`${name} 沒有授權檔`)
         return `${name}\n\n${readFileSync(path.join(home, file), 'utf8').trim()}\n`

@@ -14,11 +14,11 @@ const SPARSEST = 5
 /** 位置記到幾分之一公尺 */
 const GRAIN = 10
 /** 一秒移動超過這麼多公尺，是被帶回滑道，不是滑過去的 */
-const LEAP = 75
+export const LEAP = 75
 /** 滑完以後每秒減多少速度，慢慢停下來 */
 const STOP = 11
 /** 慢到這個速度，方向就不準了，維持原本的朝向 */
-const STILL = 1
+export const STILL = 1
 
 /** 一趟滑行的路線。三個陣列一樣長，每一點相隔 gap 秒；lift 是離雪面多高。 */
 export interface Route { gap: number; x: number[]; z: number[]; lift: number[] }

@@ -1,0 +1,71 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('info/host').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('info/host').val() === auth.uid || data.child('info/made').val() < now - 86400000)))",
+        ".validate": "$code.matches(/^[A-Za-z0-9_-]{10}$/) && newData.hasChildren(['info'])",
+        "info": {
+          ".validate": "newData.hasChildren(['version', 'edition', 'event', 'host', 'made'])",
+          "version": { ".validate": "newData.isNumber()" },
+          "edition": { ".validate": "newData.isNumber()" },
+          "event": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "host": { ".validate": "newData.val() === auth.uid" },
+          "made": { ".validate": "newData.isNumber() && newData.val() < now + 60000 && newData.val() > now - 60000" },
+          "$other": { ".validate": false }
+        },
+        "guest": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && newData.parent().child('info/host').val() !== auth.uid) || data.val() === auth.uid)",
+          ".validate": "newData.val() === auth.uid"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || newData.parent().parent().child('info/host').val() === $uid || newData.parent().parent().child('guest').val() === $uid)",
+            ".validate": "newData.hasChildren(['name', 'outfit', 'board', 'ready'])",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 48" },
+            "outfit": { ".validate": "newData.isString() && newData.val().length <= 24" },
+            "board": { ".validate": "newData.isString() && newData.val().length <= 24" },
+            "stance": { ".validate": "newData.val() === 'regular' || newData.val() === 'goofy'" },
+            "ready": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "gone": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "heat": {
+          ".write": "auth != null && newData.exists() && newData.parent().child('info/host').val() === auth.uid && (!data.exists() || newData.child('n').val() > data.child('n').val())",
+          ".validate": "newData.hasChildren(['n', 'at'])",
+          "n": { ".validate": "newData.isNumber()" },
+          "at": { ".validate": "newData.isNumber() && newData.val() < now + 60000" },
+          "out": {
+            ".write": "auth != null && !data.exists() && newData.exists() && (newData.parent().parent().child('info/host').val() === auth.uid || newData.parent().parent().child('guest').val() === auth.uid)",
+            ".validate": "newData.val() === newData.parent().parent().child('info/host').val() || newData.val() === newData.parent().parent().child('guest').val()"
+          },
+          "$other": { ".validate": false }
+        },
+        "runs": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || newData.parent().parent().child('info/host').val() === $uid || newData.parent().parent().child('guest').val() === $uid)",
+            ".validate": "newData.hasChildren(['heat'])",
+            "heat": { ".validate": "newData.isNumber()" },
+            "spot": {
+              ".validate": "newData.hasChildren(['t', 'x', 'z', 'lift'])",
+              "$axis": { ".validate": "newData.isNumber() && $axis.matches(/^(t|x|z|lift)$/)" }
+            },
+            "splits": { "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isNumber()" } },
+            "end": {
+              ".validate": "newData.hasChildren(['missed', 'marks', 'splits'])",
+              "missed": { ".validate": "newData.isNumber()" },
+              "marks": { ".validate": "newData.isString() && newData.val().length <= 128" },
+              "splits": { "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isNumber()" } },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

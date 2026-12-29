@@ -6,6 +6,8 @@ import { GateRider, type GateState } from './gate-rider'
 import { layTrack, type RaceEvent, type Track } from './gates'
 import type { ResortMode } from './resort-mode'
 import type { Stage } from './rider'
+import type { Live } from './live'
+import type { Gear } from './duel'
 import type { RaceRecord } from './save'
 import type { JumpMode, Stance } from './skater'
 import { lookOf, nightOf } from './themes'
@@ -27,8 +29,10 @@ export interface GateResult {
   falls: number
 }
 
-/** 這一趟要跟誰比：自己用這塊雪板的最佳成績、正在挑戰的朋友，以及自己的影子。沒有的都是 null。 */
-export interface Against { best: RaceRecord | null; rival: Challenge | null; shadow: Challenge | null }
+/** 這一趟要跟誰比：自己用這塊雪板的最佳成績、正在挑戰的朋友，以及自己的影子。沒有的都是 null。對戰時只看 duel。 */
+export interface Against { best: RaceRecord | null; rival: Challenge | null; shadow: Challenge | null; duel?: Opponent | null }
+/** 正在對戰的朋友：樣子、即時的位置，以及到目前為止過每一門的時間。 */
+export type Opponent = Gear & { live: Live; splits: () => readonly number[] }
 
 /** 過終點後先停下來歡呼一下，幾秒後才跳出成績 */
 const ADMIRE = 2.7
@@ -81,7 +85,7 @@ export class GateMode {
   }
   private face(against: Against) {
     this.against = against
-    this.stage.ghost.begin(against.rival ?? against.shadow)
+    this.stage.ghost.begin(against.duel ?? against.rival ?? against.shadow)
   }
   go() { this.rider.sim.go() }
 
@@ -113,7 +117,12 @@ export class GateMode {
   }
 
   snapshot(): GateState {
-    const { against: { best, rival }, cut, track, rider } = this, { splits } = rider.sim, last = splits.length - 1
+    const { against: { best, rival, duel }, cut, track, rider } = this, { splits } = rider.sim, last = splits.length - 1
+    if (duel) {
+      // 對方還沒過的門不知道會差多少，所以比兩個人都過了的最後一門
+      const live = duel.splits(), both = Math.min(splits.length, live.length) - 1
+      return { ...rider.snapshot(), behind: both >= 0 ? hundredths(splits[both]) - live[both] : null, cut }
+    }
     const theirs = (rival ?? best)?.splits
     // 旗門數改過的舊紀錄對不起來，就不比
     const same = theirs && last >= 0 && theirs.length === track.gates.length + 1
