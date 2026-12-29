@@ -112,11 +112,9 @@ kbd {
 .tune .round { width: 44px; min-height: 44px; background: #eaf0fa; box-shadow: none; }
 .tune .round[aria-pressed=true] { background: var(--ink); color: #fff; }
 .rows { display: grid; gap: 11px; }
-.tune fieldset { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 4px 12px; margin: 0; padding: 0; border: 0; }
-.tune legend { float: left; padding: 0; font-weight: 900; }
-.tune legend + * { clear: none; }
+.tune .row { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 4px 12px; }
 .tune small { font-size: 14px; line-height: 1.45; }
-.tune fieldset > small { grid-column: 2; padding-left: 4px; }
+.tune .row > small { grid-column: 2; padding-left: 4px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 17px; background: #eaf0fa; }
 .seg label { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; border-radius: 13px; font-weight: 900; white-space: nowrap; cursor: pointer; }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }

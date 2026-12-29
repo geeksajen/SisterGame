@@ -32,11 +32,11 @@ const SMALL_HUDS: Option<HudStyle>[] = [
   { ...HUDS[1], detail: '再加上和最佳時間的差距。' },
 ]
 
-/** 一行二選一。explain 是打開 i 的時候，寫出選的這個是什麼。 */
+/** 一行二選一。explain 是打開 i 的時候，寫出選的這個是什麼。不用 fieldset：Safari 的 legend 一定自己占一行，排不到左邊。 */
 function Row<T extends string>({ name, legend, options, value, explain, onPick }: { name: string; legend: string; options: Option<T>[]; value: T; explain: boolean; onPick: (id: T) => void }) {
   return (
-    <fieldset>
-      <legend>{legend}</legend>
+    <div className="row" role="radiogroup" aria-label={legend}>
+      <b>{legend}</b>
       <div className="seg">
         {options.map((o) => (
           <label key={o.id}>
@@ -46,7 +46,7 @@ function Row<T extends string>({ name, legend, options, value, explain, onPick }
         ))}
       </div>
       {explain && <small>{options.find((o) => o.id === value)!.detail}</small>}
-    </fieldset>
+    </div>
   )
 }
 const Switch = ({ on, onFlip, children }: { on: boolean; onFlip: (on: boolean) => void; children: ReactNode }) => (
