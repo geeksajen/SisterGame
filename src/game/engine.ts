@@ -296,13 +296,13 @@ export class Engine {
   /** 換場的聲音播到哪個畫面。暫停、大地圖和結算不算換場，所以繼續和重滑不會出聲 */
   private heard: Screen = 'menu'
   /** 換到另一個畫面的聲音。要趕在準備新畫面之前播，不然那段時間卡住，聽起來就慢半拍；所以要花時間準備的地方自己先呼叫，其他由 set 呼叫。 */
-  private announce(screen: Screen, ride = this.state.ride) {
+  private announce(screen: Screen) {
     const from = this.heard, { audio } = this.stage
     if (from === screen) return
     if (screen === 'playing') {
       this.heard = screen
-      // 競速練習和兩個人比賽有倒數；要先選雪道的話，選好才推出去
-      if (!this.gates && (this.away || !this.race) && !ride?.fork) audio.push()
+      // 競速練習和兩個人比賽有倒數
+      if (!this.gates && (this.away || !this.race)) audio.push()
     } else if (isPlace(screen)) {
       this.heard = screen
       audio.visit(screen)
@@ -314,7 +314,7 @@ export class Engine {
     this.stage.audio.sheet(open)
   }
   private set(patch: Partial<GameState>) {
-    if (patch.screen) this.announce(patch.screen, patch.ride)
+    if (patch.screen) this.announce(patch.screen)
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((fn) => fn())
   }
@@ -740,10 +740,10 @@ export class Engine {
     this.stage.audio.unlock()
     this.set({ screen: 'playing', poised: this.waits })
   }
-  /** 單手滑時，按選單的就是要拿來滑的那隻拇指，所以等它放上畫面才開始；坐纜車、在飯店和選雪道時不用等。 */
+  /** 單手滑時，按選單的就是要拿來滑的那隻拇指，所以等它放上畫面才開始；坐纜車、下車和在飯店時不用等。 */
   private get waits() {
     const { ride } = this.state
-    return this.grip === 'thumb' && !ride?.ascent && !ride?.alighting && !ride?.lobby && !ride?.fork
+    return this.grip === 'thumb' && !ride?.ascent && !ride?.alighting && !ride?.lobby
   }
   /** 從暫停的地方回到這一趟的起點，重新滑。 */
   restart = () => {
@@ -995,6 +995,7 @@ export class Engine {
     const other: Rival | null = rival ? { trace: traceOf(rival.route, rival.time, resort), name: rival.name }
       : trace ? { trace, name: isBest(trace, times[key]) ? '最佳' : '上次' } : null
     // 輕鬆操控不放自己的影子，風景留給想慢慢滑的人
+    this.resort!.lead = rival?.route ?? null
     this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest
     this.set({ rival, stamped: null })
@@ -1010,13 +1011,11 @@ export class Engine {
     else this.stage.audio.unlock()
     this.set({ screen: open ? 'atlas' : 'playing' })
   }
-  /** 從選好的雪道出發；at 是由左數來第幾條，沒寫就是現在面向的那條。 */
-  leave = (at?: number) => {
-    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.leave(at)) return false
+  /** 改滑由左數來第 at 條雪道。 */
+  choose = (at: number) => {
+    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.choose(at)) return
     this.stage.audio.unlock()
-    this.stage.audio.push()
     this.set({ ride: this.resort!.snapshot() })
-    return true
   }
   /** 坐上旁邊的纜車；滑完一趟以後是第 at 個選擇。 */
   board = (at = 0) => {
@@ -1046,7 +1045,7 @@ export class Engine {
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {
     if (!this.away || this.gates || this.resort!.ascent || this.resort!.alight || this.resort!.lobby || (this.state.screen !== 'playing' && this.state.screen !== 'paused')) return
-    if (!this.state.ride?.fork) this.freeRide!.returnToRun()
+    this.freeRide!.returnToRun()
     this.resume()
   }
   setSky = (sky: ThemeId) => {
@@ -1406,7 +1405,7 @@ export class Engine {
       else this.backToRun()
     }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && this.away) {
-      if (!this.leave() && !this.visit()) this.board()
+      if (!this.visit()) this.board()
       e.preventDefault()
     }
     const { onward } = this.state.ride ?? {}, pick = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)

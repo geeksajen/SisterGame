@@ -17,6 +17,12 @@ import type { Species, Wildlife } from './wildlife'
 const CRASH_TIME = 1.1
 /** 選好的雪道在出發後這麼長的距離（公尺）優先 */
 const CHOSEN_REACH = 250
+/** 剛出發就換一條：原地踏步轉過去，每秒轉多少，轉的時候最快多快，以及差多少就算轉好了 */
+const PIVOT = 2.6
+const PIVOT_SPEED = 5
+const PIVOTED = 0.25
+/** 換了以後這麼長的距離（公尺），只跟著那一條，不會又被旁邊的帶走 */
+const PIVOT_REACH = 60
 /** 出發時的速度 */
 const LEAVING = 7
 const MAX_SPEED = 36
@@ -145,6 +151,10 @@ export class FreeRide extends Skater {
   private candidate: Run | null = null
   /** 在起點選好的雪道；自己轉向或滑遠以後就不管了 */
   private chosen: Run | null = null
+  /** 正在轉去剛換的那條雪道 */
+  private pivoting = false
+  /** 滑到多遠以前只跟著剛換的那條 */
+  private devoted = 0
   protected slow = 0
   /** 最後一次在滑道上的位置 */
   safe: { run: Run; along: number }
@@ -168,7 +178,7 @@ export class FreeRide extends Skater {
   /** 出發前換到另一條雪道的入口站好；這一趟從那裡開始算。 */
   standAt({ run, along }: Way, lead = 8) {
     this.safe = { run, along: along + lead }
-    this.speed = 0
+    this.speed = this.time = this.travelled = this.devoted = this.visited.length = 0
     this.place()
     this.log = new RideLog(this.resort, this)
   }
@@ -176,6 +186,27 @@ export class FreeRide extends Skater {
   leave() {
     this.speed = LEAVING
     this.chosen = this.safe.run
+  }
+  /** 剛出發就改滑另一條，慢慢轉過去；離得太遠轉不過去就回傳 false。 */
+  turnTo(run: Run) {
+    const there = this.resort.near(this.x, this.z).find((n) => n.run === run)
+    if (!there || there.gap > there.width || this.crash > 0 || this.airborne) return false
+    this.chosen = run
+    this.pivoting = true
+    this.devoted = this.travelled + PIVOT_REACH
+    return true
+  }
+  private pivot(dt: number, input: Input) {
+    const there = this.resort.near(this.x, this.z).find((n) => n.run === this.chosen)
+    // 自己轉向就交給玩家
+    if (!there || input.steer) {
+      this.pivoting = false
+      return
+    }
+    const p = this.resort.pointOn(there.run, there.along + 14), off = wrap(Math.atan2(p.x - this.x, -(p.z - this.z)) - this.heading)
+    this.heading += clamp(off * 5, -PIVOT, PIVOT) * dt
+    if (this.speed > PIVOT_SPEED) this.speed = damp(this.speed, PIVOT_SPEED, 4, dt)
+    this.pivoting = Math.abs(off) > PIVOTED
   }
 
   /** 站到最後一次在滑道上的位置，面向下坡；過了終點線則是最近的搭車處。 */
@@ -192,6 +223,7 @@ export class FreeRide extends Skater {
     this.tumble = null
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.faceForward()
+    this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = null
     this.tossed = false
   }
@@ -229,7 +261,10 @@ export class FreeRide extends Skater {
     this.addBoost(0.045 * dt)
     this.feel()
     if (this.crash > 0) this.stepCrashed(dt)
-    else this.stepRiding(dt, input)
+    else {
+      if (this.pivoting) this.pivot(dt, input)
+      this.stepRiding(dt, input)
+    }
     if (this.finished) return
     this.log.update(this)
     if (this.crash > 0) return
@@ -351,7 +386,7 @@ export class FreeRide extends Skater {
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
-      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? 40 : 0) + (deadEnd ? 60 : 0)
+      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? (this.travelled < this.devoted ? 400 : 40) : 0) + (deadEnd ? 60 : 0)
       if (score < bestScore) {
         best = n
         bestScore = score

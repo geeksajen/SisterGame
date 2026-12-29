@@ -169,8 +169,6 @@ function Scenery({ engine }: { engine: Engine }) {
 
 /** 用手指玩的時候，滑行畫面底下的那一層按鈕。 */
 export function Touch({ engine, state: { ride, gate, players } }: { engine: Engine; state: GameState }) {
-  // 選雪道是直接點牌子
-  if (ride?.fork) return null
   if (ride?.ascent) return <Scenery engine={engine} />
   // 正在下車，全部自己動
   if (ride?.alighting) return null

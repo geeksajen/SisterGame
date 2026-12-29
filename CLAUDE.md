@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔、留壽都、Kiroro）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發（起點有兩條以上的雪道時先選一條）；其他玩法是首頁上的小按鈕。
+《雪崩快遞》：低多邊形 3D 滑雪遊戲，Three.js + React 19 + TypeScript，用 Electron 包成桌面程式。四種玩法（`Mode`）：`solo` 雪崩山路、`duo` 兩人分割畫面比賽、`resort` 雪場自由滑（苗場、貓魔、留壽都、Kiroro）、`gates` 競速練習（旗門賽道：每日賽道，以及固定的男子大迴轉）。打開遊戲的首頁就是雪場：人站在起點，按「開始滑」直接出發；其他玩法是首頁上的小按鈕。
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
@@ -162,9 +162,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 設定（`Settings.tsx`）首頁、「我的」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。還在教學或正要對戰時，首頁的按鈕是「設定」不是「我的」，因為離開首頁會中斷。
 - 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著 → `dismount` 下車。
-- 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口才 `offer()` 或直接出發。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
+- 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口就直接出發，不停下來。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
 - 纜車兩頭的車站是 `terminal.ts` 的 `Terminal`（`lift.ends`），`Resort.string` 用 `setBack` 沿著纜繩挪到柱子不擋雪道的地方，所以 `lift.supports` 的頭尾和地圖資料不一樣；找起點、搭車處要用 `tip`。開進大房子裡的那一頭是 `null`，改從 `dock.door` 走出來。`lift.side` 是上來的車廂走哪一側，由雪道入口在哪一側決定。車廂的位置用 `onLoop`，會繞過轉輪；其他人下車的位置只從纜繩走了多遠算出來，不另外記。`alight.test.ts` 會檢查每一站。
-- 起點有兩條以上的雪道時，`ResortMode.offer()` 先讓人站著選（`RideState.fork` 有值，`FreeRide` 不前進），`engine.leave` 才出發。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查每座雪場的每個選項都滑得到。教學那一趟不選。
+- 起點有兩條以上的雪道時，`RideState.fork` 有值，畫面下方有牌子（`Fork`），但只是提示，**遊戲不會停下來等玩家選**。快到站時由 `ResortMode.show` 打開；坐車和下車的路上換一條是改 `Alight` 的路（`turnTo`），滑出去後幾秒內換是 `FreeRide.turnTo` 原地轉過去，離得太遠才跳接；都由 `choose` 分辨。沒選時滑哪一條由 `usual` 決定：朋友挑戰裡滑的、上次滑的，不然就是最簡單的。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查每座雪場的每個選項都滑得到。教學那一趟不選。
 - 滑完一趟的選擇是 `MountainRider.exits`（最近的纜車，加上 `Resort.onward` 推薦的一條），介面看 `RideState.onward`；`engine.board(at)` 直接帶過去，看地圖是 `openMap`（平常滑到一半不能開，這時可以）。收起來是 `engine.fold`（`RideState.folded`，下一趟自動打開）：點叉、按 `0` 或點空白處；用手指玩時空白處也是轉彎的地方，所以由 `Touch` 分辨，沒有滑動的點一下才收，也不會跳。`onward.test.ts` 會檢查。
 - 第一次從一個起點滑到山腳，`recordRide` 會設 `GameState.stamped`（下一趟 `depart` 清掉），「下一個章」用 `rideFrom` 過去；教學那一趟只蓋章，不帶去別的地方。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。

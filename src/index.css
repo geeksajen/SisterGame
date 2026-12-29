@@ -384,16 +384,15 @@ kbd {
 .ride .toasts { top: calc(150 * var(--u)); }
 .toast em { margin: 0 -8px 0 12px; padding: 1px 12px; border-radius: 99px; background: #97190c; color: #fff; font-style: normal; font-size: .8em; }
 /* 站在起點選雪道：並排在上面，不擋住人 */
-.fork { top: calc(26 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); padding: 10px 14px 11px; pointer-events: auto; animation: pop .25s; }
-.fork h2 { font-size: 18px; font-weight: 900; }
-.fork div { display: flex; justify-content: center; gap: 9px; }
-.fork button { display: grid; justify-items: center; min-width: 96px; min-height: 60px; padding: 6px 10px 7px; border: 0; border-radius: 13px; background: var(--level); color: #fff; font-size: 17px; font-weight: 900; line-height: 1.25; cursor: pointer; touch-action: none; }
-.fork button.on { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold); }
-.fork button b { font-size: 20px; line-height: 1; }
+/* 有哪些雪道可以滑：只是提示，亮著的是現在要去的那條 */
+.fork { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; display: flex; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); pointer-events: none; animation: pop .25s; }
+.fork button { display: grid; justify-items: center; align-content: center; min-width: 92px; min-height: 52px; padding: 5px 10px 6px; border: 0; border-radius: 13px; background: var(--level); color: #fff; font-size: 16px; font-weight: 900; line-height: 1.2; cursor: pointer; pointer-events: auto; touch-action: none; opacity: .82; }
+.fork button.on { opacity: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold); }
+.fork button b { font-size: 16px; line-height: 1; }
 .fork button small { font-size: 13px; font-weight: 500; }
-.fork p { font-size: 14px; }
-.touch .fork { top: var(--top); }
-.touch .fork button.on { box-shadow: none; }
+.ride:has(.fork) .dash { display: none; }
+/* 坐車時下面有「準備下車」 */
+.ride:has(.boost) .fork { bottom: 104px; }
 
 /* 第一趟邊滑邊教 */
 .lesson { top: calc(150 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
@@ -753,6 +752,12 @@ kbd {
   .tag { padding: 2px 9px; font-size: 13px; }
   .tag.here-now { font-size: 15px; }
 }
+@media (max-height: 430px) {
+  .fork button { grid-auto-flow: column; gap: 6px; min-height: 44px; }
+  /* 左邊是左右鍵，右邊是跳躍鍵，排在中間 */
+  .touch .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); left: calc(var(--left) + 200 * var(--p)); width: auto; max-width: none; translate: none; }
+  .touch .fork button { min-width: 0; padding-inline: 9px; gap: 4px; font-size: 15px; }
+}
 /* 橫拿手機：標題和時間排在同一行，數字排兩欄，才不用捲 */
 @media (max-height: 430px) and (orientation: landscape) {
   .finish:not(.duel) { display: grid; grid-template-columns: auto 1fr; align-items: center; width: min(430px, calc(100vw - 36px)); }
@@ -954,6 +959,8 @@ kbd {
 /* 往下滑時人在畫面中間，提示和按鈕放在兩隻手中間 */
 .touch .tip { top: auto; bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: max-content; max-width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); font-size: 16px; text-align: center; white-space: normal; }
 /* 抓地力表也在這裡時，提示放在它上面 */
+.touch .fork { bottom: var(--bottom); }
+.touch .ride:has(.boost) .fork { bottom: calc(var(--bottom) + 84px); }
 .touch .ride:has(.grip) { --above: 42px; }
 .touch .race:has(.grip) { --above: 60px; }
 .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + var(--above)); }
@@ -993,7 +1000,10 @@ kbd {
 @media (orientation: portrait) {
   .touch .duel-line { top: calc(var(--top) + 84px); }
   .touch .bubble.theirs:not(.follow) { top: calc(var(--top) + 122px); }
-  .touch .fork { top: calc(var(--top) + 92px); }
+  /* 排在左右鍵上面，讓開右邊的跳躍鍵；單手滑沒有按鈕，可以用整排 */
+  .touch:not(.thumb) .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); }
+  .touch .fork { right: 10px; left: 10px; width: auto; translate: none; }
+  .touch .fork button { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 4px; font-size: 14px; }
   .touch .sign { top: calc(var(--top) + 92px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
@@ -1046,6 +1056,7 @@ kbd {
 .thumb .ride:has(.grip) .tip { right: var(--beside-right); bottom: calc(var(--bottom) + var(--above)); left: var(--beside-left); }
 .thumb :is(.onward, .folded) { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
 .pads:has(~ .hud :is(.tip, .onward, .folded)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.touch.thumb .ride .fork { bottom: calc(var(--bottom) + 84px); }
 .thumb .dash, .thumb .race > .grip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); max-width: 320px; margin: 0 auto; }
 .touch.thumb .ride .boost, .touch.thumb .ride .boost.beside { right: var(--beside-right); left: var(--beside-left); }
 /* 暫停鍵在拇指旁邊，下面的東西都排在它旁邊；上面空出來的地方留給時速 */

@@ -48,7 +48,7 @@ describe.each(RESORTS.map(({ id }) => loadResort(id)))('$name的車站', (resort
     // 轉乘的第一條不在這裡下車
     for (const dock of resort.docks.filter((d) => !d.then)) {
       for (const way of waysOut(resort, dock)) {
-        const name = `${dock.lift.name} → ${way.run.name}`, ride = new Alight(resort, dock, way, false, false)
+        const name = `${dock.lift.name} → ${way.run.name}`, ride = new Alight(resort, dock, way, false)
         let seconds = 0
         for (let last = { ...ride }; !ride.done && seconds < 20; seconds += DT) {
           ride.update(DT)
@@ -69,6 +69,28 @@ describe.each(RESORTS.map(({ id }) => loadResort(id)))('$name的車站', (resort
       for (const way of waysOut(resort, dock)) {
         const { x, z } = resort.pointOn(way.run, way.along + 8)
         if (Math.hypot(x - top.x, z - top.z) < 35) expect(resort.leadOut(dock, way).length, `${dock.lift.name} → ${way.run.name}`).toBeLessThan(55)
+      }
+    }
+  })
+
+  it('滑到一半換一條，會順順地轉過去，沿路不撞東西', () => {
+    for (const dock of resort.docks.filter((d) => !d.then)) {
+      const ways = resort.waysFrom(dock.start)
+      for (const from of ways) for (const to of ways) for (const part of from === to ? [] : [0.1, 0.5]) {
+        const name = `${dock.lift.name}：${from.run.name} → ${to.run.name} ${part}`, ride = new Alight(resort, dock, from, false)
+        while (ride.progress < part) ride.update(DT)
+        ride.turnTo(to)
+        let seconds = 0
+        for (let last = { ...ride }; !ride.done && seconds < 20; seconds += DT) {
+          ride.update(DT)
+          expect(Math.hypot(ride.x - last.x, ride.z - last.z), name).toBeLessThan(0.4)
+          expect(resort.postAt(ride.x, ride.z, 0.3), name).toBeNull()
+          if (!dock.door || Math.hypot(ride.x - dock.door.x, ride.z - dock.door.z) > 2) expect(resort.buildingAt(ride.x, ride.z), name).toBeNull()
+          last = { ...ride }
+        }
+        expect(seconds, name).toBeLessThan(12)
+        const { x, z } = resort.pointOn(to.run, to.along + 8)
+        if (ride.arrived) expect(Math.hypot(ride.x - x, ride.z - z), name).toBeLessThan(0.5)
       }
     }
   })
@@ -103,11 +125,11 @@ describe('下車的時機', () => {
 
   it('抓準時機比較快滑到入口', () => {
     const [way] = waysOut(resort, chair)
-    expect(finish(new Alight(resort, chair, way, true, true))).toBeLessThan(finish(new Alight(resort, chair, way, false, true)) - 0.3)
+    expect(finish(new Alight(resort, chair, way, true))).toBeLessThan(finish(new Alight(resort, chair, way, false)) - 0.3)
   })
 
   it('纜車是先扛著雪板走出來，穿上再滑', () => {
-    const dock = resort.docks.find((d) => d.lift.kind === 'gondola' && !d.door)!, ride = new Alight(resort, dock, waysOut(resort, dock)[0], false, true), gaits: string[] = []
+    const dock = resort.docks.find((d) => d.lift.kind === 'gondola' && !d.door)!, ride = new Alight(resort, dock, waysOut(resort, dock)[0], false), gaits: string[] = []
     while (!ride.done) {
       ride.update(DT)
       if (gaits.at(-1) !== ride.gait) gaits.push(ride.gait)
