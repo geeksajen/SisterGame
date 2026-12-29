@@ -412,7 +412,7 @@ kbd {
 .welcome li b { display: block; font-size: 1.2em; }
 .welcome kbd { color: var(--ink); }
 .tip { top: 60%; left: 50%; translate: -50% 0; font-size: 18px; font-weight: 900; white-space: nowrap; }
-.tip kbd, .onward kbd { color: var(--ink); }
+.tip kbd, .onward kbd, .reopen kbd { color: var(--ink); }
 /* 纜車會到哪裡：雪道的顏色是難度 */
 .leads { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 6px; margin-top: 4px; font-size: 13px; font-weight: 500; }
 .leads em { padding: 1px 8px; border-radius: 7px; background: var(--level); box-shadow: 0 0 0 1px #ffffffb0; font-style: normal; font-weight: 900; }
@@ -425,6 +425,15 @@ kbd {
 .onward button b { font-size: 17px; font-weight: 900; }
 .onward kbd { margin-right: 6px; }
 .onward p { font-size: 13px; }
+/* 右上角的叉；三個 class 才蓋得過上面和下面的按鈕樣式 */
+.onward > .shut.shut { position: absolute; top: 0; right: 2px; width: 44px; height: 44px; min-height: 0; padding: 0; background: none; box-shadow: none; color: var(--ink); }
+.onward > .shut { isolation: isolate; }
+.shut::before { content: ''; position: absolute; inset: 6px; z-index: -1; border-radius: 50%; background: #dfe8f7; }
+.shut svg { width: 20px; height: 20px; }
+/* 收起來以後：一顆小按鈕，下面是旁邊的纜車 */
+.folded { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 12px; pointer-events: none; }
+.folded > .card.card { position: static; max-width: 100%; margin: 0; translate: none; }
+.folded .reopen { min-height: 44px; padding: 8px 20px; border: 0; color: var(--ink); font-size: 17px; font-weight: 900; pointer-events: auto; cursor: pointer; }
 /* 小視窗夾在時速和小地圖中間，改成一條一條往下排 */
 @media (max-width: 960px) {
   html:not(.touch) .onward { gap: 5px; padding: 7px 10px 9px; }
@@ -901,7 +910,7 @@ kbd {
 .touch .minimap { top: var(--top); right: var(--right); bottom: auto; width: 78px; height: 78px; }
 .touch .minimap canvas { border-width: 3px; box-shadow: 0 0 0 2px var(--ink); }
 .touch .minimap span { bottom: -9px; padding: 1px 9px; border-radius: 8px; font-size: 13px; font-weight: 900; }
-.touch :is(.tip, .acts, .onward) kbd { display: none; }
+.touch :is(.tip, .acts, .onward, .reopen) kbd { display: none; }
 .touch .sign { top: var(--top); }
 .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 84px); }
 .touch .toast { font-size: 17px; }
@@ -913,7 +922,7 @@ kbd {
 .touch .ride:has(.grip) { --above: 42px; }
 .touch .race:has(.grip) { --above: 60px; }
 .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + var(--above)); }
-.touch .onward { bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); }
+.touch :is(.onward, .folded) { bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); }
 .touch .board { min-height: 52px; font-size: 19px; touch-action: none; }
 .back { background: var(--ink); }
 .touch .dash { left: calc(50% + 46 * var(--p)); bottom: var(--bottom); width: 270px; }
@@ -957,7 +966,7 @@ kbd {
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
   .touch .tip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; max-width: 380px; margin: 0 auto; translate: none; }
   .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + 118 * var(--p) + var(--above)); }
-  .touch .onward { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
+  .touch :is(.onward, .folded) { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .onward div { flex-direction: column; gap: 7px; }
   .onward button { flex: none; min-height: 46px; }
   .onward .browse { flex: none; }
@@ -999,8 +1008,8 @@ kbd {
 /* 要點的按鈕放在最下面，拇指按得到；這時圓圈、能量和提醒先收起來 */
 .thumb .tip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
 .thumb .ride:has(.grip) .tip { right: var(--beside-right); bottom: calc(var(--bottom) + var(--above)); left: var(--beside-left); }
-.thumb .onward { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
-.pads:has(~ .hud :is(.tip, .onward)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.thumb :is(.onward, .folded) { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
+.pads:has(~ .hud :is(.tip, .onward, .folded)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
 .thumb .dash, .thumb .race > .grip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); max-width: 320px; margin: 0 auto; }
 .touch.thumb .ride .boost, .touch.thumb .ride .boost.beside { right: var(--beside-right); left: var(--beside-left); }
 /* 暫停鍵在拇指旁邊，下面的東西都排在它旁邊；上面空出來的地方留給時速 */

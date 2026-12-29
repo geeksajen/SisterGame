@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { Engine, GameState } from '../game/engine'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
-import { Fingers, Thumb, type Pad, type Spot } from '../game/touch'
+import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
 import { SLOP, still, tapped } from './taps'
 
 /** 坐纜車時，手指滑過一像素轉多少（弧度） */
@@ -23,14 +23,25 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
       const { left, top, right, bottom } = b.getBoundingClientRect()
       return { action: actionOf(b), hand: b.dataset.hand as Pad['hand'], left, top, right, bottom }
     })
+    /** 按在空白處的手指，沒有滑動就放開，會收起「接下來去哪裡」 */
+    const blank = new Map<number, { x: number; y: number; since: number }>()
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
-      fingers.down(e.pointerId, e.clientX, e.clientY, pads())
+      const hit = fingers.down(e.pointerId, e.clientX, e.clientY, pads())
+      if (!hit && engine.asking) blank.set(e.pointerId, { x: e.clientX, y: e.clientY, since: e.timeStamp })
     })
     on('pointermove', (e) => fingers.move(e.pointerId, e.clientX, e.clientY, pads()))
-    on('pointerup', (e) => fingers.up(e.pointerId))
-    on('pointercancel', (e) => fingers.up(e.pointerId))
+    on('pointerup', (e) => {
+      const from = blank.get(e.pointerId)
+      blank.delete(e.pointerId)
+      fingers.up(e.pointerId)
+      if (from && e.timeStamp - from.since < PRESS && Math.hypot(e.clientX - from.x, e.clientY - from.y) < TURN) engine.fold(true)
+    })
+    on('pointercancel', (e) => {
+      blank.delete(e.pointerId)
+      fingers.up(e.pointerId)
+    })
 
     // 暫停、上車、過門時按著的都不算了，所以亮不亮看引擎，不看手指
     let id = 0
@@ -82,7 +93,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     const spotOf = ({ clientX: x, clientY: y }: globalThis.PointerEvent): Spot => {
       const { left, top, width, height } = rest.current!.getBoundingClientRect()
-      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : 'open'
+      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
@@ -92,7 +103,11 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       thumb.down(e.pointerId, e.clientX, e.clientY, e.timeStamp, spotOf(e))
     })
     on('pointermove', (e) => thumb.move(e.pointerId, e.clientX, e.clientY))
-    on('pointerup', (e) => { if (thumb.up(e.pointerId, e.timeStamp)) engine.pause() })
+    on('pointerup', (e) => {
+      const tap = thumb.up(e.pointerId, e.timeStamp)
+      if (tap === 'pause') engine.pause()
+      else if (tap) engine.fold(true)
+    })
     on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
 
     let id = 0

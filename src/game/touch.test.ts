@@ -122,28 +122,43 @@ describe('單手滑', () => {
     for (let i = 1; i <= 40; i++) thumb.move(1, x + (dx * i) / 40, y + (dy * i) / 40)
   }
 
+  it('有視窗開著時，點空白處是收起來，不會跳；從空白處開始滑照樣轉彎，不會收起來', () => {
+    thumb.down(1, 200, 300, 0, 'aside')
+    expect(thumb.up(1, 100)).toBe('aside')
+    expect(log).toEqual([])
+    thumb.down(1, 200, 300, 1000, 'aside')
+    slide(TURN + 4, 0)
+    expect([...held]).toEqual(['right'])
+    // 轉彎時，另一根手指點空白處也收起來
+    thumb.down(2, 90, 300, 1200, 'aside')
+    expect(thumb.up(2, 1300)).toBe('aside')
+    expect([...held]).toEqual(['right'])
+    expect(thumb.up(1, 1400)).toBeNull()
+    expect(held.size).toBe(0)
+  })
+
   it('點暫停鍵是暫停，不會跳；從暫停鍵開始滑照樣轉彎，不會暫停', () => {
     thumb.down(1, 40, 660, 0, 'pause')
-    expect(thumb.up(1, 400)).toBe(true)
+    expect(thumb.up(1, 400)).toBe('pause')
     expect(log).toEqual([])
     thumb.down(1, 40, 660, 1000, 'pause')
     slide(TURN + 4, 0)
     expect([...held]).toEqual(['right'])
-    expect(thumb.up(1, 1100)).toBe(false)
+    expect(thumb.up(1, 1100)).toBeNull()
     expect(held.size).toBe(0)
     // 只是把手指放著，不是要按
     thumb.down(1, 40, 660, 2000, 'pause')
-    expect(thumb.up(1, 2000 + PRESS)).toBe(false)
+    expect(thumb.up(1, 2000 + PRESS)).toBeNull()
     // 轉彎時，用另一根手指按
     thumb.down(1, 200, 400, 4000)
     thumb.down(2, 40, 660, 4100, 'pause')
     expect(log).not.toContain('按jump')
-    expect(thumb.up(2, 4200)).toBe(true)
+    expect(thumb.up(2, 4200)).toBe('pause')
   })
 
   it('停住時拇指放上來繼續滑，放開不會跳，按著就能轉彎', () => {
     thumb.down(1, 200, 400, 0, 'start')
-    expect(thumb.up(1, 100)).toBe(false)
+    expect(thumb.up(1, 100)).toBeNull()
     expect(log).toEqual([])
     thumb.down(1, 200, 400, 1000, 'start')
     slide(-TURN - 4, 0)
