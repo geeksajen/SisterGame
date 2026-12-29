@@ -5,7 +5,7 @@ import type { HudStyle, SaveData } from '../game/save'
 import type { JumpMode } from '../game/skater'
 import { progressOf } from './format'
 import { Google, Icon, type IconName } from './icons'
-import { useEscape } from './ready'
+import { useSheet } from './ready'
 
 interface Option<T> { id: T; name: string; icon: IconName; detail: string }
 
@@ -57,15 +57,14 @@ const Switch = ({ on, onFlip, children }: { on: boolean; onFlip: (on: boolean) =
 export function Settings({ engine, save, account, aside, onClose, onAccount, onTeach, onAbout }: {
   engine: Engine; save: SaveData; account: AccountState; aside?: boolean; onClose: () => void; onAccount?: () => void; onTeach?: () => void; onAbout?: () => void
 }) {
-  const [explain, setExplain] = useState(false)
-  useEscape(onClose)
+  const [explain, setExplain] = useState(false), { first, leaving, close } = useSheet(onClose)
   return (
-    <div className={aside ? 'veil tune aside' : 'veil tune'} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div className={`veil tune ${aside ? 'aside' : ''} ${leaving ? 'leaving' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
       <section className="panel" role="dialog" aria-modal="true" aria-label="設定">
         <header>
           <h2>設定</h2>
           <button className="round" aria-label="說明" title="說明" aria-pressed={explain} onClick={() => setExplain(!explain)}><Icon name="info" size={28} /></button>
-          <button className="round" aria-label="關閉" title="關閉" autoFocus onClick={onClose}><Icon name="close" /></button>
+          <button className="round" aria-label="關閉" title="關閉" ref={first} onClick={close}><Icon name="close" /></button>
         </header>
         <div className="rows">
           <Row name="jump" legend="跳躍" options={JUMPS} value={save.jumpMode} explain={explain} onPick={engine.setJumpMode} />
