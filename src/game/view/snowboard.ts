@@ -104,6 +104,14 @@ export function mountOf(id: BoardId): Mount {
   return mount
 }
 
+/** 從正上方看下去的板形和花紋，介面拿來畫雪板架；swapped 是板面和花紋的顏色對調。 */
+export function deckArt(id: BoardId) {
+  const { outline, tails = [], marks, swapped = false } = DECKS[id] ?? DECKS.all!
+  // 燕尾插在雪裡看不到，畫成平的就好
+  const board: Rib[] = tails.length ? [...outline, rib(1, 0.17)] : outline
+  return { board, marks: marks.map((mark) => inlay(outline, mark)), swapped }
+}
+
 /** 把一排橫切面連成一塊板。 */
 function plank(ribs: readonly Rib[], half: number, bottom: number, thick: number) {
   const points: number[] = []

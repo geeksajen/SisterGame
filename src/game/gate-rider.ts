@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
 import type { GateRide } from './gate-ride'
@@ -34,8 +35,15 @@ export interface GateState {
 
 /** 鏡頭有多少跟著賽道的方向，其餘跟著自己的方向；偏向賽道，才看得到下一門 */
 const STEADY = 0.55
+/** 選雪板時的鏡頭：在人後面多遠、多高，看向前方多遠、多低的地方，以及視角；直拿時人站在右邊一點，左邊放賽道 */
+const PIT = { back: 7, rise: 2.8, reach: 9, drop: -1.3, aside: -0.7, fov: 66 }
+/** 起點名牌一半的寬和高（公尺），橫樑比它再低一點 */
+const SIGN = { half: 2.3, above: 1.05, below: 1.05 }
 /** 身體離旗子這麼近就會蹭到 */
 const TOUCH = 0.85
+
+/** 選雪板的畫面裡，沒有被按鈕和雪板架蓋住的地方（像素）。名牌靠上緣，人站在下緣；widest 是名牌最寬多少。 */
+export interface Pit { top: number; bottom: number; left: number; right: number; widest: number }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -51,9 +59,14 @@ export class GateRider extends Rider {
   private slope = 0
   private pitch = 0
   private roll = 0
+  /** 滑行時的視角 */
+  private usual = 0
   private readonly style = new CarveLook()
-  /** 站在起點選雪板時是 1，角色靠右、鏡頭拉近 */
+  /** 站在起點選雪板時是 1，鏡頭讓名牌和人剛好放進 pit */
   private posing = 1
+  pit: Pit | null = null
+  private readonly pitCamera = new THREE.PerspectiveCamera(PIT.fov)
+  private readonly spot = new THREE.Vector3()
   /** 過終點後站住多久了 */
   private rest = 0
 
@@ -200,24 +213,66 @@ export class GateRider extends Rider {
     this.focusY = damp(this.focusY, lerp(resort.heightAt(sim.x, sim.z), sim.y, 0.6), 16, dt)
     this.shake = damp(this.shake, 0, 5, dt)
 
-    const front = (1 - Math.cos(this.orbit)) / 2, pose = this.posing
-    // 選雪板和看成績時，左邊有面板，角色移到右邊
-    const shift = wide ? Math.max(pose, clamp(this.rest * 1.2, 0, 1)) * 1.35 * Math.min(1.5, camera.aspect / 1.6) : 0
+    const front = (1 - Math.cos(this.orbit)) / 2
+    // 看成績時，左邊有面板，角色移到右邊
+    const shift = wide ? clamp(this.rest * 1.2, 0, 1) * 1.35 * Math.min(1.5, camera.aspect / 1.6) : 0
     const yaw = this.aim + this.orbit
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
     const rush = clamp((sim.speed - 12) / 20, 0, 1)
-    const distance = lerp(lerp(6.6 + rush * 1.2, 6.2, front), 5.4, pose)
-    const rise = lerp(this.slope * distance + lerp(2.7, 1.5, pose), -this.slope * distance + 1.7, front)
+    const distance = lerp(6.6 + rush * 1.2, 6.2, front)
+    const rise = lerp(this.slope * distance + 2.7, -this.slope * distance + 1.7, front)
     this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1)
-    const reach = lerp(lerp(15, 1, front), 7, pose)
-    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(1.5, 1.35, pose) - this.slope * reach, 1.4, front), sim.z + dz * reach - rz * shift)
+    const reach = lerp(15, 1, front)
+    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(1.5 - this.slope * reach, 1.4, front), sim.z + dz * reach - rz * shift)
 
     const rattle = this.shake * 0.28 + this.skidding * 0.035 + rush * rush * 0.012, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
     camera.rotateZ(-this.style.lean * 0.13 * (1 - front))
-    const usual = wide ? lerp(60 + rush * 13 + sim.tuck * 4, 52, Math.max(pose, front)) : 74
-    this.setFov(damp(camera.fov, usual, 5, dt))
+    const usual = wide ? lerp(60 + rush * 13 + sim.tuck * 4, 52, front) : 74
+    this.usual = this.usual ? damp(this.usual, usual, 5, dt) : usual
+    this.setFov(this.usual)
+    this.standIn()
+  }
+
+  /** 選雪板時的鏡頭。shape 是畫面要放大幾倍、左上角從哪裡開始，名牌和人才會剛好在空出來的地方。 */
+  private pitShape() {
+    const { sim, pitCamera: view, spot, gates: { sign } } = this
+    const { top, bottom, left, right, widest } = this.pit ?? { top: 0, bottom: innerHeight * 0.6, left: 0, right: innerWidth, widest: innerWidth * 0.7 }
+    const dx = Math.sin(this.aim), dz = -Math.cos(this.aim), aside = innerWidth < innerHeight ? PIT.aside : 0
+    view.position.set(sim.x - dx * PIT.back - dz * aside, sim.y + PIT.rise, sim.z - dz * PIT.back + dx * aside)
+    view.lookAt(sim.x + dx * PIT.reach - dz * aside, sim.y + PIT.drop, sim.z + dz * PIT.reach + dx * aside)
+    view.updateMatrixWorld()
+    const pixel = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(PIT.fov / 2))
+    /** 沒有放大時，離畫面正中央多少像素 */
+    const seen = (x: number, y: number, z: number) => {
+      spot.set(x, y, z).applyMatrix4(view.matrixWorldInverse)
+      return { x: (spot.x / -spot.z) * pixel, y: (spot.y / spot.z) * pixel, size: pixel / -spot.z }
+    }
+    const lintel = seen(sign.x, sign.y + SIGN.above, sign.z), feet = seen(sim.x, sim.y - 0.35, sim.z)
+    const scale = Math.min((bottom - top) / Math.max(1, feet.y - lintel.y), widest / (SIGN.half * 2 * lintel.size))
+    return {
+      scale, x: (scale * innerWidth) / 2 + scale * lintel.x - (left + right) / 2, y: (scale * innerHeight) / 2 + scale * lintel.y - top,
+      arch: top + scale * (seen(sign.x, sign.y - SIGN.below, sign.z).y - lintel.y),
+    }
+  }
+  /** 選雪板的畫面空出 pit 這塊地方。回傳拱門的橫樑到第幾個像素，下面才放東西。 */
+  frame(pit: Pit) {
+    this.pit = pit
+    return this.pitShape().arch
+  }
+  /** 站在起點時換成選雪板的鏡頭，出發後再慢慢回到背後。 */
+  private standIn() {
+    const { camera, pitCamera, posing } = this
+    if (posing < 0.001) {
+      if (camera.view?.enabled) camera.clearViewOffset()
+      return
+    }
+    const { scale, x, y } = this.pitShape(), size = lerp(1, scale, posing)
+    camera.position.lerp(pitCamera.position, posing)
+    camera.quaternion.slerp(pitCamera.quaternion, posing)
+    camera.fov = lerp(camera.fov, PIT.fov, posing)
+    camera.setViewOffset(innerWidth * size, innerHeight * size, x * posing, y * posing, innerWidth, innerHeight)
   }
 }
