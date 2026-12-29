@@ -11,7 +11,7 @@ import { GateMode, type Against, type GateResult, type Opponent } from './gate-m
 import { COUNT_IN } from './gate-ride'
 import type { GateState } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
-import { homeOf, LESSON } from './lesson'
+import { courseOf, homeOf, isDuelPage, LESSON } from './lesson'
 import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
 import { findOutfit } from './outfits'
 import { worthKeeping } from './progress'
@@ -370,7 +370,7 @@ export class Engine {
     }
     this.toMenu()
   }
-  /** 網址裡有挑戰就收下來，再把網址清乾淨，重新整理時才不會又跳出來。 */
+  /** 網址裡有挑戰就收下來，是「即時對戰」的網址就直接過去；再把網址清乾淨，重新整理時才不會又跳出來。 */
   private openLink = () => {
     const { hash, pathname, search } = location
     // 房間的連結留在網址上：手機切去傳訊息時，網頁可能會重新載入，這樣才回得來
@@ -378,8 +378,16 @@ export class Engine {
       this.receive(hash)
       return
     }
-    if (!findChallenge(hash)) return
+    const direct = isDuelPage(hash)
+    if (!direct && !findChallenge(hash)) return
     history.replaceState(null, '', pathname + search)
+    if (direct) {
+      // 已經在房間裡就留在原地
+      if (this.duel) return
+      if (this.state.screen !== 'menu' || this.state.duel) this.toMenu()
+      this.practise()
+      return
+    }
     this.receive(hash)
   }
   /** 接受挑戰：到同一條賽道或同一個起點。 */
@@ -756,7 +764,7 @@ export class Engine {
   /** 從首頁去即時對戰和競速練習的起點。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
-    this.event = this.seasoned ? dailyEvent(this.today) : EVENTS[0]
+    this.event = courseOf(this.state.save, this.today)
     const { save } = this.state
     if (!this.seasoned && save.handling === 'easy') this.saveWith(takeBoard(save, NATURAL[sportOf(save.board)][this.event.kind]))
     this.set({ rival: null, brief: !this.seasoned })
