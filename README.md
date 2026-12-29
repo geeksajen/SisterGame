@@ -574,7 +574,7 @@ src/
 │   ├── outfits.ts    造型與價格
 │   ├── passport.ts   滑雪護照：哪些起點滑過了、下一個章去哪裡蓋
 │   ├── progress.ts、keeper.ts  兩台裝置的進度怎麼合，以及登入、存檔、登出
-│   ├── audio.ts      即時合成音效
+│   ├── audio.ts      即時合成音效；換場的聲音在 visit，出發是 push，面板是 sheet
 │   ├── save.ts       本機存檔
 │   ├── rider.ts      一位玩家的畫面：角色、鏡頭、提示
 │   ├── road-rider.ts、mountain-rider.ts、gate-rider.ts  上面這個在雪崩模式、雪場與競速練習的版本

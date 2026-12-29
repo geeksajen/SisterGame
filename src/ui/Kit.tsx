@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { SaveData } from '../game/save'
@@ -13,6 +14,10 @@ export const BoardPick = ({ engine, save }: { engine: Engine; save: SaveData }) 
 /** 「這趟設定」：從首頁點那行設定，或直拿手機選起點時點「更改」打開。選了馬上生效，「完成」只是收起來。 */
 export function Kit({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
   useEscape(onClose)
+  useEffect(() => {
+    engine.sheet(true)
+    return () => engine.sheet(false)
+  }, [engine])
   return (
     <div className="kit-veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <section className="kit-sheet" role="dialog" aria-modal="true" aria-label="這趟設定">
