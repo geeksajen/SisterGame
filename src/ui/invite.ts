@@ -39,6 +39,13 @@ export function address() {
   return protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
 }
 
+/** 手機或平板；iPad 說自己是 Mac，但是有觸控螢幕 */
+export const PHONE = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+/** 在 LINE 裡面的瀏覽器打開的 */
+export const inLine = typeof navigator !== 'undefined' && / Line\//.test(navigator.userAgent)
+/** 打開 LINE 選朋友或群組，訊息已經填好。只有手機的 LINE 支援。 */
+export const lineShare = (message: string) => `https://line.me/R/share?text=${encodeURIComponent(message)}`
+
 /** 每一門過得怎樣的顏色：乾淨、打滑、漏門 */
 const SQUARES: Record<string, string> = { c: '🟩', s: '🟨', m: '🟥' }
 /** 一行最多幾門，手機的聊天視窗才放得下 */

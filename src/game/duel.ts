@@ -25,6 +25,8 @@ const LEAD = 3500
 const BEAT = 0.2
 /** 離開或斷線超過幾秒就算棄權 */
 export const AWAY = 10
+/** 房主離開後，房間留幾秒等他回來；兩個人都到過就只留 AWAY 秒 */
+export const HOLD = 120
 /** 兩幀隔這麼久，代表畫面剛才停住了，不能怪對方沒有消息 */
 const HICCUP = 1
 
@@ -39,7 +41,9 @@ export interface Wire {
   /** 一次改好幾個地方，null 是清掉；不准改就會失敗。 */
   write(code: string, values: Record<string, unknown>): Promise<void>
   watch(code: string, tell: (room: unknown) => void, lost: () => void): () => void
-  /** 斷線時在 path 記下時間，連回來時清掉。 */
+  /** 記在這台裝置上的字：自己最後開的房間 */
+  memo: string
+  /** 斷線時請伺服器在 path 記下時間；連回來由 Duel 看過時間再清掉。 */
   attend(code: string, path: string): () => void
 }
 
@@ -55,8 +59,8 @@ export class DuelError extends Error {
 
 /** 一位玩家的樣子。 */
 export interface Gear { name: string; outfit: string; board: BoardId; stance: Stance | null }
-/** ready 是準備好要滑第幾場；gone 代表暫時斷線。 */
-export interface Player extends Gear { ready: number; gone: boolean }
+/** ready 是準備好要滑第幾場；gone 是什麼時候斷線的（毫秒），0 是還連著。 */
+export interface Player extends Gear { ready: number; gone: number }
 export interface End { time: number; missed: number; splits: number[]; marks: string }
 interface Run { heat: number; spot: Spot | null; splits: number[]; end: End | null }
 /** 一場比賽：第幾場、什麼時候出發、誰棄權了。 */
@@ -80,7 +84,7 @@ function readPlayer(v: unknown): Player | null {
   const { name, outfit, board, stance, ready, gone } = raw(v), id = BOARDS.find((b) => b.id === board)?.id
   if (!id) return null
   const feet = stance === 'goofy' ? 'goofy' : 'regular'
-  return { name: cleanName(text(name)) || SOMEONE, outfit: findOutfit(text(outfit)).id, board: id, stance: sportOf(id) === 'board' ? feet : null, ready: count(ready), gone: !!gone }
+  return { name: cleanName(text(name)) || SOMEONE, outfit: findOutfit(text(outfit)).id, board: id, stance: sportOf(id) === 'board' ? feet : null, ready: count(ready), gone: count(gone) }
 }
 function readRun(v: unknown): Run {
   const { heat, spot, splits, end } = raw(v), at = raw(spot), last = raw(end), done = readSplits(last.splits)
@@ -118,21 +122,37 @@ function newCode() {
 
 const gearOf = ({ name, outfit, board, stance }: Gear) => ({ name: cleanName(name), outfit, board, stance })
 
-/** 先看看房間裡是誰、比哪條賽道，還沒有進去。 */
+/** 房間還等房主幾秒；房主在的話是 null。met 是兩個人都到過房間了。 */
+function timeLeft({ host, players }: Room, met: boolean, now: number) {
+  const gone = players.get(host)?.gone
+  return gone ? (met ? AWAY : HOLD) - (now - gone) / 1000 : null
+}
+/** 自己開的房間記成代號，兩個人都到過就加上這個記號 */
+const MET = '+'
+
+/** 先看看房間裡是誰、比哪條賽道，還沒有進去。房主離開太久的房間就算關了，因為沒有伺服器會準時來刪。 */
 export async function peek(wire: Wire, code: string): Promise<Room> {
   const room = readRoom(await wire.read(code), wire.now())
   if (typeof room === 'string') throw new DuelError(room)
+  const met = room.host === wire.me ? wire.memo === code + MET : !!room.guest && !!room.heat
+  if ((timeLeft(room, met, wire.now()) ?? 1) <= 0) {
+    if (room.host === wire.me) await wire.write(code, { '': null }).catch(() => {})
+    throw new DuelError('gone')
+  }
   if (room.host !== wire.me && room.guest && room.guest !== wire.me) throw new DuelError('full')
   return room
 }
 /** 開一個房間。 */
 export async function openRoom(wire: Wire, event: RaceEvent, gear: Gear) {
-  const code = newCode()
+  const code = newCode(), old = wire.memo.slice(0, CODE_LENGTH)
   const info = { version: VERSION, edition: EDITION, event: event.id, host: wire.me, made: Math.round(wire.now()) }
   await wire.write(code, { info, [`players/${wire.me}`]: { ...gearOf(gear), ready: 0 } })
+  // 上次的房間可能還留著；早就不在的話會失敗，沒關係
+  if (old) wire.write(old, { '': null }).catch(() => {})
+  wire.memo = code
   return new Duel(wire, code, await peek(wire, code))
 }
-/** 進朋友的房間；重新整理網頁以後回到自己的房間也是。 */
+/** 進朋友的房間；重新整理網頁，或再點一次自己傳的連結，回到自己的房間也是。 */
 export async function enterRoom(wire: Wire, code: string, gear: Gear) {
   const { host } = await peek(wire, code), mine = { [`players/${wire.me}`]: { ...gearOf(gear), ready: 0 } }
   try {
@@ -159,6 +179,8 @@ export interface DuelState {
   closed: boolean
   online: boolean
   ready: boolean
+  /** 房主不在：還等他幾秒，數完房間就關掉；沒有在等是 null */
+  holding: number | null
   /** 房間裡的朋友；還沒來是 null */
   friend: (Gear & { ready: boolean; gone: boolean }) | null
   /** 正在比或剛比完的那一場 */
@@ -182,12 +204,15 @@ export class Duel {
   closed = false
   private readonly wire: Wire
   private room: Room
-  private readonly stops: (() => void)[]
+  private readonly stops: (() => void)[] = []
   private match: Match | null = null
   /** 滑過或錯過的最後一場 */
   private last: number
   /** 房主已經叫了第幾場 */
   private called = 0
+  /** 兩個人同時在房間裡過；正在確認房主是不是真的沒回來 */
+  private met: boolean
+  private checking = false
   /** 對方幾秒沒有消息；自己斷線幾秒 */
   private silent = 0
   private cut = 0
@@ -202,10 +227,11 @@ export class Duel {
     this.room = room
     this.event = room.event
     this.last = room.heat?.n ?? 0
-    this.stops = [
+    this.met = !!room.guest && !!room.heat
+    this.stops.push(
       wire.watch(code, this.hear, () => { this.closed = true }),
       wire.attend(code, `players/${wire.me}/gone`),
-    ]
+    )
   }
 
   private get hosting() { return this.room.host === this.wire.me }
@@ -225,8 +251,17 @@ export class Duel {
       return
     }
     this.room = room
-    // 切回來以後，伺服器可能才發現之前斷過線
-    if (online && this.self?.gone) this.send({ [`players/${me}/gone`]: null })
+    // 斷線以後連回來了，或伺服器現在才發現之前斷過線；房主離開太久，房間就不留了
+    if (online && this.self?.gone) {
+      if (this.hosting && (timeLeft(room, this.met, this.now) ?? 1) <= 0) {
+        this.giveUp()
+        this.leave()
+        return
+      }
+      this.send({ [`players/${me}/gone`]: null })
+    }
+    this.met = !!room.guest && (this.met || (!!this.friend && !this.friend.gone))
+    if (this.hosting) this.note()
     if (!match) return
     if (room.heat?.n === match.n) match.out ??= room.heat.out
     const run = room.runs.get(match.id)
@@ -236,6 +271,19 @@ export class Duel {
       this.silent = 0
     }
     match.theirs = run
+  }
+
+  /** 房主記住兩個人到過了沒，關掉再回來時才知道能等多久。 */
+  private note() {
+    const memo = this.code + (this.met ? MET : '')
+    if (this.wire.memo !== memo) this.wire.memo = memo
+  }
+  /** 等房主的時間數完了。自己也可能剛連回來，所以先問清楚他是不是真的還沒回來。 */
+  private async expire() {
+    this.checking = true
+    const room = await this.wire.read(this.code).then((v) => readRoom(v, 0), () => null)
+    this.checking = false
+    if (!this.closed && room && typeof room === 'object' && (timeLeft(room, this.met, this.now) ?? 1) <= 0) this.leave()
   }
 
   /** 換了名字、造型或雪板；換了就要重新按準備好。 */
@@ -266,6 +314,7 @@ export class Duel {
   tick(dt: number) {
     const { match, wire, room: { heat }, self, friend } = this
     if (this.closed) return
+    if (!this.hosting && !this.checking && (timeLeft(this.room, this.met, this.now) ?? 1) <= 0) void this.expire()
     const next = this.last + 1
     if (this.hosting && this.called < next && self?.ready === next && friend?.ready === next && !friend.gone && (heat?.n ?? 0) < next) {
       this.called = next
@@ -323,10 +372,11 @@ export class Duel {
   }
 
   snapshot(): DuelState {
-    const { match, friend, self } = this, next = this.last + 1
+    const { match, friend, self } = this, next = this.last + 1, left = this.hosting ? null : timeLeft(this.room, this.met, this.now)
     return {
       code: this.code, hosting: this.hosting, closed: this.closed, online: this.wire.online, ready: self?.ready === next,
-      friend: friend && { ...friend, ready: friend.ready === next },
+      holding: left === null ? null : Math.max(0, Math.ceil(left)),
+      friend: friend && { ...friend, ready: friend.ready === next, gone: !!friend.gone },
       match: match && { friend: match.friend, passed: this.theirSplits.length, out: this.out, mine: match.mine, theirs: match.theirs?.end ?? null, settled: this.settled },
     }
   }

@@ -1146,7 +1146,7 @@ kbd {
 .side > i .board-art { width: 26px; }
 .side > div { flex: 1; display: grid; gap: 4px; }
 .side b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; }
-.side small { display: flex; align-items: center; gap: 4px; font-size: 14px; white-space: nowrap; }
+.side small { display: flex; align-items: center; gap: 4px; font-size: 14px; }
 .side .name span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .side .name input { padding: 4px 8px; font-weight: 900; }
 .side.ready { box-shadow: 0 0 0 4px #1fb866; }
@@ -1158,7 +1158,7 @@ kbd {
 .room > p, p.room { display: block; padding: 10px 16px; border-radius: 16px; background: var(--paper); font-weight: 900; }
 .dueling .start { flex-wrap: wrap; }
 .dueling .start .primary { font-size: 22px; }
-.dueling .start > button:not(.primary) { flex: 1; min-height: var(--go); }
+.dueling .start > button:not(.primary, .small) { flex: 1; min-height: var(--go); }
 
 /* 雪崩山路的入口 */
 .hoop { flex: none; }

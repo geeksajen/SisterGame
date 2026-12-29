@@ -98,7 +98,7 @@ export interface GameState {
 /** joining 是正在連線；invited 是打開了朋友的房間連結，還沒加入；room 是在房間裡。 */
 export type DuelScene =
   | { phase: 'joining' }
-  | { phase: 'invited'; from: Gear; event: RaceEvent; mine: boolean }
+  | { phase: 'invited'; from: Gear; event: RaceEvent }
   | { phase: 'room'; room: DuelState; /** 比賽中打開選單；比賽不會停 */ menu: boolean; /** 不等對方，先看自己的成績 */ early: boolean; /** 剛剛有人超車，兩個人各說一句 */ banter: Banter | null }
   | { phase: 'trouble'; trouble: DuelTrouble }
 
@@ -443,7 +443,9 @@ export class Engine {
     history.replaceState(null, '', location.pathname + location.search + ROOM_LINK + code)
     void this.dial(async (wire) => ({ room: await peek(wire, code), me: wire.me }), ({ room, me }) => {
       const mine = room.host === me
-      this.set({ duel: { phase: 'invited', from: room.players.get(room.host) ?? { ...this.gear, name: SOMEONE }, event: room.event, mine } })
+      this.set({ duel: { phase: 'invited', from: room.players.get(room.host) ?? { ...this.gear, name: SOMEONE }, event: room.event } })
+      // 自己開的房間不用再問，直接回去
+      if (mine) this.joinDuel()
     })
   }
   /** 開一個房間，比現在選的賽道。 */

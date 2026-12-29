@@ -85,7 +85,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, duel, u
         <div className="start" key={duel ? duel.phase : invitation ? 'invited' : 'own'}>
           {duel ? (
             <>
-              {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>{duel.mine ? '回到房間' : '加入對戰'}</button>}
+              {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>加入對戰</button>}
               <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>
             </>
           ) : <>

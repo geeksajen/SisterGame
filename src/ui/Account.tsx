@@ -4,7 +4,7 @@ import type { AccountState, VaultTrouble } from '../game/keeper'
 import type { SaveData } from '../game/save'
 import { progressOf } from './format'
 import { Google, Icon } from './icons'
-import { address } from './invite'
+import { address, inLine } from './invite'
 import { useEscape } from './ready'
 
 /** 登入、登出和刪除帳號。更衣室、首頁和「我的」共用。 */
@@ -18,7 +18,7 @@ const TROUBLES: Record<Exclude<VaultTrouble, 'closed'>, string> = {
   failed: '沒有成功，進度還在這台裝置。請等一下再試一次。',
 }
 /** 在聊天軟體裡打開的網頁，Google 不讓登入 */
-const LINE = / Line\//.test(navigator.userAgent), BOXED = LINE || /FBA[NV]|Instagram|MicroMessenger/.test(navigator.userAgent)
+const BOXED = inLine || /FBA[NV]|Instagram|MicroMessenger/.test(navigator.userAgent)
 
 export function AccountBox({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
   const { email, busy, trouble, safe } = account, [sure, setSure] = useState(false), { keeper } = engine
@@ -31,7 +31,7 @@ export function AccountBox({ engine, save, account }: { engine: Engine; save: Sa
     <div className="account-box">
       <h2>請用瀏覽器打開</h2>
       <p>在聊天軟體裡不能用 Google 登入。改用 Safari 或 Chrome 打開遊戲，就能登入保存進度。</p>
-      {LINE ? <a href={`${address()}?openExternalBrowser=1`}>用瀏覽器打開</a> : <p>點畫面角落的選單，選「在瀏覽器中開啟」。</p>}
+      {inLine ? <a href={`${address()}?openExternalBrowser=1`}>用瀏覽器打開</a> : <p>點畫面角落的選單，選「在瀏覽器中開啟」。</p>}
     </div>
   )
   if (!email) return (
