@@ -1,65 +1,92 @@
 import { sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
-import { OUTFITS, type Outfit } from '../game/outfits'
+import { findOutfit, OUTFITS, type Outfit } from '../game/outfits'
 import type { SaveData } from '../game/save'
+import type { Stance } from '../game/skater'
 import { number, STANCES } from './format'
-import { Pick, SportPick } from './Pick'
+import { Icon } from './icons'
+import { Back, Bank, Card, SportSwitch } from './pit'
+import { useCard, usePit } from './use-pit'
 
-function OutfitIcon({ o }: { o: Outfit }) {
-  return (
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      {o.hatShape === 'bear' && [18, 46].map((x) => <g key={x}><circle cx={x} cy="14" r="7" fill={o.hat} /><circle cx={x} cy="14" r="3.6" fill={o.trim} /></g>)}
-      {o.hatShape === 'bunny' && [23, 41].map((x) => <g key={x}><rect x={x - 5} y="-2" width="10" height="24" rx="5" fill={o.hat} /><rect x={x - 2.2} y="2" width="4.4" height="17" rx="2.2" fill={o.trim} /></g>)}
-      <path d="M12 64c0-13 8-19 20-19s20 6 20 19z" fill={o.jacket} />
-      <circle cx="32" cy="30" r="15" fill="#f2b48c" />
-      <path d="M16 27a16 16 0 0 1 32 0z" fill={o.hat} />
-      <rect x="14" y="23" width="36" height="6" rx="3" fill={o.trim} />
-      {o.hatShape === 'beanie' && <circle cx="32" cy="10" r="5" fill={o.trim} />}
-      <rect x="19" y="30" width="26" height="9" rx="4" fill={o.accent} />
-      <rect x="21.5" y="32" width="21" height="5" rx="2.5" fill={o.lens} />
-      <rect x="20" y="44" width="24" height="7" rx="3.5" fill={o.accent} />
-    </svg>
-  )
-}
+/** 掛在衣架上的一整套：帽子、外套、褲子，顏色和角色身上的一樣。 */
+const Hanger = ({ o }: { o: Outfit }) => (
+  <svg className="hanger" aria-hidden="true" viewBox="0 0 60 120">
+    <path className="hook" d="M30 -3V6" />
+    {o.hatShape === 'bear' && [17, 43].map((x) => <g key={x}><circle className="edge" cx={x} cy="13" r="6.5" fill={o.hat} /><circle cx={x} cy="13" r="3" fill={o.trim} /></g>)}
+    {o.hatShape === 'bunny' && [22, 38].map((x) => <g key={x}><rect className="edge" x={x - 4.5} y="-2" width="9" height="24" rx="4.5" fill={o.hat} /><rect x={x - 1.8} y="3" width="3.6" height="15" rx="1.8" fill={o.trim} /></g>)}
+    {o.hatShape === 'beanie' && <circle className="edge" cx="30" cy="9" r="5" fill={o.trim} />}
+    <path className="edge" d="M15 30a15 17 0 0 1 30 0z" fill={o.hat} />
+    <rect className="edge" x="13" y="27" width="34" height="7" rx="3.5" fill={o.trim} />
+    <path className="edge" d="M18 78h24l2 36H32.5l-2.5-24l-2.5 24H16z" fill={o.pants} />
+    <path className="edge" d="M21 41L9 47L3 74l9 3l4-14v21h28V63l4 14l9-3L51 47L39 41z" fill={o.jacket} />
+    <path d="M30 46v37" stroke={o.trim} strokeWidth="2.4" />
+    <rect className="edge" x="19" y="37" width="22" height="9" rx="4.5" fill={o.accent} />
+  </svg>
+)
 
-/** 更衣室：選雙板或單板，用在雪崩山路撿到的金幣換造型，每種玩法都跟著換。 */
-export function Closet({ engine, save }: { engine: Engine; save: SaveData }) {
+/** 從上面看單板：哪隻腳在前面。 */
+const Feet = ({ stance }: { stance: Stance }) => (
+  <svg className="feet" aria-hidden="true" width="62" height="40" viewBox="0 0 62 40">
+    <rect x="1.5" y="11" width="59" height="18" rx="9" />
+    {[17, 43].map((x) => <path key={x} className={x < 30 ? 'front' : ''} transform={`translate(${x} 20)${stance === 'goofy' ? ' scale(1 -1)' : ''}`} d="M-5 -13C-5 -18 5 -18 5 -12C5 -6 3.5 -3 3.5 2C3.5 6 5 8 4.5 12C4 17 -4 17 -4.5 12C-5 7 -3.5 5 -4 0C-4.3 -4 -5 -8 -5 -13Z" />)}
+  </svg>
+)
+
+/** 更衣室：選雙板或單板，用在雪崩山路撿到的金幣換造型，每種玩法都跟著換。還沒買的點一下就能試穿，fitting 是正在試穿的。 */
+export function Closet({ engine, save, fitting }: { engine: Engine; save: SaveData; fitting: string | null }) {
+  const solo = sportOf(save.board) === 'board', shown = findOutfit(fitting ?? save.outfit), short = shown.price - save.coins
+  const { card, setCard, toggle, close } = useCard<'how'>(), root = usePit(engine, `${solo}`)
   return (
-    <main className="menu closet">
-      <section className="intro">
-        <h1>更衣室</h1>
-        <p>在雪崩山路撿金幣，就能換新造型。去哪裡滑都會穿著。</p>
-        <div className="kit">
-          <SportPick engine={engine} save={save} kind="" />
-          {sportOf(save.board) === 'board' && <Pick name="stance" legend="哪隻腳在前" options={STANCES} value={save.stance} onPick={engine.setStance} kind="" />}
+    <main className="map pit closet" ref={root}>
+      <h1>更衣室</h1>
+      <Back engine={engine} />
+      <div className="pit-tools">
+        <button className="round" aria-label="說明" title="說明" aria-expanded={card === 'how'} onClick={() => toggle('how')}><Icon name="info" size={30} /></button>
+        <span className="wallet" role="status" aria-label={`有 ${number(save.coins)} 枚金幣`}><i className="coin" />{number(save.coins)}</span>
+      </div>
+      {solo && (
+        <fieldset className="courses stances">
+          <legend>哪隻腳在前</legend>
+          {STANCES.map(([id, name]) => (
+            <label key={id}>
+              <input type="radio" name="stance" checked={save.stance === id} onChange={() => { setCard(null); engine.setStance(id) }} />
+              <Feet stance={id} />
+              <b>{name}</b>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="pit-foot">
+        <div className="which">
+          <p className="named-board" aria-live="polite"><span><b>{shown.name}</b>{fitting && <small>{short > 0 ? `試穿中，還差 ${number(short)} 金幣` : '試穿中'}</small>}</span></p>
+          <SportSwitch engine={engine} sport={solo ? 'board' : 'ski'} onPick={() => setCard(null)} />
         </div>
-        {sportOf(save.board) === 'board' && <p className="hint">不知道選哪一邊？想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。</p>}
-        <button className="secondary" autoFocus onClick={engine.toMenu}>回主畫面</button>
-      </section>
-      <section className="shop">
-        <header>
-          <h2>造型</h2>
-          <span className="wallet"><i className="coin" />{number(save.coins)}</span>
-        </header>
-        <ul>
+        <fieldset className="rack clothes">
+          <legend>造型</legend>
           {OUTFITS.map((o) => {
             const owned = save.owned.includes(o.id)
-            const worn = save.outfit === o.id
-            const short = o.price - save.coins
             return (
-              <li key={o.id}>
-                <button className="outfit" aria-pressed={worn} disabled={!owned && short > 0} onClick={() => engine.chooseOutfit(o.id)}>
-                  <OutfitIcon o={o} />
-                  <span>{o.name}</span>
-                  <small>
-                    {worn ? '穿著中' : owned ? '換上' : short > 0 ? `還差 ${short} 金幣` : <><i className="coin" />{o.price} 購買</>}
-                  </small>
-                </button>
-              </li>
+              <label key={o.id} title={o.name}>
+                <input type="radio" name="outfit" aria-label={owned ? o.name : `${o.name}，${o.price} 金幣`} checked={o === shown} onChange={() => { setCard(null); engine.tryOn(o.id) }} />
+                <span><Hanger o={o} />{!owned && <em><i className="coin" />{o.price}</em>}</span>
+              </label>
             )
           })}
-        </ul>
-      </section>
+        </fieldset>
+        <Bank>
+          <div className="start">
+            {!fitting ? <button className="primary" autoFocus onClick={engine.toMenu}>穿好了</button>
+              : short > 0 ? <button className="primary" onClick={engine.openRoad}>去撿金幣</button>
+                : <button className="primary" onClick={engine.buy}><i className="coin" />{number(shown.price)} 買下來</button>}
+          </div>
+        </Bank>
+      </div>
+      {card && (
+        <Card name="about-closet" label="更衣室的說明" onClose={close}>
+          <h2>去雪崩山路撿金幣，回來換新造型<small>點一下就能試穿。去哪裡滑都會穿著。</small></h2>
+          {solo && <p><b>哪隻腳在前？</b>想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。</p>}
+        </Card>
+      )}
     </main>
   )
 }

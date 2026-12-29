@@ -6,10 +6,12 @@ const PATHS = {
   info: 'M12 11v6M12 7.2v.1',
   close: 'M6 6l12 12M18 6L6 18',
   friends: 'M8.5 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7M2.5 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.8 3.5 2.9 3.5 5.5',
+  person: 'M12 11.5a4 4 0 1 0 0-8a4 4 0 1 0 0 8M4.5 20.5c0-4 3-6.5 7.5-6.5s7.5 2.5 7.5 6.5',
   send: 'M21 3L10 14M21 3l-7 18l-4-7l-7-4Z',
   flag: 'M6 21V4M6 5h12v8H6',
   length: 'M4 12h16M7.5 8.5L4 12l3.5 3.5M16.5 8.5L20 12l-3.5 3.5',
   drop: 'M3 6l6 6l3-3l8 9M20 12v6h-6',
+  more: 'M5 12v.1M12 12v.1M19 12v.1',
   swap: 'M4 8h14M14.5 4.5L18 8l-3.5 3.5M20 16H6M9.5 12.5L6 16l3.5 3.5',
   check: 'M5 12.5l4.5 4.5L19 7',
   dawn: 'M3 18h18M7 18a5 5 0 0 1 10 0M12 9V4M9.5 6.5L12 4l2.5 2.5M4.5 11l1.5 1M19.5 11l-1.5 1',
@@ -30,5 +32,12 @@ export const Through = () => (
   <svg className="through" aria-hidden="true" width="92" height="72" viewBox="0 0 92 72">
     <path className="trail" d="M60 4C66 20 30 26 42 42S52 62 46 68" /><path className="arrow" d="M39 61l7 7l8-6" />
     <path className="pole" d="M14 60V20M78 60V20" /><path className="cloth" d="M14 20h18v14H14ZM60 20h18v14H60Z" />
+  </svg>
+)
+/** 穿過金色投遞圈 */
+export const Hoop = () => (
+  <svg className="hoop" aria-hidden="true" width="80" height="72" viewBox="0 0 80 72">
+    <circle cx="44" cy="34" r="27" /><path className="trail" d="M3 60C16 60 26 52 40 40" />
+    <path className="box" d="M37 25h20v18H37Z" /><path className="tape" d="M47 25v18" />
   </svg>
 )

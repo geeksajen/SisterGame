@@ -1,9 +1,11 @@
+import * as THREE from 'three'
 import { Rider, type Stage, type Toast } from './rider'
 import { avalancheSpeed, Sim } from './sim'
 import type { SimEvent } from './skater'
 import { clamp, damp, groundHeight, lerp, slopePitch, trackCenter } from './terrain'
 import { nightOf, themeAt } from './themes'
 import { FlyingParcels } from './view/effects'
+import { fitPit, roughPit, type Pit } from './view/pit'
 import { WorldView } from './view/world'
 
 /** 介面需要知道的單一玩家狀態。 */
@@ -21,6 +23,17 @@ export interface PlayerState {
   color: string
   toasts: Toast[]
 }
+
+/** 出發前站在哪裡給人看：road 是雪崩山路的入口，closet 是更衣室。 */
+export type Scene = 'road' | 'closet'
+/** 拱門的名牌、顏色和位置；half 是柱子離中央多遠，出發時鏡頭繞到背後才不會撞上；鏡頭離人多遠、多高（負的 back 是在人的下坡，回頭看得到雪崩），看向哪裡。aside 是直拿時人往右站多少，左邊放小卡片；turn 是人要轉多少才面對鏡頭。 */
+const SCENES = {
+  road: { name: '雪崩山路', small: '送貨快遞　START', color: '#e8402f', arch: 5, half: 7, back: -10.5, rise: 1.8, reach: 9, look: 4.4, aside: 0, turn: Math.PI * -0.14 },
+  closet: { name: '更衣室', small: '造型　STYLE', color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.7, turn: Math.PI * 0.86 },
+}
+const SCENE_FOV = 66
+/** 在入口時，雪崩畫得比規則裡近幾公尺，才看得出就在背後 */
+const LOOM = 27
 
 /** 這一幀的狀況，由引擎告訴每位玩家的畫面。 */
 export interface Moment {
@@ -50,6 +63,14 @@ export class RoadRider extends Rider {
   private themeId = ''
   /** 鏡頭：0 在背後，π 在正面 */
   private orbit = 0
+  /** 出發前的畫面；posing 是還有幾成，出發後慢慢變成 0 */
+  private scene: Scene = 'road'
+  private posing = 0
+  /** 雪崩要畫得比規則裡近幾公尺；出發後鏡頭轉開時退回真正的位置 */
+  looming = 0
+  private sign = new THREE.Vector3()
+  private readonly pitCamera = new THREE.PerspectiveCamera(SCENE_FOV)
+  pit: Pit | null = null
   private focusX = 0
   private focusY = 0
 
@@ -69,6 +90,41 @@ export class RoadRider extends Rider {
     this.focusY = sim.y
     this.shake = 0
     this.turnAround = 1
+    this.posing = this.looming = 0
+  }
+  /** 站在起點的拱門前面，當入口或更衣室的背景。 */
+  pose(scene: Scene, center: number) {
+    const { name, small, color, arch, half } = SCENES[scene]
+    this.scene = scene
+    this.posing = 1
+    this.looming = scene === 'road' ? LOOM : 0
+    this.turnAround = 1
+    this.sign = this.world.raise(name, small, color, center, this.sim.z + arch, half)
+  }
+  /** 畫面空出 pit 這塊地方。回傳拱門到第幾個像素，下面才放東西。 */
+  frame(pit: Pit, center: number) {
+    this.pit = pit
+    return this.pitShape(center).arch
+  }
+  private pitShape(center: number) {
+    const { sim, pitCamera: view } = this, { back, rise, reach, look, aside: shift } = SCENES[this.scene]
+    const way = Math.sign(back), aside = innerWidth < innerHeight ? shift : 0
+    view.position.set(center + aside, sim.y + rise, sim.z + back)
+    view.lookAt(center + aside, sim.y + look, sim.z - way * reach)
+    return fitPit(view, this.sign, { x: center, y: sim.y, z: sim.z - (way < 0 ? 0.9 : 0) }, this.pit ?? roughPit())
+  }
+  /** 站在起點時換成拱門的鏡頭，出發後再慢慢回到平常的。 */
+  private standIn(center: number) {
+    const { camera, pitCamera, posing } = this
+    if (posing < 0.001) {
+      if (camera.view?.enabled) camera.clearViewOffset()
+      return
+    }
+    const { scale, x, y } = this.pitShape(center), size = lerp(1, scale, posing)
+    camera.position.lerp(pitCamera.position, posing)
+    camera.quaternion.slerp(pitCamera.quaternion, posing)
+    camera.fov = lerp(camera.fov, SCENE_FOV, posing)
+    camera.setViewOffset(innerWidth * size, innerHeight * size, x * posing, y * posing, innerWidth, innerHeight)
   }
   /** 這一局不上場。 */
   bench() {
@@ -81,7 +137,11 @@ export class RoadRider extends Rider {
     this.parcels.clear()
     this.cheering = false
   }
-  startFromFront() { this.orbit = Math.PI }
+  /** 出發時鏡頭在正面。分割畫面時鏡頭的形狀不一樣，直接換過去。 */
+  startFromFront(split: boolean) {
+    this.orbit = Math.PI
+    if (split) this.posing = 0
+  }
 
   snapshot(): PlayerState {
     const { sim } = this
@@ -164,8 +224,9 @@ export class RoadRider extends Rider {
 
     // 角色
     this.turnAround = damp(this.turnAround, active ? 0 : 1, 7, dt)
+    if (active) this.posing = damp(this.posing, 0, 5, dt)
     const pitch = slopePitch(sim.x, sim.z)
-    const facing = this.turnBy(Math.PI * 0.86, this.turnAround), swing = this.swing(dt)
+    const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
     this.at.set(sim.x, sim.y + 0.06, sim.z)
     this.skier.update({
@@ -202,8 +263,10 @@ export class RoadRider extends Rider {
     // 鏡頭
     const lookingBack = active && (sim.over || sim.coasting || m.intro || this.held.has('look'))
     this.orbit = damp(this.orbit, lookingBack ? Math.PI : 0, sim.over ? 14 : sim.time < 3 || sim.coasting ? 4.5 : 12, dt)
+    if (active) this.looming = Math.min(this.looming, (LOOM * (1 - Math.cos(this.orbit))) / 2)
     this.moveCamera(dt, m)
-    this.seesAvalanche = active && (this.orbit > 0.25 || sim.gap < 32)
+    this.standIn(active ? sim.x : m.center)
+    this.seesAvalanche = active ? this.orbit > 0.25 || sim.gap < 32 : this.scene === 'road'
 
     const theme = themeAt(sim.distance)
     const now = theme.blend > 0.5 ? theme.next : theme.current
@@ -217,12 +280,9 @@ export class RoadRider extends Rider {
     const { sim, camera } = this
     const portrait = camera.aspect < 1
     if (!m.active) {
-      // 選單：角色站在右側，背景是整片山谷
-      const sway = Math.sin(m.time * 0.25) * 0.5
-      const x = m.center + (portrait ? 0 : -1.25 * Math.min(1.5, camera.aspect / 1.6))
-      camera.position.set(x + sway, sim.y + 2.75, sim.z + 5.6)
-      camera.lookAt(x + sway * 0.4, sim.y + (portrait ? 0.6 : 0.95), sim.z - 3)
-      this.setFov(portrait ? 62 : 50)
+      // 還沒出發，鏡頭由 standIn 決定
+      this.focusX = sim.x
+      this.focusY = sim.y
       return
     }
     const ground = groundHeight(sim.x, sim.z)

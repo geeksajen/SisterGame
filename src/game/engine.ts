@@ -8,7 +8,7 @@ import { DUELS } from '../firebase'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
 import { GateMode, type Against, type GateResult, type Opponent } from './gate-mode'
 import { COUNT_IN } from './gate-ride'
-import type { GateState, Pit } from './gate-rider'
+import type { GateState } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { homeOf, LESSON } from './lesson'
 import { findOutfit } from './outfits'
@@ -30,6 +30,7 @@ import { clamp, groundHeight } from './terrain'
 import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
+import type { Pit } from './view/pit'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 
@@ -80,6 +81,8 @@ export interface GameState {
   duel: DuelScene | null
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
+  /** 在更衣室試穿、還沒買的造型 */
+  fitting: string | null
   /** 用手指玩：滑行時畫面上有按鈕，說明也不提按鍵 */
   touch: boolean
   /** 單手滑時按了繼續，等拇指放上畫面才開始滑；這時遊戲停住 */
@@ -170,7 +173,9 @@ export class Engine {
   private postponed = false
   /** 目前人在雪場（選起點或滑行），而不是雪崩山路 */
   private away = false
-  /** 選雪板的畫面空出來的地方，見 framePit */
+  /** 在雪崩山路的入口或更衣室；已經出發是 null */
+  private staged: 'road' | 'closet' | null = null
+  /** 選雪板、入口和更衣室的畫面空出來的地方，見 framePit */
   private pit: Pit | null = null
   private mapCover = { left: 0, right: 0, bottom: 0, top: 0 }
 
@@ -200,7 +205,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, sharing: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, rival: null, duel: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -361,6 +366,8 @@ export class Engine {
   // ---- 雙人對戰 ----
   /** 這個版本能不能對戰。 */
   get duels() { return DUELS }
+  /** 是從朋友的連結來的，不是自己開的房間 */
+  get visiting() { return !!this.doorway }
   private get gear(): Gear {
     const { name, outfit, board } = this.state.save
     return { name, outfit, board, stance: this.stance }
@@ -396,7 +403,7 @@ export class Engine {
   openDuel = () => {
     if (this.state.screen !== 'boards' || this.duel) return
     this.stage.audio.unlock()
-    this.set({ rival: null })
+    this.set({ rival: null, brief: false })
     void this.dial((wire) => openRoom(wire, this.event, this.gear), this.moveIn, (duel) => duel.leave())
   }
   /** 加入朋友的房間，再去準備雪場。 */
@@ -542,10 +549,11 @@ export class Engine {
   start = () => {
     if (this.state.screen !== 'road' && this.state.screen !== 'over') return
     this.stage.audio.unlock()
+    this.staged = null
     if (this.state.screen === 'over') this.prepare()
     for (const r of this.riders) {
       r.release()
-      r.startFromFront()
+      r.startFromFront(!!this.race)
     }
     this.pushHud()
     this.measure()
@@ -591,7 +599,7 @@ export class Engine {
     this.gates?.dispose()
     this.gates = null
     this.stage.audio.ambience(0, 0, 0)
-    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null })
+    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null, fitting: null })
     this.goHome()
   }
 
@@ -658,7 +666,7 @@ export class Engine {
   openStarts = () => {
     if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
   }
-  /** 從首頁去競速練習。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
+  /** 從首頁去即時對戰和競速練習的起點。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
     this.event = this.seasoned ? dailyEvent(this.today) : EVENTS[0]
@@ -676,11 +684,13 @@ export class Engine {
     this.toRoad('road')
   }
   openCloset = () => this.toRoad('closet')
-  /** 回到山路的起點，面向鏡頭站著。 */
+  /** 回到山路的起點，站在拱門前面。 */
   private toRoad(screen: 'road' | 'closet') {
     if (this.away) this.leaveResort()
     else this.bank()
     this.stage.audio.ambience(0, 0, 0)
+    this.set({ fitting: null })
+    this.staged = screen
     this.prepare()
     this.set({ screen, result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null })
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
@@ -918,10 +928,11 @@ export class Engine {
     this.advance(0)
     this.draw()
   }
-  /** 介面量好按鈕和雪板架佔掉哪裡以後呼叫，起點的拱門和人就會放進剩下的空間。回傳拱門到第幾個像素。 */
+  /** 介面量好按鈕和下面那排東西佔掉哪裡以後呼叫，起點的拱門和人就會放進剩下的空間。回傳拱門到第幾個像素。 */
   framePit = (pit: Pit) => {
     this.pit = pit
-    return this.gates?.rider.frame(pit) ?? pit.top
+    if (this.gates) return this.gates.rider.frame(pit)
+    return this.away ? pit.top : this.riders[0].frame(pit, this.middle)
   }
   chooseBoard = (board: BoardId) => {
     this.saveWith(takeBoard(this.state.save, board))
@@ -1039,6 +1050,23 @@ export class Engine {
     this.saveWith({ mode })
     this.prepare()
   }
+  /** 在更衣室點一套造型：有的就穿上，還沒有的先試穿，離開時換回來。 */
+  tryOn = (id: string) => {
+    const owned = this.state.save.owned.includes(id)
+    this.set({ fitting: owned ? null : findOutfit(id).id })
+    if (owned) this.chooseOutfit(id)
+    else {
+      this.dress()
+      this.riders[0].skier.popPack()
+    }
+  }
+  /** 買下正在試穿的造型；金幣不夠就不買。 */
+  buy = () => {
+    const { fitting, save } = this.state
+    if (!fitting || save.coins < findOutfit(fitting).price) return
+    this.set({ fitting: null })
+    this.chooseOutfit(fitting)
+  }
   /** 已擁有就穿上；買得起就購買並穿上。 */
   chooseOutfit = (id: string) => {
     const outfit = findOutfit(id)
@@ -1058,7 +1086,7 @@ export class Engine {
 
   /** 穿上選好的造型、帶上選好的雪板。玩家 2 目前自動穿上和玩家 1 顏色差很多的造型，方便辨認。 */
   private dress() {
-    const { outfit, board } = this.state.save
+    const { fitting, save: { outfit: worn, board } } = this.state, outfit = fitting ?? worn
     this.riders[0].wear(findOutfit(outfit))
     this.resort?.wear(findOutfit(outfit), board)
     this.gates?.rider.wear(findOutfit(outfit))
@@ -1069,7 +1097,7 @@ export class Engine {
   /** 準備一條新賽道，玩家站在起點。 */
   private prepare() {
     const { mode, jumpMode } = this.state.save
-    const players = mode === 'duo' ? 2 : 1
+    const players = mode === 'duo' && this.staged !== 'closet' ? 2 : 1
     const seed = (Math.random() * 2 ** 31) | 0
     this.race = players === 2 ? new Race(seed, jumpMode) : null
     while (this.pool.length < players) this.pool.push(new RoadRider(this.stage))
@@ -1077,7 +1105,11 @@ export class Engine {
     this.pool.slice(players).forEach((r) => r.bench())
     const sims = this.race?.sims ?? [new Sim(seed, jumpMode)]
     sims.forEach((s) => { s.stance = this.stance })
-    this.riders.forEach((r, i) => r.reset(sims[i]))
+    this.riders.forEach((r, i) => {
+      r.reset(sims[i])
+      r.pit = this.pit
+    })
+    if (this.staged) for (const r of this.riders) r.pose(this.staged, this.middle)
     this.dress()
     this.stage.spray.clear()
     this.banked = false
@@ -1326,16 +1358,19 @@ export class Engine {
     })
   }
 
+  /** 大家站的地方的正中間 */
+  private get middle() { return this.riders.reduce((sum, r) => sum + r.sim.x, 0) / this.riders.length }
+
   private animate(dt: number, active: boolean) {
     const { riders, race, sim, time } = this
     const moment: Moment = {
       time, active,
       intro: race ? race.countdown > 1.4 : sim.time < INTRO_TIME,
       waiting: !!race && race.countdown > 0,
-      center: riders.reduce((sum, r) => sum + r.sim.x, 0) / riders.length,
+      center: this.middle,
     }
     for (const r of riders) r.animate(dt, moment)
-    if (riders.some((r) => r.seesAvalanche)) this.avalanche.update(-sim.avalanche, time, this.stage.spray)
+    if (riders.some((r) => r.seesAvalanche)) this.avalanche.update(-sim.avalanche - riders[0].looming, time, this.stage.spray)
     this.stage.spray.update(dt)
 
     if (this.state.screen === 'road' || this.state.screen === 'closet') return

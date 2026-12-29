@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { centreOf, type Gate, type Line, type Track } from '../gates'
+import { raiseArch } from './arch'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import * as models from './models'
-import { signTexture } from './signs'
 
 /** 紅門、藍門輪流 */
 const COLORS = ['#e8402f', '#1f6fd6']
@@ -15,8 +15,6 @@ const NIGHT_GLOW = 0.34
 const AHEAD = 7
 /** 旗布有多寬的一半；旗子往外側偏這麼多，才不會占到要通過的地方 */
 const FLAG_HALF = 0.55
-/** 橫樑離雪面多高。鏡頭跟在後面會從底下穿過去，太低就會撞上 */
-const CLEAR = 4.6
 /** 被蹭到的旗子往前倒多少、多久晃完 */
 const BEND = 1.15
 const SWING = 1.4
@@ -33,7 +31,7 @@ export class GatesView {
   private readonly swinging = new Map<number, number>()
   private readonly dummy = new THREE.Object3D()
   /** 起點拱門上那塊名牌的正中央 */
-  readonly sign = new THREE.Vector3()
+  readonly sign: THREE.Vector3
 
   constructor(scene: THREE.Scene, materials: Materials, track: Track) {
     this.track = track
@@ -51,12 +49,12 @@ export class GatesView {
     const across = (d: number): [number, number] => [finish.x + Math.cos(finish.heading) * d, finish.z + Math.sin(finish.heading) * d]
     const line = new THREE.Mesh(models.checkerGeometry([across(-run.width), across(run.width)], this.height), materials.ramp)
     line.receiveShadow = true
-    const gateway = centreOf(track.resort, run, start.along + AHEAD), entrance = this.arch(gateway, 4.6, event.name, '競速練習　START', BLUE)
-    entrance.children.at(-1)!.getWorldPosition(this.sign).setX(gateway.x).setZ(gateway.z)
+    const gateway = centreOf(track.resort, run, start.along + AHEAD), arch = (at: Line, half: number, name: string, small: string, paint: number) => raiseArch(at, half, name, small, this.paints[paint], COLORS[paint], this.height, materials)
+    const entrance = arch(gateway, 4.6, event.name, '競速　START', BLUE)
+    this.sign = entrance.sign
     this.root.add(
       ...this.flags, new THREE.Mesh(this.stripes(), materials.ramp), line,
-      entrance,
-      this.arch(finish, 9, '終點', 'FINISH', RED),
+      entrance.group, arch(finish, 9, '終點', 'FINISH', RED).group,
     )
     scene.add(this.root)
   }
@@ -121,24 +119,4 @@ export class GatesView {
     return [x, this.height(x, z) + 0.1, z]
   }
 
-  /** 橫跨賽道的拱門，兩面都掛名牌；half 是柱子離中央多遠，paint 是紅或藍。 */
-  private arch({ x, z, heading }: Line, half: number, name: string, small: string, paint: number) {
-    const base = this.height(x, z), group = new THREE.Group()
-    const foot = (d: number) => this.height(x + Math.cos(heading) * d, z + Math.sin(heading) * d) - base
-    const left = foot(-half), right = foot(half), top = Math.max(left, right, 0) + CLEAR
-    const parts = models.archGeometry(half, left, right, top)
-    const frame = new THREE.Mesh(parts.frame, this.paints[paint])
-    frame.castShadow = true
-    group.add(frame, new THREE.Mesh(parts.knobs, this.mat.gate))
-    const face = new THREE.MeshBasicMaterial({ map: signTexture(name, small, COLORS[paint]) })
-    for (const side of [1, -1]) {
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.72), face)
-      board.position.set(0, top + 0.95, side * 0.17)
-      board.rotation.y = side > 0 ? 0 : Math.PI
-      group.add(board)
-    }
-    group.position.set(x, base, z)
-    group.rotation.y = -heading
-    return group
-  }
 }
