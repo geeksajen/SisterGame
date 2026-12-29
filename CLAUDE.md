@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`duel`、`banter`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`duel`、`banter`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`progress`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -171,6 +171,18 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 存檔
 
 `SaveData` 存在 `localStorage` 的 `avalanche-express/v1`。玩家已經有舊存檔，所以加欄位時要改三處：型別、`DEFAULTS`、`parseSave` 的逐欄檢查，並更新 `save.test.ts`。
+
+金幣不要直接改 `coins`，用 `earn` 和 `pay`：`purses` 記每台裝置各自賺了和花了多少，合併才不會重複算。
+
+### 帳號和雲端的進度
+
+- `progress.ts` 決定兩份進度怎麼合（`merge`、`exchange`），`keeper.ts` 是登入、存檔、登出、刪除的流程，只認得 `Vault` 這個介面；`src/account.ts` 用 Firebase 做出 `Vault`，動態 `import`，不要讓別的檔案靜態 import 它。介面是 `ui/Account.tsx`。
+- 合併要能重複做、先合哪邊都一樣。存檔加了欄位時，要決定它是跟著帳號（放進 `KEPT` 或 `LOOK`，並在 `merge` 寫怎麼合）還是每台自己的設定（放進 `cleared`）。
+- 雲端是一串 JSON，存在 `saves/帳號代號`。看不懂的欄位和造型要原封不動留著，舊版的遊戲才不會弄丟新版存的東西。
+- 帳號和對戰是兩個分開的 Firebase 連線：對戰一直是匿名的，朋友才看不到帳號。帳號的連線存完就斷，免費方案的 100 人同時連線留給對戰。
+- 登入視窗要在點擊的當下打開（`Vault.signIn` 前面不能有 `await`），不然手機會擋住。
+- `claim` 時 `owner` 不同就不帶原本的進度，同一台手機換人登入才不會混在一起。
+- 登入的人可以改自己的進度，所以金幣不能當真的錢；要收費的東西得由 server 記。
 
 雪場成績以起點 id 為鍵，有人潮時加上 `+people`，競速操控再加上雪板，例如 `+people+gs`（`recordKey`）；輕鬆操控的鍵不能變，不然舊紀錄會不見。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
 

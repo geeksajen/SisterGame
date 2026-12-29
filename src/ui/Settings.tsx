@@ -25,15 +25,18 @@ const HANDS: { id: SaveData['hand']; name: string; detail: string }[] = [
   { id: 'right', name: '右下角', detail: '用右手拇指滑的人比較好按。' },
 ]
 
-/** onTeach 是重新看教學；滑到一半時沒有這個選項。 */
-export function Settings({ engine, save, onClose, onTeach }: { engine: Engine; save: SaveData; onClose: () => void; onTeach?: () => void }) {
+/** onTeach 是重新看教學，onAccount 是打開帳號；滑到一半時沒有這兩個選項。 */
+export function Settings({ engine, save, onClose, onTeach, onAccount }: { engine: Engine; save: SaveData; onClose: () => void; onTeach?: () => void; onAccount?: () => void }) {
   useEscape(onClose)
   return (
     <div className="veil">
       <div className="panel settings" role="dialog" aria-label="設定">
         <header>
           <h2>設定</h2>
-          {onTeach && <button onClick={onTeach}>重新看教學</button>}
+          <span>
+            {onTeach && <button onClick={onTeach}>重新看教學</button>}
+            {onAccount && <button onClick={onAccount}>保存進度</button>}
+          </span>
         </header>
         <fieldset>
           <legend>跳躍方式</legend>

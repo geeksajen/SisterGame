@@ -69,6 +69,11 @@ export function extend(streak: Streak, day: Day, today: Day): Streak {
   if (day <= streak.day || day > today || day < today - 1) return streak
   return { day, count: day === streak.day + 1 ? streak.count + 1 : 1 }
 }
+/** 兩台裝置各滑各的，early 接得上 late 就算在一起。 */
+export function extendBack(late: Streak, early: Streak): Streak {
+  const from = late.day - late.count + 1
+  return early.count && early.day >= from - 1 ? { day: late.day, count: late.day - Math.min(from, early.day - early.count + 1) + 1 } : late
+}
 /** 到今天為止連續幾天；昨天滑過、今天還沒滑，也還沒斷。 */
 export const streakOn = ({ day, count }: Streak, today: Day) => (day >= today - 1 ? count : 0)
 

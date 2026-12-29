@@ -77,7 +77,18 @@ export interface SaveData {
   name: string
   /** 朋友傳來、還沒贏過的挑戰碼；沒有就是空字串 */
   challenge: string
+  /** 每台裝置各自賺了和花了多少金幣，兩台合併時才不會重複算；還沒登入過的裝置是空字串。coins 就是加起來剩下的 */
+  purses: Record<string, Purse>
+  /** 這台裝置記在 purses 的哪一格 */
+  purse: string
+  /** 進度存在哪個帳號，空字串就是只存在這台裝置 */
+  owner: string
+  /** 最後一次換造型、雪板或名字的時間（毫秒），兩台不一樣時照後來的 */
+  lookAt: number
+  /** 提醒過可以登入保存進度了 */
+  nudged: boolean
 }
+export type Purse = readonly [earned: number, spent: number]
 
 /** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。競速操控再依雪板分，輕鬆操控的 board 是 null。 */
 export const recordKey = (start: string, crowded: boolean, board: BoardId | null = null) => `${start}${crowded ? '+people' : ''}${board ? `+${board}` : ''}`
@@ -98,12 +109,25 @@ const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
   handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '',
+  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false,
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 /** 分段時間一定從 0 開始、越來越大 */
 const isTrace = (v: unknown): v is number[] =>
   Array.isArray(v) && v.length > 2 && v.length < 300 && v[0] === 0 && v.every((t, i) => typeof t === 'number' && Number.isFinite(t) && (!i || t >= v[i - 1]))
+
+/** 所有裝置加起來還剩多少金幣。兩台離線時花了同一筆錢會不夠扣，就當作 0。 */
+export const balance = (purses: Record<string, Purse>) => Math.max(0, Object.values(purses).reduce((sum, [earned, spent]) => sum + earned - spent, 0))
+function change({ purses, purse }: SaveData, more: number, less: number) {
+  const [earned, spent] = purses[purse] ?? [0, 0], next = { ...purses, [purse]: [earned + more, spent + less] as const }
+  return { purses: next, coins: balance(next) }
+}
+/** 賺到金幣、花掉金幣。coins 不要直接改。 */
+export const earn = (save: SaveData, coins: number) => change(save, coins, 0)
+export const pay = (save: SaveData, coins: number) => change(save, 0, coins)
+const isPurse = (v: unknown): v is Purse => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && n === count(n))
+
 /** 裡面寫了什麼，要用的時候 readChallenge 會仔細檢查 */
 const isCode = (v: unknown): v is string => typeof v === 'string' && v.length < 9000 && /^[\w-]+$/.test(v)
 const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort' || v === 'gates'
@@ -135,11 +159,15 @@ export function parseSave(raw: string | null): SaveData {
   const ghosts = Object.entries(data.ghosts && typeof data.ghosts === 'object' ? data.ghosts : {}).filter(([, code]) => isCode(code))
   // 加入教學以前就玩過的人，不用再從頭教
   const played = count(data.best) + count(data.coins) + times.length + races.length > 0 || owned.length > 1
+  // 加入帳號以前只存剩下多少，花掉的從買過的造型算
+  const spent = OUTFITS.reduce((sum, o) => sum + (owned.includes(o.id) ? o.price : 0), 0)
+  const purses: Record<string, Purse> = data.purses && typeof data.purses === 'object' ? Object.fromEntries(Object.entries(data.purses).filter(([, p]) => isPurse(p)))
+    : count(data.coins) + spent ? { '': [count(data.coins) + spent, spent] } : {}
   const board = BOARDS.find((b) => b.id === data.board)?.id ?? DEFAULTS.board
   return {
     best: count(data.best),
     bestDistance: count(data.bestDistance),
-    coins: count(data.coins),
+    coins: balance(purses),
     owned,
     outfit: owned.includes(data.outfit as string) ? (data.outfit as string) : DEFAULTS.outfit,
     muted: data.muted === true,
@@ -169,6 +197,11 @@ export function parseSave(raw: string | null): SaveData {
     ghosts: Object.fromEntries(ghosts),
     name: typeof data.name === 'string' ? cleanName(data.name) : DEFAULTS.name,
     challenge: isCode(data.challenge) ? data.challenge : DEFAULTS.challenge,
+    purses,
+    purse: typeof data.purse === 'string' ? data.purse : DEFAULTS.purse,
+    owner: typeof data.owner === 'string' ? data.owner : DEFAULTS.owner,
+    lookAt: count(data.lookAt),
+    nudged: data.nudged === true,
   }
 }
 
