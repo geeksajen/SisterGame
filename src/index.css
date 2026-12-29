@@ -52,7 +52,7 @@ kbd {
 .intro .best { padding: 5px 14px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 15px; }
 .intro .controls { padding: 14px 16px; border-radius: 14px; background: var(--paper); box-shadow: var(--edge); }
 /* 首頁：人站在右邊，面板都在左邊 */
-:is(.home, .closet) .intro { width: min(490px, 100%); }
+.home .intro { width: min(490px, 100%); }
 .home .intro > :not(.start) { max-width: 400px; }
 .kit { display: flex; flex-wrap: wrap; gap: 10px; }
 .home { padding-bottom: max(40px, 3.4vw, var(--safe-bottom)); }
@@ -87,19 +87,6 @@ kbd {
 .grades { display: flex; gap: 4px; }
 .grades i { padding: 1px 8px; border-radius: 7px; background: var(--level); color: #fff; font-size: 13px; font-style: normal; font-weight: 900; }
 .home nav em { margin: 0 -8px 0 10px; padding: 3px 10px; border-radius: 99px; background: var(--gold); font-size: 14px; font-style: normal; }
-.shop { padding: 14px 16px 16px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); }
-.shop header { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
-.shop h2 { font-size: 20px; }
-.wallet { margin-right: auto; font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; }
-.shop ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-.outfit { width: 100%; height: 100%; display: grid; grid-template-columns: 52px 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 8px 10px; line-height: 1.25; font-size: 15px; }
-.outfit svg { grid-row: span 2; width: 52px; height: 52px; overflow: visible; }
-.outfit span { align-self: end; }
-.outfit small { align-self: start; font-size: 13px; font-weight: 500; }
-.outfit .coin { width: 12px; height: 12px; border-width: 3px; margin-right: 4px; }
-.outfit[aria-pressed='true'] { background: var(--ink); color: #fff; }
-.outfit:disabled { cursor: not-allowed; color: #4b5b78; background: #eef2f9; box-shadow: none; }
-.outfit:disabled svg { opacity: .55; }
 
 .intro .players { width: max-content; max-width: calc(100vw - 2 * clamp(18px, 3.4vw, 48px)); flex-wrap: wrap; }
 .players { display: flex; gap: 6px; margin: 0; padding: 6px; border: 0; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
@@ -592,21 +579,11 @@ kbd {
 @keyframes alarm { to { background: #7d120b; } }
 @keyframes throb { to { scale: 1.05; } }
 
-@media (max-width: 1150px) {
-  .outfit { grid-template-columns: 1fr; justify-items: center; text-align: center; }
-  .outfit svg { grid-row: auto; margin-top: 4px; }
-}
 @media (max-height: 860px) {
   .intro { gap: 11px; }
   .intro h1 { font-size: 52px; margin-bottom: 4px; }
   .intro .controls { grid-template-columns: auto auto; gap: 7px 22px; width: max-content; max-width: 92vw; font-size: 14px; }
   .intro .controls dt { width: auto; }
-  .outfit { grid-template-columns: 40px 1fr; }
-  .outfit { justify-items: start; text-align: left; }
-  .outfit svg { grid-row: span 2; width: 40px; height: 40px; margin-top: 0; }
-}
-@media (max-width: 1000px) {
-  .shop ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* 設定放不下時，先縮間距，再收起說明 */
 @media (max-height: 760px) {
@@ -639,7 +616,7 @@ kbd {
   .result .panel .actions { margin-top: 14px; }
   .result .total { font-size: 46px; }
   .result .stats > div { padding: 4px 0; }
-  .finish .advice, .closet .hint { display: none; }
+  .finish .advice { display: none; }
   .finish .total { font-size: 46px; }
   .finish .stats > div { padding: 4px 0; }
   .finish .stats > div:nth-child(5) { display: none; }
@@ -656,8 +633,6 @@ kbd {
 @media (max-height: 557px) {
   .intro { gap: 8px; }
   .intro h1 { margin-bottom: 0; }
-  .closet .players label { min-height: 38px; padding-block: 4px; }
-  .closet .secondary { min-height: 44px; padding-block: 6px; }
   .settings:not(.about-game) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
   .settings > :is(header, .actions) { grid-column: 1 / -1; }
   .settings fieldset { grid-template-columns: repeat(2, auto); align-content: start; }
@@ -697,7 +672,6 @@ kbd {
   .home .start { gap: 10px; }
   .home .primary { min-width: 150px; padding-inline: 26px; }
   .home .secondary { padding-inline: 15px; font-size: 17px; }
-  .closet .players label { padding-inline: 14px; font-size: 17px; }
 }
 /* 窄的時候面板放在下面 */
 @media (max-width: 700px) and (orientation: portrait) {
@@ -1002,8 +976,8 @@ kbd {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
 
-/* ---- 競速練習的起點 ----
-   畫面留給雪山和角色：拱門貼著上緣，雪板插在下面的雪地上。--arch 是拱門到哪裡，由 Boards.tsx 的 usePit 量好寫進來。 */
+/* ---- 出發前的畫面：競速練習、雪崩山路、更衣室 ----
+   畫面留給雪山和角色：拱門貼著上緣，可以挑的東西放在下面的雪地上。--arch 是拱門到哪裡，由 use-pit.ts 的 usePit 量好寫進來。 */
 .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .star { width: 20px; height: 20px; flex: none; fill: currentColor; }
 .pit { --side: 14px; --rack: 150px; --go: 62px; overflow: hidden; }
@@ -1131,6 +1105,48 @@ kbd {
 .dueling .start .primary { font-size: 22px; }
 .dueling .start > button:not(.primary) { flex: 1; min-height: var(--go); }
 
+/* 雪崩山路的入口 */
+.hoop { flex: none; }
+.hoop :is(circle, path) { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.hoop circle { stroke: var(--gold); }
+.hoop .trail { stroke: #8fa9d8; stroke-width: 5; stroke-dasharray: 1 11; }
+.hoop .box { fill: #c98d54; stroke: var(--ink); stroke-width: 2.5; }
+.hoop .tape { stroke: #fff1d6; stroke-width: 4; stroke-linecap: butt; }
+.record { margin-bottom: 32px; }
+.record div { flex: 1; padding: 8px 16px 9px; border-radius: 18px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; }
+.record dt { font-size: 14px; line-height: 1.3; }
+.record dd { font-size: 27px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.record small { margin-left: 4px; font-size: 14px; font-weight: 500; }
+.about-road { bottom: calc(var(--bank, 90px) + 24px); display: grid; gap: 14px; }
+.about-road h2 small, .about-closet h2 small { margin-top: 4px; font-size: 15px; }
+.about-road .duo :is(th, td) { padding-right: 12px; }
+
+/* 更衣室：造型掛在桿子上，標籤是價錢 */
+.wallet { display: flex; align-items: center; height: 48px; padding: 0 14px 0 12px; border-radius: 24px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wallet .coin { width: 20px; height: 20px; border-width: 5px; }
+.closet .pit-tools { justify-items: end; }
+.pit .start .coin { width: 22px; height: 22px; margin-right: 8px; border-width: 5px; vertical-align: -2px; }
+.feet { fill: #7f9bcb; }
+.feet rect { fill: #dfe8f7; stroke: var(--ink); stroke-width: 2; }
+.feet .front { fill: var(--red); }
+.clothes { position: relative; margin-top: 12px; }
+.clothes::before { content: ''; position: absolute; top: 8px; left: 8px; right: 8px; height: 9px; border-radius: 5px; background: #a8703f; box-shadow: 0 3px 0 #14284a33; }
+.clothes span { top: 13px; width: auto; height: calc(var(--rack) - 22px); aspect-ratio: 60 / 120; margin-left: 0; translate: -50% 0; transform: none; transform-origin: 50% 0; }
+.clothes label:nth-of-type(even) span { transform: none; }
+.clothes label:hover span { top: 13px; transform: rotate(3deg); }
+.clothes label:has(:checked) span { top: 13px; z-index: 1; transform: scale(1.16); }
+.hanger { display: block; height: 100%; margin: auto; overflow: visible; }
+.hanger .edge { stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+.hanger .hook { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.clothes label:has(:checked) .edge { stroke-width: 2.4; paint-order: stroke; }
+.clothes label:has(:checked) .hanger { filter: drop-shadow(0 0 0 var(--gold)) drop-shadow(3px 0 0 var(--gold)) drop-shadow(-3px 0 0 var(--gold)) drop-shadow(0 3px 0 var(--gold)); }
+.clothes label:has(:focus-visible) .edge { stroke: var(--red); }
+.clothes em { top: auto; bottom: 8px; left: 50%; display: flex; width: auto; height: 24px; margin: 0; padding: 0 7px 0 5px; translate: -50% 0; border-radius: 8px; background: #fff; color: var(--ink); box-shadow: 0 2px 0 #14284a40; font-size: 14px; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+.clothes label:has(:checked) em { bottom: 24px; }
+.clothes em .coin { width: 12px; height: 12px; margin-right: 3px; border-width: 3px; }
+.about-closet { bottom: calc(var(--foot, 330px) + 10px); display: grid; gap: 12px; }
+.about-closet p b { display: block; }
+
 @media (orientation: portrait) and (max-height: 770px) {
   .pit { --rack: 116px; --go: 56px; }
   .dueling { --rack: 92px; }
@@ -1154,7 +1170,7 @@ kbd {
   .brief { grid-area: 1 / 1; align-self: end; margin: 0 0 30px; }
   .pit-bank { grid-area: 2 / 1 / 3 / 3; padding-top: 14px; }
   .which { z-index: 1; grid-area: 2 / 1; align-self: start; height: var(--go); margin-top: 14px; padding: 0; }
-  .pit :is(.named-board, .sports) { background: #eef3fb; }
+  .pit :is(.named-board, .sports, .record div) { background: #eef3fb; }
   .pit .start { width: min(420px, 48vw); margin-left: auto; }
   .pit .credits { font-size: 11px; }
   .pit .room { position: fixed; top: max(12px, var(--safe-top)); left: calc(max(var(--side), var(--safe-left)) + 60px); width: min(400px, 44vw); margin: 0; }

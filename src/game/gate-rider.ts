@@ -8,6 +8,7 @@ import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import type { GatesView } from './view/gates'
+import { fitPit, roughPit, type Pit } from './view/pit'
 
 /** 介面需要知道的競速狀態。 */
 export interface GateState {
@@ -37,13 +38,8 @@ export interface GateState {
 const STEADY = 0.55
 /** 選雪板時的鏡頭：在人後面多遠、多高，看向前方多遠、多低的地方，以及視角；直拿時人站在右邊一點，左邊放賽道 */
 const PIT = { back: 7, rise: 2.8, reach: 9, drop: -1.3, aside: -0.7, fov: 66 }
-/** 起點名牌一半的寬和高（公尺），橫樑比它再低一點 */
-const SIGN = { half: 2.3, above: 1.05, below: 1.05 }
 /** 身體離旗子這麼近就會蹭到 */
 const TOUCH = 0.85
-
-/** 選雪板的畫面裡，沒有被按鈕和雪板架蓋住的地方（像素）。名牌靠上緣，人站在下緣；widest 是名牌最寬多少。 */
-export interface Pit { top: number; bottom: number; left: number; right: number; widest: number }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -66,7 +62,6 @@ export class GateRider extends Rider {
   private posing = 1
   pit: Pit | null = null
   private readonly pitCamera = new THREE.PerspectiveCamera(PIT.fov)
-  private readonly spot = new THREE.Vector3()
   /** 過終點後站住多久了 */
   private rest = 0
 
@@ -236,26 +231,13 @@ export class GateRider extends Rider {
     this.standIn()
   }
 
-  /** 選雪板時的鏡頭。shape 是畫面要放大幾倍、左上角從哪裡開始，名牌和人才會剛好在空出來的地方。 */
+  /** 選雪板時的鏡頭，讓名牌和人剛好在空出來的地方。 */
   private pitShape() {
-    const { sim, pitCamera: view, spot, gates: { sign } } = this
-    const { top, bottom, left, right, widest } = this.pit ?? { top: 0, bottom: innerHeight * 0.6, left: 0, right: innerWidth, widest: innerWidth * 0.7 }
+    const { sim, pitCamera: view } = this
     const dx = Math.sin(this.aim), dz = -Math.cos(this.aim), aside = innerWidth < innerHeight ? PIT.aside : 0
     view.position.set(sim.x - dx * PIT.back - dz * aside, sim.y + PIT.rise, sim.z - dz * PIT.back + dx * aside)
     view.lookAt(sim.x + dx * PIT.reach - dz * aside, sim.y + PIT.drop, sim.z + dz * PIT.reach + dx * aside)
-    view.updateMatrixWorld()
-    const pixel = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(PIT.fov / 2))
-    /** 沒有放大時，離畫面正中央多少像素 */
-    const seen = (x: number, y: number, z: number) => {
-      spot.set(x, y, z).applyMatrix4(view.matrixWorldInverse)
-      return { x: (spot.x / -spot.z) * pixel, y: (spot.y / spot.z) * pixel, size: pixel / -spot.z }
-    }
-    const lintel = seen(sign.x, sign.y + SIGN.above, sign.z), feet = seen(sim.x, sim.y - 0.35, sim.z)
-    const scale = Math.min((bottom - top) / Math.max(1, feet.y - lintel.y), widest / (SIGN.half * 2 * lintel.size))
-    return {
-      scale, x: (scale * innerWidth) / 2 + scale * lintel.x - (left + right) / 2, y: (scale * innerHeight) / 2 + scale * lintel.y - top,
-      arch: top + scale * (seen(sign.x, sign.y - SIGN.below, sign.z).y - lintel.y),
-    }
+    return fitPit(view, this.gates.sign, sim, this.pit ?? roughPit())
   }
   /** 選雪板的畫面空出 pit 這塊地方。回傳拱門的橫樑到第幾個像素，下面才放東西。 */
   frame(pit: Pit) {

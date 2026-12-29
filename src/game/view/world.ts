@@ -1,12 +1,16 @@
 import * as THREE from 'three'
 import { CHUNK, type Chunk, type Course, type Gate, type Obstacle } from '../course'
 import { groundHeight, hash2, trackCenter } from '../terrain'
+import { raiseArch } from './arch'
 import type { Materials } from './atmosphere'
+import { discard } from './discard'
 import * as models from './models'
 
 const AHEAD = 8
 const BEHIND = 2
 const ROW = 2
+/** 滑多遠以後收掉起點的拱門 */
+const GONE = 100
 /** 地形橫切面的取樣點：雪道附近細、遠處山壁粗。 */
 const COLUMNS = (() => {
   const half = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 38, 44, 52, 60, 70, 82, 96]
@@ -43,6 +47,8 @@ export class WorldView {
   private readonly dummy = new THREE.Object3D()
   private course: Course | null = null
   private finish: THREE.Mesh | null = null
+  /** 起點的拱門，滑遠了就收掉 */
+  private entrance: THREE.Group | null = null
 
   constructor(scene: THREE.Scene, materials: Materials) {
     this.mat = materials
@@ -68,14 +74,30 @@ export class WorldView {
   clear() {
     for (const i of [...this.views.keys()]) this.remove(i)
     this.course = null
+    this.lower()
     if (!this.finish) return
     this.root.remove(this.finish)
     this.finish.geometry.dispose()
     this.finish = null
   }
 
+  /** 在起點立一座拱門。回傳名牌的正中央。 */
+  raise(name: string, small: string, color: string, x: number, z: number, half: number) {
+    this.lower()
+    const paint = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.32, flatShading: true, roughness: 0.9 })
+    const { group, sign } = raiseArch({ x, z, heading: 0 }, half, name, small, paint, color, groundHeight, this.mat)
+    this.entrance = group
+    this.root.add(group)
+    return sign
+  }
+  private lower() {
+    if (this.entrance) discard(this.entrance, this.mat)
+    this.entrance = null
+  }
+
   update(distance: number, time: number, dt: number, lampPower: number) {
     if (!this.course) return
+    if (this.entrance && distance > GONE) this.lower()
     const here = Math.floor(distance / CHUNK)
     for (const i of [...this.views.keys()]) if (i < here - BEHIND || i > here + AHEAD) this.remove(i)
     for (let i = here - BEHIND; i <= here + AHEAD; i++) if (!this.views.has(i)) this.views.set(i, this.build(this.course.chunk(i)))

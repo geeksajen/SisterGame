@@ -82,7 +82,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 每日賽道是 `daily.ts` 的 `dailyEvent(day)`，只靠日期算出來，不能用到雪場資料；`findEvent` 連每日賽道一起找。`day` 是從 2000 年算起的天數，由 `Engine.today` 用玩家當地的日期取得，規則裡不要自己呼叫 `new Date()`。改 `VENUES` 或 `RULES` 會讓同一天變成不同的賽道，要把 `EDITION` 加一（挑戰碼裡有寫）。
 - `Engine.event` 是現在選的賽道；選雪板時換賽道是 `chooseCourse`，可能要換到另一座雪場。
 - `GateMode` 是流程，`GateRider extends Rider` 是玩家畫面，`view/gates.ts` 是旗門和拱門。`GateMode` 透過 `ResortMode.lend()` 清場、`shoot()` 畫山；`Engine.gates` 有值代表正在競速練習，這時 `Engine.away` 也是 `true`，離開時會 `dispose()`。
-- 選雪板的畫面（`Boards.tsx`，樣式是 `index.css` 的 `.pit`）沒有大面板，雪山和角色是主角，**字要少**：說明一律收在 i 裡（`CourseCard`、`BoardCard`），不要加回畫面上。`usePit` 量好按鈕和雪板架佔掉的地方，用 `engine.framePit` 交給 `GateRider`，由 `pitShape` 移動和放大鏡頭，讓拱門貼著上緣、人站在剩下的地方；上面不要留白。直拿、橫拿、720×480 和對戰房間都要看過。
+- 選雪板的畫面（`Boards.tsx`，樣式是 `index.css` 的 `.pit`；雪崩山路入口 `Road.tsx` 和更衣室 `Closet.tsx` 用同一套，共用的元件在 `ui/pit.tsx`、`ui/use-pit.ts`）沒有大面板，雪山和角色是主角，**字要少**：說明一律收在 i 裡（`CourseCard`、`BoardCard`），不要加回畫面上。`usePit` 量好按鈕和雪板架佔掉的地方，用 `engine.framePit` 交給 `GateRider` 或 `RoadRider`，由 `view/pit.ts` 的 `fitPit` 移動和放大鏡頭，讓拱門貼著上緣、人站在剩下的地方；上面不要留白。直拿、橫拿、720×480 和對戰房間都要看過。
 - 雪板架的單板用 `deckArt` 照角色腳下那塊畫；賽道小地圖是 `course-line.ts`，沒去過的雪場沒有資料，先用 `sketch` 畫成直的。
 - 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板和「出發」，其他選項按「更多選項」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
@@ -148,7 +148,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `Screen` 狀態：`menu`（首頁）、`road`（雪崩山路入口，選 1 人或 2 人）、`closet`（更衣室）、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
 - 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用縮圖蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
-- `road` 和 `closet` 的背景是雪崩山路（`toRoad` 會離開雪場）；`setMode` 只在 `road` 有用，`start` 只給山路用。
+- `road` 和 `closet` 的背景是雪崩山路（`toRoad` 會離開雪場），拱門和鏡頭寫在 `road-rider.ts` 的 `SCENES`，`Engine.staged` 有值代表還站在那裡；入口的雪崩畫得比規則裡近（`looming`），出發後才退回去。更衣室試穿中的造型是 `GameState.fitting`，不存檔，離開就清掉；`setMode` 只在 `road` 有用，`start` 只給山路用。
 - 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著 → `dismount` 下車。
 - 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口才 `offer()` 或直接出發。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。

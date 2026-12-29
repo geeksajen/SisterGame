@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
@@ -8,13 +8,15 @@ import { MISS_PENALTY, NATURAL, type RaceEvent } from '../game/gates'
 import { raceKey, type SaveData } from '../game/save'
 import { BoardArt } from './board-art'
 import { sketch, TALL, traceTrack, WIDE, type CourseLine } from './course-line'
-import { DISCIPLINES, number, SKIES, SPORTS, stopwatch } from './format'
+import { DISCIPLINES, number, SKIES, stopwatch } from './format'
 import { Credits } from './About'
 import { DuelStart, Room } from './Duel'
 import { GUIDE, traits } from './guide'
 import { Flame, Icon, Star, Through } from './icons'
 import { manner, margin, VERDICTS } from './invite'
-import { useEscape, useReady } from './ready'
+import { Bank, Card, SportSwitch } from './pit'
+import { useReady } from './ready'
+import { useCard, usePit } from './use-pit'
 
 /** 去過的賽道畫真正的樣子，換到別條時還留著 */
 const TRACED = new Map<string, CourseLine>()
@@ -26,17 +28,6 @@ function lineOf(engine: Engine, event: RaceEvent) {
 const CourseMap = ({ line: { line, red, blue } }: { line: CourseLine }) => (
   <svg className="course-map" aria-hidden="true" viewBox={`0 0 ${WIDE} ${TALL}`}><path className="way" d={line} /><path className="red" d={red} /><path className="blue" d={blue} /></svg>
 )
-
-/** 點 i 才出現的說明。 */
-function Card({ name, label, onClose, children }: { name: string; label: string; onClose: () => void; children: ReactNode }) {
-  useEscape(onClose)
-  return (
-    <section className={`pit-card ${name}`} role="dialog" aria-label={label}>
-      {children}
-      <button className="shut" aria-label="關閉" autoFocus onClick={onClose}><Icon name="close" /></button>
-    </section>
-  )
-}
 
 function CourseCard({ engine, onClose }: { engine: Engine; onClose: () => void }) {
   const { event, gates, length, start, run } = engine.track!
@@ -72,48 +63,13 @@ function BoardCard({ engine, save, onClose }: { engine: Engine; save: SaveData; 
   )
 }
 
-/** 把拱門和人放進按鈕、雪板架沒有蓋住的地方。layout 變了就重新量。 */
-function usePit(engine: Engine, layout: string) {
-  const root = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const measure = () => {
-      const box = (name: string) => root.current?.querySelector(name)?.getBoundingClientRect()
-      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > .rack, .pit-foot > .brief')
-      if (!root.current || !back || !foot || !bank) return
-      const upright = innerWidth < innerHeight, room = innerWidth - 2 * (back.width + 14)
-      const arch = engine.framePit({
-        top: upright ? Math.max(4, back.top - 6) : 4, bottom: upright ? foot.top - 14 : bank.top - 8,
-        // 橫的小視窗，人站在雪板架的右邊
-        left: upright || innerWidth > 1000 ? 0 : Math.max(0, (rack?.right ?? 0) - 40), right: innerWidth, widest: upright ? room : innerWidth * 0.34,
-      })
-      root.current.style.setProperty('--foot', `${Math.round(innerHeight - foot.top)}px`)
-      root.current.style.setProperty('--bank', `${Math.round(bank.height)}px`)
-      root.current.style.setProperty('--arch', `${Math.round(arch)}px`)
-    }
-    measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(root.current!)
-    for (const part of root.current!.querySelectorAll('.pit-foot')) watch.observe(part)
-    return () => watch.disconnect()
-  }, [engine, layout])
-  return root
-}
-
 /** 競速練習：站在起點選賽道和雪板。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
 export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; duel: DuelScene | null; brief: boolean }) {
-  const go = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
-  const [card, setCard] = useState<'course' | 'board' | null>(null)
+  const go = useRef<HTMLButtonElement>(null)
+  const { card, setCard, toggle, close } = useCard<'course' | 'board'>()
   const { event } = engine.track!, { streak, today } = engine
   const board = findBoard(save.board), natural = NATURAL[board.sport][event.kind], best = save.races[raceKey(event.id, board.id)]
   const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival}`)
-  const toggle = (next: 'course' | 'board') => {
-    opener.current = document.activeElement as HTMLElement | null
-    setCard(card === next ? null : next)
-  }
-  const close = useCallback(() => {
-    setCard(null)
-    opener.current?.focus()
-  }, [])
   const sky = SKIES.findIndex(([id]) => id === save.sky)
   return (
     <main className={`map pit${brief ? ' first' : ''}${duel ? ' dueling' : ''}`} ref={root}>
@@ -153,17 +109,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             <i><Icon name="info" size={20} /></i>
           </button>
           {!brief && (
-            <fieldset className="sports">
-              <legend>滑什麼</legend>
-              {SPORTS.map(([id, name]) => (
-                <label key={id} title={name}>
-                  <input type="radio" name="sport" aria-label={name} checked={board.sport === id} onChange={() => { setCard(null); engine.setSport(id) }} />
-                  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
-                    {id === 'ski' ? <path className="stroke" d="M5 24L20 5c1-1.3 2.5-1.5 3.5-1M10 26L25 9" /> : <><rect x="9.5" y="1" width="9" height="26" rx="4.5" transform="rotate(40 14 14)" /><path className="gap" d="M8.5 15.5l4 4M15.5 8.5l4 4" /></>}
-                  </svg>
-                </label>
-              ))}
-            </fieldset>
+            <SportSwitch engine={engine} sport={board.sport} onPick={() => setCard(null)} />
           )}
         </div>
         {brief ? <p className="brief"><Through /><span>從兩支旗子中間滑過去<small>漏一門 +{MISS_PENALTY} 秒，不用回頭</small></span></p> : (
@@ -177,8 +123,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             ))}
           </fieldset>
         )}
-        <div className="pit-bank">
-          <svg className="snow" aria-hidden="true" viewBox="0 0 402 22" preserveAspectRatio="none"><path d="M0 18C40 4 78 2 120 10S200 20 250 9S350 2 402 16V22H0Z" /></svg>
+        <Bank>
           <div className="start">
             {duel ? <DuelStart engine={engine} duel={duel} /> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>}
             {brief && <button className="secondary" onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}>更多選項</button>}
@@ -186,7 +131,7 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             {engine.canShare && !rival && !duel && <button className="small" aria-label="向朋友挑戰" onClick={engine.share}><Icon name="send" size={26} />挑戰</button>}
           </div>
           <Credits />
-        </div>
+        </Bank>
       </div>
       {card === 'course' && <CourseCard engine={engine} onClose={close} />}
       {card === 'board' && <BoardCard engine={engine} save={save} onClose={close} />}

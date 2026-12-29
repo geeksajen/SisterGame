@@ -41,7 +41,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
     <>
       {state.screen === 'menu' && <Home engine={engine} save={state.save} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
-      {state.screen === 'closet' && <Closet engine={engine} save={state.save} />}
+      {state.screen === 'closet' && <Closet engine={engine} save={state.save} fitting={state.fitting} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
