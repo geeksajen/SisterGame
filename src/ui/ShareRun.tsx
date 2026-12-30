@@ -30,7 +30,7 @@ export const Frost = () => <em className="frost" aria-hidden="true" />
 /** 起點有好幾條雪道時，先選要分享哪一條；只有一條就直接分享。 */
 export function ShareStart({ engine, start }: { engine: Engine; start: Start }) {
   const [open, setOpen] = useState(false), place = engine.place!
-  const runs = place.waysFrom(start).map((w) => w.run).filter((r) => place.shareable(r))
+  const runs = place.sharedFrom(start)
   if (!runs.length) return null
   return (
     <>

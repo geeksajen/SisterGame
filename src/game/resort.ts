@@ -185,6 +185,8 @@ interface Keepout { a: Point; b: Point; reach: number }
 export const TREE_CELL = 6.6
 /** 樹林最密的地方，每一格有樹的機率 */
 const DENSE = 0.93
+/** 滑過樹林區的入口這麼近（公尺），就算路上會經過 */
+const DOORWAY = 40
 /** 樹林區小路兩旁這麼遠以內，每一格有樹的機率；再遠一點疏一些 */
 const GROVE_SIDE = 13
 const GROVE_DENSE = [0.95, 0.75]
@@ -824,15 +826,30 @@ export class Resort {
   }
 
   /** 可以分享給朋友的雪道：官網有的才算，去搭車的聯絡道不算。 */
-  shareable(run: Run) { return !!run.ja && this.runs.includes(run) }
+  shareable(run: Run) { return !!run.ja && this.trails.includes(run) }
+  /** 滑道和樹林區。 */
+  get trails(): Run[] { return [...this.runs, ...this.groves] }
   /** 滑一條雪道要站在哪裡。很多條不是從纜車站開始，而是從別條中途接進去：這時站在它自己的入口，midway 是 true，start 是最近的起點。 */
   entryTo(run: Run): Entry {
     const from = this.starts.filter((s) => s.choices.includes(run)).map((start) => ({ start, way: this.waysFrom(start).find((w) => w.run === run)! })).filter(({ way }) => way)
     // 好幾站都到得了的，從最上面滑才是完整的一趟
     if (from.length) return { ...from.reduce((a, b) => (b.way.along < a.way.along ? b : a)), midway: false }
     const { x, z, heading } = this.pointOn(run, 0), away = (s: Start) => Math.hypot(s.x - x, s.z - z)
-    return { start: this.starts.reduce((a, b) => (away(b) < away(a) ? b : a)), way: { run, along: 0, heading }, midway: true }
+    const above = this.starts.filter((s) => this.grovesFrom(s).includes(run))
+    return { start: (above.length ? above : this.starts).reduce((a, b) => (away(b) < away(a) ? b : a)), way: { run, along: 0, heading }, midway: true }
   }
+
+  /** 從起點往下滑，路上會經過入口的樹林區。 */
+  grovesFrom(start: Start): Run[] {
+    if (!this.groves.length) return []
+    const legs = this.routesFrom(start)
+    return this.groves.filter((g) => {
+      const { x, z } = this.pointOn(g, 0)
+      return legs.some(({ path }) => path.some((p) => Math.hypot(p[0] - x, p[1] - z) < DOORWAY))
+    })
+  }
+  /** 選起點時可以分享哪些：從這裡出發的雪道，以及路上的樹林區。 */
+  sharedFrom(start: Start): Run[] { return [...this.waysFrom(start).map((w) => w.run), ...this.grovesFrom(start)].filter((r) => this.shareable(r)) }
 
   /** 還沒選過起點的人從這裡出發：只有初級道的起點裡落差最大的；都太短的話，就找有初級道可以選的。 */
   get gentlest(): Start {

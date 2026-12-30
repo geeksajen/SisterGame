@@ -424,7 +424,7 @@ export class Engine {
     this.gliding = null
     if (this.state.arriving) this.set({ arriving: null })
   }
-  /** 要分享的是哪一條：正在滑的，或最近滑過的；去搭車的聯絡道和樹林不算。 */
+  /** 要分享的是哪一條：正在滑的，或最近滑過的；樹林區也算，去搭車的聯絡道和沒有名字的樹林不算。 */
   get sharedRun(): Run | null {
     const sim = this.freeRide, { place } = this
     if (!sim || !place || !this.away || this.gates) return null
