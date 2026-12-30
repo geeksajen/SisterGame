@@ -61,6 +61,10 @@ export function squares(marks: string) {
   return [...marks].map((m, i) => (i && i % row === 0 ? '\n' : '') + SQUARES[m]).join('')
 }
 
+/** 揪朋友來滑同一條雪道的訊息。link 是接在網址後面的那一段；沒有網址就請對方在遊戲裡貼上。 */
+export const runMessage = (run: string, resort: string, link: string, site: string) =>
+  `來《雪崩快遞》滑${resort}的${run}！${site ? '點開就站在起點' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}\n${site}${link}`
+
 /** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手，marks 是每一門過得怎樣。 */
 export function messageFor(run: Challenge, { site, start, beaten, marks }: { site: string; start?: string; beaten?: Challenge | null; marks?: string }) {
   const won = beaten && beaten.time > run.time ? `我贏你 ${(beaten.time - run.time).toFixed(2)} 秒！` : ''

@@ -3,6 +3,8 @@ import type { Engine, GameState } from '../game/engine'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
 import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
+import { sendRun } from './send-run'
+import { DrawnSign, Frost } from './ShareRun'
 import { SLOP, still, tapped } from './taps'
 
 /** 坐纜車時，手指滑過一像素轉多少（弧度） */
@@ -80,19 +82,23 @@ const tried = { ski: false, walk: false }
  * 單手滑：整個畫面都能按。圓圈只在教學時出現（guide）：平常在下面，按住時移到手指底下。
  * 之後靠手感，畫面上只留加速能量；一直沒碰螢幕才提醒一次怎麼操作。walking 是在飯店裡，remind 是可以提醒。
  */
-function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false }: {
+function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false, sign = false }: {
+  /** 分享的路牌出現了 */
+  sign?: boolean
   engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; guide?: boolean; remind?: boolean; walking?: boolean
 }) {
   const [idle, setIdle] = useState(false), place = walking ? 'walk' : 'ski'
-  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null), board = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = layer.current!, circle = ring.current!, knob = circle.querySelector<HTMLElement>('.knob')!
     const arrows = [...circle.querySelectorAll<HTMLElement>('[data-action]')]
     const thumb = new Thumb(engine.press, engine.lift, walking), free = still(el)
+    let sending = false
     const wait = setTimeout(() => setIdle(!tried[place]), IDLE)
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     const spotOf = ({ clientX: x, clientY: y }: globalThis.PointerEvent): Spot => {
-      const { left, top, width, height } = rest.current!.getBoundingClientRect()
+      const { left, top, width, height } = rest.current!.getBoundingClientRect(), box = board.current?.getBoundingClientRect()
+      if (box && !engine.getState().poised && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
       return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
@@ -106,9 +112,17 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     on('pointerup', (e) => {
       const tap = thumb.up(e.pointerId, e.timeStamp)
       if (tap === 'pause') engine.pause()
+      else if (tap === 'share') sending = true
       else if (tap) engine.fold(true)
     })
     on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
+    // iPhone 要到 touchend 才讓網頁打開別的 App；滑鼠沒有 touchend
+    const send = () => {
+      if (sending) sendRun(engine)
+      sending = false
+    }
+    el.addEventListener('touchend', send)
+    el.addEventListener('mouseup', send)
 
     let id = 0
     const show = () => {
@@ -140,7 +154,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
         <p className="nudge">{walking ? '按住畫面，往想走的方向滑' : <>按住畫面，往左右滑就轉彎<small>往上{up}，往下{down}，點一下跳</small></>}</p>
       )}
       {/* 只畫出來，不自己收手指：從這裡開始滑也要能轉彎，點一下才是暫停 */}
-      <div className="pause-button" ref={rest}><i /><i /></div>
+      <div className="pause-button" ref={rest}><i /><i />{engine.dotted && <Frost />}</div>
+      {sign && <DrawnSign ref={board} />}
       <div className="halo" ref={ring} hidden={!guide}>
         {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
         <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>點一下</small><b>跳</b></span>
@@ -168,7 +183,7 @@ function Scenery({ engine }: { engine: Engine }) {
 }
 
 /** 用手指玩的時候，滑行畫面底下的那一層按鈕。 */
-export function Touch({ engine, state: { ride, gate, players } }: { engine: Engine; state: GameState }) {
+export function Touch({ engine, state: { ride, gate, players, sign } }: { engine: Engine; state: GameState }) {
   if (ride?.ascent) return <Scenery engine={engine} />
   // 正在下車，全部自己動
   if (ride?.alighting) return null
@@ -180,7 +195,7 @@ export function Touch({ engine, state: { ride, gate, players } }: { engine: Engi
   if (thumb) return (
     <OneHand
       engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"
-      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving}
+      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving} sign={sign}
     />
   )
   return (
@@ -192,4 +207,4 @@ export function Touch({ engine, state: { ride, gate, players } }: { engine: Engi
 }
 
 /** 暫停。單手滑時由 OneHand 畫在左下角（或右下角），坐纜車和選雪道時才用這一個。 */
-export const PauseButton = ({ engine }: { engine: Engine }) => <button className="pause-button" aria-label="暫停" tabIndex={-1} {...tapped(engine.pause)}><i /><i /></button>
+export const PauseButton = ({ engine }: { engine: Engine }) => <button className="pause-button" aria-label="暫停" tabIndex={-1} {...tapped(engine.pause)}><i /><i />{engine.dotted && <Frost />}</button>
