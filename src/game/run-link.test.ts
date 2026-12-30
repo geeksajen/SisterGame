@@ -26,9 +26,16 @@ describe('分享雪道的連結', () => {
     for (const none of ['', '#duel', '#c=abc', '#d=ABCDEFGHIJ', '一起滑雪吧']) expect(findInvite(none)).toBeNull()
   })
 
+  it('貓魔的樹林區也能分享', () => {
+    const place = loadResort('nekoma'), [grove] = place.groves
+    expect(runOf({ name: '', resort: 'nekoma', run: markOfRun(grove) }, place)).toBe(grove)
+    expect(place.starts.filter((s) => place.sharedFrom(s).includes(grove)).map((s) => s.name)).toEqual(['霧冰纜椅'])
+    expect(place.entryTo(grove)).toMatchObject({ midway: true, start: { name: '霧冰纜椅' } })
+  })
+
   it('每座雪場的每一條都找得回來，聯絡道不能分享', () => {
     for (const { id } of RESORTS) {
-      const place = loadResort(id), runs = place.runs.filter((r) => place.shareable(r))
+      const place = loadResort(id), runs = place.trails.filter((r) => place.shareable(r))
       expect(runs.length).toBeGreaterThan(15)
       for (const run of runs) expect(runOf({ name: '', resort: id, run: markOfRun(run) }, place)!.name).toBe(run.name)
       expect(place.runs.filter((r) => r.name.startsWith('往')).some((r) => place.shareable(r))).toBe(false)
