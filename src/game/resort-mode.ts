@@ -146,7 +146,7 @@ export class ResortMode {
   private readonly tilt: number
   /** 地圖正靠近看哪裡：要放進畫面的點、中央，以及從哪個方向看（從山腳往上看）；看整座山時是 null */
   private shot: { spots: THREE.Vector3[]; centre: THREE.Vector3; facing: number } | null = null
-  /** 地圖鏡頭上一幀在哪裡；flying 時慢慢移過去，其他時候（電腦、滑到一半的大地圖）直接到位 */
+  /** 地圖鏡頭上一幀在哪裡；flying 時慢慢移過去，其他時候（電腦選起點、剛打開大地圖）直接到位 */
   private readonly last = { at: new THREE.Vector3(), back: 0, facing: 0 }
   private flying = false
   private readonly at = new THREE.Vector3()
@@ -575,6 +575,32 @@ export class ResortMode {
     const legs = this.resort.routesFrom(start), spots = [stand(start.x, start.z), ...legs.flatMap((l) => l.path.map(([x, z]) => stand(x, z)))]
     const low = spots.reduce((a, b) => (b.y < a.y ? b : a))
     this.shot = { spots, centre: new THREE.Box3().setFromPoints(spots).getCenter(new THREE.Vector3()), facing: Math.atan2(low.z - start.z, low.x - start.x) }
+  }
+
+  /** 大地圖靠近看一段路，路的起點在上面；whole 是改看整座山。fly 是 false 就直接到位。 */
+  aimPath(path: { x: number; z: number }[], whole: boolean, fly: boolean) {
+    this.turnTo = 0
+    if (!fly) this.turn = 0
+    this.flying = fly
+    const spots = whole ? this.framed : path.map(({ x, z }) => new THREE.Vector3(x, this.resort.heightAt(x, z), z))
+    const centre = new THREE.Box3().setFromPoints(spots).getCenter(new THREE.Vector3()), a = path[0], b = path[path.length - 1]
+    this.shot = { spots, centre, facing: whole ? this.roomiest(centre, b.x - a.x, b.z - a.z) : Math.atan2(b.z - a.z, b.x - a.x) }
+  }
+  /** 直的畫面裡，從哪個方向看整座山最窄，才放得最大；兩頭一樣窄，選這一趟（往 dx、dz）在畫面上往下滑的那一頭。橫的畫面照原本的方向。 */
+  private roomiest(centre: THREE.Vector3, dx: number, dz: number) {
+    if (innerWidth >= innerHeight) return 0
+    let best = 0, least = Infinity
+    for (let i = 0; i < 18; i++) {
+      const angle = (i * Math.PI) / 18
+      let low = Infinity, high = -Infinity
+      for (const s of this.framed) {
+        const across = (s.z - centre.z) * Math.cos(angle) - (s.x - centre.x) * Math.sin(angle)
+        low = Math.min(low, across)
+        high = Math.max(high, across)
+      }
+      if (high - low < least) [best, least] = [angle, high - low]
+    }
+    return dx * Math.cos(best) + dz * Math.sin(best) < 0 ? best + Math.PI : best
   }
 
   /** 拖曳地圖時左右轉動。 */

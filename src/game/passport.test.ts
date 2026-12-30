@@ -28,3 +28,11 @@ it('這座滑完了就換滑得最多的那座，全部滑完就沒有下一個'
   expect(nextStamp(passport({ ...all('naeba'), [rusutsu]: 60 }), 'naeba')!.resort.id).toBe('rusutsu')
   expect(nextStamp(passport({ ...all('naeba'), ...all('nekoma'), ...all('rusutsu'), ...all('kiroro') }), 'naeba')).toBeNull()
 })
+
+it('小發現找到了才收進護照，但不影響有沒有全滑過', () => {
+  const pageOf = (found: string[]) => passport(all('nekoma'), found).find((p) => p.resort.id === 'nekoma')!
+  const [find] = pageOf([]).finds
+  expect(find.found).toBe(false)
+  expect(pageOf([find.id, 'nekoma-以後才有的']).finds.map((f) => f.found)).toEqual([true])
+  expect(pageOf([]).done).toBe(pageOf([]).stamps.length)
+})

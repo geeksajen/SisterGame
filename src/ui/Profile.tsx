@@ -8,7 +8,7 @@ import type { SaveData } from '../game/save'
 import { About } from './About'
 import { AccountPanel } from './Account'
 import { number, stopwatch } from './format'
-import { Flame, Icon } from './icons'
+import { Flame, Icon, Star } from './icons'
 import { Back, Bank } from './pit'
 import { portraitOf } from './portraits'
 import { useEscape } from './ready'
@@ -41,7 +41,7 @@ function Nick({ engine, name }: { engine: Engine; name: string }) {
 }
 
 /** 一座雪場的票，點了看每個起點。 */
-const Pass = ({ page: { resort, stamps, done }, onOpen }: { page: Page; onOpen: () => void }) => {
+const Pass = ({ page: { resort, stamps, done, finds }, onOpen }: { page: Page; onOpen: () => void }) => {
   const full = done === stamps.length
   return (
     <button className={full ? 'pass full' : done ? 'pass' : 'pass none'} aria-haspopup="dialog" onClick={onOpen}>
@@ -49,13 +49,13 @@ const Pass = ({ page: { resort, stamps, done }, onOpen }: { page: Page; onOpen: 
       {full && <span className="stamp">全滑過</span>}
       <b>{resort.name}</b>
       <i><u style={{ width: `${(done / stamps.length) * 100}%` }} /></i>
-      <small>{done ? `${done}／${stamps.length}` : '還沒去'}</small>
+      <small>{done ? `${done}／${stamps.length}` : '還沒去'}{finds.some((f) => f.found) && <Star />}</small>
     </button>
   )
 }
 
 /** 打開的那張票：每個起點蓋章了沒、最快多久。 */
-function Log({ page: { resort, stamps, done }, onRide, onClose }: { page: Page; onRide: (start: string) => void; onClose: () => void }) {
+function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page: Page; onRide: (start: string) => void; onClose: () => void }) {
   useEscape(onClose)
   return (
     <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -73,6 +73,13 @@ function Log({ page: { resort, stamps, done }, onRide, onClose }: { page: Page; 
               {time === null ? <button aria-label={`去滑${name}`} onClick={() => onRide(start)}>去滑</button> : <strong>{stopwatch(time)}</strong>}
             </li>
           ))}
+          {finds.map(({ id, name, grove, found }) => (
+            <li key={id} className={found ? 'find got' : 'find'}>
+              <i><Star /></i>
+              <b>{found ? name : '？？？'}</b>
+              <span>{found ? grove : `藏在${grove}`}</span>
+            </li>
+          ))}
         </ol>
       </section>
     </div>
@@ -82,7 +89,7 @@ function Log({ page: { resort, stamps, done }, onRide, onClose }: { page: Page; 
 /** 「我的」：角色、滑雪護照和成績；右上角是設定和帳號。 */
 export function Profile({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
   const { card, setCard, toggle, close } = useCard<ResortId | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
-  const pages = passport(save.times), next = nextStamp(pages, save.resort), open = pages.find((p) => p.resort.id === card)
+  const pages = passport(save.times, save.finds), next = nextStamp(pages, save.resort), open = pages.find((p) => p.resort.id === card)
   const total = (of: (p: Page) => number) => pages.reduce((sum, p) => sum + of(p), 0)
   return (
     <>

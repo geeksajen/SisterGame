@@ -212,7 +212,8 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
       )}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
       {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
-      {engine.coaching && !ride.moguls && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
+      {ride.trees > 0 && !ride.lesson && <div className="card lesson beat trees" role="status"><span key={ride.trees}>連續 {ride.trees} 棵</span></div>}
+      {engine.coaching && !ride.moguls && !ride.trees && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

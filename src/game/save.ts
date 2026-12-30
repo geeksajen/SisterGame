@@ -51,6 +51,8 @@ export interface SaveData {
   traces: Record<string, number[]>
   /** 在雪場跳得最遠的一次（公尺） */
   farthest: number
+  /** 找到過的小發現（見 resorts/finds.ts），收在護照裡 */
+  finds: string[]
   hud: HudStyle
   /** 雪場裡有多少其他人 */
   crowd: CrowdLevel
@@ -111,7 +113,7 @@ export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (spor
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
+  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'simple', crowd: 'normal',
   handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
@@ -185,6 +187,8 @@ export function parseSave(raw: string | null): SaveData {
     times: Object.fromEntries(times),
     traces: Object.fromEntries(traces),
     farthest: count(data.farthest),
+    // 不認得的也留著，可能是新版的遊戲存的
+    finds: Array.isArray(data.finds) ? [...new Set(data.finds.filter((id: unknown): id is string => typeof id === 'string' && id.length < 80))].slice(0, 200) : [],
     // 簡潔變成預設以前就玩過的人，畫面不變
     hud: data.hud === 'simple' || data.hud === 'pro' ? data.hud : played ? 'pro' : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,

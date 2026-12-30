@@ -204,6 +204,32 @@ export class GameAudio {
   /** 饅頭道：跟上節奏時愈連愈高，被彈起來是悶悶的一聲 */
   mogul(streak: number) { this.thud(700, 0.12, 0.2); this.tone(523 * 2 ** ([0, 2, 4, 7, 9][(streak - 1) % 5] / 12 + (streak > 5 ? 1 : 0)), 0, 0.12, 0.05, 'sine') }
   jolt() { this.thud(500, 0.22, 0.5) }
+  /** 貼著樹滑過：風從旁邊掃過去。side 是樹在哪一邊，戴耳機聽得出來 */
+  whoosh(side: number, strength: number) {
+    if (!this.ctx) return
+    const { ctx } = this, t = ctx.currentTime, length = 0.42
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain()
+    source.buffer = this.noise
+    filter.type = 'bandpass'
+    filter.Q.value = 1.1
+    filter.frequency.setValueAtTime(500, t)
+    filter.frequency.linearRampToValueAtTime(1500, t + 0.12)
+    filter.frequency.exponentialRampToValueAtTime(320, t + length)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(0.75 * strength, t + 0.11)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    source.connect(filter).connect(gain)
+    // 舊的瀏覽器沒有左右聲道的工具，就從中間出來
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner()
+      pan.pan.value = side * 0.75
+      gain.connect(pan).connect(this.master)
+    } else gain.connect(this.master)
+    source.start(t, Math.random())
+    source.stop(t + length)
+  }
+  /** 連續穿過樹：愈連愈高，比饅頭道輕 */
+  weave(streak: number) { this.tone(659 * 2 ** ([0, 2, 4, 7, 9][(streak - 2) % 5] / 12 + (streak > 6 ? 1 : 0)), 0.05, 0.16, 0.05, 'sine') }
   /** 遇到動物：輕快的三個高音 */
   critter() { [1319, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.06, 0.1, 0.05, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }

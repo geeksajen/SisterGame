@@ -3,8 +3,10 @@ import { BOARDS } from './carve'
 import { CarveRide } from './carve-ride'
 import { FreeRide } from './freeride'
 import { TREE_CELL, type Tree } from './resort'
+import { findId } from './resorts/finds'
 import { loadResort } from './resorts/local'
 import type { SimEvent } from './skater'
+import { PATIENCE } from './weave'
 
 const nekoma = loadResort('nekoma')
 const [grove] = nekoma.groves
@@ -74,8 +76,56 @@ describe('樹林區：霧冰樹林 A', () => {
     const events = ride(f, () => f.finishTime !== null)
     expect(f.finishTime).not.toBeNull()
     expect(events.filter((e) => e.type === 'crash' || e.type === 'return')).toEqual([])
-    expect(events.filter((e) => e.type === 'grove')).toEqual([{ type: 'grove', name: grove.name, clean: true }])
+    expect(events.filter((e) => e.type === 'grove')).toEqual([{ type: 'grove', name: grove.name, clean: true, best: 0 }])
     expect(f.visited.map((r) => r.name)).toEqual([grove.name, '山頂 4'])
+  })
+
+  /** 挑前面最順的一棵樹，貼著它旁邊滑過去；和人一樣只能按左、右或放開。 */
+  function weaver(f: FreeRide, trees: Tree[]) {
+    let at: { x: number; z: number; tree: Tree } | null = null
+    return () => {
+      const sin = Math.sin(f.heading), cos = Math.cos(f.heading)
+      const ahead = (t: { x: number; z: number }) => (t.x - f.x) * sin - (t.z - f.z) * cos, aside = (t: { x: number; z: number }) => (t.x - f.x) * cos + (t.z - f.z) * sin
+      if (!at || ahead(at) < 0.5) {
+        const next = trees.filter((t) => ahead(t) > 7 && ahead(t) < 28 && Math.abs(aside(t)) < ahead(t) * 0.6 && f.grove && nekoma.groveAt(t.x, t.z)!.along > f.grove.along + 5)
+          .sort((a, b) => ahead(a) + Math.abs(aside(a)) * 1.5 - ahead(b) - Math.abs(aside(b)) * 1.5)[0]
+        if (!next) {
+          at = null
+          return 0
+        }
+        const out = (0.5 * next.scale + 1.35) * (aside(next) > 0 ? -1 : 1)
+        at = { x: next.x + cos * out, z: next.z + sin * out, tree: next }
+      }
+      const off = Math.sin(Math.atan2(at.x - f.x, -(at.z - f.z)) - f.heading)
+      return Math.abs(off) > 0.06 ? Math.sign(off) : 0
+    }
+  }
+
+  it.each(['輕鬆操控', 'all', 'pow', 'sl'])('%s：貼著樹左右穿會愈數愈多，出來時說最多連續幾棵', (rig) => {
+    const board = BOARDS.find((b) => b.id === rig)
+    const f = placeIn(board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant'), 16)
+    const events = ride(f, () => f.time > 5 && !f.grove, weaver(f, treesIn()))
+    const streaks = events.flatMap((e) => (e.type === 'tree' && e.streak ? [e.streak] : []))
+    expect(Math.max(...streaks)).toBeGreaterThanOrEqual(4)
+    expect(f.weave.best).toBe(Math.max(...streaks))
+  })
+
+  it('太久沒有下一棵，或撞到樹，就重新數', () => {
+    const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60)
+    f.update(DT, idle)
+    f.weave.pass()
+    f.weave.pass()
+    f.weave.wait(PATIENCE - 0.1)
+    expect(f.weave.streak).toBe(2)
+    f.weave.wait(0.2)
+    expect(f.weave).toMatchObject({ streak: 0, best: 2 })
+
+    f.weave.pass()
+    const tree = treesIn().find((t) => nekoma.groveAt(t.x, t.z)!.along > 80)!
+    Object.assign(f, { x: tree.x, z: tree.z, y: nekoma.heightAt(tree.x, tree.z), events: [] })
+    f.update(DT, idle)
+    expect(f.events.some((e) => e.type === 'crash')).toBe(true)
+    expect(f.weave.streak).toBe(0)
   })
 
   it('從霧冰 1 往前直直滑過山頂 3，就進得去', () => {
@@ -107,7 +157,7 @@ describe('樹林區：霧冰樹林 A', () => {
     f.z = find.z - 4
     f.y = nekoma.heightAt(f.x, f.z)
     const events = ride(f, () => f.time > 1)
-    expect(events.filter((e) => e.type === 'found')).toEqual([{ type: 'found', name: find.name }])
+    expect(events.filter((e) => e.type === 'found')).toEqual([{ type: 'found', id: findId('nekoma', grove), name: find.name }])
     expect(f.found).toEqual([find.name])
   })
 })

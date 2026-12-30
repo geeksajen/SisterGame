@@ -405,6 +405,7 @@ kbd {
 .lesson.praised em.done { background: var(--gold); }
 .beat { grid-auto-flow: column; align-items: center; gap: 16px; padding: 10px 16px; font-size: clamp(18px, calc(26 * var(--u)), 30px); }
 .beat span { min-width: 7em; text-align: center; }
+.trees span { min-width: 5.5em; }
 .beat b { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #14284a1f; color: #14284a88; }
 .beat b.on { background: var(--gold); color: #14284a; }
 .ride:has(.lesson) .toasts { top: calc(150 * var(--u) + 104px); }
@@ -584,24 +585,31 @@ kbd {
 .atlas .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lines polyline { fill: none; stroke: var(--ink); stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; }
 .lines .over { stroke: var(--gold); stroke-width: 6; }
-.lines g path { stroke: var(--ink); stroke-width: 3; }
-.lines g circle { fill: #fff; stroke: var(--ink); stroke-width: 3; }
-.lines .me circle { fill: #ffc53155; stroke: var(--gold); stroke-width: 4; }
-.lines .me path { fill: var(--gold); stroke-linejoin: round; stroke-width: 4; }
+.trip polyline.edge { stroke: #fff; stroke-width: 15; }
+.trip polyline.way { stroke: var(--level); stroke-width: 9; }
+.trip polyline.under { stroke-width: 15; }
+.trip polyline.over { stroke-width: 9; }
+.trip polyline.rope { stroke-width: 7; stroke-dasharray: 12 11; }
+.whole .trip polyline:is(.edge, .under) { stroke-width: 9; }
+.whole .trip polyline:is(.way, .over, .rope) { stroke-width: 5; }
+.trip .me circle { fill: var(--gold); opacity: .5; animation: ping 1.4s ease-out infinite; }
+@keyframes ping { from { transform: scale(.8); opacity: .7; } to { transform: scale(2); opacity: 0; } }
+.trip .me path { fill: var(--gold); stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; }
+.whole .trip .me path { transform: scale(.75); }
+.trip .goal path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.trip .goal .cloth { fill: var(--red); stroke-width: 3; stroke-linejoin: round; }
+/* 地圖上面要讓開多少；不能用 padding，svg 裡的東西會跟著往下移 */
+.trip { scroll-padding-top: calc(var(--safe-top) + 34px); }
 .tag { position: absolute; top: 0; left: 0; padding: 4px 14px; border-radius: 11px; color: #fff; font-size: 16px; font-weight: 900; white-space: nowrap; pointer-events: none; }
-.tag.fork { background: var(--level); }
-.tag.fork span { margin-left: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.tag.stop { padding: 1px 10px; font-size: 14px; }
-.tag.here-now { background: var(--gold); color: var(--ink); font-size: 20px; box-shadow: var(--edge); }
-.atlas-card { top: max(18px, var(--safe-top)); right: max(18px, var(--safe-right)); width: 300px; padding: 20px 22px 24px; font-size: 16px; }
-.atlas-card h1 { font-size: 30px; line-height: 1.2; }
-.atlas-card h1 small { font-size: 16px; font-weight: 500; }
-.atlas-card .now { margin: 12px 0; padding: 6px 13px; border-radius: 10px; background: var(--level); color: #fff; font-size: 18px; font-weight: 900; }
-.atlas-card .now small { margin-left: 8px; font-size: 13px; font-weight: 500; }
-.atlas-card dl div { display: flex; justify-content: space-between; padding: 4px 0; }
-.atlas-card dd { font-weight: 900; font-variant-numeric: tabular-nums; }
-.atlas-card .key { margin: 12px 0; padding-top: 14px; border-top: 1px solid #14284a2b; display: grid; grid-template-columns: repeat(3, auto); font-size: 14px; }
-.atlas-card .turn { margin-bottom: 14px; font-size: 14px; }
+.tag.branch { padding: 2px 10px; font-size: 15px; box-shadow: 0 0 0 2px #fff; }
+.atlas .zoom { z-index: 2; min-height: 44px; }
+.atlas-card { position: absolute; right: max(18px, var(--safe-right)); bottom: max(18px, var(--safe-bottom)); width: 300px; padding: 16px 18px 20px; border-radius: 22px; background: var(--paper); box-shadow: var(--edge); }
+.atlas-card h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.trip-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; font-size: 15px; }
+.trip-line .now { padding: 5px 13px; border-radius: 11px; background: var(--level); color: #fff; font-size: 18px; }
+.trip-line .done { background: var(--ink); }
+.trip-line .now small { margin-left: 8px; font-size: 13px; font-weight: 500; }
+.trip-line strong { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .atlas-card button { width: 100%; }
 .atlas-card button kbd { margin-left: 6px; color: var(--ink); }
 
@@ -723,13 +731,9 @@ kbd {
   .intro .controls { padding: 9px 16px; }
   .intro .duo :is(td, th) { padding-block: 1px; }
   .tape, .curves { display: none; }
-  .atlas-card .key, .atlas-card .turn, .tag.stop { display: none; }
-  .atlas-card { width: 236px; padding: 14px 16px 18px; font-size: 14px; }
-  .atlas-card h1 { font-size: 22px; }
-  .atlas-card .now { margin: 8px 0 4px; font-size: 15px; }
-  .atlas-card button.primary { min-height: 46px; margin-top: 10px; font-size: 18px; }
-  .tag { padding: 2px 9px; font-size: 13px; }
-  .tag.here-now { font-size: 15px; }
+  .tag.branch { font-size: 13px; }
+  .atlas-card { width: 250px; padding: 12px 14px 16px; }
+  .atlas-card button.primary { min-height: 46px; font-size: 18px; }
 }
 @media (max-height: 430px) {
   .fork button { grid-auto-flow: column; gap: 6px; min-height: 44px; }
@@ -752,10 +756,9 @@ kbd {
   .chooser { top: auto; bottom: calc(40px + max(8px, var(--safe-bottom))); max-height: 56dvh; }
   /* 成績要一眼看完，不用捲：收起次要的數字，建議留著 */
   .credits { left: 12px; max-width: none; }
-  .atlas-card { top: auto; bottom: max(18px, var(--safe-bottom)); left: 18px; width: auto; }
+  .atlas-card { right: 0; bottom: 0; left: 0; width: auto; padding: 14px max(18px, var(--safe-right)) max(16px, var(--safe-bottom)) max(18px, var(--safe-left)); border-radius: 26px 26px 0 0; box-shadow: none; }
 }
 @media (max-width: 700px) {
-  .tag.stop { display: none; }
   .ride .boost { bottom: 210px; }
   .avalanche { top: 128px; left: 18px; right: 18px; translate: none; width: auto; }
   .toasts { top: 212px; }
@@ -796,7 +799,7 @@ kbd {
 .slim .start button { min-height: 52px; padding-block: 6px; }
 .slim .start .secondary { padding-inline: 8px; font-size: 16px; white-space: nowrap; }
 @media (max-height: 620px) { .chooser.slim { height: 68dvh; } }
-.lines.routes { position: absolute; inset: 0; width: 100%; height: 100%; padding: var(--safe-top) var(--safe-right) 0 0; pointer-events: none; }
+.lines.routes { position: absolute; inset: 0; width: 100%; height: 100%; scroll-padding: var(--safe-top) var(--safe-right) 0 0; pointer-events: none; }
 .routes polyline { stroke: #fff; stroke-width: 9; }
 .routes .over { stroke: var(--level); stroke-width: 5; }
 /* 小點在編號下面，不會蓋住數字；面板和按鈕又在編號上面 */
@@ -866,7 +869,6 @@ kbd {
   .panel .actions { gap: 8px; margin-top: 12px; }
   .panel .actions .primary { min-height: 48px; }
   .players.sky label { min-height: 40px; }
-  .atlas-card dl { display: none; }
 }
 
 /* ---- 用手指玩 ---- */
@@ -924,6 +926,8 @@ kbd {
 .touch .toast { font-size: 17px; }
 .touch .toast:is(.trick, .place) { font-size: 19px; }
 .touch .lesson { top: calc(var(--top) + 80px); padding: 10px 24px 12px; font-size: 21px; animation-name: rise; }
+.touch .trees { top: calc(var(--top) + 46px); padding-block: 6px 8px; }
+.touch .ride:has(.trees) .toasts { top: calc(var(--top) + 100px); }
 /* 往下滑時人在畫面中間，提示和按鈕放在兩隻手中間 */
 .touch .tip { top: auto; bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: max-content; max-width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); font-size: 16px; text-align: center; white-space: normal; }
 /* 抓地力表也在這裡時，提示放在它上面 */
@@ -978,6 +982,8 @@ kbd {
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
   .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 258px); }
+  .touch .ride:has(.trees) .toasts { top: calc(var(--top) + 222px); }
+  .touch .trees { top: calc(var(--top) + 164px); right: auto; left: 50%; translate: -50% 0; white-space: nowrap; }
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
   .touch .tip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; max-width: 380px; margin: 0 auto; translate: none; }
   .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + 118 * var(--p) + var(--above)); }
@@ -1386,6 +1392,12 @@ kbd {
 .log i.done { border: 2.5px solid var(--red); color: var(--red); rotate: -10deg; }
 .log b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.log .find b { flex: none; }
+.log .find span { flex: 1; font-size: 14px; text-align: right; }
+.log .find .star { width: 18px; height: 18px; fill: #a9b8d2; }
+.log .find.got i { border: 2.5px solid var(--gold); }
+.log .find.got .star { fill: var(--gold); }
+.pass small .star { width: 15px; height: 15px; margin-left: 4px; fill: var(--gold); vertical-align: -2px; }
 .log li button { flex: none; padding: 4px 16px; background: #dfe8f7; box-shadow: none; }
 /* 票比較矮時，章縮成一個字，才不會蓋到名字 */
 @media (orientation: portrait) and (max-height: 770px), (orientation: landscape) and (max-height: 640px) {
@@ -1510,3 +1522,4 @@ kbd {
   .room > .side:first-child { min-height: 0; padding-right: 12px; }
   :is(.dueling, .profile) .start { width: auto; margin: 0; }
 }
+

@@ -2,11 +2,13 @@ import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
 import { onPacked, packedMiddle, type PowderSpot } from './powder'
-import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Way } from './resort'
+import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Tree, type Way } from './resort'
+import { findId } from './resorts/finds'
 import { Rhythm, type Guidance } from './rhythm'
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
+import { BESIDE, Weave } from './weave'
 import type { Species, Wildlife } from './wildlife'
 
 /**
@@ -69,6 +71,8 @@ const SKIRT_SECONDS = 1.6
 const GROVE_DRAG = 0.46
 /** 離小發現這麼近就算找到 */
 const FIND_RANGE = 11
+/** 比這慢就不算貼著樹滑過，樹上的雪也不會被帶下來 */
+const BRISK = 6
 /** 至少滑過樹林區的這個比例，出來時才算穿過 */
 const CROSSED = 0.6
 
@@ -130,6 +134,10 @@ export class FreeRide extends Skater {
   grove: { grove: Grove; along: number } | null = null
   /** 這次從樹林區的哪裡進來，有沒有摔過 */
   private entered = { along: 0, clean: true }
+  /** 在樹林區裡連續貼著幾棵樹滑過；每次進去重新算 */
+  weave = new Weave()
+  /** 旁邊的樹裡，還在前面沒滑過的 */
+  private readonly coming = new Set<number>()
   /** 這一趟找到的小發現 */
   readonly found: string[] = []
   /** 正在滑饅頭道：節奏，以及從哪裡開始滑的 */
@@ -234,6 +242,7 @@ export class FreeRide extends Skater {
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
     this.tossed = false
+    this.coming.clear()
   }
 
   /** 迷路或卡住時回到滑道。lost 為 true 代表是滑出範圍被帶回來的。 */
@@ -295,10 +304,13 @@ export class FreeRide extends Skater {
   /** 是不是在樹林區裡；整理過的滑道優先。 */
   protected explore() {
     const at = this.finished || this.clearance <= 0 ? null : this.resort.groveAt(this.x, this.z)
-    if (at && at.grove !== this.grove?.grove) this.entered = { along: at.along, clean: true }
+    if (at && at.grove !== this.grove?.grove) {
+      this.entered = { along: at.along, clean: true }
+      this.weave = new Weave()
+    }
     // 滑出來才算穿過；從旁邊跑掉的不算
     const was = this.grove
-    if (was && !at && was.along - this.entered.along > was.grove.length * CROSSED) this.events.push({ type: 'grove', name: was.grove.name, clean: this.entered.clean })
+    if (was && !at && was.along - this.entered.along > was.grove.length * CROSSED) this.events.push({ type: 'grove', name: was.grove.name, clean: this.entered.clean, best: this.weave.best })
     this.grove = at
   }
 
@@ -307,7 +319,7 @@ export class FreeRide extends Skater {
     const find = this.grove?.grove.find
     if (!find || this.found.includes(find.name) || Math.hypot(find.x - this.x, find.z - this.z) > FIND_RANGE) return
     this.found.push(find.name)
-    this.events.push({ type: 'found', name: find.name })
+    this.events.push({ type: 'found', id: findId(this.resort.id, this.grove!.grove), name: find.name })
   }
 
   /** 動物看著玩家的新位置行動，所以一定來得及跳開。 */
@@ -345,6 +357,7 @@ export class FreeRide extends Skater {
     }
     this.seeHotel()
     this.search()
+    this.weave.wait(dt)
     if (this.finished) this.away = gap
     else if (this.run && this.clearance <= 0) {
       const here = this.resort.near(this.x, this.z).find((n) => n.run === this.run)
@@ -614,6 +627,7 @@ export class FreeRide extends Skater {
           return
         }
         if (gap < 1.05 && this.speed > 13) beside = tree.key
+        this.weigh(tree, gap)
       }
     }
     if (this.graze !== null && beside === null) {
@@ -627,6 +641,17 @@ export class FreeRide extends Skater {
     else if (!this.finished) {
       const knock = this.crowd?.hit(this, above)
       if (knock) this.runInto(knock)
+    }
+  }
+
+  /** 貼著樹滑過去的那一刻：在樹林區裡數一棵。 */
+  private weigh(tree: Tree, gap: number) {
+    const { coming, heading } = this, dx = tree.x - this.x, dz = tree.z - this.z
+    if (gap > BESIDE) coming.delete(tree.key)
+    else if (dx * Math.sin(heading) - dz * Math.cos(heading) > 0) coming.add(tree.key)
+    else if (coming.delete(tree.key) && this.speed > BRISK) {
+      const side = dx * Math.cos(heading) + dz * Math.sin(heading) < 0 ? -1 : 1
+      this.events.push({ type: 'tree', x: tree.x, z: tree.z, scale: tree.scale, side, streak: this.grove ? this.weave.pass() : 0 })
     }
   }
 
@@ -665,6 +690,8 @@ export class FreeRide extends Skater {
     this.boosting = this.braking = false
     this.charge = this.jumpBuffer = 0
     this.graze = null
+    this.coming.clear()
+    this.weave.drop()
     this.events.push({ type: 'crash', kind })
   }
 

@@ -1208,7 +1208,7 @@ export class Engine {
   }
   /** fresh 代表從地圖或首頁出發，雪場裡換一批人；搭車上山接著滑則還是同一批。entry 是指定站在哪條雪道的入口；從中途開始的沒有紀錄可以比。 */
   private depart(start: Start, fresh: boolean, { board, stance, crowd, rival }: Terms = this.usualTerms, entry: Entry | null = null) {
-    const { jumpMode, traces, times, farthest, shadow } = this.state.save, { resort } = this.resort!
+    const { jumpMode, traces, times, farthest, finds, shadow } = this.state.save, { resort } = this.resort!
     const key = recordKey(start.id, crowd !== 'empty', board), own = !entry?.midway, trace = own ? traces[key] : undefined
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const other: Rival | null = rival ? { trace: traceOf(rival.route, rival.time, resort), name: rival.name }
@@ -1220,6 +1220,7 @@ export class Engine {
     this.resort!.entry = entry
     this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow && own ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest
+    this.resort!.rider.finds = finds
     this.set({ rival, stamped: null })
   }
   /** 滑到一半打開或收起大地圖。 */
@@ -1278,6 +1279,10 @@ export class Engine {
   coverMap = (left: number, bottom: number, right = 0, top = 0) => { this.mapCover = { left, bottom, right, top } }
   /** 地圖靠近看一個起點，null 是看整座山。 */
   aimMap = (id: string | null) => this.resort?.aimMap(this.place?.starts.find((s) => s.id === id) ?? null)
+  /** 正在搭的纜車，沒有就是 null。 */
+  get riding() { return this.resort?.ascent ?? null }
+  /** 滑到一半的大地圖靠近看這一趟，whole 是看整座山；fly 是慢慢移過去。 */
+  aimPath = (path: { x: number; z: number }[], whole: boolean, fly: boolean) => this.resort?.aimPath(path, whole, fly)
   turnMap = (amount: number) => this.resort?.turnMap(amount)
   /** 起點在畫面上的位置，讓標籤貼在山上。 */
   projectStart = (id: string) => {
@@ -1297,9 +1302,11 @@ export class Engine {
   }
   /** 過終點線的那一刻記下成績。 */
   private recordRide() {
-    const { times, traces, farthest } = this.state.save
+    const { times, traces, farthest, finds } = this.state.save
     const { rider } = this.resort!
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
+    // 找到的當下就收好，沒滑到山腳也算
+    if (rider.finds.some((id) => !finds.includes(id))) this.saveWith({ finds: [...new Set([...finds, ...rider.finds])] })
     const { start, crowd, log, natural, midway } = this.freeRide!, board = this.carver?.board.id ?? null, id = recordKey(start.id, !!crowd, board)
     const result = this.resort!.settle(times[id], this.state.rival)
     if (!result || midway) return
