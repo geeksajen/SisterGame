@@ -296,10 +296,11 @@ export class MountainView {
       dummy.position.set(t.x, y - 0.2 * t.scale, t.z)
       dummy.rotation.set(0, t.rot, 0)
       dummy.scale.setScalar(t.scale * (tile.detail === 'far' ? 1.3 : 1))
+      dummy.scale.y *= t.tall
       dummy.updateMatrix()
       dummy.matrix.toArray(matrix.array, i * 16)
     })
-    const sphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2 + 4, cz), Math.hypot(size * 0.71, (high - low) / 2 + 12))
+    const sphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2 + 4, cz), Math.hypot(size * 0.71, (high - low) / 2 + 14))
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(geometry, material, trees.length)
       mesh.instanceMatrix = matrix

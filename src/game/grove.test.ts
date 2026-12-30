@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { BOARDS } from './carve'
 import { CarveRide } from './carve-ride'
 import { FreeRide } from './freeride'
-import { TREE_CELL, type Tree } from './resort'
+import { GROVE_LANE, TREE_CELL, type Tree } from './resort'
 import { findId } from './resorts/finds'
 import { loadResort } from './resorts/local'
 import type { SimEvent } from './skater'
-import { PATIENCE } from './weave'
+import { PATIENCE, Weave } from './weave'
 
 const nekoma = loadResort('nekoma')
 const [grove] = nekoma.groves
@@ -58,15 +58,13 @@ describe('樹林區：霧冰樹林 A', () => {
     expect(nekoma.near(out.x, out.z).some((n) => n.run === runNamed('山頂 4') && n.gap < n.width)).toBe(true)
   })
 
-  it('有樹可以穿，但比旁邊的密林疏得多，每棵樹旁邊都過得去', () => {
+  it('樹站得密，但每道縫都過得去；小路上沒有樹', () => {
     const trees = treesIn()
-    expect(trees.length).toBeGreaterThan(50)
-    // 平均一棵樹佔的面積；密林大約 47 平方公尺
-    const area = grove.widths!.slice(1).reduce((sum, w, i) => sum + 2 * w * (grove.reach[i + 1] - grove.reach[i]), 0)
-    expect(area / trees.length).toBeGreaterThan(110)
-    for (const t of trees) {
-      const gaps = trees.filter((o) => o !== t).map((o) => Math.hypot(o.x - t.x, o.z - t.z)).sort((a, b) => a - b)
-      expect(gaps.filter((g) => g < 3.5).length).toBeLessThan(3)
+    expect(trees.length).toBeGreaterThan(150)
+    for (const t of trees) expect(Math.min(...trees.filter((o) => o !== t).map((o) => Math.hypot(o.x - t.x, o.z - t.z)))).toBeGreaterThan(3.5)
+    for (let s = 4; s < grove.length - 4; s += 2) {
+      const p = nekoma.laneAt(grove, s)
+      expect(Math.min(...trees.map((t) => Math.hypot(t.x - p.x, t.z - p.z)))).toBeGreaterThan(GROVE_LANE - 0.3)
     }
   })
 
@@ -76,56 +74,80 @@ describe('樹林區：霧冰樹林 A', () => {
     const events = ride(f, () => f.finishTime !== null)
     expect(f.finishTime).not.toBeNull()
     expect(events.filter((e) => e.type === 'crash' || e.type === 'return')).toEqual([])
-    expect(events.filter((e) => e.type === 'grove')).toEqual([{ type: 'grove', name: grove.name, clean: true, best: 0 }])
+    expect(events.filter((e) => e.type === 'grove')).toEqual([{ type: 'grove', name: grove.name, clean: true, best: f.weave.best }])
     expect(f.visited.map((r) => r.name)).toEqual([grove.name, '山頂 4'])
   })
 
-  /** 挑前面最順的一棵樹，貼著它旁邊滑過去；和人一樣只能按左、右或放開。 */
-  function weaver(f: FreeRide, trees: Tree[]) {
-    let at: { x: number; z: number; tree: Tree } | null = null
+  /** 像人一樣滑：找前面離現在方向最近、夠寬的縫。反應慢 LATE 秒，只能按左、右或放開；off 是故意偏離小路多遠。 */
+  const LATE = 0.25
+  function threader(f: FreeRide, trees: Tree[]) {
+    const queue: number[] = []
     return () => {
       const sin = Math.sin(f.heading), cos = Math.cos(f.heading)
-      const ahead = (t: { x: number; z: number }) => (t.x - f.x) * sin - (t.z - f.z) * cos, aside = (t: { x: number; z: number }) => (t.x - f.x) * cos + (t.z - f.z) * sin
-      if (!at || ahead(at) < 0.5) {
-        const next = trees.filter((t) => ahead(t) > 7 && ahead(t) < 28 && Math.abs(aside(t)) < ahead(t) * 0.6 && f.grove && nekoma.groveAt(t.x, t.z)!.along > f.grove.along + 5)
-          .sort((a, b) => ahead(a) + Math.abs(aside(a)) * 1.5 - ahead(b) - Math.abs(aside(b)) * 1.5)[0]
-        if (!next) {
-          at = null
-          return 0
-        }
-        const out = (0.5 * next.scale + 1.35) * (aside(next) > 0 ? -1 : 1)
-        at = { x: next.x + cos * out, z: next.z + sin * out, tree: next }
+      const seen = trees.map((t) => ({ far: (t.x - f.x) * sin - (t.z - f.z) * cos, side: (t.x - f.x) * cos + (t.z - f.z) * sin })).filter((t) => t.far > 1 && t.far < 17 && Math.abs(t.side) < 12)
+      const down = f.grove ? nekoma.pointOn(grove, f.grove.along + 15).heading : f.heading
+      let best = 0, score = -Infinity
+      for (let turn = -0.8; turn <= 0.81; turn += 0.1) {
+        // 往這個方向直直滑，離最近的樹多遠
+        const room = Math.min(4, ...seen.map((t) => Math.abs(t.side * Math.cos(turn) - t.far * Math.sin(turn)) + Math.max(0, t.far - 8) * 0.15))
+        const s = room * 1.2 - Math.abs(turn) * 0.8 - Math.abs(Math.atan2(Math.sin(f.heading + turn - down), Math.cos(f.heading + turn - down))) * 1.5
+        if (s > score) [best, score] = [turn, s]
       }
-      const off = Math.sin(Math.atan2(at.x - f.x, -(at.z - f.z)) - f.heading)
-      return Math.abs(off) > 0.06 ? Math.sign(off) : 0
+      queue.push(Math.abs(best) > 0.06 ? Math.sign(best) : 0)
+      return queue.length > LATE / DT ? queue.shift()! : 0
     }
   }
 
-  it.each(['輕鬆操控', 'all', 'pow', 'sl'])('%s：貼著樹左右穿會愈數愈多，出來時說最多連續幾棵', (rig) => {
-    const board = BOARDS.find((b) => b.id === rig)
-    const f = placeIn(board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant'), 16)
-    const events = ride(f, () => f.time > 5 && !f.grove, weaver(f, treesIn()))
-    const streaks = events.flatMap((e) => (e.type === 'tree' && e.streak ? [e.streak] : []))
-    expect(Math.max(...streaks)).toBeGreaterThanOrEqual(4)
-    expect(f.weave.best).toBe(Math.max(...streaks))
+  it.each(['輕鬆操控', ...BOARDS.map((b) => b.id)])('%s：反應慢的人看著縫滑，很少撞樹，一路數得到縫', (rig) => {
+    const board = BOARDS.find((b) => b.id === rig), trees = treesIn()
+    let falls = 0, gaps = 0
+    for (let k = -4; k <= 4; k++) {
+      const f = placeIn(board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant'), 22)
+      f.x += Math.cos(f.heading) * k * 2
+      f.z += Math.sin(f.heading) * k * 2
+      f.y = nekoma.heightAt(f.x, f.z)
+      const events = ride(f, () => f.time > 5 && !f.grove, threader(f, trees))
+      falls += events.filter((e) => e.type === 'crash').length
+      gaps += events.filter((e) => e.type === 'gap').length
+    }
+    expect(falls / 9).toBeLessThan(0.7)
+    expect(gaps / 9).toBeGreaterThan(5)
   })
 
-  it('太久沒有下一棵，或撞到樹，就重新數', () => {
-    const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60)
-    f.update(DT, idle)
-    f.weave.pass()
-    f.weave.pass()
-    f.weave.wait(PATIENCE - 0.1)
-    expect(f.weave.streak).toBe(2)
-    f.weave.wait(0.2)
-    expect(f.weave).toMatchObject({ streak: 0, best: 2 })
-
-    f.weave.pass()
+  it('擦到樹枝不會摔，只慢一點；正面撞上樹幹才摔，很快就爬起來', () => {
     const tree = treesIn().find((t) => nekoma.groveAt(t.x, t.z)!.along > 80)!
-    Object.assign(f, { x: tree.x, z: tree.z, y: nekoma.heightAt(tree.x, tree.z), events: [] })
-    f.update(DT, idle)
-    expect(f.events.some((e) => e.type === 'crash')).toBe(true)
-    expect(f.weave.streak).toBe(0)
+    const at = (aside: number) => {
+      const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60), { heading } = nekoma.pointOn(grove, nekoma.groveAt(tree.x, tree.z)!.along)
+      f.x = tree.x - Math.sin(heading) * 1.5 + Math.cos(heading) * aside
+      f.z = tree.z + Math.cos(heading) * 1.5 + Math.sin(heading) * aside
+      Object.assign(f, { y: nekoma.heightAt(f.x, f.z), heading })
+      return { f, events: ride(f, () => f.time > 0.6) }
+    }
+    for (const aside of [-0.85, -0.55, 0.55, 0.85]) {
+      const { f, events } = at(aside)
+      expect(events.some((e) => e.type === 'crash')).toBe(false)
+      expect(events.filter((e) => e.type === 'tree' && e.brush)).toHaveLength(1)
+      expect(f.speed).toBeGreaterThan(4)
+    }
+    const { f, events } = at(0)
+    expect(events.some((e) => e.type === 'crash')).toBe(true)
+    ride(f, () => f.crash === 0 || f.time > 3)
+    expect(f.time).toBeLessThan(1.3)
+  })
+
+  it('左右各一棵才算一道縫，太寬、只有一邊或同一棵樹都不算；太久沒有下一道就重新數', () => {
+    const w = new Weave()
+    expect(w.pass(1, 3, 10)).toBe(false)
+    expect(w.pass(1, 3, 12)).toBe(false)
+    expect(w.pass(-1, 3, 13)).toBe(true)
+    expect(w).toMatchObject({ streak: 1, neat: true })
+    expect(w.pass(1, 3, 14)).toBe(false)
+    expect(w.pass(-1, 1.5, 16)).toBe(true)
+    expect(w).toMatchObject({ streak: 2, neat: false })
+    w.pass(1, 6, 20)
+    expect(w.pass(-1, 6, 21)).toBe(false)
+    w.wait(PATIENCE + 0.1)
+    expect(w).toMatchObject({ streak: 0, best: 2 })
   })
 
   it('從霧冰 1 往前直直滑過山頂 3，就進得去', () => {

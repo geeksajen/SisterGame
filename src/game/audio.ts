@@ -228,8 +228,12 @@ export class GameAudio {
     source.start(t, Math.random())
     source.stop(t + length)
   }
-  /** 連續穿過樹：愈連愈高，比饅頭道輕 */
-  weave(streak: number) { this.tone(659 * 2 ** ([0, 2, 4, 7, 9][(streak - 2) % 5] / 12 + (streak > 6 ? 1 : 0)), 0.05, 0.16, 0.05, 'sine') }
+  /** 連續穿過縫：愈連愈高；正好在中間就多一個更高的音 */
+  weave(streak: number, neat: boolean) {
+    const f = 587 * 2 ** ([0, 2, 4, 7, 9][(streak - 1) % 5] / 12 + (streak > 5 ? 1 : 0))
+    this.tone(f, 0, 0.18, 0.06, 'sine')
+    if (neat) this.tone(f * 1.5, 0.07, 0.22, 0.05, 'sine')
+  }
   /** 遇到動物：輕快的三個高音 */
   critter() { [1319, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.06, 0.1, 0.05, 'sine')) }
   boost() { this.thud(3500, 0.45, 0.35); this.tone(220, 0, 0.4, 0.1, 'sawtooth', 660) }

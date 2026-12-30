@@ -21,6 +21,8 @@ const GENTLE = 0.9
 const EASE_OFF = 12
 /** 鬆雪滑道的雪，是滑道外最深的雪的幾成 */
 const FLUFFY = 0.4
+/** 樹林裡的雪也沒壓過，完全浮得起來的雪板快幾成 */
+const FLOATS = 0.15
 /** 平地和緩上坡可以踏步前進，至少這麼快；再陡就爬不上去 */
 const WALK = 3
 const CLIMB = -0.3
@@ -79,8 +81,8 @@ export class CarveRide extends FreeRide implements Glide {
     // 山腳和等車的地方很擠，過了終點線或放手滑向車站時，用輕鬆的滑法慢慢停好
     // 髮夾彎也一樣：放開左右有一陣子了，就慢慢帶過去
     const eased = this.tight > 0 && !input.steer && this.loose > LET_GO
-    // 饅頭道要一直跳著換邊，刻滑轉不了這麼急
-    if (this.finished || (this.goal && !input.steer) || eased || this.rhythm) {
+    // 饅頭道和樹林裡要一直換邊，刻滑轉不了這麼急
+    if (this.finished || (this.goal && !input.steer) || eased || this.rhythm || this.grove) {
       const loose = this.loose + dt
       this.relax(dt)
       super.stepRiding(dt, input)
@@ -163,6 +165,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.loose = 0
   }
 
+  protected get pace() { return super.pace * (1 + this.board.float * FLOATS) }
   /** 只靠地形和技巧加速。 */
   protected addBoost() {}
   protected takeOff(vy: number, input: Input) {

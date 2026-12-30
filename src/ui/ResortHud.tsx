@@ -206,14 +206,14 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
       {/* 山腳要看的是搭車的提示，不再需要前方路況和抓地力 */}
       {!ride.finished && !dock && !hotel && (
         <div className="dash">
-          {board && !ride.moguls && <Grip engine={engine} />}
+          {board && !ride.moguls && !ride.weave && <Grip engine={engine} />}
           {full && <Ahead ahead={ride.ahead} />}
         </div>
       )}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
       {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
-      {ride.trees > 0 && !ride.lesson && <div className="card lesson beat trees" role="status"><span key={ride.trees}>連續 {ride.trees} 棵</span></div>}
-      {engine.coaching && !ride.moguls && !ride.trees && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
+      {ride.weave && ride.weave.streak > 1 && !ride.lesson && <div className={ride.weave.neat ? 'card lesson beat gaps neat' : 'card lesson beat gaps'} role="status"><span>連續 {ride.weave.streak} 道縫</span></div>}
+      {engine.coaching && !ride.moguls && !ride.weave && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>
