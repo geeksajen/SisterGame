@@ -65,7 +65,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
       {pads && !thumb && state.sign && !state.ride?.ascent && <SignButton engine={engine} where="under" />}
-      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
+      {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={state.ride?.ascent ? 'lift' : state.ride?.lobby ? 'lobby' : null} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.gateResult && room && <DuelResultPanel engine={engine} result={state.gateResult} room={room.room} />}

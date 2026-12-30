@@ -142,6 +142,8 @@ const DUO_KEYS: Record<string, Action>[] = [{ ...WASD, Space: 'jump' }, { ...ARR
 const HUD_INTERVAL = 0.08
 /** 第一次用競速操控時，說明按鍵的卡片留幾秒 */
 const COACH_TIME = 14
+/** 離開滑道幾公尺以後，暫停時會有「回到滑道」 */
+const STRAY = 4
 /** 螢幕是不是直的 */
 export const UPRIGHT = matchMedia('(orientation: portrait)')
 /** 按住左右鍵時，大地圖每秒轉多少 */
@@ -1264,6 +1266,12 @@ export class Engine {
     if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.visit()) return false
     this.set({ ride: this.resort!.snapshot() })
     return true
+  }
+  /** 離開滑道、迷路或卡住了，暫停時要給「回到滑道」。 */
+  get strayed() {
+    const sim = this.freeRide
+    if (!sim || !this.away || this.gates || this.resort!.ascent || this.resort!.alight || this.resort!.lobby) return false
+    return !!sim.hint || (!sim.finished && !sim.grove && !sim.dock && sim.clearance > STRAY)
   }
   /** 迷路或卡住時回到滑道上。 */
   backToRun = () => {

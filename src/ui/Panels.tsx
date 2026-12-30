@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Challenge } from '../game/challenge'
 import type { Engine, RaceResult, Result } from '../game/engine'
 import type { SaveData } from '../game/save'
@@ -6,62 +6,53 @@ import type { AccountState } from '../game/keeper'
 import { Controls } from './Controls'
 import { number } from './format'
 import { Icon } from './icons'
+import { Bank } from './pit'
 import { useReady } from './ready'
 import { sendRun } from './send-run'
 import { Settings } from './Settings'
-import { Frost } from './ShareRun'
+import { Face, Frost } from './ShareRun'
 
-const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面', gates: '回主畫面' }
-
-/** aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。 */
-export function PausePanel({ engine, save, account, aside, beginner, rival }: { engine: Engine; save: SaveData; account: AccountState; aside: boolean; beginner: boolean; rival: Challenge | null }) {
+/**
+ * 暫停：沒有面板，人和雪山都看得到。雪堆上是「繼續」和兩個常用的；不常用的首頁和設定放在上面，不會誤按。
+ * aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。
+ */
+export function PausePanel({ engine, save, account, aside, beginner, rival }: { engine: Engine; save: SaveData; account: AccountState; aside: 'lift' | 'lobby' | null; beginner: boolean; rival: Challenge | null }) {
   const [settings, setSettings] = useState(false)
-  const [help, setHelp] = useState(false)
-  if (settings) return <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} />
-  const controls = <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} grip={engine.grip} />
-  // 單手滑：選單從下面升上來，愈常用的愈下面，拇指不用移動就按得到
-  const run = beginner || save.mode !== 'resort' ? null : engine.sharedRun
-  const share = run && <button className="wide send" onClick={() => sendRun(engine, run)}><Icon name="send" size={20} />分享雪道<small>{run.name}</small>{engine.glancing && <Frost />}</button>
-  const again = save.mode === 'resort' && !aside && !beginner
-  if (engine.grip === 'thumb') return (
-    <div className="veil low">
-      <div className="panel pause sheet" role="dialog" aria-label="暫停">
-        <h2>暫停中</h2>
-        {help && controls}
-        <div className="actions">
-          <button className="minor" onClick={() => setSettings(true)}>設定</button>
-          <button className="minor" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? '收起說明' : '怎麼操作'}</button>
-          <button className="minor" onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
-          {share}
-          {save.mode === 'resort' && !aside && <button className="wide" onClick={engine.backToRun}>回到滑道</button>}
-          {save.mode === 'resort' && !rival && <button className={again ? '' : 'wide'} onClick={engine.openMap}>換個起點</button>}
-          {again && <button className={rival ? 'wide' : ''} onClick={engine.restart}>{rival ? '重新出發' : '從起點重滑'}</button>}
-          {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
-          {save.mode === 'gates' && <button onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>}
-          {/* 不要 autoFocus：選單還在畫面外時，瀏覽器會為了露出這個按鈕先捲上去，選單就會飛過頭 */}
-          <button className="primary" onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
-        </div>
-      </div>
-    </div>
-  )
+  const go = useRef<HTMLButtonElement>(null), gear = useRef<HTMLButtonElement>(null)
+  // 用鍵盤時按 Enter 就繼續。不要 autoFocus：按鈕還在畫面外時，瀏覽器會為了露出它先捲上去
+  useEffect(() => { if (!engine.touch) go.current?.focus({ preventScroll: true }) }, [engine])
+  const resort = save.mode === 'resort', gates = save.mode === 'gates', strayed = resort && engine.strayed
+  // 迷路時先帶回去，不提分享
+  const run = beginner || !resort || strayed ? null : engine.sharedRun
   return (
-    <div className="veil">
-      <div className="panel pause" role="dialog" aria-label="暫停">
-        <h2>暫停中</h2>
-        {controls}
-        <div className="actions">
-          <button className="primary" autoFocus onClick={engine.resume}>{aside ? '繼續' : '繼續滑'}</button>
-          <button onClick={() => setSettings(true)}>設定</button>
-          {save.mode === 'resort' && !aside && <button onClick={engine.backToRun}>回到滑道</button>}
-          {save.mode === 'resort' && (rival ? <button onClick={engine.rematch}>重新出發</button> : <button onClick={engine.openMap}>換個起點</button>)}
-          {again && !rival && <button onClick={engine.restart}>從起點重滑</button>}
-          {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
-          {save.mode === 'gates' && <button onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>}
-          {share}
-          <button onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
+    <>
+      <div className="pit resting" role="dialog" aria-label="暫停">
+        <h1>暫停中</h1>
+        <button className="corner leave" onClick={engine.toMenu}><Icon name="house" size={26} />首頁</button>
+        <button className="corner" ref={gear} onClick={() => setSettings(true)}><Icon name="gear" size={26} />設定</button>
+        <div className="pit-foot">
+          {run && (
+            <button className="snow-sign" onClick={() => sendRun(engine, run)}><Face>分享{run.name}</Face>{engine.glancing && <Frost />}</button>
+          )}
+          <Bank>
+            {strayed && <button className="rescue" onClick={engine.backToRun}><Icon name="slope" size={26} />回到滑道</button>}
+            <div className="start">
+              <button className="primary" ref={go} onClick={engine.resume}>{aside === 'lift' ? '繼續搭車' : aside ? '繼續' : '繼續滑'}</button>
+              {resort && !beginner && (!aside || rival) && <button className="small" onClick={engine.restart}><Icon name="again" size={28} />從頭滑</button>}
+              {resort && !rival && <button className="small" onClick={engine.openMap}><Icon name="mountain" size={28} />換起點</button>}
+              {gates && <button className="small" onClick={engine.launch}><Icon name="again" size={28} />從頭滑</button>}
+              {gates && <button className="small" onClick={engine.openBoards}><Icon name={rival ? 'swap' : 'flag'} size={28} />{rival ? '換雪板' : '換賽道'}</button>}
+            </div>
+          </Bank>
         </div>
       </div>
-    </div>
+      {settings && (
+        <Settings
+          engine={engine} save={save} account={account} onClose={() => { setSettings(false); gear.current?.focus({ preventScroll: true }) }}
+          help={<Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(resort && rival?.board) || save.board} grip={engine.grip} />}
+        />
+      )}
+    </>
   )
 }
 
