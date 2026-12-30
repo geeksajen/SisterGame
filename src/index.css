@@ -1088,6 +1088,25 @@ kbd {
 .where strong { font-size: 1.35em; font-weight: 900; }
 .where strong + .grades { display: inline-flex; margin-left: 8px; vertical-align: 3px; }
 
+/* ---- 從朋友分享的連結滑進來 ----
+   滑行畫面的東西一樣一樣出現，順序是 glide-in.ts 的 PARTS：暫停、時速、時間、小地圖，最後是其他的。 */
+:root[data-shown] :is(.pause-button, .ride > :is(.speed, .gauge, .timer, .minimap, .sign, .dash, .tape, .slope, .air), .fuel, .pad) { transition: opacity .5s; }
+:root[data-shown='0'] :is(.pause-button, .pad:not(.teach)),
+:root:is([data-shown='0'], [data-shown='1']) .ride > :is(.speed, .gauge),
+:root:is([data-shown='0'], [data-shown='1'], [data-shown='2']) .ride > .timer,
+:root:is([data-shown='0'], [data-shown='1'], [data-shown='2'], [data-shown='3']) .ride > .minimap,
+:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.sign, .dash, .tape, .slope, .air), .fuel) { opacity: 0; pointer-events: none; }
+.ride > .credits { right: 0; bottom: max(8px, var(--safe-bottom)); left: 0; max-width: none; background: none; font-size: 10px; text-align: center; }
+/* 不用文字教：手機是左右滑動的手指影子，電腦是輪流按下的左右鍵 */
+.finger { position: absolute; bottom: calc(var(--bottom) + 96px); left: 50%; width: 150px; height: 74px; margin-left: -75px; opacity: .85; animation: rise .5s; }
+.finger i { position: absolute; top: 12px; left: 10px; right: 10px; height: 16px; border-radius: 8px; background: #ffffffb8; }
+.finger svg { position: absolute; top: 8px; left: 50%; width: 50px; margin-left: -20px; fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; animation: sway 1.1s ease-in-out infinite alternate; }
+.keys-hint { position: absolute; bottom: 24%; left: 50%; display: flex; gap: 14px; translate: -50% 0; font-size: 26px; opacity: .9; animation: rise .5s; }
+.keys-hint kbd { padding: 8px 20px; animation: press 1.4s infinite; }
+.keys-hint kbd + kbd { animation-delay: .7s; }
+@keyframes sway { from { transform: translateX(-48px) rotate(-10deg); } to { transform: translateX(48px) rotate(10deg); } }
+@keyframes press { 0%, 45%, 100% { transform: none; } 12%, 32% { transform: translateY(5px); background: var(--gold); } }
+
 /* 比較窄的手機，時速和時間才不會疊在一起 */
 @media (max-width: 389px) {
   .chooser .start { gap: 8px; }

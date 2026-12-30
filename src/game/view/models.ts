@@ -266,6 +266,13 @@ export const signGeometry = () => merged([
   ...[-1.8, 1.8].map((x) => painted(box(0.2, 3.6, 0.2), '#54382f', { at: [x, 0.9, -0.06] })),
 ])
 
+/** 朋友分享雪道的路牌：白框、兩根腳，上緣積著雪；牌面朝 +z。 */
+export const greetingGeometry = () => merged([
+  painted(box(4.76, 2.56, 0.2), '#ffffff', { at: [0, 2.7, 0] }),
+  ...[-1.7, 1.7].map((x) => painted(box(0.22, 3.2, 0.22), '#54382f', { at: [x, 0.4, -0.08] })),
+  ...[[-1.75, 1.0, 0.36], [-0.75, 0.95, 0.27], [0.35, 1.1, 0.4], [1.6, 1.15, 0.3]].map(([x, w, h]) => painted(new THREE.IcosahedronGeometry(1, 1), '#ffffff', { at: [x, 4.0, 0.04], size: [w, h, 0.42] })),
+])
+
 export const flagGeometry = (at: Vec3, turn: number, color: string) => {
   const g = merged([
     painted(new THREE.CylinderGeometry(0.06, 0.06, 4, 5), '#ffffff', { at: [0, 1.9, 0] }),

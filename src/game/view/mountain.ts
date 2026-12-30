@@ -11,7 +11,7 @@ import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import * as models from './models'
 import { PeopleView } from './people'
-import { signTexture, windowTexture } from './signs'
+import { greetingTexture, signTexture, windowTexture } from './signs'
 import { StationsView } from './stations'
 
 /** 滑道難度的顏色，和真實雪場的標示相同。 */
@@ -49,6 +49,9 @@ const SPARSE = 0.5
 const VAST = 200, DISTANT = 1200
 
 /** 一塊地。woods 是上面的樹：全部有幾棵，以及比較慢的電腦要畫幾棵 */
+/** 朋友的牌子立在前面幾公尺、離中線多遠，以及轉向滑過來的人多少（弧度） */
+const GREETING = { ahead: 23, beside: 4.6, turn: 0.14 }
+const GRADES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
@@ -527,6 +530,28 @@ export class MountainView {
     board.position.set(x, this.resort.heightAt(x, z), z)
     board.rotation.y = -heading
     this.root.add(board)
+  }
+
+  private greeting: THREE.Group | null = null
+  /** 朋友分享的雪道：從 along 往前一點的路邊，立著一塊積雪的牌子；name 是 null 就收掉。 */
+  greet(name: null): void
+  greet(name: string, run: Run, along: number): void
+  greet(name: string | null, run?: Run, along = 0) {
+    if (this.greeting) discard(this.greeting, this.mat)
+    this.greeting = null
+    if (name === null || !run) return
+    const { resort } = this, at = Math.min(along + GREETING.ahead, run.length), p = resort.pointOn(run, at)
+    const d = Math.min(GREETING.beside, resort.widthAt(run, at) - 1), x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
+    const board = new THREE.Group(), frame = new THREE.Mesh(models.greetingGeometry(), this.mat.painted)
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.4), new THREE.MeshBasicMaterial({ map: greetingTexture(`${name}邀你一起滑`, run.name, `${resort.name}・${GRADES[run.level]}`) }))
+    face.position.set(0, 2.7, 0.13)
+    frame.castShadow = true
+    board.add(frame, face)
+    board.position.set(x, resort.heightAt(x, z), z)
+    board.scale.setScalar(1.12)
+    // 稍微轉向滑過來的人
+    board.rotation.y = -p.heading - GREETING.turn
+    this.root.add(this.greeting = board)
   }
 
   /** 樹林區：入口的牌子、裡面的小神社，以及地圖上的虛線。 */

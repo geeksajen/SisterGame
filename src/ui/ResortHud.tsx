@@ -5,6 +5,7 @@ import { ROOMS } from '../game/rooms'
 import type { HudStyle } from '../game/save'
 import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
+import { Credits } from './About'
 import { clock, LEVEL_NAMES, number } from './format'
 import { Bar, GhostTag, Toasts } from './Hud'
 import { Icon } from './icons'
@@ -136,13 +137,12 @@ const Leads = ({ to: { runs, drop } }: { to: Boarding }) => (
 const WHY: Record<Onward['why'], string> = { again: '再滑一次', higher: '去更高的地方', other: '換個地方滑' }
 
 /** 滑完一趟，接下來去哪裡：搭最近的纜車、去別的地方，或看地圖自己選。選了就直接帶過去；想自己在山腳滑就收起來。 */
-function Next({ engine, onward, hotel, stamped, promised, invited, beginner }: { invited: string | null; engine: Engine; onward: Onward[]; hotel?: string; stamped: Stamped | null; promised: GameState['promised']; beginner: boolean }) {
+function Next({ engine, onward, hotel, stamped, promised, beginner }: { engine: Engine; onward: Onward[]; hotel?: string; stamped: Stamped | null; promised: GameState['promised']; beginner: boolean }) {
   const next = beginner ? null : stamped?.next
   return (
     <div className="card onward" role="group" aria-label="接下來去哪裡">
       <h2>接下來去哪裡？</h2>
       <button className="shut" tabIndex={-1} aria-label="收起來" title="收起來（0）" {...tapped(() => engine.fold(true))}><Icon name="close" /></button>
-      {invited && <button className="promised" tabIndex={-1} {...tapped(engine.takeInvite)}><b>學會了，去{invited}那條雪道</b></button>}
       {promised && <button className="promised" tabIndex={-1} {...tapped(engine.keepPromise)}><b>學會了，去和{promised.name}對戰</b></button>}
       {stamped && (
         <section className="stamped" role="status">
@@ -195,7 +195,7 @@ function Nearby({ engine, ride: { dock, hint, finished } }: { engine: Engine; ri
 }
 
 /** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
-function SkiHud({ engine, ride, pro, jumpMode, stamped, promised, invited }: { invited: string | null; engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode; stamped: Stamped | null; promised: GameState['promised'] }) {
+function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode; stamped: Stamped | null; promised: GameState['promised'] }) {
   const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch
   return (
     <>
@@ -225,7 +225,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised, invited }: { i
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
       {hotel ? (
         <button className="card tip board" {...tapped(engine.visit)} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> 走進{hotel}</button>
-      ) : ride.onward && !ride.folded ? <Next engine={engine} onward={ride.onward} hotel={engine.place!.hotel?.name} stamped={stamped} promised={promised} invited={invited} beginner={ride.beginner} /> : ride.onward ? (
+      ) : ride.onward && !ride.folded ? <Next engine={engine} onward={ride.onward} hotel={engine.place!.hotel?.name} stamped={stamped} promised={promised} beginner={ride.beginner} /> : ride.onward ? (
         <div className="folded">
           <button className="card reopen" tabIndex={-1} {...tapped(() => engine.fold(false))}><kbd>0</kbd> 接下來去哪裡？</button>
           <Nearby engine={engine} ride={ride} />
@@ -235,8 +235,8 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised, invited }: { i
   )
 }
 
-/** waiting 是朋友傳來、還沒比完的挑戰；invited 是誰分享了雪道、還沒去滑；sign 是分享的路牌出現了。 */
-export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, promised, invited, sign }: { invited: string | null; sign: boolean; engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null; stamped: Stamped | null; promised: GameState['promised'] }) {
+/** waiting 是朋友傳來、還沒比完的挑戰；arriving 是剛從朋友分享的連結滑進來；sign 是分享的路牌出現了。 */
+export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, promised, arriving, sign }: { arriving: GameState['arriving']; sign: boolean; engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null; stamped: Stamped | null; promised: GameState['promised'] }) {
   const { ascent, lobby } = ride
   return (
     <div className="hud ride">
@@ -245,7 +245,9 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, pro
       {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} sign={sign} />
         : ride.alighting ? <AlightHud engine={engine} ride={ride} />
         // 第一趟先用簡潔的畫面，不要一次給太多數字
-        : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} stamped={stamped} promised={promised} invited={invited} />}
+        : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} stamped={stamped} promised={promised} />}
+      {arriving?.hint && !engine.touch && <div className="keys-hint" role="img" aria-label="左右鍵轉彎"><kbd>←</kbd><kbd>→</kbd></div>}
+      {arriving?.shown === 0 && <Credits />}
       {!lobby && ride.fork && <Fork engine={engine} fork={ride.fork} />}
       {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
     </div>
