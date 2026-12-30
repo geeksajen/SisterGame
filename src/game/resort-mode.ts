@@ -212,6 +212,7 @@ export class ResortMode {
   begin(start: Start, board: BoardId | null, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
+    this.view.greet(null)
     this.ascent = this.alight = this.lobby = this.lesson = this.lastResult = this.fork = null
     this.spring = 0
     const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
@@ -245,6 +246,12 @@ export class ResortMode {
     this.lesson = lesson ? new Lesson() : null
     this.rider.wait()
     // 出發時鏡頭是接著轉過去的，不用閃白
+    this.cut = 0
+  }
+  /** 從朋友分享的連結來：不站著等，直接滑出去，路邊立著朋友的牌子。要先 begin。 */
+  slideIn(name: string) {
+    const { run, along } = this.rider.sim.safe
+    this.view.greet(name, run, along)
     this.cut = 0
   }
   setOff() {

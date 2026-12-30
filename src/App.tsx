@@ -33,7 +33,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   const { touch } = state, room = state.duel?.phase === 'room' ? state.duel : null
   const pads = touch && state.screen === 'playing' && !state.sharing && !room?.menu
   useSyncExternalStore(watchTurn, () => UPRIGHT.matches)
-  const thumb = engine.grip === 'thumb', { hand } = state.save
+  const { arriving } = state, thumb = engine.grip === 'thumb', { hand } = state.save
   // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」和「單手滑」
   useLayoutEffect(() => {
     const { classList } = document.documentElement
@@ -41,9 +41,16 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
     classList.toggle('thumb', thumb)
     classList.toggle('righty', thumb && hand === 'right')
   }, [touch, thumb, hand])
+  // 從朋友的連結滑進來時，滑行畫面的東西一樣一樣出現
+  const shown = arriving?.shown
+  useLayoutEffect(() => {
+    const { dataset } = document.documentElement
+    if (shown === undefined) delete dataset.shown
+    else dataset.shown = String(shown)
+  }, [shown])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} invite={engine.invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} invite={state.invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} account={state.account} fitting={state.fitting} />}
       {state.screen === 'profile' && <Profile engine={engine} save={state.save} account={state.account} />}
@@ -54,7 +61,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
-        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} invited={state.invite?.name ?? null} sign={state.sign && state.screen === 'playing'} />
+        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} arriving={state.arriving} sign={state.sign && state.screen === 'playing'} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
       {pads && !thumb && state.sign && !state.ride?.ascent && <SignButton engine={engine} where="under" />}

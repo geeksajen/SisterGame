@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type Ref } from 'react'
 import { sportOf } from '../game/carve'
 import type { Challenge, Trouble } from '../game/challenge'
 import type { DuelScene, Engine } from '../game/engine'
-import type { Run, Start } from '../game/resort'
+import type { Start } from '../game/resort'
 import type { RunInvite } from '../game/run-link'
 import { RESORTS } from '../game/resorts'
 import type { AccountState } from '../game/keeper'
@@ -61,17 +61,6 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
   )
 }
 
-/** 朋友分享的雪道，沒有輸贏。是哪一條要等雪山準備好才知道。 */
-function Shared({ invite, run, stranded }: { invite: RunInvite; run: Run | null; stranded: boolean }) {
-  return (
-    <>
-      <h2>{invite.name}邀你一起滑！</h2>
-      <p>{RESORTS.find((r) => r.id === invite.resort)!.name}{run ? <>的<strong>{run.name}</strong><span className="grades"><i className={run.level}>{LEVEL_NAMES[run.level]}</i></span></> : '的雪道'}</p>
-      {stranded && <Stranded />}
-    </>
-  )
-}
-
 /** 從 LINE 帶過來的進度，收下才算；連結可能是別人傳的，所以要先問。 */
 function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; onTake: () => void }) {
   useEscape(engine.dropParcel)
@@ -106,6 +95,18 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     tweak.current?.focus()
   }, [])
   const { invitation } = engine, { taught } = save
+  // 朋友分享了雪道：準備好就直接滑出去，所以這裡不放任何按鈕，和正在下載時長得一樣
+  if (invite) return (
+    <main className="menu home">
+      <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />
+      <section className="intro">
+        <h1>雪崩快遞</h1>
+        {stranded ? <div className="where"><Stranded /></div> : <p className="boot" role="status">{invite.name}邀你一起滑！正在準備雪山</p>}
+      </section>
+      <Credits onOpen={() => setAbout(true)} updater={updater} />
+      {about && <About onClose={() => setAbout(false)} />}
+    </main>
+  )
   // 沒玩過的人從朋友的房間來，也可以先學
   const learnable = duel?.phase === 'invited' && !taught
   const start = scenic ? engine.freeRide!.start : null
@@ -116,21 +117,20 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
       <section className="intro">
         <h1>雪崩快遞</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
-        <div className={invitation || duel || invite ? 'where invited' : 'where'}>
-          {duel ? <DuelInvitation duel={duel} /> : invite ? <Shared invite={invite} run={scenic ? engine.freeRide!.safe.run : null} stranded={stranded} /> : invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
+        <div className={invitation || duel ? 'where invited' : 'where'}>
+          {duel ? <DuelInvitation duel={duel} /> : invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
         </div>
         {duel?.phase === 'invited' && <NameField engine={engine} name={save.name} />}
         {/* 換了內容就重新對準主要的按鈕 */}
-        <div className="start" key={duel ? duel.phase : invite ? 'shared' : invitation ? 'invited' : 'own'}>
+        <div className="start" key={duel ? duel.phase : invitation ? 'invited' : 'own'}>
           {duel ? (
             <>
               {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>加入對戰</button>}
               {learnable ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button> : <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>}
             </>
           ) : <>
-          <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again && !invite ? '接著滑' : '開始滑'}</button>
-          {invite ? taught ? <button className="secondary" onClick={engine.dropInvite}>先不要</button> : <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
-            : invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
+          <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
+          {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
             : invitation ? <button className="secondary" onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要'}</button>
               : null}
           </>}
@@ -143,7 +143,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
             <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
             <button onClick={engine.openCloset}>更衣室</button>
           </>
-        ) : invite ? <button onClick={engine.dropInvite}>先不要</button> : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要挑戰'}</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
+        ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要挑戰'}</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
         {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{engine.shelved.name}的挑戰</span><small>還沒比</small></button>}
         {/* 一次只提醒一件事，小視窗才放得下 */}
         {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
