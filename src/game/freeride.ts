@@ -124,6 +124,8 @@ export class FreeRide extends Skater {
   /** 這一趟的紀錄，過了終點線就不再增加 */
   log: RideLog
   finishTime: number | null = null
+  /** 從朋友分享的雪道中途出發的，是哪一條；比完整的一趟短，所以不算成績 */
+  midway: Run | null = null
   /** 正在哪個樹林區裡，滑到哪裡 */
   grove: { grove: Grove; along: number } | null = null
   /** 這次從樹林區的哪裡進來，有沒有摔過 */

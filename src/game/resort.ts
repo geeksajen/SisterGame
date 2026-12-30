@@ -86,6 +86,8 @@ export interface Start {
 }
 /** 從一個起點可以選的一條雪道：站在 along 的位置，朝 heading 滑出去。 */
 export interface Way { run: Run; along: number; heading: number }
+/** 直接去滑一條雪道時站在哪裡。 */
+export interface Entry { start: Start; way: Way; midway: boolean }
 /** 地圖上的路線每隔幾公尺一點 */
 const LEG_STEP = 30
 /** 地圖上畫出來的一段路線。 */
@@ -800,6 +802,17 @@ export class Resort {
     const middle = Math.atan2(ways.reduce((sum, w) => sum + Math.sin(w.heading), 0), ways.reduce((sum, w) => sum + Math.cos(w.heading), 0))
     const aside = (w: Way) => Math.atan2(Math.sin(w.heading - middle), Math.cos(w.heading - middle))
     return ways.sort((a, b) => aside(a) - aside(b))
+  }
+
+  /** 可以分享給朋友的雪道：官網有的才算，去搭車的聯絡道不算。 */
+  shareable(run: Run) { return !!run.ja && this.runs.includes(run) }
+  /** 滑一條雪道要站在哪裡。很多條不是從纜車站開始，而是從別條中途接進去：這時站在它自己的入口，midway 是 true，start 是最近的起點。 */
+  entryTo(run: Run): Entry {
+    const from = this.starts.filter((s) => s.choices.includes(run)).map((start) => ({ start, way: this.waysFrom(start).find((w) => w.run === run)! })).filter(({ way }) => way)
+    // 好幾站都到得了的，從最上面滑才是完整的一趟
+    if (from.length) return { ...from.reduce((a, b) => (b.way.along < a.way.along ? b : a)), midway: false }
+    const { x, z, heading } = this.pointOn(run, 0), away = (s: Start) => Math.hypot(s.x - x, s.z - z)
+    return { start: this.starts.reduce((a, b) => (away(b) < away(a) ? b : a)), way: { run, along: 0, heading }, midway: true }
   }
 
   /** 還沒選過起點的人從這裡出發：只有初級道的起點裡落差最大的；都太短的話，就找有初級道可以選的。 */

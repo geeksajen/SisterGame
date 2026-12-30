@@ -15,6 +15,7 @@ import { Loading, ResortList } from './ui/Resorts'
 import { Profile } from './ui/Profile'
 import { Road } from './ui/Road'
 import { Share } from './ui/Share'
+import { SignButton, Told } from './ui/ShareRun'
 import { PauseButton, Touch } from './ui/Touch'
 import type { Updater } from './update'
 
@@ -40,7 +41,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   }, [touch, thumb, hand])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} duel={state.duel} parcel={state.parcel} updater={updater} />}
+      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} invite={engine.invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} account={state.account} fitting={state.fitting} />}
       {state.screen === 'profile' && <Profile engine={engine} save={state.save} account={state.account} />}
@@ -51,9 +52,10 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
-        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} />
+        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} invited={state.invite?.name ?? null} sign={state.sign && state.screen === 'playing'} />
         : state.countdown === null ? <Hud player={state.players[0]} /> : <RaceHud state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
+      {pads && !thumb && state.sign && !state.ride?.ascent && <SignButton engine={engine} where="under" />}
       {pads && state.poised && <p className="poised" role="status">拇指放上畫面，就繼續滑</p>}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={!!(state.ride?.ascent || state.ride?.lobby)} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
@@ -62,6 +64,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'over' && state.gateResult && !room && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} />}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
       {state.sharing && <Share engine={engine} run={state.sharing} rival={state.rival} name={state.save.name} />}
+      {state.notice && <Told engine={engine} notice={state.notice} />}
     </>
   )
 }

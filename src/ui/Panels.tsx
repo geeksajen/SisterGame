@@ -5,8 +5,11 @@ import type { SaveData } from '../game/save'
 import type { AccountState } from '../game/keeper'
 import { Controls } from './Controls'
 import { number } from './format'
+import { Icon } from './icons'
 import { useReady } from './ready'
+import { sendRun } from './send-run'
 import { Settings } from './Settings'
+import { Frost } from './ShareRun'
 
 const LEAVE = { solo: '結束這趟', duo: '結束比賽', resort: '回主畫面', gates: '回主畫面' }
 
@@ -17,6 +20,8 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
   if (settings) return <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} />
   const controls = <Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(save.mode === 'resort' && rival?.board) || save.board} grip={engine.grip} />
   // 單手滑：選單從下面升上來，愈常用的愈下面，拇指不用移動就按得到
+  const run = beginner || save.mode !== 'resort' ? null : engine.sharedRun
+  const share = run && <button className="wide send" onClick={() => sendRun(engine, run)}><Icon name="send" size={20} />分享雪道<small>{run.name}</small>{engine.glancing && <Frost />}</button>
   const again = save.mode === 'resort' && !aside && !beginner
   if (engine.grip === 'thumb') return (
     <div className="veil low">
@@ -27,6 +32,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
           <button className="minor" onClick={() => setSettings(true)}>設定</button>
           <button className="minor" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? '收起說明' : '怎麼操作'}</button>
           <button className="minor" onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
+          {share}
           {save.mode === 'resort' && !aside && <button className="wide" onClick={engine.backToRun}>回到滑道</button>}
           {save.mode === 'resort' && !rival && <button className={again ? '' : 'wide'} onClick={engine.openMap}>換個起點</button>}
           {again && <button className={rival ? 'wide' : ''} onClick={engine.restart}>{rival ? '重新出發' : '從起點重滑'}</button>}
@@ -51,6 +57,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
           {again && !rival && <button onClick={engine.restart}>從起點重滑</button>}
           {save.mode === 'gates' && <button onClick={engine.launch}>重新出發</button>}
           {save.mode === 'gates' && <button onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>}
+          {share}
           <button onClick={engine.toMenu}>{LEAVE[save.mode]}</button>
         </div>
       </div>

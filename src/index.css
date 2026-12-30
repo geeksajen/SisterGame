@@ -1079,8 +1079,48 @@ kbd {
 .righty .sheet .actions { direction: rtl; }
 .righty .sheet .actions button { direction: ltr; }
 
+/* ---- 分享雪道 ----
+   積雪的路牌：深藍底、上緣一層雪，框跟著文字變長。--tail 是左邊指向暫停鍵的尖角有多寬。 */
+.snow-sign { --tail: 0px; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 10px; width: max-content; height: 50px; min-height: 0; padding: 4px 18px 0 calc(var(--tail) + 21px); background: none; box-shadow: none; color: #fff; font-size: 20px; font-weight: 900; line-height: 1; white-space: nowrap; filter: drop-shadow(0 4px 0 #14284a33); }
+.snow-sign:is(button):is(:hover, :active):not(:disabled) { background: none; box-shadow: none; }
+.snow-sign::before, .snow-sign::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  clip-path: polygon(calc(var(--tail) + 13px) 1px, 38% 0, calc(100% - 15px) 2px, calc(100% - 1px) 15px, 100% calc(100% - 17px), calc(100% - 12px) 100%, calc(var(--tail) + 15px) calc(100% - 2px), calc(var(--tail) + 1px) calc(100% - 14px), calc(var(--tail) + 1px) 62%, 0 50%, var(--tail) 36%, var(--tail) 14px);
+}
+.snow-sign::before { inset: -4px; background: #fff; }
+.snow-sign::after { background: conic-gradient(from 20deg at 46% 60%, #1f3a68, #1a3158 14%, var(--ink) 14% 37%, #172d52 37% 58%, #1f3a68 58% 71%, var(--ink) 71%); }
+.snow-sign .snow { position: absolute; top: -8px; left: calc(var(--tail) + 4px); width: calc(100% - var(--tail) - 6px); height: 20px; fill: #fff; stroke: #c9dcf2; stroke-width: 1.5; overflow: visible; }
+.snow-sign.beside { --tail: 12px; position: fixed; bottom: max(21px, var(--safe-bottom) + 3px); left: 78px; transform-origin: 0 50%; pointer-events: none; animation: sign 4.6s both; }
+.righty .snow-sign.beside { right: 78px; left: auto; padding: 4px 33px 0 18px; transform-origin: 100% 50%; }
+.righty .snow-sign.beside::before, .righty .snow-sign.beside::after { scale: -1 1; }
+.righty .snow-sign.beside .snow { left: 2px; }
+.snow-sign.under { position: fixed; top: calc(var(--top) + 60px); left: calc(var(--left) + 4px); transform-origin: 20px 0; touch-action: none; animation: sign 4.6s both; }
+.snow-sign.lift { position: absolute; bottom: calc(100% + 14px); left: 4px; transform-origin: 20px 100%; pointer-events: auto; animation: sign 7s both; }
+@keyframes sign { 0%, 100% { transform: scale(0); } 5% { transform: scale(1.1); } 8%, 96% { transform: none; } }
+/* 包著雪霧的紅色雪球，一次大約 1.5 秒 */
+.frost { position: absolute; top: -3px; right: -4px; width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #ff9c8f, #e2402f 45%, #b3261a); box-shadow: 0 0 4px 2px #ffffffe0, 0 0 9px 6px #ffe3df90; pointer-events: none; animation: breathe .75s ease-in-out infinite alternate; }
+.frost::before { content: ''; position: absolute; top: 7%; left: 19%; width: 62%; height: 30%; border-radius: 60% 60% 45% 55% / 90% 90% 40% 50%; background: #ffffffe0; filter: blur(.5px); }
+@keyframes breathe { from { transform: scale(.88); } to { transform: scale(1.5); } }
+.panel .actions .send { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; }
+.send small { font-size: 14px; font-weight: 700; }
+.invited h2 { text-wrap: balance; }
+.chooser .start .secondary { padding-inline: 8px; font-size: 16px; white-space: nowrap; }
+.pick-run { display: grid; gap: 10px; width: min(360px, calc(100vw - 28px)); }
+.pick-run > button { display: flex; align-items: center; gap: 10px; min-height: 52px; font-size: 18px; text-align: left; }
+.pick-run > button small { padding: 1px 8px; border-radius: 7px; background: var(--level); color: #fff; font-size: 13px; }
+.pick-run > button .icon { margin-left: auto; }
+@media (max-height: 520px) {
+  .pick-run { grid-template-columns: 1fr 1fr; width: min(560px, calc(100vw - 28px)); padding: 18px 22px 20px; }
+  .pick-run > :is(h2, .actions) { grid-column: 1 / -1; margin: 0; }
+}
+.told { position: fixed; top: calc(max(12px, var(--safe-top)) + 88px); right: 24px; left: 24px; z-index: 30; width: fit-content; margin: 0 auto; padding: 12px 24px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 18px; font-weight: 900; pointer-events: none; animation: rise .2s; }
+.where strong { font-size: 1.35em; font-weight: 900; }
+.where strong + .grades { display: inline-flex; margin-left: 8px; vertical-align: 3px; }
+
 /* 比較窄的手機，時速和時間才不會疊在一起 */
 @media (max-width: 389px) {
+  .chooser .start { gap: 8px; }
+  .chooser .start .secondary { padding-inline: 4px; font-size: 15px; }
   .speed { gap: 3px; min-width: 0; padding: 0 8px; font-size: 12px; }
   .speed b { font-size: 19px; }
   .touch .timer { padding-inline: 9px; }

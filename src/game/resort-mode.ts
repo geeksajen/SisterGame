@@ -10,7 +10,7 @@ import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Route } from './ghost'
-import { LEVEL_RANK, type Dock, type Level, type Resort, type Run, type Start, type Way } from './resort'
+import { LEVEL_RANK, type Dock, type Entry, type Level, type Resort, type Run, type Start, type Way } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
 import type { Door } from './rooms'
@@ -57,6 +57,8 @@ export interface RideResult {
   carve: { board: BoardId; clean: number } | null
   /** 這一趟在和哪位朋友比；沒有的話是 null */
   rival: Challenge | null
+  /** 從雪道中途出發的，不算最佳時間 */
+  midway: boolean
 }
 
 /** 地圖鏡頭往下看的斜度：每退一公尺升高多少 */
@@ -116,6 +118,8 @@ export class ResortMode {
   private wish: Run | null = null
   /** 要跟朋友比的那一趟怎麼滑的；沒選過雪道就先帶去同一條 */
   lead: Route | null = null
+  /** 指定要站在哪一條的入口，朋友分享的雪道就是；平常是 null */
+  entry: Entry | null = null
   /** 剛下車時，入口已經先讓開了 */
   private get berth() { return this.landed ? 14 : 45 }
   /** 搭著哪一班車上來的，以及出發時要多給多少速度 */
@@ -221,7 +225,13 @@ export class ResortMode {
     sim.wildlife = this.wildlife
     // 從地圖或首頁出發的，直接站在要滑的那條
     const ways = this.landed ? [] : this.resort.waysFrom(start)
-    if (ways.length > 1) {
+    if (this.entry) {
+      sim.standAt(this.entry.way)
+      sim.leave()
+      sim.midway = this.entry.midway ? this.entry.way.run : null
+      this.crowd?.clear(sim.x, sim.z, this.berth)
+      this.wildlife.clear(sim.x, sim.z)
+    } else if (ways.length > 1) {
       sim.standAt(this.usual(ways, start))
       sim.leave()
     }
@@ -575,7 +585,7 @@ export class ResortMode {
     if (sim.finishTime === null || this.lastResult) return null
     const time = sim.finishTime, { log } = sim
     this.lastResult = {
-      startId: sim.start.id, start: sim.start.name, time, best: Math.min(best ?? Infinity, time), isBest: best === undefined || time < best,
+      startId: sim.start.id, start: sim.midway?.name ?? sim.start.name, time, best: Math.min(best ?? Infinity, time), isBest: !sim.midway && (best === undefined || time < best), midway: !!sim.midway,
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },

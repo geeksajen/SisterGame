@@ -1,0 +1,81 @@
+import { useEffect, useState, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
+import type { Engine, Notice } from '../game/engine'
+import type { Start } from '../game/resort'
+import { LEVEL_NAMES } from './format'
+import { Icon } from './icons'
+import { useEscape } from './ready'
+import { sendRun } from './send-run'
+import { tapped } from './taps'
+
+/** 路牌上緣的雪，跟著文字的寬度拉長 */
+const Snow = () => (
+  <svg className="snow" aria-hidden="true" viewBox="0 0 122 22" preserveAspectRatio="none">
+    <path d="M3 15C5 3 16 2 26 4C38 0 50 2 58 5C70 1 78 2 82 6C92 2 104 1 112 5C120 6 122 14 119 18C110 21 106 14 97 15C86 20 78 14 70 14C62 13 58 20 48 16C40 13 24 21 15 18C8 16 5 20 3 15Z" />
+  </svg>
+)
+/** 積雪的路牌。文字是真的字，換成別的語言時框會跟著變長。 */
+const Face = ({ children }: { children: ReactNode }) => <><Snow /><span>{children}</span><Icon name="send" size={20} /></>
+const WORDS = '分享雪道'
+
+/** 單手滑時的路牌，只畫出來：點一下還是要轉彎由 Thumb 分辨。 */
+export const DrawnSign = ({ ref }: { ref: Ref<HTMLDivElement> }) => <div className="snow-sign beside" ref={ref}><Face>{WORDS}</Face></div>
+/** 點了直接分享的路牌：按鈕操作時在暫停鍵下面，坐纜車時在纜車的卡片上面。 */
+export const SignButton = ({ engine, where }: { engine: Engine; where: 'under' | 'lift' }) => (
+  <button className={`snow-sign ${where}`} tabIndex={where === 'lift' ? undefined : -1} {...tapped(() => sendRun(engine))}><Face>{WORDS}</Face></button>
+)
+/** 包著雪霧、忽大忽小的紅點 */
+export const Frost = () => <em className="frost" aria-hidden="true" />
+
+/** 起點有好幾條雪道時，先選要分享哪一條；只有一條就直接分享。 */
+export function ShareStart({ engine, start }: { engine: Engine; start: Start }) {
+  const [open, setOpen] = useState(false), place = engine.place!
+  const runs = place.waysFrom(start).map((w) => w.run).filter((r) => place.shareable(r))
+  if (!runs.length) return null
+  return (
+    <>
+      <button className="secondary" aria-haspopup={runs.length > 1 ? 'dialog' : undefined} onClick={() => (runs.length > 1 ? setOpen(true) : sendRun(engine, runs[0]))}>{WORDS}</button>
+      {open && <Which engine={engine} runs={runs} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+function Which({ engine, runs, onClose }: { engine: Engine; runs: Start['choices']; onClose: () => void }) {
+  useEscape(onClose)
+  // 按鈕在會捲動的面板裡，視窗要放到最外面才不會被擋住
+  return createPortal(
+    <div className="veil">
+      <div className="panel pick-run" role="dialog" aria-modal="true" aria-label="分享哪一條雪道">
+        <h2>分享哪一條？</h2>
+        {runs.map((run, i) => (
+          <button key={run.id} className={run.level} autoFocus={!i} onClick={() => { sendRun(engine, run); onClose() }}>{run.name}<small>{LEVEL_NAMES[run.level]}</small><Icon name="send" size={20} /></button>
+        ))}
+        <div className="actions"><button onClick={onClose}>取消</button></div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** 複製好了留幾秒 */
+const READ = 3000
+/** 電腦複製好以後說一聲；瀏覽器不讓複製，就把訊息放出來自己選。 */
+export function Told({ engine, notice }: { engine: Engine; notice: Notice }) {
+  const copied = notice === 'copied', close = () => engine.tell(null)
+  useEscape(close)
+  useEffect(() => {
+    if (!copied) return
+    const id = setTimeout(() => engine.tell(null), READ)
+    return () => clearTimeout(id)
+  }, [copied, engine])
+  if (notice === 'copied') return <p className="told" role="status">複製好了，貼給朋友吧</p>
+  return (
+    <div className="veil">
+      <div className="panel share" role="dialog" aria-modal="true" aria-label={WORDS}>
+        <h2>{WORDS}</h2>
+        <p className="bad" role="alert">瀏覽器不讓遊戲複製。{engine.touch ? '請長按下面的文字，全選後拷貝。' : '請在下面按 Ctrl+A 全選，再按 Ctrl+C。'}</p>
+        <textarea readOnly value={notice.message} rows={3} autoFocus onFocus={(e) => e.target.select()} />
+        <div className="actions"><button className="primary" onClick={close}>關閉</button></div>
+      </div>
+    </div>
+  )
+}

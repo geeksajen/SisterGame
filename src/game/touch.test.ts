@@ -298,6 +298,20 @@ describe('單手滑', () => {
     expect([...held].sort()).toEqual(['jump', 'up'])
   })
 
+  it('點一下路牌才算分享，不會跳；從路牌上開始滑還是轉彎', () => {
+    thumb.down(1, 150, 700, 0, 'share')
+    expect(thumb.up(1, 90)).toBe('share')
+    thumb.down(1, 150, 700, 1000, 'share')
+    thumb.move(1, 150 + TURN * 3, 700)
+    expect([...held]).toEqual(['right'])
+    expect(thumb.up(1, 1100)).toBeNull()
+    // 轉彎時用另一隻手點也行
+    thumb.down(1, 200, 600, 2000)
+    thumb.down(2, 150, 700, 2100, 'share')
+    expect(thumb.up(2, 2200)).toBe('share')
+    expect(log).not.toContain('按jump')
+  })
+
   it('在飯店裡走路，上下和左右一樣近就算', () => {
     make(true)
     thumb.down(1, 200, 600, 0)

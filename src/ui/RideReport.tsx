@@ -67,7 +67,7 @@ export function RideReport({ engine, result }: { engine: Engine; result: RideRes
       ) : (
         <header>
           <div><span>{result.isBest ? '最佳時間！' : '剛才這一趟'}</span><b>{clock(result.time)}</b></div>
-          <p>{result.start} → 山腳{!result.isBest && <><br />最佳 {clock(result.best)}</>}</p>
+          <p>{result.start} → 山腳{!result.isBest && !result.midway && <><br />最佳 {clock(result.best)}</>}</p>
         </header>
       )}
       <dl>{facts.map(([name, value, unit]) => <div key={name}><dt>{name}</dt><dd>{value}<small>{unit}</small></dd></div>)}</dl>
