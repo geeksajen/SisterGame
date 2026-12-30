@@ -25,8 +25,8 @@ function chart(engine: Engine, ride: RideState) {
     }
   }
   const sim = engine.freeRide!, { track } = sim.log
-  // 在寬的雪坡或樹林裡不屬於哪一條雪道，就看最近的
-  const near = ride.finished ? [] : place.near(sim.x, sim.z).sort((a, b) => a.gap - b.gap), at = near.find((n) => n.run === sim.run) ?? near[0]
+  // 樹林區自己有路；在寬的雪坡上不屬於哪一條雪道，就看最近的
+  const near = ride.finished ? [] : place.near(sim.x, sim.z).sort((a, b) => a.gap - b.gap), at = sim.grove && !ride.finished ? { run: sim.grove.grove, along: sim.grove.along } : near.find((n) => n.run === sim.run) ?? near[0]
   if (!at) return { rope: [], track, ahead: [], names: [], left: undefined }
   const { junctions } = place.outlook(at.run, at.along, 9000)
   const forks = new Map(junctions.filter((j) => j.side && j.run?.name).map((j) => [j.run!, j]))
