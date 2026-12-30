@@ -78,7 +78,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
       const below = box && box.top > 40
       // 手機上還要讓開瀏海、右邊的圓角和下面的資料來源
       const safe = svg.current && getComputedStyle(svg.current)
-      const top = safe ? parseFloat(safe.paddingTop) : 0, right = safe ? parseFloat(safe.paddingRight) : 0
+      const top = safe ? parseFloat(safe.scrollPaddingTop) : 0, right = safe ? parseFloat(safe.scrollPaddingRight) : 0
       const foot = touch && !below ? innerHeight - (svg.current?.parentElement?.querySelector('.credits')?.getBoundingClientRect().top ?? innerHeight) : 0
       if (box && below) engine.coverMap(0, innerHeight - box.top, 0, top)
       else if (box) engine.coverMap(box.right, foot, right, top)
