@@ -96,7 +96,7 @@ const side = (offset: number, need: number, now: number) => (Math.abs(offset) > 
  * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
  */
 /** 手指按在哪裡：平常的地方、暫停鍵上、分享的路牌上、停住時放上來準備繼續滑，或有視窗開著時的空白處。只有平常的地方點一下會跳。 */
-export type Spot = 'open' | 'pause' | 'share' | 'start' | 'aside'
+export type Spot = 'open' | 'pause' | 'share' | 'aside'
 /** 點一下就有用的地方 */
 type Target = 'pause' | 'share' | 'aside'
 const isTarget = (on: Spot): on is Target => on === 'pause' || on === 'share' || on === 'aside'
@@ -160,7 +160,7 @@ export class Thumb {
     const { since, slid, on } = this.lead
     this.drop()
     if (isTarget(on)) return !slid && now - since < PRESS ? on : null
-    if (slid || on === 'start' || now - since > TAP) return null
+    if (slid || now - since > TAP) return null
     this.hopEnd = now + HOP
     this.jump()
     return null

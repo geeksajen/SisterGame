@@ -1035,7 +1035,6 @@ kbd {
 .righty .pause-button { right: 18px; left: auto; }
 .pads .pause-button { pointer-events: none; }
 .thumb .speed, .touch.thumb .score { left: var(--left); }
-.poised { position: fixed; top: 42%; right: 24px; left: 24px; width: fit-content; margin: 0 auto; padding: 12px 24px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 20px; font-weight: 900; text-align: center; pointer-events: none; animation: rise .2s; }
 /* 暫停選單：從下面升上來，一格一格都夠大；用哪隻手，常用的就靠哪一邊 */
 .veil.low { place-items: end center; padding: 0; overflow: clip; background: #14284a59; }
 .panel.sheet { width: 100%; max-width: 520px; max-height: 100dvh; padding: 18px 14px max(18px, calc(var(--safe-bottom) + 8px)); border-radius: 22px 22px 0 0; overflow-y: auto; animation: slide .2s ease-out; }

@@ -156,15 +156,6 @@ describe('單手滑', () => {
     expect(thumb.up(2, 4200)).toBe('pause')
   })
 
-  it('停住時拇指放上來繼續滑，放開不會跳，按著就能轉彎', () => {
-    thumb.down(1, 200, 400, 0, 'start')
-    expect(thumb.up(1, 100)).toBeNull()
-    expect(log).toEqual([])
-    thumb.down(1, 200, 400, 1000, 'start')
-    slide(-TURN - 4, 0)
-    expect([...held]).toEqual(['left'])
-  })
-
   it('按在哪裡都一樣，往左右滑就轉彎，離開就放開', () => {
     for (const [x, y] of [[40, 600], [350, 200]]) {
       thumb.down(1, x, y, 0)

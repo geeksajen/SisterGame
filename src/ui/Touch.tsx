@@ -103,8 +103,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       const { left, top, width, height } = rest.current!.getBoundingClientRect(), box = board.current?.getBoundingClientRect()
       // 暫停鍵還沒出現，那裡只能轉彎
       if (engine.getState().arriving?.shown === 0) return 'open'
-      if (box && !engine.getState().poised && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
-      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : engine.asking ? 'aside' : 'open'
+      if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
+      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
