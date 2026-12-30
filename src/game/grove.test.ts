@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BOARDS } from './carve'
 import { CarveRide } from './carve-ride'
+import { LOWEST } from './drift'
 import { FreeRide } from './freeride'
 import { GROVE_LANE, TREE_CELL, type Tree } from './resort'
 import { findId } from './resorts/finds'
@@ -148,6 +149,61 @@ describe('樹林區：霧冰樹林 A', () => {
     expect(w.pass(-1, 6, 21)).toBe(false)
     w.wait(PATIENCE + 0.1)
     expect(w).toMatchObject({ streak: 0, best: 2 })
+  })
+
+  it('雪沒有壓過：裡面高高低低，壓過的滑道、入口和出口是平的，慢慢變過去', () => {
+    const inside: number[] = []
+    for (let s = 50; s < grove.length - 50; s += 1) {
+      const p = nekoma.laneAt(grove, s)
+      inside.push(nekoma.driftAt(p.x, p.z))
+    }
+    expect(Math.max(...inside) - Math.min(...inside)).toBeGreaterThan(0.6)
+    expect(Math.min(...inside)).toBeGreaterThan(-LOWEST)
+    let before = 0
+    for (let s = 0; s <= 50; s += 1) {
+      const p = nekoma.pointOn(grove, s), wild = nekoma.wildAt(p.x, p.z)
+      expect(wild).toBeLessThan(before + 0.12)
+      before = wild
+    }
+    expect(before).toBe(1)
+    for (const s of [0, grove.length]) {
+      const p = nekoma.pointOn(grove, s)
+      expect(Math.abs(nekoma.driftAt(p.x, p.z))).toBeLessThan(0.01)
+    }
+    for (const run of nekoma.runs) for (let s = 0; s < run.length; s += 10) {
+      const p = nekoma.pointOn(run, s)
+      expect(nekoma.driftAt(p.x, p.z)).toBe(0)
+    }
+  })
+
+  it.each([false, true])('雪的起伏不會把人彈起來，也不影響成績（競速操控：%s）', (carving) => {
+    const flat = loadResort('nekoma')
+    const go = (resort: typeof nekoma) => {
+      const f = placeIn(carving ? new CarveRide(resort, start, 'gs', 'instant') : new FreeRide(resort, start, 'instant'), 16)
+      let flew = false
+      const events = ride(f, () => {
+        flew ||= f.airborne && !!f.grove
+        return f.finishTime !== null
+      })
+      return { time: f.finishTime, flew, crashes: events.filter((e) => e.type === 'crash').length }
+    }
+    const spy = vi.spyOn(flat, 'driftAt').mockReturnValue(0), rough = go(nekoma)
+    expect(rough).toEqual(go(flat))
+    expect(rough).toMatchObject({ flew: false, crashes: 0 })
+    expect(spy).toHaveBeenCalled()
+  })
+
+  it('裡面都是霧冰樹，入口混著松樹，離得遠的還是松樹', () => {
+    const trees = treesIn(), deep = (t: Tree) => { const { along } = nekoma.groveAt(t.x, t.z)!; return Math.min(along, grove.length - along) }
+    expect(trees.filter((t) => deep(t) > 40).every((t) => t.frosted)).toBe(true)
+    const mouth = trees.filter((t) => deep(t) < 25)
+    expect(mouth.some((t) => t.frosted)).toBe(true)
+    expect(mouth.some((t) => !t.frosted)).toBe(true)
+    const [cx, cz] = grove.path[3]
+    for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) {
+      const t = nekoma.treeAt(Math.floor(cx / TREE_CELL) + i * 2, Math.floor(cz / TREE_CELL) + j * 2)
+      if (t && Math.min(...grove.path.map(([x, z]) => Math.hypot(t.x - x, t.z - z))) > 200) expect(t.frosted).toBe(false)
+    }
   })
 
   it('從霧冰 1 往前直直滑過山頂 3，就進得去', () => {

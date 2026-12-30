@@ -13,7 +13,7 @@ import { MOGUL } from './moguls'
 import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
-import { PowderTrail } from './view/effects'
+import { PowderTrail, SOFT_GROOVE } from './view/effects'
 import { Loose } from './view/loose'
 import { discard } from './view/discard'
 import type { Door, Ease, RoomId } from './rooms'
@@ -132,9 +132,13 @@ const BERTH = 6
 const SUNKEN = 0.5
 const AFLOAT = 0.3
 const PORPOISE = 0.18
+/** 樹林區沒壓過的雪看起來有多鬆 0..1；只是樣子，不影響速度 */
+const GROVE_SOFT = 0.95
 
 /** 樹林區裡，鏡頭看到人的那條線離樹至少多寬才看得清楚（公尺，一般大小的樹） */
 const CLEAR = 1.95
+/** 霧冰樹下半截只有樹幹，不用讓那麼多 */
+const CLEAR_BARE = 1.1
 /** 樹林區裡鏡頭可以站的地方：往旁邊讓開和往前靠近多少（公尺） */
 const SPOTS = [0, 1, 1.8].flatMap((closer) => [0, -0.8, 0.8, -1.6, 1.6, -2.4, 2.4].map((aside) => ({ aside, closer })))
 /** 樹林區裡鏡頭靠近、放低和抬頭多少（公尺），才有被樹包圍的感覺 */
@@ -222,7 +226,7 @@ export class MountainRider extends Rider {
     super(stage, (x, z) => resort.heightAt(x, z), 0.3, 14000)
     this.resort = resort
     this.sim = sim
-    this.trench = new PowderTrail(stage.scene, stage.materials, (x, z) => resort.heightAt(x, z))
+    this.trench = new PowderTrail(stage.scene, stage.materials, (x, z) => resort.heightAt(x, z), resort.groves.length ? SOFT_GROOVE : undefined)
   }
 
   dispose() {
@@ -260,6 +264,7 @@ export class MountainRider extends Rider {
     this.low = this.carver ? 1 : 0
     this.high = this.chase = this.dodge = this.near = 0
     this.wooded = this.sim.grove ? 1 : 0
+    this.mist = this.resort.wildAt(sim.x, sim.z)
     this.loose.clear()
   }
   /** 半側身站在起點，山谷在身後。 */
@@ -512,7 +517,8 @@ export class MountainRider extends Rider {
     this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : 0, 18, dt)
     const grip = sim.airborne ? 0.35 : 1, steer = carver ? 0 : sim.steer
     const flat = afoot ? 0 : grip, pitch = -this.pitch * flat, roll = this.roll * flat
-    const loose = sim.airborne ? 0 : sim.powder?.depth ?? 0
+    const loose = sim.airborne ? 0 : sim.powder?.depth ?? (sim.grove ? resort.wildAt(sim.x, sim.z) * GROVE_SOFT : 0)
+    this.mist = damp(this.mist, resort.wildAt(sim.x, sim.z), 2, dt)
     // 有速度才浮得起來；轉彎壓下去、換邊時又浮上來
     this.sunk = damp(this.sunk, loose * (lerp(SUNKEN, AFLOAT, clamp((sim.speed - 5) / 13, 0, 1)) + (Math.abs(board ? board.edge : sim.steer) - 0.5) * PORPOISE), 6, dt)
     this.at.set(sim.x, sim.y + 0.06 - this.sunk, sim.z)
@@ -652,7 +658,7 @@ export class MountainRider extends Rider {
         const tree = resort.treeAt(a, b)
         if (!tree) continue
         const x = tree.x - sim.x, z = tree.z - sim.z, back = -(x * dx + z * dz)
-        if (back > -2.5 && back < distance + 3) for (const soon of [0, 1.4]) trees.push({ back: back + soon, side: z * dx - x * dz, wide: CLEAR * tree.scale })
+        if (back > -2.5 && back < distance + 3) for (const soon of [0, 1.4]) trees.push({ back: back + soon, side: z * dx - x * dz, wide: (tree.frosted ? CLEAR_BARE : CLEAR) * tree.scale })
       }
     }
     let best = view, least = Infinity

@@ -650,6 +650,7 @@ export class ResortMode {
     camera.far = Math.max(MAP_FAR, back + 9000)
     camera.setViewOffset(innerWidth, innerHeight, (cover.right - cover.left) / 2, (cover.bottom - cover.top) / 2, innerWidth, innerHeight)
     atmosphere.haze = back * 0.95
+    atmosphere.mist = 0
     this.paint(renderer, scene, atmosphere, camera, this.at, time)
   }
 
@@ -681,6 +682,7 @@ export class ResortMode {
     this.view.focus(me, this.jumped)
     this.jumped = false
     atmosphere.haze = 260
+    atmosphere.mist = rider.mist
     snowfall.update(time, camera, renderer.domElement.height)
     this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time, size)
   }
@@ -693,6 +695,7 @@ export class ResortMode {
       const { x, z, heading } = this.resort.hotel!
       this.at.set(x, this.resort.heightAt(x, z), z)
       atmosphere.haze = 260
+      atmosphere.mist = 0
       room.photograph(renderer, this.at, heading, (camera) => this.paint(renderer, scene, atmosphere, camera, this.at, time))
     }
     room.draw(renderer, look)

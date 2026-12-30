@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
 import { MOGUL, mogulAt, pointOf } from '../moguls'
+import { billow, LOWEST } from '../drift'
 import { PACKED } from '../powder'
 import { loopOf, onLoop, TREE_CELL, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Station, type Tree } from '../resort'
 import { GET_OFF, ROPE_SIDE } from '../terminal'
@@ -9,6 +10,7 @@ import type { Wildlife } from '../wildlife'
 import { AnimalsView } from './animals'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
+import { FROST_KINDS, frostTree } from './frost'
 import * as models from './models'
 import { PeopleView } from './people'
 import { greetingTexture, signTexture, windowTexture } from './signs'
@@ -40,8 +42,12 @@ const STEP: Record<Detail, number> = { fine: 2, mid: 5, far: 10 }
 /** 雪包另外用細的格子畫，每格幾公尺；底下的地形往下沉這麼多，才不會從溝底冒出來 */
 const BUMP_CELL = 0.55
 const SINK: Record<Detail, number> = { fine: 0.3, mid: 0.6, far: 1.4 }
-/** 雪包畫到外面這麼寬，邊緣慢慢沉到地形底下 */
+/** 雪包和鬆雪畫到外面這麼寬，邊緣慢慢沉到地形底下 */
 const BRIM = 3
+/** 樹林區的鬆雪也另外畫：每格幾公尺，一次畫這麼大一塊；邊緣這麼寬以內，底下的地形慢慢沉下去 */
+const DRIFT_CELL = 0.8, DRIFT_PATCH = 32, DRIFT_EDGE = 4
+/** 鬆雪凹下去的地方 */
+const DIP = [0.76, 0.81, 0.93]
 
 /** 遠處的樹在比較慢的電腦上只畫這個比例 */
 const SPARSE = 0.5
@@ -53,6 +59,8 @@ const VAST = 200, DISTANT = 1200
 const GREETING = { ahead: 23, beside: 4.6, turn: 0.14 }
 const GRADES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
+/** 樹的一部分：形狀和材質 */
+type Look = [THREE.BufferGeometry, THREE.Material]
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
 interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
@@ -66,15 +74,11 @@ const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], W
 const PILLOW = [0.7, 0.81, 0.98], PILLOW_SIZE = 5
 const blend = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t))
 
-/** 平滑起伏的亂數 0..1。 */
-const billow = (u: number, v: number) => {
-  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b)
-  return lerp(lerp(hash2(i, j), hash2(i + 1, j), s), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), s), t)
-}
-
 /** 矩形區塊到一點的水平距離。 */
 const distanceTo = (x: number, z: number, size: number, p: { x: number; z: number }) =>
   Math.hypot(Math.max(x - p.x, 0, p.x - x - size), Math.max(z - p.z, 0, p.z - z - size))
+
+const frosts = (detail: Detail) => Array.from({ length: FROST_KINDS[detail] }, (_, kind) => frostTree(kind, detail))
 
 /** 真實雪場的畫面：整座山、樹林、滑道標示、纜車與山腳的建築。 */
 export class MountainView {
@@ -98,6 +102,7 @@ export class MountainView {
     tree: models.treeGeometry(),
     farTree: models.farTreeGeometry(),
     cabin: models.cabinGeometry(),
+    frost: { fine: frosts('fine'), mid: frosts('mid'), far: frosts('far') },
   }
   private readonly dummy = new THREE.Object3D()
   private readonly part = new THREE.Matrix4()
@@ -125,7 +130,7 @@ export class MountainView {
     const rest: (() => void)[] = [
       () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
-      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)), () => this.addLifts(), () => this.addLiftRoutes(),
+      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.flatMap((grove) => [() => this.addGrove(grove), ...this.drifts(grove)]), () => this.addLifts(), () => this.addLiftRoutes(),
     ]
     for (const [i, make] of rest.entries()) {
       make()
@@ -279,13 +284,20 @@ export class MountainView {
         if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) (detail === 'fine' || lone || hash2(i, j + 6007) < SPARSE ? trees : spare).push(t)
       }
     }
-    if (trees.length + spare.length) this.plant(tile, [...trees, ...spare], trees.length, x + size / 2, z + size / 2, size)
+    const { tree, farTree, frost } = this.geo, fine = detail === 'fine', shape = fine ? tree : farTree
+    const plant = (kept: (t: Tree) => boolean, looks: Look[]) => {
+      const first = trees.filter(kept), all = [...first, ...spare.filter(kept)]
+      if (all.length) this.plant(tile, all, first.length, x + size / 2, z + size / 2, size, looks)
+    }
+    plant((t) => !t.frosted, [...(fine ? [[tree.trunk, this.mat.trunk] as Look] : []), [shape.leaves, this.mat.leaves], [shape.snow, this.mat.snow]])
+    // 霧冰樹有幾種長相，同一棵永遠是同一種
+    if (this.resort.groves.length) frost[detail].forEach((look, kind) => plant((t) => t.frosted && Math.floor(t.rot * 7) % frost[detail].length === kind, [[look, this.mat.ramp]]))
     this.root.add(group)
     return tile
   }
 
   /** few 是比較慢的電腦要畫幾棵。 */
-  private plant(tile: Tile, trees: Tree[], few: number, cx: number, cz: number, size: number) {
+  private plant(tile: Tile, trees: Tree[], few: number, cx: number, cz: number, size: number, looks: Look[]) {
     const { dummy } = this
     const matrix = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 16), 16)
     let low = Infinity, high = -Infinity
@@ -296,12 +308,12 @@ export class MountainView {
       dummy.position.set(t.x, y - 0.2 * t.scale, t.z)
       dummy.rotation.set(0, t.rot, 0)
       dummy.scale.setScalar(t.scale * (tile.detail === 'far' ? 1.3 : 1))
-      dummy.scale.y *= t.tall
+      dummy.scale.y *= t.frosted ? Math.max(t.tall, 1.3) / 2 : t.tall
       dummy.updateMatrix()
       dummy.matrix.toArray(matrix.array, i * 16)
     })
     const sphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2 + 4, cz), Math.hypot(size * 0.71, (high - low) / 2 + 14))
-    const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    for (const [geometry, material] of looks) {
       const mesh = new THREE.InstancedMesh(geometry, material, trees.length)
       mesh.instanceMatrix = matrix
       mesh.boundingSphere = sphere
@@ -311,11 +323,6 @@ export class MountainView {
       tile.owned.push(mesh)
       tile.group.add(mesh)
     }
-    const { tree, farTree } = this.geo
-    if (tile.detail === 'fine') add(tree.trunk, this.mat.trunk)
-    const shape = tile.detail === 'fine' ? tree : farTree
-    add(shape.leaves, this.mat.leaves)
-    add(shape.snow, this.mat.snow)
   }
 
   private colorAt(x: number, z: number, detail: Detail) {
@@ -332,12 +339,55 @@ export class MountainView {
     return color.map((v, i) => v * lerp(grain, 1, i * 0.3))
   }
 
-  /** 地形畫多高。雪包由 addMoguls 另外畫，底下的往下沉。 */
+  /** 地形畫多高。雪包由 addMoguls、樹林區的鬆雪由 drifts 另外畫，底下的往下沉。 */
   private bedAt(x: number, z: number, detail: Detail) {
     const { resort } = this, spot = resort.mogulsAt(x, z)
-    if (!spot) return resort.heightAt(x, z)
+    if (!spot) {
+      const loose = resort.looseAt(x, z)
+      return resort.slopeHeight(x, z) - (loose ? (SINK[detail] + LOWEST) * clamp(loose.inside / DRIFT_EDGE, 0, 1) : 0)
+    }
     const { field, s, u } = spot, inside = Math.min(s, field.length - s, u - field.left, field.right - u)
     return resort.slopeHeight(x, z) - SINK[detail] * clamp(inside / 1.5, 0, 1)
+  }
+
+  /** 樹林區沒壓過的雪：一團一團軟軟的，凹的地方比較藍。一塊一塊分開畫，每塊只花幾毫秒。 */
+  private drifts(grove: Grove) {
+    const { resort } = this, xs = grove.path.map((p) => p[0]), zs = grove.path.map((p) => p[1]), room = Math.max(grove.width, ...(grove.widths ?? [])) + BRIM
+    const patches: (() => void)[] = []
+    for (let x0 = Math.min(...xs) - room; x0 < Math.max(...xs) + room; x0 += DRIFT_PATCH) {
+      for (let z0 = Math.min(...zs) - room; z0 < Math.max(...zs) + room; z0 += DRIFT_PATCH) patches.push(() => this.addDrift(resort, x0, z0))
+    }
+    return patches
+  }
+  private addDrift(resort: Resort, x0: number, z0: number) {
+    const n = Math.round(DRIFT_PATCH / DRIFT_CELL), side = n + 1, position: number[] = [], color: number[] = [], index: number[] = [], shown: boolean[] = []
+    for (let r = 0; r <= n; r++) {
+      for (let c = 0; c <= n; c++) {
+        const x = x0 + c * DRIFT_CELL, z = z0 + r * DRIFT_CELL, at = resort.looseAt(x, z), wild = at ? resort.wildAt(x, z) : 0, drift = at ? resort.driftAt(x, z) : 0
+        shown.push(!!at)
+        // 邊界外的一圈只用來把邊緣收到地形底下
+        position.push(x, resort.slopeHeight(x, z) + drift + (at ? lerp(-0.12, 0.02, clamp(at.inside / 1.5, 0, 1)) : -0.3), z)
+        const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.05
+        color.push(...blend(this.colorAt(x, z, 'fine'), blend(SNOW, DIP, clamp(0.45 - drift * 1.35, 0, 1)).map((v) => v * grain), wild))
+      }
+    }
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const a = r * side + c, b = a + 1, d = a + side, e = d + 1
+        if (!(shown[a] || shown[b] || shown[d] || shown[e])) continue
+        if ((r + c) % 2) index.push(a, d, b, b, d, e)
+        else index.push(a, e, b, a, d, e)
+      }
+    }
+    if (!index.length) return
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    const mesh = new THREE.Mesh(g, this.mat.slope)
+    mesh.receiveShadow = true
+    this.root.add(mesh)
   }
 
   /** 一整片雪包。頂上比較白、溝裡比較藍，遠遠就看得出一顆一顆的。 */
