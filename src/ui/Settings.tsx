@@ -53,21 +53,21 @@ const Switch = ({ on, onFlip, children }: { on: boolean; onFlip: (on: boolean) =
   <label>{children}<input type="checkbox" role="switch" checked={on} onChange={(e) => onFlip(e.target.checked)} /></label>
 )
 
-/** 設定：選了馬上生效。onAccount、onTeach、onAbout 是打開別的視窗，滑到一半時沒有這些。aside 是放在左邊，看得到角色。 */
-export function Settings({ engine, save, account, aside, onClose, onAccount, onTeach, onAbout }: {
-  engine: Engine; save: SaveData; account: AccountState; aside?: boolean; onClose: () => void; onAccount?: () => void; onTeach?: () => void; onAbout?: () => void
+/** 設定：選了馬上生效。onAccount、onTeach、onAbout 是打開別的視窗，滑到一半時沒有這些；help 是滑到一半時才有的操作說明。aside 是放在左邊，看得到角色。 */
+export function Settings({ engine, save, account, aside, help, onClose, onAccount, onTeach, onAbout }: {
+  engine: Engine; save: SaveData; account: AccountState; aside?: boolean; help?: ReactNode; onClose: () => void; onAccount?: () => void; onTeach?: () => void; onAbout?: () => void
 }) {
-  const [explain, setExplain] = useState(false), { first, leaving, close } = useSheet(onClose)
+  const [explain, setExplain] = useState(false), [helping, setHelping] = useState(false), { first, leaving, close } = useSheet(onClose)
   useEffect(() => engine.sheet(!leaving), [engine, leaving])
   return (
     <div className={`veil tune ${aside ? 'aside' : ''} ${leaving ? 'leaving' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
       <section className="panel" role="dialog" aria-modal="true" aria-label="設定">
         <header>
-          <h2>設定</h2>
-          <button className="round" aria-label="說明" title="說明" aria-pressed={explain} onClick={() => setExplain(!explain)}><Icon name="info" size={28} /></button>
+          <h2>{helping ? '怎麼操作' : '設定'}</h2>
+          {!helping && <button className="round" aria-label="說明" title="說明" aria-pressed={explain} onClick={() => setExplain(!explain)}><Icon name="info" size={28} /></button>}
           <button className="round" aria-label="關閉" title="關閉" ref={first} onClick={close}><Icon name="close" /></button>
         </header>
-        <div className="rows">
+        {helping ? help : <div className="rows">
           <Row name="jump" legend="跳躍" options={JUMPS} value={save.jumpMode} explain={explain} onPick={engine.setJumpMode} />
           {engine.touch && <Row name="grip" legend="操作" options={GRIPS} value={save.oneHand ? 'thumb' : 'pads'} explain={explain} onPick={(id) => engine.setOneHand(id === 'thumb')} />}
           {engine.touch && save.oneHand && <Row name="hand" legend="暫停鍵" options={HANDS} value={save.hand} explain={explain} onPick={engine.setHand} />}
@@ -84,9 +84,10 @@ export function Settings({ engine, save, account, aside, onClose, onAccount, onT
               <button onClick={onAccount}>帳號</button>
             </div>
           ) : <button className="google" onClick={onAccount}><Google />用 Google 登入</button>)}
-        </div>
-        {(onTeach || onAbout) && (
+        </div>}
+        {(help || onTeach || onAbout) && (
           <footer>
+            {help && <button onClick={() => setHelping(!helping)}>{helping ? '回到設定' : '怎麼操作'}</button>}
             {onTeach && <button onClick={onTeach}>重新看教學</button>}
             {onAbout && <button onClick={onAbout}>關於這個遊戲</button>}
           </footer>

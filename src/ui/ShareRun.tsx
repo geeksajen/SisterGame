@@ -15,7 +15,7 @@ const Snow = () => (
   </svg>
 )
 /** 積雪的路牌。文字是真的字，換成別的語言時框會跟著變長。 */
-const Face = ({ children }: { children: ReactNode }) => <><Snow /><span>{children}</span><Icon name="send" size={20} /></>
+export const Face = ({ children }: { children: ReactNode }) => <><Snow /><span>{children}</span><Icon name="send" size={20} /></>
 const WORDS = '分享雪道'
 
 /** 單手滑時的路牌，只畫出來：點一下還是要轉彎由 Thumb 分辨。 */

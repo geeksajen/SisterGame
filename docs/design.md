@@ -1,6 +1,6 @@
 # 畫面設計準則
 
-新頁面，或重做舊頁面時照這份做。範本是競速練習選雪板的畫面（`src/ui/Boards.tsx`，樣式是 `src/index.css` 的 `.pit`）、對戰房間（`src/ui/Duel.tsx` 的 `Room`）、對戰比完的頒獎台（`Podium.tsx`）、練習滑完的成績（`Practice.tsx`）、雪崩山路入口（`Road.tsx`）、更衣室（`Closet.tsx`）和「我的」（`Profile.tsx`）。返回、雪堆、說明卡片和量位置的程式都在 `src/ui/pit.tsx` 和 `use-pit.ts`，新頁面直接拿來用。
+新頁面，或重做舊頁面時照這份做。範本是競速練習選雪板的畫面（`src/ui/Boards.tsx`，樣式是 `src/index.css` 的 `.pit`）、對戰房間（`src/ui/Duel.tsx` 的 `Room`）、對戰比完的頒獎台（`Podium.tsx`）、練習滑完的成績（`Practice.tsx`）、雪崩山路入口（`Road.tsx`）、更衣室（`Closet.tsx`）、「我的」（`Profile.tsx`）和暫停（`Panels.tsx` 的 `PausePanel`）。返回、雪堆、說明卡片和量位置的程式都在 `src/ui/pit.tsx` 和 `use-pit.ts`，新頁面直接拿來用。
 
 | 手機直拿 | 點 i 才出現的說明 | 面對面的兩個人 |
 | :-- | :-- | :-- |
