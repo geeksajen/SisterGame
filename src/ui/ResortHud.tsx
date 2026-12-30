@@ -24,8 +24,8 @@ function Sign({ ride, next }: { ride: RideState; next?: RideState['ahead']['junc
     <div className="sign">
       {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
       {next && (
-        <div className={`next ${next.run?.level ?? 'goal'}`}>
-          <b>{ARROWS[next.side]}</b>{next.run?.name ?? '終點'}{next.run && <small>{LEVEL_NAMES[next.run.level]}</small>}
+        <div className={`next ${next.run ? next.level : 'goal'}`}>
+          <b>{ARROWS[next.side]}</b>{next.run?.name ?? '終點'}{next.run && <small>{LEVEL_NAMES[next.level]}</small>}
           <span>{Math.max(10, Math.round(next.far / 10) * 10)} 公尺</span>
         </div>
       )}

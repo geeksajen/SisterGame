@@ -47,6 +47,8 @@ const SINK: Record<Detail, number> = { fine: 0.3, mid: 0.6, far: 1.4 }
 const BRIM = 3
 /** 樹林區的鬆雪也另外畫：每格幾公尺，一次畫這麼大一塊；邊緣這麼寬以內，底下的地形慢慢沉下去 */
 const DRIFT_CELL = 0.8, DRIFT_PATCH = 32, DRIFT_EDGE = 4
+/** 鬆雪離玩家這麼遠就不畫，起伏已經看不出來（公尺） */
+const DRIFT_FAR = 240
 /** 鬆雪凹下去的地方 */
 const DIP = [0.76, 0.81, 0.93]
 
@@ -90,6 +92,8 @@ export class MountainView {
   private readonly mat: Materials
   private readonly blocks: Block[] = []
   private readonly lines: Line[] = []
+  /** 樹林區的鬆雪，一塊一塊的左上角 */
+  private readonly patches: { x: number; z: number; mesh: THREE.Mesh }[] = []
   /** 立體地圖上的滑道線與纜車線，滑行時不顯示 */
   private readonly routes = new THREE.Group()
   /** 搭車處和樹林區入口上方的箭頭，會上下飄動 */
@@ -160,6 +164,7 @@ export class MountainView {
   /** 依玩家位置調整細節。all 為 true 時一次做完，出發前使用；平常每次只做一塊，避免卡頓。 */
   focus(at: { x: number; z: number } | null, all = false) {
     let budget = all ? Infinity : 1
+    for (const { x, z, mesh } of this.patches) mesh.visible = !!at && distanceTo(x, z, DRIFT_PATCH, at) < DRIFT_FAR
     for (const b of this.blocks) {
       const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity, distant = this.blocks.length > VAST && near > DISTANT
       if (distant !== b.distant) {
@@ -390,6 +395,7 @@ export class MountainView {
     g.computeVertexNormals()
     const mesh = new THREE.Mesh(g, this.mat.slope)
     mesh.receiveShadow = true
+    this.patches.push({ x: x0, z: z0, mesh })
     this.root.add(mesh)
   }
 
@@ -505,12 +511,13 @@ export class MountainView {
   /** 滑道兩側的桿子，顏色代表難度；路口留空，不會擋在別條滑道上。 */
   private poles() {
     const spots: { x: number; z: number; color: string }[] = []
-    for (const run of [...this.resort.runs, ...this.resort.groves]) {
+    const woods: Run[] = this.resort.groves
+    for (const run of [...this.resort.runs, ...woods]) {
       if (!run.name) continue
-      const color = 'find' in run ? GROVE_COLOR : LEVEL_COLORS[run.level]
+      const wood = woods.includes(run)
       // 窄路的急彎多，桿子插密一點才看得出路往哪裡轉
       for (let s = 12; s < run.length; s += run.width < 7 ? 12 : 26) {
-        const p = this.resort.pointOn(run, s)
+        const p = this.resort.pointOn(run, s), color = wood ? GROVE_COLOR : LEVEL_COLORS[this.resort.levelAt(run, s)]
         for (const side of [-1, 1]) {
           const d = side * (this.resort.widthAt(run, s) + 0.6)
           const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
@@ -542,12 +549,15 @@ export class MountainView {
   /** 滑道起點的名牌，以及立體地圖上的路線。 */
   private addRun(run: Run) {
     const { resort } = this
-    const count = Math.ceil(run.length / 12)
-    // 白邊在下、難度顏色在上，夜晚也看得清楚
-    for (const [width, color, order] of [[9.5, '#ffffff', 5], [6, LEVEL_COLORS[run.level], 6]] as const) {
+    // 白邊在下、難度顏色在上，夜晚也看得清楚；難度分段的一段一條
+    for (const { from, to, width, color, order } of [
+      { from: 0, to: run.length, width: 9.5, color: '#ffffff', order: 5 },
+      ...resort.stagesOf(run).map((part) => ({ ...part, width: 6, color: LEVEL_COLORS[part.level], order: 6 })),
+    ]) {
+      const count = Math.ceil((to - from) / 12)
       const strip: number[] = [], index: number[] = []
       for (let i = 0; i <= count; i++) {
-        const p = resort.pointOn(run, (run.length * i) / count)
+        const p = resort.pointOn(run, lerp(from, to, i / count))
         for (const side of [-1, 1]) {
           const x = p.x + Math.cos(p.heading) * side * width, z = p.z + Math.sin(p.heading) * side * width
           strip.push(x, resort.heightAt(x, z) + 3, z)
@@ -570,7 +580,7 @@ export class MountainView {
     // 通往車站的聯絡道沒有現場名稱，牌子盡量靠近岔路口，遠遠就看得到
     const { x, z, heading, room } = run.ja ? spotAt(46) : [10, 16, 22, 28, 34, 40, 46].map(spotAt).find((s) => s.room >= 0.5) ?? spotAt(46)
     if (room < 0.5) return
-    this.addSign(x, z, heading, run.name, run.ja, LEVEL_COLORS[run.level])
+    this.addSign(x, z, heading, run.name, run.ja, LEVEL_COLORS[resort.levelAt(run, 0)])
   }
 
   /** 立在路邊的名牌，面向往 heading 滑的人。 */
@@ -608,7 +618,7 @@ export class MountainView {
     this.root.add(this.greeting = board)
   }
 
-  /** 樹林區：入口的牌子、裡面的小神社，以及地圖上的虛線。 */
+  /** 樹林區：入口的牌子、裡面的小發現，以及地圖上的虛線。 */
   private addGrove(grove: Grove) {
     const { resort } = this, { find } = grove
     // 牌子立在入口深處的一側，從滑道上就看得到，也不擋路
@@ -617,13 +627,7 @@ export class MountainView {
 
     this.root.add(this.arrow(mouth.x, mouth.z, GROVE_COLOR))
 
-    // 小神社面向樹林中間，滑過來的人看得到鳥居
-    const near = grove.path.reduce((a, b) => (Math.hypot(b[0] - find.x, b[1] - find.z) < Math.hypot(a[0] - find.x, a[1] - find.z) ? b : a))
-    const shrine = new THREE.Mesh(models.shrineGeometry(), this.mat.painted)
-    shrine.position.set(find.x, resort.heightAt(find.x, find.z) - 0.1, find.z)
-    shrine.rotation.y = Math.atan2(near[0] - find.x, near[1] - find.z)
-    shrine.castShadow = shrine.receiveShadow = true
-    this.root.add(shrine)
+    if (find) this.addShrine(grove, find)
 
     for (const [width, color, order] of [[8.5, '#ffffff', 5], [5, GROVE_COLOR, 6]] as const) {
       const position: number[] = [], index: number[] = []
@@ -640,6 +644,17 @@ export class MountainView {
       }
       this.addRoute(position, index, color, order)
     }
+  }
+
+  /** 小神社面向樹林中間，滑過來的人看得到鳥居。 */
+  private addShrine(grove: Grove, find: NonNullable<Grove['find']>) {
+    const { resort } = this
+    const near = grove.path.reduce((a, b) => (Math.hypot(b[0] - find.x, b[1] - find.z) < Math.hypot(a[0] - find.x, a[1] - find.z) ? b : a))
+    const shrine = new THREE.Mesh(models.shrineGeometry(), this.mat.painted)
+    shrine.position.set(find.x, resort.heightAt(find.x, find.z) - 0.1, find.z)
+    shrine.rotation.y = Math.atan2(near[0] - find.x, near[1] - find.z)
+    shrine.castShadow = shrine.receiveShadow = true
+    this.root.add(shrine)
   }
 
   /** 地圖上的一條線；不受地形遮擋，order 大的蓋在上面。 */

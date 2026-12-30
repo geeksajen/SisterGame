@@ -45,7 +45,7 @@ it.each(RESORTS)('滑雪護照列出的$name起點，名稱、順序和難度都
 })
 
 it.each(RESORTS)('滑雪護照列出的$name小發現和雪場檔一樣', ({ id }) => {
-  expect(FINDS[id]).toEqual(loadResort(id).groves.map((g) => [findId(id, g), g.find.name, g.name]))
+  expect(FINDS[id]).toEqual(loadResort(id).groves.flatMap((g) => (g.find ? [[findId(id, g), g.find.name, g.name]] : [])))
 })
 
 it('已經給玩家找過的小發現，id 不能改也不能刪', () => {

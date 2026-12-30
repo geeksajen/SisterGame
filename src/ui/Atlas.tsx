@@ -21,7 +21,7 @@ function chart(engine: Engine, ride: RideState) {
     const { lift, start } = ascent.dock, ways = place.waysFrom(start)
     return {
       rope: [...lift.supports].sort((a, b) => b.y - a.y), track: [], ahead: place.routesFrom(start), left: undefined,
-      names: ways.map(({ run, along }) => ({ name: run.name, color: LEVEL_COLORS[run.level], ...place.pointOn(run, along + Math.min(NAME_AT, (run.length - along) / 2)) })),
+      names: ways.map(({ run, along }) => ({ name: run.name, color: LEVEL_COLORS[place.levelAt(run, along)], ...place.pointOn(run, along + Math.min(NAME_AT, (run.length - along) / 2)) })),
     }
   }
   const sim = engine.freeRide!, { track } = sim.log
@@ -34,7 +34,7 @@ function chart(engine: Engine, ride: RideState) {
     rope: [], track, ahead: place.wayDown(at.run, at.along), left: junctions.find((j) => !j.run)?.far,
     names: [...forks].slice(0, 4).map(([run, { x, z }]) => {
       const from = place.near(x, z).find((n) => n.run === run)?.along ?? 0
-      return { name: run.name, color: LEVEL_COLORS[run.level], ...place.pointOn(run, from + Math.min(NAME_AT, (run.length - from) / 2)) }
+      return { name: run.name, color: LEVEL_COLORS[place.levelAt(run, from)], ...place.pointOn(run, from + Math.min(NAME_AT, (run.length - from) / 2)) }
     }),
   }
 }

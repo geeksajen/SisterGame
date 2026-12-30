@@ -43,4 +43,9 @@ describe('分享雪道的連結', () => {
     }
     expect(runOf(invite, loadResort('naeba'))).toBeNull()
   })
+
+  it('雪道改了日文名稱，以前的連結還是能用', () => {
+    const old = { name: '', resort: 'nekoma' as const, run: markOfRun({ ja: 'ピーク3尾根' }) }
+    expect(runOf(old, loadResort('nekoma'))!.name).toBe('山頂 2')
+  })
 })

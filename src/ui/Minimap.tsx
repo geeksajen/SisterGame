@@ -21,7 +21,11 @@ const line = (path: readonly (readonly [number, number])[]) => {
 function drawMap(resort: Resort) {
   const runs = LEVELS.map((level) => {
     const all = new Path2D()
-    for (const r of resort.runs) if (r.level === level) all.addPath(line(r.path))
+    for (const r of resort.runs) for (const part of resort.stagesOf(r)) {
+      if (part.level !== level) continue
+      const ends = [part.from, part.to].map((s): [number, number] => { const { x, z } = resort.pointOn(r, s); return [x, z] })
+      all.addPath(line([ends[0], ...r.path.filter((_, i) => r.reach[i] > part.from && r.reach[i] < part.to), ends[1]]))
+    }
     return { all, color: LEVEL_COLORS[level] }
   })
   const lifts = resort.docks.map(({ lift, x, z }) => ({ path: line((lift.reverse ?? lift).supports.map((s) => [s.x, s.z] as const)), color: LIFT_COLORS[lift.kind], x, z }))
