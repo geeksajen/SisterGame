@@ -98,8 +98,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     const spotOf = ({ clientX: x, clientY: y }: globalThis.PointerEvent): Spot => {
       const { left, top, width, height } = rest.current!.getBoundingClientRect(), box = board.current?.getBoundingClientRect()
-      if (box && !engine.getState().poised && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
-      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.getState().poised ? 'start' : engine.asking ? 'aside' : 'open'
+      if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
+      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)

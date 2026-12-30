@@ -109,8 +109,6 @@ export interface GameState {
   fitting: string | null
   /** 用手指玩：滑行時畫面上有按鈕，說明也不提按鍵 */
   touch: boolean
-  /** 單手滑時按了繼續，等拇指放上畫面才開始滑；這時遊戲停住 */
-  poised: boolean
   save: SaveData
   /** 用 Google 登入的帳號，進度存到雲端 */
   account: AccountState
@@ -247,7 +245,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -908,7 +906,7 @@ export class Engine {
     this.skiers.forEach((r) => r.release())
     this.glancing = this.dotted && !!this.sharedRun
     if (this.glancing) this.saveWith({ glances: this.state.save.glances + 1 })
-    this.set({ screen: 'paused', poised: false })
+    this.set({ screen: 'paused' })
   }
   resume = () => {
     if (this.duelMenu) {
@@ -918,12 +916,7 @@ export class Engine {
     if (this.state.screen !== 'paused') return
     // 手機切到別的 App 再回來，聲音要重新打開
     this.stage.audio.unlock()
-    this.set({ screen: 'playing', poised: this.waits })
-  }
-  /** 單手滑時，按選單的就是要拿來滑的那隻拇指，所以等它放上畫面才開始；坐纜車、下車和在飯店時不用等。 */
-  private get waits() {
-    const { ride } = this.state
-    return this.grip === 'thumb' && !ride?.ascent && !ride?.alighting && !ride?.lobby
+    this.set({ screen: 'playing' })
   }
   /** 從暫停的地方回到這一趟的起點，重新滑。 */
   restart = () => {
@@ -932,7 +925,6 @@ export class Engine {
     if (this.state.rival) this.rematch()
     else if (entry) this.launchRide(entry.start, this.usualTerms, entry)
     else this.ride()
-    this.set({ poised: this.waits })
   }
   toMenu = () => {
     const { promised } = this.state
@@ -1581,7 +1573,7 @@ export class Engine {
   private keyDown = (e: KeyboardEvent) => {
     // 正在寫名字，按鍵不是給遊戲的
     if (this.state.sharing) return
-    if (this.state.touch) this.set({ touch: false, poised: false })
+    if (this.state.touch) this.set({ touch: false })
     if (e.code === 'KeyM' && !e.repeat) {
       if (this.away && !this.gates && this.state.screen !== 'menu') this.toggleAtlas()
       else this.toggleMute()
@@ -1641,7 +1633,6 @@ export class Engine {
   private onPointer = (e: PointerEvent) => {
     // 第一次打開聲音要一點時間，手指一碰到就先準備，放開時才來得及
     this.stage.audio.unlock()
-    if (this.state.poised) this.set({ poised: false })
     // 用滑鼠點視窗外面的雪山，就收起來；用手指玩時由 Touch 分辨是點一下還是要轉彎
     if (this.asking && e.target === this.renderer.domElement) this.fold(true)
     if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
@@ -1673,7 +1664,7 @@ export class Engine {
       if (this.listed > IDLE_WAIT && this.shelf.work(home ? this.home : this.state.save.resort, home ? HOME_BUDGET : IDLE_BUDGET) === 1 && home) this.stageHome()
       return
     }
-    if (this.state.screen === 'paused' || this.state.sharing || this.state.poised) this.step = 0
+    if (this.state.screen === 'paused' || this.state.sharing) this.step = 0
     else if (this.state.screen === 'atlas') {
       // 只有地圖會動，遊戲停在原地
       this.step = clamp(raw, 0, 0.05)
