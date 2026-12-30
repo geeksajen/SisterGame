@@ -1,78 +1,83 @@
-import { useEffect, useMemo, useRef, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
-import { GROVE_COLOR, HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
 import { still } from './taps'
 
-/** 標籤之間至少隔幾像素 */
-const LABEL_GAP = 40
+const mid = (s: { x: number; z: number }[]) => ({ x: (s[0].x + s.at(-1)!.x) / 2, z: (s[0].z + s.at(-1)!.z) / 2 })
 
-/** 滑到一半打開的大地圖：自己在哪裡、滑過哪些路、前面有哪些岔路。遊戲停在原地。 */
+/** 滑到一半打開的大地圖：一打開就靠近看這一趟，從起點到終點。遊戲停在原地。 */
 export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   const card = useRef<HTMLElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
   const me = useRef<SVGGElement>(null)
-  const here = useRef<HTMLDivElement>(null)
+  const flag = useRef<SVGGElement>(null)
   const trails = useRef<(SVGPolylineElement | null)[]>([])
+  const lines = useRef<(SVGPolylineElement | null)[]>([])
   const labels = useRef<(HTMLDivElement | null)[]>([])
-  const leads = useRef<(SVGGElement | null)[]>([])
-  const stops = useRef<(HTMLDivElement | null)[]>([])
   const drag = useRef<number | null>(null)
+  const [whole, setWhole] = useState(false)
 
-  const { forks, left, stations } = useMemo(() => {
+  const { ahead, forks, left } = useMemo(() => {
     const place = engine.place!, sim = engine.freeRide!
     const at = ride.ascent || ride.finished ? null : place.near(sim.x, sim.z).find((n) => n.run === sim.run)
     const { junctions } = at ? place.outlook(at.run, at.along, 9000) : { junctions: [] }
     return {
-      forks: junctions.filter((j) => j.side).slice(0, 3), left: junctions.find((j) => !j.run)?.far,
-      stations: [
-        ...place.docks.filter((d) => d.lift.kind === 'gondola').map((d) => ({ name: d.lift.name, color: LIFT_COLORS.gondola, x: d.x, z: d.z, below: 12 })),
-        // 飯店夾在兩座車站中間，名稱放低一排才不會疊在一起
-        ...(place.hotel ? [{ ...place.hotel, color: HOTEL_COLOR, below: 33 }] : []),
-      ],
+      ahead: at ? place.wayDown(at.run, at.along) : [],
+      forks: junctions.filter((j) => j.side && j.run?.name).slice(0, 4), left: junctions.find((j) => !j.run)?.far,
     }
   }, [engine, ride])
 
-  // 山會轉動，每一幀重新對準，直接改屬性不經過 React
+  const names = useMemo(() => {
+    const place = engine.place!
+    if (whole) return place.lifts.filter((l) => l.kind === 'gondola').map((l) => ({ name: l.name, color: LIFT_COLORS.gondola, ...mid(l.supports) }))
+    return forks.map((f) => ({ name: f.run!.name, color: LEVEL_COLORS[f.run!.level], ...place.pointOn(f.run!, f.run!.length * .5) }))
+  }, [engine, forks, whole])
+
+  useEffect(() => {
+    const track = engine.freeRide!.log.track
+    engine.aimPath([...track, ...ahead.flatMap((l) => l.path.map(([x, z]) => ({ x, z })))], whole)
+    return engine.dropAim
+  }, [engine, ahead, whole])
+
   useEffect(() => {
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
-      const box = card.current!.getBoundingClientRect(), narrow = box.left <= 40
-      // 窄視窗的面板放在下面，其他時候在右邊
-      if (narrow) engine.coverMap(0, innerHeight - box.top)
-      else engine.coverMap(0, 0, innerWidth - box.left)
-
+      const box = card.current!.getBoundingClientRect()
+      engine.coverMap(0, innerHeight - box.top, 0, parseFloat(getComputedStyle(svg.current!).scrollPaddingTop))
       const spot = engine.whereabouts!, p = engine.projectSpot(spot)
       const q = engine.projectSpot({ x: spot.x + Math.sin(spot.heading) * 60, z: spot.z - Math.cos(spot.heading) * 60 })
       const turn = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + 90
       me.current!.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${turn.toFixed(1)})`)
-      here.current!.style.transform = `translate(${(p.x + 42).toFixed(1)}px, ${(p.y - 20).toFixed(1)}px)`
-
-      const line = engine.freeRide!.log.track.map((t) => engine.projectSpot(t)).map((t) => `${t.x.toFixed(1)},${t.y.toFixed(1)}`).join(' ')
-      for (const el of trails.current) el?.setAttribute('points', line)
-
-      const spots = forks.map((f, i) => ({ ...engine.projectSpot(f), i })).sort((a, b) => a.y - b.y)
-      // 岔路的名稱排在山的左邊；窄視窗左邊放不下，排在右邊，從「你在這裡」的下面開始
-      const edge = narrow ? Math.max(p.x, ...spots.map((s) => s.x)) + 44 : Math.min(p.x, ...spots.map((s) => s.x)) - 60
-      let y = narrow ? p.y - 14 : -Infinity
-      for (const s of spots) {
-        const label = labels.current[s.i]!, wide = label.offsetWidth
-        const x = narrow ? Math.min(innerWidth - 12 - wide, edge) : Math.max(12, edge - wide)
-        y = Math.max(s.y - LABEL_GAP / 2, y + LABEL_GAP)
-        label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
-        const [rope, dot] = leads.current[s.i]!.children
-        rope.setAttribute('d', `M${s.x.toFixed(1)} ${s.y.toFixed(1)}L${(narrow ? x : x + wide).toFixed(1)} ${(y + label.offsetHeight / 2).toFixed(1)}`)
-        dot.setAttribute('transform', `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`)
+      const join = (spots: readonly { x: number; z: number }[]) => spots.map((t) => engine.projectSpot(t)).map((t) => `${t.x.toFixed(1)},${t.y.toFixed(1)}`).join(' ')
+      const done = join(engine.freeRide!.log.track)
+      for (const el of trails.current) el?.setAttribute('points', `${done} ${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+      ahead.forEach(({ path }, i) => {
+        const points = join(path.map(([x, z]) => ({ x, z })))
+        for (const el of [lines.current[i * 2], lines.current[i * 2 + 1]]) el?.setAttribute('points', points)
+      })
+      const last = ahead.at(-1)?.path.at(-1)
+      if (last) {
+        const f = engine.projectSpot({ x: last[0], z: last[1] })
+        flag.current!.setAttribute('transform', `translate(${f.x.toFixed(1)} ${f.y.toFixed(1)})`)
       }
-      stations.forEach((d, i) => {
-        const s = engine.projectSpot(d)
-        stops.current[i]!.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + d.below).toFixed(1)}px) translateX(-50%)`
+      // 名字寫在那條雪道或纜車的中段，太近就往下讓
+      const kept: { x: number; y: number; wide: number }[] = []
+      names.forEach((n, i) => {
+        const label = labels.current[i], s = engine.projectSpot(n)
+        if (!label) return
+        const wide = label.offsetWidth, x = Math.max(10 + wide / 2, Math.min(innerWidth - 10 - wide / 2, s.x))
+        let { y } = s
+        for (const k of kept) if (Math.abs(k.x - x) < (k.wide + wide) / 2 + 6 && Math.abs(k.y - y) < 32) y = k.y + 32
+        kept.push({ x, y, wide })
+        label.style.transform = `translate(${(x - wide / 2).toFixed(1)}px, ${(y - label.offsetHeight / 2).toFixed(1)}px)`
       })
     }
     paint()
     return () => cancelAnimationFrame(id)
-  }, [engine, forks, stations])
+  }, [engine, ahead, names])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -83,41 +88,30 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   const { run, ascent } = ride
 
   return (
-    <main className="map atlas" aria-label="大地圖">
+    <main className={whole ? 'map atlas whole' : 'map atlas'} aria-label="大地圖">
       <div
         className="mountain" ref={still}
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
-      <svg className="lines" aria-hidden="true">
+      <svg className="lines trip" ref={svg} aria-hidden="true">
+        {ahead.map((_, i) => <polyline key={`u${i}`} className="edge" ref={(el) => { lines.current[i * 2] = el }} />)}
+        {ahead.map((l, i) => <polyline key={`o${i}`} className={`way ${l.level}`} ref={(el) => { lines.current[i * 2 + 1] = el }} />)}
         {['under', 'over'].map((name, i) => <polyline key={name} className={name} ref={(el) => { trails.current[i] = el }} />)}
-        {forks.map((f, i) => <g key={f.run!.id} ref={(el) => { leads.current[i] = el }}><path /><circle r="7" /></g>)}
-        <g ref={me} className="me"><circle r="30" /><path d="M0 -20L15 16L0 8L-15 16Z" /></g>
+        {ahead.length > 0 && <g ref={flag} className="goal"><path className="cloth" d="M0 -30H20L15 -22.5L20 -15H0Z" /><path d="M0 0V-31" /></g>}
+        <g ref={me} className="me"><circle r="17" /><path d="M0 -17L13 14L0 7L-13 14Z" /></g>
       </svg>
-      {stations.map((d, i) => <div key={d.name} className="tag stop" style={{ background: d.color }} ref={(el) => { stops.current[i] = el }}>{d.name}</div>)}
-      {forks.map((f, i) => (
-        <div key={f.run!.id} className={`tag fork ${f.run!.level}`} ref={(el) => { labels.current[i] = el }}>{f.run!.name}<span>{number(Math.round(f.far))} 公尺</span></div>
-      ))}
-      <div className="tag here-now" ref={here}>你在這裡</div>
+      {names.map((n, i) => <div key={n.name} className="tag branch" style={{ background: n.color }} ref={(el) => { labels.current[i] = el }}>{n.name}</div>)}
+      <button className="zoom" aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '看這一趟' : '看整座山'}</button>
 
-      <section className="card atlas-card" ref={card}>
-        <h1>地圖 <small>已暫停</small></h1>
-        {ascent ? <p className="now" style={{ background: LIFT_COLORS[ascent.kind] }}>正在搭{ascent.name}</p>
-          : run && <p className={`now ${run.level}`}>{run.name}<small>{LEVEL_NAMES[run.level]}</small></p>}
-        <dl>
-          <div><dt>海拔</dt><dd>{number(ride.altitude)} 公尺</dd></div>
-          {!ascent && !ride.finished && <div><dt>到終點的落差</dt><dd>{number(ride.drop)} 公尺</dd></div>}
-          {left !== undefined && <div><dt>離終點還有</dt><dd>{number(Math.round(left))} 公尺</dd></div>}
-        </dl>
-        <ul className="key">
-          {(['easy', 'intermediate', 'advanced'] as const).map((l) => <li key={l}><i style={{ background: LEVEL_COLORS[l] }} />{LEVEL_NAMES[l]}</li>)}
-          <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
-          <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
-          {engine.place!.groves.length > 0 && <li><i className="lift" style={{ color: GROVE_COLOR }} />樹林區</li>}
-          <li><i style={{ background: '#ffc531' }} />滑過的路</li>
-        </ul>
-        <p className="turn">{engine.touch ? '拖曳可以轉動山' : <><kbd>←</kbd> <kbd>→</kbd> 或拖曳，轉動山</>}</p>
-        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? '繼續搭車' : '繼續滑'}{!engine.touch && <> <kbd>M</kbd></>}</button>
+      <section className="atlas-card" ref={card}>
+        <h1 className="unseen">地圖</h1>
+        <div className="trip-line">
+          {ascent ? <b className="now" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}</b>
+            : run && <b className={`now ${run.level}`}>{run.name}<small>{LEVEL_NAMES[run.level]}</small></b>}
+          {left !== undefined && <span>到山腳 <strong>{number(Math.round(left))}</strong> 公尺</span>}
+        </div>
+        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? '繼續搭車' : '繼續滑'}</button>
       </section>
     </main>
   )

@@ -841,6 +841,19 @@ export class Resort {
     }
     return legs
   }
+  /** 從滑道上某個位置一路放著滑到山腳，會經過哪些滑道。 */
+  wayDown(run: Run, along: number): Leg[] {
+    const legs: Leg[] = []
+    for (let i = 0; i < 20; i++) {
+      const end = this.ending(run), to = end?.at ?? run.length, path: Point[] = []
+      for (let s = along; s < to; s += LEG_STEP) path.push(this.spotOn(run, s))
+      if (to > along) legs.push({ level: run.level, path: [...path, this.spotOn(run, to)] })
+      if (!end?.run) break
+      run = end.run
+      along = end.along
+    }
+    return legs
+  }
   private spotOn(run: Run, along: number): Point {
     const { x, z } = this.pointOn(run, along)
     return [x, z]

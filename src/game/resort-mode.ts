@@ -577,6 +577,26 @@ export class ResortMode {
     this.shot = { spots, centre: new THREE.Box3().setFromPoints(spots).getCenter(new THREE.Vector3()), facing: Math.atan2(low.z - start.z, low.x - start.x) }
   }
 
+  /** 地圖靠近看一段路，路的起點在上面；wide 是改看整座山，轉到能放得最大的方向。 */
+  aimPath(path: { x: number; z: number }[], wide = false) {
+    this.turnTo = 0
+    this.flying = true
+    const stand = (x: number, z: number) => new THREE.Vector3(x, this.resort.heightAt(x, z), z)
+    const spots = wide ? this.framed : path.map((p) => stand(p.x, p.z)), a = path[0], b = path[path.length - 1]
+    const centre = new THREE.Box3().setFromPoints(spots).getCenter(new THREE.Vector3())
+    this.shot = { spots, centre, facing: wide ? this.roomiest(spots, centre) : Math.atan2(b.z - a.z, b.x - a.x) }
+  }
+  /** 從哪個方向看，這些點在直的畫面裡最大。 */
+  private roomiest(spots: THREE.Vector3[], centre: THREE.Vector3) {
+    let best = 0, least = Infinity
+    for (let i = 0; i < 36; i++) {
+      const angle = (i * Math.PI) / 18, x = spots.map((s) => -(s.x - centre.x) * Math.sin(angle) + (s.z - centre.z) * Math.cos(angle))
+      const width = Math.max(...x) - Math.min(...x)
+      if (width < least) [best, least] = [angle, width]
+    }
+    return best
+  }
+
   /** 拖曳地圖時左右轉動。 */
   turnMap(amount: number) { this.turnTo = clamp(this.turnTo + amount, -TURN_LIMIT, TURN_LIMIT) }
 

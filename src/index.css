@@ -593,17 +593,6 @@ kbd {
 .tag.fork span { margin-left: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tag.stop { padding: 1px 10px; font-size: 14px; }
 .tag.here-now { background: var(--gold); color: var(--ink); font-size: 20px; box-shadow: var(--edge); }
-.atlas-card { top: max(18px, var(--safe-top)); right: max(18px, var(--safe-right)); width: 300px; padding: 20px 22px 24px; font-size: 16px; }
-.atlas-card h1 { font-size: 30px; line-height: 1.2; }
-.atlas-card h1 small { font-size: 16px; font-weight: 500; }
-.atlas-card .now { margin: 12px 0; padding: 6px 13px; border-radius: 10px; background: var(--level); color: #fff; font-size: 18px; font-weight: 900; }
-.atlas-card .now small { margin-left: 8px; font-size: 13px; font-weight: 500; }
-.atlas-card dl div { display: flex; justify-content: space-between; padding: 4px 0; }
-.atlas-card dd { font-weight: 900; font-variant-numeric: tabular-nums; }
-.atlas-card .key { margin: 12px 0; padding-top: 14px; border-top: 1px solid #14284a2b; display: grid; grid-template-columns: repeat(3, auto); font-size: 14px; }
-.atlas-card .turn { margin-bottom: 14px; font-size: 14px; }
-.atlas-card button { width: 100%; }
-.atlas-card button kbd { margin-left: 6px; color: var(--ink); }
 
 /* ---- 暫停與結算 ---- */
 .veil { position: fixed; inset: 0; display: grid; place-items: center; padding: max(18px, var(--safe-top)) max(18px, var(--safe-right)) max(18px, var(--safe-bottom)) max(18px, var(--safe-left)); background: #14284a73; overflow-y: auto; }
@@ -723,11 +712,6 @@ kbd {
   .intro .controls { padding: 9px 16px; }
   .intro .duo :is(td, th) { padding-block: 1px; }
   .tape, .curves { display: none; }
-  .atlas-card .key, .atlas-card .turn, .tag.stop { display: none; }
-  .atlas-card { width: 236px; padding: 14px 16px 18px; font-size: 14px; }
-  .atlas-card h1 { font-size: 22px; }
-  .atlas-card .now { margin: 8px 0 4px; font-size: 15px; }
-  .atlas-card button.primary { min-height: 46px; margin-top: 10px; font-size: 18px; }
   .tag { padding: 2px 9px; font-size: 13px; }
   .tag.here-now { font-size: 15px; }
 }
@@ -752,7 +736,6 @@ kbd {
   .chooser { top: auto; bottom: calc(40px + max(8px, var(--safe-bottom))); max-height: 56dvh; }
   /* 成績要一眼看完，不用捲：收起次要的數字，建議留著 */
   .credits { left: 12px; max-width: none; }
-  .atlas-card { top: auto; bottom: max(18px, var(--safe-bottom)); left: 18px; width: auto; }
 }
 @media (max-width: 700px) {
   .tag.stop { display: none; }
@@ -866,7 +849,6 @@ kbd {
   .panel .actions { gap: 8px; margin-top: 12px; }
   .panel .actions .primary { min-height: 48px; }
   .players.sky label { min-height: 40px; }
-  .atlas-card dl { display: none; }
 }
 
 /* ---- 用手指玩 ---- */
@@ -1510,3 +1492,26 @@ kbd {
   .room > .side:first-child { min-height: 0; padding-right: 12px; }
   :is(.dueling, .profile) .start { width: auto; margin: 0; }
 }
+
+/* 試做：滑行中的地圖 */
+.trip { scroll-padding-top: calc(var(--safe-top) + 34px); }
+.trip polyline.edge { stroke: #fff; stroke-width: 15; }
+.trip polyline.way { stroke: var(--level); stroke-width: 9; }
+.trip polyline.under { stroke: var(--ink); stroke-width: 15; }
+.trip polyline.over { stroke: var(--gold); stroke-width: 9; }
+.whole .trip polyline { stroke-width: 9; } .whole .trip polyline.way, .whole .trip polyline.over { stroke-width: 5; }
+.trip .me circle { fill: var(--gold); stroke: none; opacity: .5; animation: ping 1.4s ease-out infinite; }
+@keyframes ping { from { transform: scale(.8); opacity: .7; } to { transform: scale(2); opacity: 0; } }
+.trip .me path { stroke-width: 3.5; }
+.whole .trip .me path { transform: scale(.75); }
+.trip .goal path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.trip .goal .cloth { fill: var(--red); stroke-width: 3; stroke-linejoin: round; }
+.tag.branch { padding: 2px 10px; background: var(--level); font-size: 15px; box-shadow: 0 0 0 2px #fff; }
+.atlas .zoom { z-index: 2; min-height: 44px; }
+.atlas-card { position: absolute; right: 0; bottom: 0; left: 0; padding: 14px max(18px, var(--safe-right)) max(16px, var(--safe-bottom)) max(18px, var(--safe-left)); border-radius: 26px 26px 0 0; background: var(--paper); }
+.atlas-card .trip-line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 15px; }
+.atlas-card .now { padding: 5px 13px; border-radius: 11px; background: var(--level); color: #fff; font-size: 18px; }
+.atlas-card .now small { margin-left: 8px; font-size: 13px; font-weight: 500; }
+.atlas-card strong { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.atlas-card button { width: 100%; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

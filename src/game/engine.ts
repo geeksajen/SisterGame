@@ -1278,6 +1278,8 @@ export class Engine {
   coverMap = (left: number, bottom: number, right = 0, top = 0) => { this.mapCover = { left, bottom, right, top } }
   /** 地圖靠近看一個起點，null 是看整座山。 */
   aimMap = (id: string | null) => this.resort?.aimMap(this.place?.starts.find((s) => s.id === id) ?? null)
+  aimPath = (path: { x: number; z: number }[], wide = false) => this.resort?.aimPath(path, wide)
+  dropAim = () => this.resort?.aimMap(null)
   turnMap = (amount: number) => this.resort?.turnMap(amount)
   /** 起點在畫面上的位置，讓標籤貼在山上。 */
   projectStart = (id: string) => {
