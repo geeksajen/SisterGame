@@ -3,7 +3,7 @@ import type { Crowd } from '../crowd'
 import { MOGUL, mogulAt, pointOf } from '../moguls'
 import { billow, LOWEST } from '../drift'
 import { PACKED } from '../powder'
-import { loopOf, onLoop, TREE_CELL, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Station, type Tree } from '../resort'
+import { loopOf, onLoop, TREE_CELL, type Building, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Station, type Tree } from '../resort'
 import { GET_OFF, ROPE_SIDE } from '../terminal'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Wildlife } from '../wildlife'
@@ -13,7 +13,8 @@ import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
 import * as models from './models'
 import { PeopleView } from './people'
-import { greetingTexture, signTexture, windowTexture } from './signs'
+import { BAY, PRINCE, WINGS } from './prince'
+import { facadeTexture, greetingTexture, signTexture, windowTexture } from './signs'
 import { StationsView } from './stations'
 
 /** 滑道難度的顏色，和真實雪場的標示相同。 */
@@ -57,6 +58,8 @@ const VAST = 200, DISTANT = 1200
 /** 一塊地。woods 是上面的樹：全部有幾棵，以及比較慢的電腦要畫幾棵 */
 /** 朋友的牌子立在前面幾公尺、離中線多遠，以及轉向滑過來的人多少（弧度） */
 const GREETING = { ahead: 23, beside: 4.6, turn: 0.14 }
+/** 山腳的牆面多半背光，提亮、調暖一點，在雪地前面看起來才是白的 */
+const BRIGHT = [1.52, 1.42, 1.3] as const
 const GRADES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
 /** 樹的一部分：形狀和材質 */
@@ -97,7 +100,8 @@ export class MountainView {
   private readonly animals: AnimalsView
   private lastTime = 0
   private thin = false
-  private readonly walls: THREE.MeshStandardMaterial
+  /** 一般的房子和苗場王子的牆面，晚上窗戶會亮 */
+  private readonly walls: THREE.MeshStandardMaterial[] = []
   private readonly geo = {
     tree: models.treeGeometry(),
     farTree: models.farTreeGeometry(),
@@ -110,7 +114,6 @@ export class MountainView {
   constructor(scene: THREE.Scene, materials: Materials, resort: Resort) {
     this.resort = resort
     this.mat = materials
-    this.walls = new THREE.MeshStandardMaterial({ map: windowTexture(false), emissiveMap: windowTexture(true), emissive: '#ffffff', emissiveIntensity: 0, flatShading: true, roughness: 0.9 })
     this.people = new PeopleView(this.root, resort)
     this.animals = new AnimalsView(this.root, resort)
     this.root.add(this.routes)
@@ -201,7 +204,7 @@ export class MountainView {
   ) {
     const dt = clamp(time - this.lastTime, 0, 0.1)
     this.lastTime = time
-    this.walls.emissiveIntensity = lamps * 0.9
+    for (const wall of this.walls) wall.emissiveIntensity = lamps * 0.9
     this.arrows.forEach((a, i) => {
       a.position.y = a.userData.y + Math.sin(time * 2.6 + i) * 0.55
       a.rotation.y = time * 1.4
@@ -868,40 +871,109 @@ export class MountainView {
   /** 山腳的飯店與房子，形狀和位置來自真實地圖。 */
   private town() {
     const { resort } = this
-    const wall = { position: [] as number[], uv: [] as number[] }, roof: number[] = []
+    const prince = resort.id === PRINCE.resort ? resort.buildings.filter((b) => b.height > PRINCE.taller) : []
+    const walls = new Wall(), roof: number[] = []
     for (const b of resort.buildings) {
-      const ground = b.path.map(([x, z]) => resort.heightAt(x, z))
-      const low = Math.min(...ground) - 2, top = Math.max(...ground) + b.height
-      const points = b.path.map(([x, z]) => new THREE.Vector2(x, z))
-      if (THREE.ShapeUtils.isClockWise(points)) points.reverse()
+      if (prince.includes(b)) continue
+      const ground = b.path.map(([x, z]) => resort.heightAt(x, z)), low = Math.min(...ground) - 2, top = Math.max(...ground) + b.height
       let walked = 0
-      points.forEach((p, i) => {
-        const q = points[(i + 1) % points.length], length = p.distanceTo(q)
+      for (const [p, q, length] of sides(b.path)) {
         // 實際的窗戶太密，遠看會糊成一片，所以放大成兩倍
-        const u0 = walked / 8, u1 = (walked + length) / 8, v0 = (low - top) / 6.4
-        const corners: [number, number, number, number, number][] = [
-          [p.x, low, p.y, u0, v0], [p.x, top, p.y, u0, 0], [q.x, low, q.y, u1, v0],
-          [q.x, low, q.y, u1, v0], [p.x, top, p.y, u0, 0], [q.x, top, q.y, u1, 0],
-        ]
-        for (const [x, y, z, u, v] of corners) {
-          wall.position.push(x, y, z)
-          wall.uv.push(u, v)
-        }
+        walls.add(p, q, low, top, walked / 8, (walked + length) / 8, (low - top) / 6.4, 0)
         walked += length
-      })
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(points, [])) {
-        for (const n of [i, k, j]) roof.push(points[n].x, top + 0.02, points[n].y)
       }
+      lid(roof, b.path, top)
     }
-    const make = (position: number[], material: THREE.Material, uv?: number[]) => {
-      const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-      if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      g.computeVertexNormals()
-      const mesh = new THREE.Mesh(g, material)
-      mesh.castShadow = mesh.receiveShadow = true
-      return mesh
-    }
-    return [make(wall.position, this.walls, wall.uv), make(roof, this.mat.snow)]
+    return [this.mesh(walls.geometry(), this.wall(windowTexture)), ...(prince.length ? this.prince(prince, roof) : []), this.mesh(flat(roof), this.mat.snow)]
   }
+
+  private mesh(geometry: THREE.BufferGeometry, material: THREE.Material) {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  }
+  private wall(draw: (lit: boolean) => THREE.Texture) {
+    const material = new THREE.MeshStandardMaterial({ map: draw(false), emissiveMap: draw(true), emissive: '#ffffff', emissiveIntensity: 0, flatShading: true, roughness: 0.9 })
+    this.walls.push(material)
+    return material
+  }
+
+  /** 苗場王子：地圖上的外圍是裙樓，上面疊著每一棟。屋頂的雪一起放進 roof。 */
+  private prince(lots: readonly Building[], roof: number[]) {
+    const { resort } = this, faces = { ribbon: new Wall(), wide: new Wall(), grid: new Wall() }, solid: THREE.BufferGeometry[] = []
+    const level = Math.max(...lots.flatMap((b) => b.path.map(([x, z]) => resort.heightAt(x, z))))
+    /** 牆上的一塊：along 是牆的哪裡，out 是突出牆面多少 */
+    const slab = (p: Point, q: Point, along: number, y: number, [wide, tall, out]: [number, number, number], color: string, bright: readonly number[] = [1, 1, 1]) => {
+      const g = models.painted(new THREE.BoxGeometry(wide, tall, out * 2), color, { at: [lerp(p[0], q[0], along), y, lerp(p[1], q[1], along)], turn: [0, -Math.atan2(q[1] - p[1], q[0] - p[0]), 0] })
+      const { array } = g.attributes.color
+      for (let i = 0; i < array.length; i++) array[i] *= bright[i % 3]
+      solid.push(g)
+    }
+    for (const { path } of lots) {
+      const low = Math.min(...path.map(([x, z]) => resort.heightAt(x, z))) - 2, top = level + PRINCE.podium
+      for (const [p, q, length] of sides(path)) faces.ribbon.add(p, q, low, top, 0, Math.max(1, Math.round(length / 6)) / 4, (low - top) / 16, 0)
+      lid(roof, path, top)
+    }
+    for (const { outline, height, cap, face, solid: shut, slit } of WINGS) {
+      const foot = level + PRINCE.podium, top = level + height, longest = Math.max(...sides(outline).map(([, , length]) => length))
+      for (const [p, q, length] of sides(outline)) {
+        const middle = length > longest * 0.6
+        if (face === 'blank' || (shut && !middle)) {
+          slab(p, q, 0.5, (foot + top) / 2, [length, top - foot, 0.15], '#ffffff', BRIGHT)
+          if (!middle || !slit) continue
+          if (slit === 'glass') slab(p, q, 0.5, (foot + top) / 2 - 3, [2.6, top - foot - 9, 0.3], '#4b6b86')
+          else for (let y = foot + 3; y < top - 5; y += 4.2) slab(p, q, 0.5, y, [5, 1.1, 0.3], '#50637d')
+          continue
+        }
+        // 每一面牆剛好是整數間，轉角才不會切到窗戶
+        const { wide, tall } = BAY[face], bays = Math.max(1, Math.round(length / wide)), eaves = top - cap
+        faces[face].add(p, q, foot, eaves, 0, bays / 4, (foot - eaves) / tall / 4, 0)
+        slab(p, q, 0.5, top - cap / 2, [length + 0.3, cap, 0.15], '#ffffff', BRIGHT)
+        // 屋頂下面那圈陰影，把頂上的白牆和客房分開
+        if (cap > 5) slab(p, q, 0.5, eaves, [length + 0.2, 0.7, 0.35], '#8b9bb0')
+      }
+      lid(roof, outline, top)
+    }
+    return [
+      ...(['ribbon', 'wide', 'grid'] as const).map((face) => {
+        const material = this.wall((lit) => facadeTexture(face, lit))
+        material.color.setRGB(...BRIGHT)
+        return this.mesh(faces[face].geometry(), material)
+      }),
+      this.mesh(models.merged(solid), this.mat.painted),
+    ]
+  }
+}
+
+/** 房子的每一面牆：兩端和長度，繞的方向一律讓牆面朝外。 */
+function sides(path: readonly Point[]): [Point, Point, number][] {
+  const around = THREE.ShapeUtils.isClockWise(path.map(([x, z]) => new THREE.Vector2(x, z))) ? [...path].reverse() : path
+  return around.map((p, i) => {
+    const q = around[(i + 1) % around.length]
+    return [p, q, Math.hypot(q[0] - p[0], q[1] - p[1])]
+  })
+}
+/** 積雪的平屋頂。 */
+function lid(roof: number[], path: readonly Point[], top: number) {
+  const points = sides(path).map(([[x, z]]) => new THREE.Vector2(x, z))
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(points, [])) for (const n of [i, k, j]) roof.push(points[n].x, top + 0.02, points[n].y)
+}
+function flat(position: number[], uv?: number[]) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+  if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.computeVertexNormals()
+  return g
+}
+/** 貼同一張圖的牆。 */
+class Wall {
+  private readonly position: number[] = []
+  private readonly uv: number[] = []
+  add(p: Point, q: Point, low: number, top: number, u0: number, u1: number, v0: number, v1: number) {
+    for (const [[x, z], y, u, v] of [[p, low, u0, v0], [p, top, u0, v1], [q, low, u1, v0], [q, low, u1, v0], [p, top, u0, v1], [q, top, u1, v1]] as const) {
+      this.position.push(x, y, z)
+      this.uv.push(u, v)
+    }
+  }
+  geometry() { return flat(this.position, this.uv) }
 }

@@ -146,6 +146,14 @@ const CLOSER = 1.4
 const LOWER = 1.15
 const UPWARD = 1.1
 
+/** 首頁的構圖：turn 是比地標再往右看多少（弧度），aside 是人往右移、away 是鏡頭離人幾公尺，fov 是視角。退遠再放大，後面的地標才會大。 */
+interface Frame { turn: number; aside: number; away: number; fov: number }
+/** 首頁站在這些起點時，鏡頭不看坡下，改看山腳的地標；wide 是橫的畫面，tall 是直的。 */
+const VISTAS: Record<string, { x: number; z: number; wide: Frame; tall: Frame }> = {
+  // 苗場王子的高樓，左邊是一整排客房
+  'naeba-第8高速リフト': { x: 1130, z: 297, wide: { turn: 0.03, aside: 2.3, away: 9, fov: 36 }, tall: { turn: -0.13, aside: -1, away: 13.5, fov: 46 } },
+}
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 噴飛時在空中翻一圈多久（秒），以及鏡頭往後拉幾公尺 */
@@ -191,6 +199,8 @@ export class MountainRider extends Rider {
   /** 站在起點等著出發（首頁），以及出發後要給的速度 */
   private waiting = false
   private pace = 0
+  /** 首頁的鏡頭要看哪裡；null 是照平常看坡下 */
+  private vista: (typeof VISTAS)[string] | null = null
   /** 鏡頭有多像首頁的構圖 0..1 */
   private posing = 0
   /** 坐車時自己轉頭看的角度 */
@@ -247,6 +257,7 @@ export class MountainRider extends Rider {
     this.shake = this.orbit = this.rest = this.posing = this.turnAround = 0
     this.folded = false
     this.waiting = false
+    this.vista = null
     this.guide = null
     this.swoop = 0
     this.style.reset()
@@ -270,6 +281,7 @@ export class MountainRider extends Rider {
   /** 半側身站在起點，山谷在身後。 */
   wait() {
     this.waiting = true
+    this.vista = VISTAS[this.sim.start.id] ?? null
     this.posing = this.turnAround = 1
     this.pace = this.sim.speed
     this.sim.speed = 0
@@ -692,10 +704,12 @@ export class MountainRider extends Rider {
 
     const facing = (1 - Math.cos(this.orbit)) / 2, wide = camera.aspect >= 1, pose = this.posing
     // 首頁的面板在左邊，角色移到右邊
-    const shift = wide ? pose * 1.5 * Math.min(1.5, camera.aspect / 1.6) : 0
-    const yaw = this.aim + this.orbit
+    const { vista } = this, frame = vista?.[wide ? 'wide' : 'tall']
+    const shift = pose * (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
+    const gaze = vista && frame ? wrap(Math.atan2(vista.x - sim.x, sim.z - vista.z) + frame.turn - this.aim) * pose : 0
+    const yaw = this.aim + this.orbit + gaze
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
-    const distance = lerp(lerp(7.4, 6.2, facing), wide ? 5.8 : 7.6, pose) + this.chase * CHASE
+    const distance = lerp(lerp(7.4, 6.2, facing), frame?.away ?? (wide ? 5.8 : 7.6), pose) + this.chase * CHASE
     // 在背後時沿著坡面抬高；繞到正面時人在上坡側，鏡頭要放低
     const rise = lerp(this.slope * distance + lerp(2.9, 1.7, pose) + this.high * OVERLOOK, -this.slope * distance + 1.9, facing)
     this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
@@ -729,6 +743,6 @@ export class MountainRider extends Rider {
       position.y = Math.max(position.y, resort.heightAt(position.x, position.z) + 1.4)
       camera.lookAt(this.look.lerp(this.at.set(sim.x, sim.y + 1.6, sim.z), Math.min(1, keep * 2.5)))
     }
-    this.setFov(damp(camera.fov, (wide ? lerp(60, 52, pose) : 74) + rush * 10 + (sim.boosting ? 7 : 0) + this.chase * 6 + (carver ? carver.tuck * 4 : 0), 5, dt))
+    this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, frame?.fov ?? (wide ? 52 : 74), pose) + rush * 10 + (sim.boosting ? 7 : 0) + this.chase * 6 + (carver ? carver.tuck * 4 : 0), 5, dt))
   }
 }

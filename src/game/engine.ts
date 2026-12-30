@@ -1178,7 +1178,7 @@ export class Engine {
     this.draw()
   }
   /** 上次選的起點；在這座雪場還沒選過，就從有初級道的地方出發。 */
-  private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? gentlest }
+  private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? starts.find((s) => s.id === LESSON.start) ?? gentlest }
   chooseStart = (start: string) => this.saveWith({ start })
   /** 自由滑的操控，下次出發時生效；在首頁馬上換好。 */
   setHandling = (handling: Handling) => {

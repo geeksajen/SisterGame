@@ -41,7 +41,7 @@ function Place({ engine, save, start, stranded, onKit, kitRef }: { engine: Engin
             <span>{rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
           </button>
         </>
-      ) : <p>照真實地形做的滑雪場。第一趟從初級道開始，邊滑邊學，大約一分鐘。</p>}
+      ) : <p>照真實地形做的滑雪場。第一趟滑向山腳的苗場飯店，邊滑邊學，大約半分鐘。</p>}
     </>
   )
 }

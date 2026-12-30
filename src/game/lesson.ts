@@ -5,8 +5,8 @@ import type { ResortId } from './resorts'
 import { hasCarved, type SaveData } from './save'
 import type { Input } from './skater'
 
-/** 第一次玩的人從這裡開始：全程初級道，放著不動也會滑到山腳，大約 45 秒。 */
-export const LESSON: { resort: ResortId; start: string } = { resort: 'naeba', start: 'naeba-第4高速リフト' }
+/** 第一次玩的人從這裡開始，會玩但還沒選過起點的人也是：正對著苗場王子的中級道，又寬又直，放著不動也會滑到山腳，大約 30 秒。 */
+export const LESSON: { resort: ResortId; start: string } = { resort: 'naeba', start: 'naeba-第8高速リフト' }
 /** 首頁是哪一座雪場：有人挑戰時是比賽的那座，還沒教過的從教學那座開始，之後是上次去的。 */
 export const homeOf = (save: SaveData, challenge: Challenge | null) => (challenge ? resortOf(challenge) : save.taught ? save.resort : LESSON.resort)
 
