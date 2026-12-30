@@ -59,3 +59,11 @@ export function storyOf(a: End, b: End, heat: number): Story {
   if (last === undefined) return tell('只看得到', '背影', '從頭領先到尾')
   return tell('後來居上', '不回頭', `第 ${last + 1} 門超車`)
 }
+
+/** 自己練習滑完一趟的標題：發生了什麼最值得說的事。before 是有沒有以前的成績。 */
+export function feat({ marks, missed, falls, before, isBest }: { marks: string; missed: number; falls: number; before: boolean; isBest: boolean }) {
+  if (before && isBest) return '新紀錄！'
+  if (falls) return `摔了 ${falls} 次還是到了`
+  if (missed) return `MISS ${missed} 門`
+  return marks.includes('s') ? '一門都沒漏' : '每一門都乾淨'
+}

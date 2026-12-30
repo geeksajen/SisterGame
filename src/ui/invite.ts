@@ -7,13 +7,15 @@ import { DISCIPLINES, gear, rig, stopwatch } from './format'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
+/** 競速練習的一條賽道，寫出在哪一座雪場。 */
+export function courseName(id: string) {
+  const event = findEvent(id)!, day = dayIn(id), { name } = RESORTS.find((r) => r.id === event.resort)!
+  return day === null ? `${name}的${event.name}` : `${dateOf(day)} 的每日賽道，${name}的${event.run}，${DISCIPLINES[event.kind]}`
+}
 /** 在哪裡滑。start 是起點的名稱，要下載好雪場才知道。 */
 export function placeOf(run: Challenge, start?: string) {
   const { name } = RESORTS.find((r) => r.id === resortOf(run))!
-  if ('event' in run.course) {
-    const event = findEvent(run.course.event)!, day = dayIn(event.id)
-    return day === null ? `${name}的${event.name}` : `${dateOf(day)} 的每日賽道，${name}的${event.run}，${DISCIPLINES[event.kind]}`
-  }
+  if ('event' in run.course) return courseName(run.course.event)
   return start ? `${name}，從${start}滑到山腳` : `${name}，滑到山腳`
 }
 
@@ -64,6 +66,10 @@ export function squares(marks: string) {
 /** 揪朋友來滑同一條雪道的訊息。link 是接在網址後面的那一段；沒有網址就請對方在遊戲裡貼上。 */
 export const runMessage = (run: string, resort: string, link: string, site: string) =>
   `來《雪崩快遞》滑${resort}的${run}！${site ? '點開就站在起點' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}\n${site}${link}`
+
+/** 揪朋友來滑同一條練習賽道的訊息。 */
+export const courseMessage = (event: string, time: number, link: string, site: string) =>
+  `來《雪崩快遞》滑${courseName(event)}！我滑 ${stopwatch(time)}，換你試試。${site ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}\n${site}${link}`
 
 /** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手，marks 是每一門過得怎樣。 */
 export function messageFor(run: Challenge, { site, start, beaten, marks }: { site: string; start?: string; beaten?: Challenge | null; marks?: string }) {

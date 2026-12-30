@@ -137,6 +137,19 @@ export class GateMode {
     return places
   }
 
+  /** 拍剛剛那一趟最帥的一門，畫在 renderer 的畫布上；角色和鏡頭拍完就換回來。還沒過門是 false。 */
+  snap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, size: { width: number; height: number }) {
+    const { rider, place, stage } = this, night = nightOf(lookOf(place.sky)), spot = rider.strike(night)
+    if (!spot) return false
+    place.leap()
+    place.shoot(renderer, scene, atmosphere, snowfall, rider, spot, spot.time, size)
+    rider.relax(night)
+    stage.spray.clear()
+    stage.spray.update(0)
+    place.leap()
+    return true
+  }
+
   /** 前進一幀。 */
   advance(dt: number, time: number) {
     const { rider, place } = this, { sim } = rider

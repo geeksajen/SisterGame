@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { End } from './duel'
-import { storyOf } from './report'
+import { feat, storyOf } from './report'
 
 const GATES = 20
 /** 贏的人每一段 3 秒；另一個人每一段比他慢幾秒，沒寫的照最後一個。 */
@@ -36,4 +36,16 @@ describe('戰報', () => {
     expect(storyOf(...duel(0), 1)).toMatchObject({ sulk: null, why: '一樣快' })
     expect(new Set([1, 2, 3].map((heat) => storyOf(...duel(1), heat).sulk)).size).toBe(3)
   })
+})
+
+describe('自己練習的標題', () => {
+  const run = { marks: 'ccsc', missed: 0, falls: 0, before: false, isBest: true }
+  it('先說新紀錄，再說摔倒、漏門，最後才是滑得多乾淨', () => {
+    expect(feat({ ...run, before: true, falls: 1 })).toBe('新紀錄！')
+    expect(feat({ ...run, falls: 2, missed: 1 })).toBe('摔了 2 次還是到了')
+    expect(feat({ ...run, marks: 'cmsc', missed: 1 })).toBe('MISS 1 門')
+    expect(feat(run)).toBe('一門都沒漏')
+    expect(feat({ ...run, marks: 'cccc' })).toBe('每一門都乾淨')
+  })
+  it('第一次滑沒有舊成績可以比，不叫新紀錄', () => expect(feat({ ...run, before: false })).not.toBe('新紀錄！'))
 })

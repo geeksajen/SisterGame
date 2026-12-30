@@ -26,12 +26,13 @@ import { ResortShelf } from './resort-shelf'
 import { GLANCES, HINTS, ShareSign, type Lull } from './nudge'
 import type { Entry, Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
+import { COURSE_LINK, findCourse, writeCourse, type CourseInvite } from './course-link'
 import { findInvite, markOfRun, RUN_LINK, runOf, writeInvite, type RunInvite } from './run-link'
 import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { earn, hasCarved, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type SaveData } from './save'
+import { earn, hasCarved, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type Handling, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -39,7 +40,7 @@ import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import type { Pit } from './view/pit'
-import type { Frame } from './view/podium'
+import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 
@@ -86,6 +87,8 @@ export interface GameState {
   trouble: Trouble | 'lost' | null
   /** 朋友分享、還沒去滑的雪道 */
   invite: RunInvite | null
+  /** 朋友分享的賽道：站在那條的起點，要超過他的成績；離開就清掉 */
+  goal: CourseInvite | null
   /** 提醒可以分享雪道的路牌出現了 */
   sign: boolean
   /** 分享完要說的話；沒有是 null */
@@ -244,7 +247,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, sign: false, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, poised: false, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -461,6 +464,27 @@ export class Engine {
     this.go()
   }
 
+  // ---- 分享練習的賽道 ----
+  /** 接在網址後面的那一段：現在這條賽道，加上剛剛滑的成績。 */
+  courseLink = ({ time, missed }: RaceRecord) => COURSE_LINK + writeCourse({ name: this.state.save.name, event: this.event.id, time, missed })
+  /** 去朋友分享的賽道，直接站上起點；第一次來的人一樣只看到最少的選項。 */
+  private toFriend(goal: CourseInvite, link: string) {
+    const code = link.match(/(?:#|%23)g(?:=|%3D)([\w-]*)/i)![1]
+    this.forgetInvite()
+    history.replaceState(null, '', location.pathname + location.search + COURSE_LINK + code)
+    this.toCourse(findEvent(goal.event)!, goal)
+  }
+  private dropGoal = () => {
+    if (findCourse(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    this.set({ goal: null })
+  }
+  /** 不比朋友的成績，自己選賽道。朋友分享的是別天的賽道時，換到今天的。 */
+  pickCourse = () => {
+    this.dropGoal()
+    const today = dailyEvent(this.today)
+    if (![today, ...EVENTS].some(({ id }) => id === this.event.id)) this.chooseCourse(today.id)
+  }
+
   // ---- 朋友的挑戰 ----
   /** 首頁要顯示的挑戰。 */
   get invitation() { return this.state.invite || this.postponed || this.state.save.shelved ? null : this.state.challenge }
@@ -481,6 +505,13 @@ export class Engine {
       if (invite === 'lost') this.forgetInvite()
       this.set(invite === 'lost' ? { trouble: invite } : { invite, trouble: null })
       this.toMenu()
+      return
+    }
+    const goal = findCourse(text)
+    if (goal) {
+      this.toMenu()
+      if (typeof goal === 'string') this.set({ trouble: goal })
+      else this.toFriend(goal, text)
       return
     }
     const found = findChallenge(text)
@@ -510,6 +541,13 @@ export class Engine {
     // 分享的雪道也留在網址上，出發了才清掉，重新整理還看得到
     if (findInvite(hash)) {
       this.receive(hash)
+      return
+    }
+    // 分享的賽道也是，重新載入還在同一條的起點；離開才清掉
+    if (findCourse(hash)) {
+      // 已經在對戰的房間裡就留在原地
+      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      else this.receive(hash)
       return
     }
     const direct = isDuelPage(hash)
@@ -641,6 +679,7 @@ export class Engine {
   openDuel = () => {
     if (this.state.screen !== 'boards' || this.duel) return
     this.stage.audio.unlock()
+    this.dropGoal()
     this.set({ rival: null, brief: false })
     void this.dial((wire) => openRoom(wire, this.event, this.gear), this.moveIn, (duel) => duel.leave())
   }
@@ -753,16 +792,31 @@ export class Engine {
   frameStage = (frame: Frame) => this.gates?.frameStage(frame) ?? null
   /** 拍一張頒獎照貼到新的畫布上，frame 是照片多大、人放在哪裡；放大 ratio 倍來拍。畫面馬上換回來，看不出來。 */
   photograph(frame: Frame, ratio: number) {
-    const { renderer, gates, atmosphere } = this
+    const { gates } = this
     if (!gates?.awarding) return null
+    let places: Places | null = null
+    const sheet = this.develop(frame, ratio, () => { places = gates.photograph(this.renderer, this.stage.scene, this.atmosphere, this.snowfall, frame) })
+    return { sheet, places: places! as Places }
+  }
+  /** 拍一張剛剛那一趟過門時的樣子，人在照片的右邊。還沒過門是 null。 */
+  photographRun(size: { width: number; height: number }, ratio: number) {
+    const { gates } = this
+    if (!gates?.lastResult) return null
+    let taken = false
+    const sheet = this.develop(size, ratio, () => { taken = gates.snap(this.renderer, this.stage.scene, this.atmosphere, this.snowfall, size) })
+    return taken ? sheet : null
+  }
+  /** 把畫布暫時換成照片的大小，拍好貼到新的畫布上，再換回來。 */
+  private develop(frame: { width: number; height: number }, ratio: number, shoot: () => void) {
+    const { renderer } = this
     renderer.setPixelRatio(ratio)
     renderer.setSize(frame.width, frame.height, false)
-    const places = gates.photograph(renderer, this.stage.scene, atmosphere, this.snowfall, frame)!
+    shoot()
     const sheet = Object.assign(document.createElement('canvas'), { width: frame.width * ratio, height: frame.height * ratio })
     sheet.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
     this.resize()
     this.draw()
-    return { sheet, places }
+    return sheet
   }
   private duelClock = 0
   /** 上次超車是在第幾門，以及那句話還要留幾秒 */
@@ -885,6 +939,7 @@ export class Engine {
     this.announce('menu')
     this.hangUp()
     this.set({ promised: null, sign: false })
+    this.dropGoal()
     // 學到一半離開也回得去朋友分享的雪道
     if (this.state.invite) this.postponed = false
     if (!this.away) this.bank()
@@ -980,10 +1035,13 @@ export class Engine {
   /** 從首頁去即時對戰和競速練習的起點。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板；自由滑時自己選過板的人照他選的。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
-    this.event = courseOf(this.state.save, this.today)
+    this.toCourse(courseOf(this.state.save, this.today), null)
+  }
+  private toCourse(event: RaceEvent, goal: CourseInvite | null) {
+    this.event = event
     const { save } = this.state
     if (!this.seasoned && save.handling === 'easy') this.saveWith(takeBoard(save, NATURAL[sportOf(save.board)][this.event.kind]))
-    this.set({ rival: null, brief: !this.seasoned })
+    this.set({ rival: null, goal, brief: !this.seasoned })
     this.travel(this.event.resort, this.openBoards)
   }
   /** 滑完競速練習，直接找朋友比同一條賽道。 */

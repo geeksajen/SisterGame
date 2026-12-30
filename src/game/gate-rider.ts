@@ -3,6 +3,7 @@ import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
 import type { GateRide } from './gate-ride'
 import { centreOf, GATE_WIDTH, MISS_PENALTY, type Track } from './gates'
+import type { Pose } from './view/skier'
 import { Rider, type Stage, type Toast } from './rider'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -41,6 +42,11 @@ const PIT = { back: 7, rise: 2.8, reach: 9, drop: -1.3, aside: -0.7, fov: 66 }
 /** 身體離旗子這麼近就會蹭到 */
 const TOUCH = 0.85
 
+/** 過門時的樣子，成績圖要用 */
+interface Snap { pose: Pose; time: number; heading: number; side: number; /** 多值得拍：身體倒得愈低愈好 */ score: number }
+/** 拍成績圖的鏡頭：在前面多遠、往旁邊多少、離雪面多高、看著人旁邊多遠和多高的地方。人會在照片的右邊 */
+const PRESS = { ahead: 5, aside: 2.2, rise: 0.8, past: 1.45, aim: 1.25, fov: 44 }
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 競速練習的一位玩家：鏡頭、旗門和提示。刻滑的樣子在 CarveLook，規則在 GateRide。 */
@@ -64,6 +70,11 @@ export class GateRider extends Rider {
   private readonly pitCamera = new THREE.PerspectiveCamera(PIT.fov)
   /** 正在頒獎，自己的角色站到台上去了，這裡的先收起來 */
   offstage = false
+  /** 每過一門留一個樣子；passed 是這一幀剛過的那一門 */
+  private snaps: Snap[] = []
+  private passed: { index: number; missed: boolean } | null = null
+  private pose: Pose | null = null
+  private kept: THREE.PerspectiveCamera | null = null
   /** 過終點後站住多久了 */
   private rest = 0
 
@@ -83,6 +94,8 @@ export class GateRider extends Rider {
     this.style.reset()
     this.posing = this.turnAround = posing ? 1 : 0
     this.offstage = false
+    this.snaps = []
+    this.passed = null
     this.settle()
   }
   /** 鏡頭直接到位，不從遠處滑過去。 */
@@ -128,6 +141,7 @@ export class GateRider extends Rider {
         break
       case 'gate':
         this.touch(e.index, e.aside)
+        this.passed = e
         if (e.missed) {
           audio.miss()
           this.toast(`MISS！加 ${MISS_PENALTY} 秒`, 'bad')
@@ -178,7 +192,7 @@ export class GateRider extends Rider {
     const grip = sim.airborne ? 0.35 : 1, { buzz } = style
     const pitch = -this.pitch * grip, roll = this.roll * grip
     this.at.set(sim.x, sim.y + 0.06, sim.z)
-    this.skier.update({
+    const pose: Pose = {
       position: this.at,
       yaw: -ski + turned + buzz + (sim.waiting ? Math.sin(time * 0.6) * 0.1 : 0),
       // 轉過身時，前後左右的坡度也跟著換邊
@@ -193,12 +207,58 @@ export class GateRider extends Rider {
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
       visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0)),
       race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
-    }, time, dt, nightOf(look))
+    }
+    this.skier.update(pose, time, dt, nightOf(look))
+    this.pose = pose
+    if (this.passed) this.keep(pose, time, this.passed)
 
     style.scatter(dt, sim, this.stage, this.trail, this.slope)
     if (slipped) this.stage.spray.burst(sim.x, sim.y + 0.1, sim.z, Math.floor(sim.speed * 12 * dt + Math.random()), 3, sim.speed * 0.5, sim.heading)
     this.gates.update(dt, nightOf(look))
     this.moveCamera(dt, time)
+  }
+
+  // ---- 成績圖 ----
+  private keep(pose: Pose, time: number, { index, missed }: { index: number; missed: boolean }) {
+    const { sim, track: { gates } } = this, { heading, side } = gates[index]
+    this.passed = null
+    this.snaps.push({
+      pose: { ...pose, position: pose.position.clone(), visible: true }, time, heading, side,
+      score: Math.abs(this.style.lean) - (missed ? 1 : 0) - (sim.airborne ? 2 : 0) - (sim.crash > 0 ? 4 : 0) - sim.wobble,
+    })
+  }
+  /** 鏡頭和人之間有沒有樹、柱子或房子。 */
+  private isOpen({ pose: { position }, heading }: Snap) {
+    const { ahead, aside } = PRESS, sin = Math.sin(heading), cos = -Math.cos(heading)
+    for (let t = 0.2; t <= 1.1; t += 0.1) for (const wide of [-1, 0, 1]) {
+      if (this.track.resort.solidAt(position.x + sin * ahead * t - cos * (aside * t + wide), position.z + cos * ahead * t + sin * (aside * t + wide))) return false
+    }
+    return true
+  }
+  /** 擺出過門時最好看的樣子，鏡頭移到他的前面。回傳人在哪裡；還沒過門是 null。 */
+  strike(night: number) {
+    const best = [...this.snaps].sort((a, b) => b.score - a.score), snap = best.find((s) => this.isOpen(s)) ?? best[0]
+    if (!snap) return null
+    const { pose, time, heading } = snap, { camera, stage: { spray }, track: { resort } } = this, { x, y, z } = pose.position
+    const dx = Math.sin(heading), dz = -Math.cos(heading), rx = -dz, rz = dx, { ahead, aside, rise, past, aim, fov } = PRESS
+    this.skier.update(pose, time, 1, night)
+    this.kept = camera.clone()
+    const eyeX = x + dx * ahead + rx * aside, eyeZ = z + dz * ahead + rz * aside
+    camera.clearViewOffset()
+    camera.fov = fov
+    camera.position.set(eyeX, resort.heightAt(eyeX, eyeZ) + rise, eyeZ)
+    camera.lookAt(x + rx * past, y + aim, z + rz * past)
+    camera.updateMatrixWorld()
+    // 雪往身後和兩邊飛，不要擋住腳
+    spray.burst(x - dx * 1.2, y, z - dz * 1.2, 34, 5, -2, heading)
+    spray.update(0.16)
+    return { x, y, z, time }
+  }
+  /** 拍完了，鏡頭和角色換回現在的樣子。 */
+  relax(night: number) {
+    if (this.kept) this.camera.copy(this.kept, false)
+    this.kept = null
+    if (this.pose) this.skier.update(this.pose, 0, 1, night)
   }
 
   private moveCamera(dt: number, time: number) {
@@ -212,17 +272,15 @@ export class GateRider extends Rider {
     this.shake = damp(this.shake, 0, 5, dt)
 
     const front = (1 - Math.cos(this.orbit)) / 2
-    // 看成績時，左邊有面板，角色移到右邊
-    const shift = wide ? clamp(this.rest * 1.2, 0, 1) * 1.35 * Math.min(1.5, camera.aspect / 1.6) : 0
     const yaw = this.aim + this.orbit
-    const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
+    const dx = Math.sin(yaw), dz = -Math.cos(yaw)
     const rush = clamp((sim.speed - 12) / 20, 0, 1)
     const distance = lerp(6.6 + rush * 1.2, 6.2, front)
     const rise = lerp(this.slope * distance + 2.7, -this.slope * distance + 1.7, front)
-    this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
+    this.eye.set(sim.x - dx * distance, this.focusY + rise, sim.z - dz * distance)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1)
     const reach = lerp(15, 1, front)
-    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(1.5 - this.slope * reach, 1.4, front), sim.z + dz * reach - rz * shift)
+    this.look.set(sim.x + dx * reach, this.focusY + lerp(1.5 - this.slope * reach, 1.4, front), sim.z + dz * reach)
 
     const rattle = this.shake * 0.28 + this.skidding * 0.035 + rush * rush * 0.012, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)

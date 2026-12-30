@@ -1,7 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { UPRIGHT, type Engine } from './game/engine'
 import { Atlas } from './ui/Atlas'
-import { Boards, GateResultPanel } from './ui/Boards'
+import { Boards } from './ui/Boards'
 import { DuelPause } from './ui/Duel'
 import { GateHud } from './ui/GateHud'
 import { Closet } from './ui/Closet'
@@ -13,6 +13,7 @@ import { ResortHud } from './ui/ResortHud'
 import { ResortMap } from './ui/ResortMap'
 import { Loading, ResortList } from './ui/Resorts'
 import { DuelResultPanel } from './ui/Podium'
+import { GateResultPanel } from './ui/Practice'
 import { Profile } from './ui/Profile'
 import { Road } from './ui/Road'
 import { Share } from './ui/Share'
@@ -49,7 +50,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} />}
-      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} duel={state.duel} brief={state.brief} />}
+      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
@@ -62,7 +63,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.gateResult && room && <DuelResultPanel engine={engine} result={state.gateResult} room={room.room} />}
-      {state.screen === 'over' && state.gateResult && !room && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} />}
+      {state.screen === 'over' && state.gateResult && !room && <GateResultPanel engine={engine} result={state.gateResult} save={state.save} rival={state.rival} goal={state.goal} />}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
       {state.sharing && <Share engine={engine} run={state.sharing} rival={state.rival} name={state.save.name} />}
       {state.notice && <Told engine={engine} notice={state.notice} />}

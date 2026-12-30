@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -105,6 +105,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`），次數存在 `save.hints`、`save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。
+
+### 分享練習的成績和賽道
+
+- 滑完的畫面是 `ui/Practice.tsx`：時間寫在天上，細節和建議收在 i，不要加回白色面板。標題由 `report.ts` 的 `feat` 決定。
+- 成績圖：`GateRider` 每過一門留一個樣子（`snaps`），打開分享時 `engine.photographRun` 用最好看的那一門拍照（`strike` 擺姿勢和鏡頭，`relax` 換回來），`runCard` 再寫字。照片在打開面板時就拍好，按「傳成績圖」時前面不能有 `await`（`sendPicture`）。鏡頭來回跳很遠，前後都要 `ResortMode.leap()`。
+- 連結是 `#g=` 加一小串碼（`course-link.ts`），寫的是賽道 id 的記號或日期、成績和名字，沒有影子。規矩和分享雪道一樣：改寫法版本加一、舊的要讀得出來、內容不能相信、不要 import 滑行規則。改了 `EDITION`，舊的每日賽道連結會說已經不在了。
+- 朋友打開時和 `#duel` 一樣不經過首頁：`receive` → `toFriend` → `toCourse`，直接站上起點，也不把 `taught` 設成 `true`。`GameState.goal` 有值就是要超過的成績；網址留到離開（`toMenu`）或按「換賽道」（`pickCourse`）才清掉，重新載入還在同一條。
 
 ### 朋友的挑戰
 

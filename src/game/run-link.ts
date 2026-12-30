@@ -27,17 +27,28 @@ const TAIL = 'a'
 /** 用官網的日文名稱認，中文譯名改了，以前的連結還是能用。 */
 export const markOfRun = (run: Pick<Run, 'ja'>) => markOf(run.ja, MARK)
 
-export function writeInvite({ name, resort, run }: RunInvite) {
-  const to = new BitWriter()
-  to.raw(VERSION, 6)
-  to.raw(markOf(resort), MARK)
-  to.raw(run, MARK)
+/** 寫完內容以後，加上是誰分享的和檢查碼。分享賽道的連結也用這個。 */
+export function sign(to: BitWriter, name: string) {
   const letters = new TextEncoder().encode(cleanName(name))
   to.raw(letters.length, 6)
   for (const byte of letters) to.raw(byte, 8)
   const text = to.toString(), check = new BitWriter()
   check.raw(markOf(text, CHECK), CHECK)
   return text + check + TAIL
+}
+/** 內容讀完以後，讀出是誰分享的；缺了或被改過是 null。 */
+export function readSigned(code: string, from: BitReader) {
+  const letters = Uint8Array.from({ length: from.raw(6) }, () => from.raw(8)), { length } = from
+  if (new BitReader(code.slice(length)).raw(CHECK) !== markOf(code.slice(0, length), CHECK)) return null
+  return cleanName(new TextDecoder().decode(letters)) || SOMEONE
+}
+
+export function writeInvite({ name, resort, run }: RunInvite) {
+  const to = new BitWriter()
+  to.raw(VERSION, 6)
+  to.raw(markOf(resort), MARK)
+  to.raw(run, MARK)
+  return sign(to, name)
 }
 
 /** 從網址或貼上的一段文字裡找分享的雪道；沒有的話是 null，有但是讀不出來是 'lost'。 */
@@ -47,10 +58,10 @@ export function findInvite(text: string): RunInvite | 'lost' | null {
   try {
     const from = new BitReader(code)
     if (from.raw(6) !== VERSION) return 'lost'
-    const mark = from.raw(MARK), run = from.raw(MARK), letters = Uint8Array.from({ length: from.raw(6) }, () => from.raw(8)), { length } = from
+    const mark = from.raw(MARK), run = from.raw(MARK), name = readSigned(code, from)
     const resort = RESORTS.find((r) => markOf(r.id) === mark)
-    if (!resort || new BitReader(code.slice(length)).raw(CHECK) !== markOf(code.slice(0, length), CHECK)) return 'lost'
-    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, resort: resort.id, run }
+    if (!resort || name === null) return 'lost'
+    return { name, resort: resort.id, run }
   } catch (error) {
     if (error instanceof RangeError) return 'lost'
     throw error

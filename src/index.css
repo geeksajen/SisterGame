@@ -511,24 +511,11 @@ kbd {
 .scores .marks .m { background: var(--red); }
 .chooser > p.news { display: block; font-size: 16px; font-weight: 900; }
 
-.finish { width: min(370px, calc(100vw - 36px)); bottom: auto; max-height: calc(100dvh - 36px); gap: 10px; }
-.finish .total { display: block; font-size: 66px; }
-.finish .gap { display: block; align-self: flex-start; padding: 3px 12px; border-radius: 9px; background: #e3ebf8; font-weight: 900; font-variant-numeric: tabular-nums; }
-.finish .faster { background: #0b6b3a; color: #fff; }
-.finish .slower { background: #a3271a; color: #fff; }
 .marks { flex: none; display: flex; gap: 2px; margin: 0; padding: 0; border-radius: 6px; overflow: hidden; }
 .marks:empty { display: none; }
 .marks li { flex: 1; height: 13px; background: #1c9c56; }
 .marks .s { background: var(--gold); }
 .marks .m { background: var(--red); }
-.finish .advice { padding: 10px 14px; border-radius: 12px; background: #fff3cf; }
-.finish button:disabled { cursor: default; opacity: .6; }
-.finish .start { flex-wrap: wrap; gap: 10px 14px; }
-.finish .start button { flex: 1 0 calc(50% - 7px); padding-inline: 8px; }
-.finish .trio { gap: 9px; }
-.finish .trio button { flex: 1 0 calc(50% - 5px); padding-inline: 4px; }
-/* 第一排兩顆大的，其他排在第二排 */
-.finish .trio button:nth-child(n + 3) { flex: 1 1 0; min-height: 46px; font-size: 15px; white-space: nowrap; }
 
 
 .race .count { left: calc(22 * var(--u)); right: auto; text-align: left; }
@@ -703,9 +690,6 @@ kbd {
   .result .panel .actions { margin-top: 14px; }
   .result .total { font-size: 46px; }
   .result .stats > div { padding: 4px 0; }
-  .finish .total { font-size: 46px; }
-  .finish .stats > div { padding: 4px 0; }
-  .finish .stats .minor { display: none; }
   .panel.pause { width: min(580px, 100%); padding: 20px 26px 24px; }
   .pause .controls { grid-template-columns: auto auto; gap: 7px 22px; font-size: 14px; }
   .pause .controls dt { width: auto; }
@@ -755,13 +739,6 @@ kbd {
 }
 /* 橫拿手機：標題和時間排在同一行，數字排兩欄，才不用捲 */
 @media (max-height: 430px) and (orientation: landscape) {
-  .chooser.finish { display: grid; grid-template-columns: auto 1fr; align-items: center; width: min(430px, calc(100vw - 36px)); }
-  .chooser.finish > * { grid-column: 1 / -1; }
-  .chooser.finish > h1 { grid-column: 1; font-size: 30px; }
-  .chooser.finish > .total { grid-column: 2; justify-self: end; }
-  .chooser.finish .gap { justify-self: start; }
-  .chooser.finish .stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
-  .chooser.finish .start button { min-height: 50px; }
 }
 /* 地圖資料來源在這個寬度會變成兩行 */
 @media (max-width: 800px) {
@@ -774,10 +751,6 @@ kbd {
 @media (max-width: 700px) and (orientation: portrait) {
   .chooser { top: auto; bottom: calc(40px + max(8px, var(--safe-bottom))); max-height: 56dvh; }
   /* 成績要一眼看完，不用捲：收起次要的數字，建議留著 */
-  .chooser.finish { bottom: max(14px, var(--safe-bottom)); max-height: calc(100dvh - 28px); }
-  .finish .total { font-size: 54px; }
-  .finish .stats .minor { display: none; }
-  .chooser.finish > .advice { display: block; }
   .credits { left: 12px; max-width: none; }
   .atlas-card { top: auto; bottom: max(18px, var(--safe-bottom)); left: 18px; width: auto; }
 }
@@ -1285,6 +1258,23 @@ kbd {
 .picture .actions { margin-top: 14px; }
 .picture .save { display: grid; place-items: center; min-height: 58px; padding: 8px 18px; border-radius: 12px; background: #e3ebf8; box-shadow: 0 3px 0 #14284a33; color: var(--ink); font-weight: 900; text-decoration: none; }
 
+/* 自己練習滑完：時間寫在天上，賽道和每一門在腳下 */
+.pit.run-over .headline h2 { font-size: min(76px, 19vw); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.run-over .headline p { font-size: 21px; }
+.run-over .headline .margin { width: fit-content; margin: 4px auto 0; padding: 2px 14px; border-radius: 12px; background: var(--ink); font-size: 17px; text-shadow: none; }
+.course-tag { display: grid; gap: 6px; width: fit-content; min-width: 200px; margin: 0 auto 32px; padding: 8px 16px 11px; border-radius: 18px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; text-align: center; }
+.course-tag b { font-size: 17px; }
+.about-run .stats { margin: 10px 0; }
+.about-run > button:not(.shut) { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 14px; box-shadow: none; }
+.send-off { position: relative; }
+.send-off > img { display: block; width: 100%; border-radius: 18px; }
+.ways { display: grid; gap: 12px; margin-top: 14px; }
+.ways button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border-radius: 20px; background: #dfe8f7; font-size: 21px; }
+.ways .primary { background: var(--red); font-size: 24px; }
+.ways .minor { min-height: 44px; background: none; box-shadow: none; font-size: 16px; text-decoration: underline; }
+.ways .name { display: flex; align-items: center; gap: 12px; font-weight: 900; }
+.ways .name span { flex: none; }
+
 /* 雪崩山路的入口 */
 .hoop { flex: none; }
 .hoop :is(circle, path) { fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
@@ -1473,6 +1463,22 @@ kbd {
 }
 @media (orientation: landscape) and (max-height: 430px) {
   .headline { top: max(14px, var(--safe-top)); left: calc(max(var(--side), var(--safe-left)) + 60px); right: auto; text-align: left; }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  .pit.run-over .headline h2 { font-size: clamp(40px, 13vh, 64px); }
+  .course-tag { margin-bottom: 24px; }
+  /* 標題移到左邊，才不會蓋住人 */
+  .run-over .headline { left: calc(max(var(--side), var(--safe-left)) + 60px); right: auto; text-align: left; }
+  .run-over .headline .margin { margin-left: 0; }
+  /* 圖在左邊，按鈕在右邊 */
+  .panel.send-off { display: grid; grid-template-columns: 1.15fr 1fr; gap: 4px 18px; max-width: 760px; }
+  .send-off h2 { grid-column: 1 / -1; }
+  .send-off > img { align-self: center; }
+  .ways { align-content: center; gap: 10px; margin: 0; }
+  .ways button { min-height: 52px; font-size: 18px; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  .course-tag { position: absolute; left: max(var(--side), var(--safe-left)); bottom: 100%; margin-bottom: 18px; }
 }
 /* 直拿手機打字時，鍵盤把畫面擠得又窄又矮（LINE 裡面會變得比寬還矮）：只留名字和下面的按鈕，打完再放回來 */
 @media (max-width: 500px) and (max-height: 480px) {

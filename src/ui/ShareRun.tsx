@@ -70,8 +70,8 @@ export function Told({ engine, notice }: { engine: Engine; notice: Notice }) {
   if (notice === 'copied') return <p className="told" role="status">複製好了，貼給朋友吧</p>
   return (
     <div className="veil">
-      <div className="panel share" role="dialog" aria-modal="true" aria-label={WORDS}>
-        <h2>{WORDS}</h2>
+      <div className="panel share" role="dialog" aria-modal="true" aria-label="分享給朋友">
+        <h2>分享給朋友</h2>
         <p className="bad" role="alert">瀏覽器不讓遊戲複製。{engine.touch ? '請長按下面的文字，全選後拷貝。' : '請在下面按 Ctrl+A 全選，再按 Ctrl+C。'}</p>
         <textarea readOnly value={notice.message} rows={3} autoFocus onFocus={(e) => e.target.select()} />
         <div className="actions"><button className="primary" onClick={close}>關閉</button></div>

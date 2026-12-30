@@ -639,6 +639,8 @@ export class ResortMode {
     this.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.whereabouts, time)
   }
 
+  /** 鏡頭要跳到很遠的地方：下一次畫的時候，附近的細節一次補齊。 */
+  leap() { this.jumped = true }
   /** 從這位玩家的鏡頭看出去；me 是要畫得最仔細的地方，size 是畫多大，平常是整個視窗。 */
   shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, rider: Rider, me: { x: number; y: number; z: number }, time: number, size = { width: innerWidth, height: innerHeight }) {
     const { camera } = rider

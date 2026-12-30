@@ -9,14 +9,17 @@ import type { Places } from '../game/view/podium'
 import { FaceArt } from './faces'
 import { stopwatch } from './format'
 import { Crown, Icon } from './icons'
-import { margin, PHONE } from './invite'
+import { margin } from './invite'
+import { Picture } from './Picture'
 import { Bank, Card } from './pit'
-import { useEscape, useReady } from './ready'
+import { useReady } from './ready'
 import { reportCard, sidesOf, toFile } from './report-card'
+import { sendPicture } from './send-picture'
 import { useCard } from './use-pit'
 
 /** 對戰比完的畫面：兩個人站上頒獎台，標題說這一場怎麼贏的；每一門的細節收在 i 裡。 */
 
+const FILE = '雪崩快遞戰報.jpg'
 const missedIn = ({ missed }: End) => (missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了')
 
 /** 量好標題和名牌之間剩下哪裡，把頒獎台放進去；名牌再站到兩個人的腳下。 */
@@ -54,14 +57,7 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
   const share = async () => {
     const sheet = reportCard(engine, story!, sidesOf(room, engine.getState().save.name || '我'))
     if (!sheet) return
-    const { file, url } = toFile(sheet, '雪崩快遞戰報.jpg')
-    if (!PHONE || !navigator.canShare?.({ files: [file] })) return setPicture(url)
-    try {
-      await navigator.share({ files: [file] })
-    } catch (error) {
-      // 自己關掉分享選單不算失敗
-      if ((error as Error).name !== 'AbortError') setPicture(url)
-    }
+    await sendPicture(toFile(sheet, FILE), setPicture)
   }
   return (
     <main className="map pit award" ref={root} aria-label="對戰結果" onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
@@ -93,7 +89,7 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
         </Bank>
       </div>
       {card === 'details' && <Details record={record} theirs={theirs} name={name} isBest={result.isBest} onClose={close} />}
-      {picture && <Picture url={picture} touch={engine.touch} onClose={() => setPicture(null)} />}
+      {picture && <Picture url={picture} name={FILE} touch={engine.touch} onClose={() => setPicture(null)} />}
     </main>
   )
 }
@@ -125,41 +121,5 @@ function Details({ record, theirs, name, isBest, onClose }: { record: End; their
       {spot && <p>第 {spot.from} 門到{spot.to > record.splits.length - 1 ? '終點' : `第 ${spot.to} 門`}之間慢了 {spot.seconds.toFixed(2)} 秒，差最多。</p>}
       {isBest && <p>這也是你在這條賽道的新紀錄！</p>}
     </Card>
-  )
-}
-
-/** 不能直接傳圖的時候，把圖放大，讓玩家自己存或複製。 */
-function Picture({ url, touch, onClose }: { url: string; touch: boolean; onClose: () => void }) {
-  const [copied, setCopied] = useState<boolean | null>(null)
-  useEscape(onClose)
-  const copy = async () => {
-    try {
-      // 剪貼簿只收 PNG；先交出去再慢慢轉，Safari 才會答應
-      const png = (async () => {
-        const image = new Image(), sheet = document.createElement('canvas')
-        image.src = url
-        await image.decode()
-        Object.assign(sheet, { width: image.width, height: image.height })
-        sheet.getContext('2d')!.drawImage(image, 0, 0)
-        return new Promise<Blob>((done, fail) => sheet.toBlob((blob) => (blob ? done(blob) : fail(new Error('做不出圖')))))
-      })()
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
-  return (
-    <div className="veil">
-      <div className="panel picture" role="dialog" aria-label="戰報">
-        <img src={url} alt="對戰的戰報" />
-        <p role="status">{touch ? '長按圖片，就能儲存或傳給朋友' : copied === false ? '瀏覽器不讓遊戲複製，請改用存成圖片' : '複製後，在聊天室按 Ctrl+V 貼上'}</p>
-        <div className="actions">
-          {!touch && <button className="primary" autoFocus onClick={copy}>{copied ? '複製好了' : '複製圖片'}</button>}
-          {!touch && <a className="save" href={url} download="雪崩快遞戰報.jpg">存成圖片</a>}
-          <button autoFocus={touch} onClick={onClose}>關閉</button>
-        </div>
-      </div>
-    </div>
   )
 }
