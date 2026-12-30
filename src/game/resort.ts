@@ -16,15 +16,20 @@ export type Level = 'easy' | 'intermediate' | 'advanced'
 interface RunData {
   name: string
   ja: string
+  /** 以前用過的日文名稱，舊的分享連結靠它認 */
+  was?: string
+  /** 官網雪道表上的難度，一條一個 */
   level: Level
+  /** 官方地圖分段上色的，從幾公尺開始是什麼難度；整條一樣的沒有。用 Resort.levelAt 讀 */
+  stages?: [from: number, level: Level][]
   /** 半寬 */
   width: number
   /** 每個點的半寬；整條一樣寬的沒有。用 Resort.widthAt 讀 */
   widths?: number[]
   path: Point[]
 }
-/** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現 */
-interface GroveData extends RunData { find: { name: string; x: number; z: number } }
+/** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現，不一定有 */
+interface GroveData extends RunData { find?: { name: string; x: number; z: number } }
 /** 整片壓過的大雪坡：path 是邊界，trees 是中間留著的樹叢，都頭尾相接 */
 /** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
 /** flow 是太平的雪坡才有的幾條線：光看地形會停在中間，所以放開方向鍵時順著最近的一條滑 */
@@ -66,7 +71,7 @@ export interface Run extends RunData {
   through: number
 }
 /** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
-export interface Grove extends Run { find: GroveData['find'] }
+export interface Grove extends Run { find?: GroveData['find'] }
 /** 順著雪坡上的線滑時，至少看前面幾公尺 */
 const LEAD = 30
 export interface Slope extends Required<Omit<SlopeData, 'flow'>> { flow: Run[]; edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
@@ -174,7 +179,8 @@ export interface Junction {
 export interface Outlook {
   /** 每 AHEAD_STEP 公尺一個高度，第一個是腳下 */
   heights: number[]
-  junctions: { far: number; side: -1 | 0 | 1; run: Run | null; x: number; z: number }[]
+  /** level 是接上去那一段的難度 */
+  junctions: { far: number; side: -1 | 0 | 1; run: Run | null; level: Level; x: number; z: number }[]
 }
 
 /** 某個位置相對於一條滑道的關係。 */
@@ -420,7 +426,7 @@ export class Resort {
       ...this.lifts.flatMap((l) => l.ends.flatMap((t) => (t ? solidsOf(t) : []))),
       ...this.lifts.flatMap((l) => l.supports.filter((s) => s.tower).map((s) => ({ x: s.x, z: s.z, radius: 0.6, height: 9 }))),
       ...this.stations.map(lodgeOf),
-      ...this.groves.map(({ find }) => ({ x: find.x, z: find.z, radius: 0.9, height: 2.5 })),
+      ...this.groves.flatMap(({ find }) => (find ? [{ x: find.x, z: find.z, radius: 0.9, height: 2.5 }] : [])),
     ]
 
     this.starts = data.starts.map((s) => {
@@ -457,7 +463,7 @@ export class Resort {
     for (const line of this.finishes) for (let i = 1; i < line.length; i++) this.keepOut(line[i - 1], line[i], 40)
     for (const p of this.posts) this.keepOut([p.x, p.z], [p.x, p.z], p.radius + 3)
     for (const d of this.docks) this.keepOut([d.x, d.z], [d.x, d.z], 16)
-    for (const { find } of this.groves) this.keepOut([find.x, find.z], [find.x, find.z], FIND_ROOM)
+    for (const { find } of this.groves) if (find) this.keepOut([find.x, find.z], [find.x, find.z], FIND_ROOM)
     for (const { ends } of this.lifts) for (const t of ends) if (t) this.keepOut(around(t, -8, 0), around(t, 5, 0), 11)
     for (const { x, z, path } of this.stations) {
       this.keepOut([x, z], [x, z], 7)
@@ -719,9 +725,9 @@ export class Resort {
         const p = this.pointOn(run, from + heights.length * AHEAD_STEP - before)
         heights.push(this.heightAt(p.x, p.z))
       }
-      const meet = ({ at, side, run: other }: Junction) => {
+      const meet = ({ at, side, run: other, along: onto }: Junction) => {
         const { x, z } = this.pointOn(run, at)
-        junctions.push({ far: before + at - from, side, run: other, x, z })
+        junctions.push({ far: before + at - from, side, run: other, level: other ? this.levelAt(other, onto) : 'easy', x, z })
       }
       for (const j of list) if (j.side && j.at > from && j.at - from <= leg) meet(j)
       if (!end || end.at - from > leg) break
@@ -835,6 +841,14 @@ export class Resort {
     return { i, t: (s - run.reach[i - 1]) / Math.max(0.001, run.reach[i] - run.reach[i - 1]) }
   }
 
+  /** 滑道在某個長度位置的難度；分享、人潮這些看整條的用 run.level。 */
+  levelAt(run: Run, along: number) { return run.stages?.findLast(([from]) => from <= along)?.[1] ?? run.level }
+  /** 滑道從 from 到 to 依難度分成幾段。 */
+  stagesOf(run: Run, from = 0, to = run.length) {
+    const cuts = [from, ...(run.stages ?? []).map(([at]) => at).filter((at) => at > from && at < to), to]
+    return cuts.slice(1).map((end, i) => ({ from: cuts[i], to: end, level: this.levelAt(run, cuts[i]) }))
+  }
+
   /** 滑道在某個長度位置的半寬。 */
   widthAt(run: Run, along: number) {
     if (!run.widths) return run.width
@@ -924,10 +938,9 @@ export class Resort {
       let run = way.run, from = way.along
       for (let i = 0; i < 20; i++) {
         const end = this.ending(run), done = drawn.get(run) ?? Infinity
-        const to = Math.min(end?.at ?? run.length, done), path: Point[] = []
+        const to = Math.min(end?.at ?? run.length, done)
         if (from < done) drawn.set(run, from)
-        for (let s = from; s < to; s += LEG_STEP) path.push(this.spotOn(run, s))
-        if (to > from) legs.push({ level: run.level, path: [...path, this.spotOn(run, to)] })
+        if (to > from) legs.push(...this.legsOf(run, from, to))
         if (to === done || !end?.run) break
         run = end.run
         from = end.along
@@ -939,14 +952,20 @@ export class Resort {
   wayDown(run: Run, along: number): Leg[] {
     const legs: Leg[] = []
     for (let i = 0; i < 20; i++) {
-      const end = this.ending(run), to = end?.at ?? run.length, path: Point[] = []
-      for (let s = along; s < to; s += LEG_STEP) path.push(this.spotOn(run, s))
-      if (to > along) legs.push({ level: run.level, path: [...path, this.spotOn(run, to)] })
+      const end = this.ending(run), to = end?.at ?? run.length
+      if (to > along) legs.push(...this.legsOf(run, along, to))
       if (!end?.run) break
       run = end.run
       along = end.along
     }
     return legs
+  }
+  private legsOf(run: Run, from: number, to: number): Leg[] {
+    return this.stagesOf(run, from, to).map((part) => {
+      const path: Point[] = []
+      for (let s = part.from; s < part.to; s += LEG_STEP) path.push(this.spotOn(run, s))
+      return { level: part.level, path: [...path, this.spotOn(run, part.to)] }
+    })
   }
   private spotOn(run: Run, along: number): Point {
     const { x, z } = this.pointOn(run, along)

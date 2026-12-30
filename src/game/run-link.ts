@@ -71,5 +71,5 @@ export function findInvite(text: string): RunInvite | 'lost' | null {
 /** 分享的是哪一條。同一條在地圖上分成好幾段時，從最長的那段滑；已經沒有這條了是 null。 */
 export function runOf({ resort, run }: RunInvite, place: Resort): Run | null {
   if (place.id !== resort) return null
-  return place.trails.filter((r) => place.shareable(r) && markOfRun(r) === run).reduce<Run | null>((a, b) => (a && a.length >= b.length ? a : b), null)
+  return place.trails.filter((r) => place.shareable(r) && (markOfRun(r) === run || (r.was && markOf(r.was, MARK) === run))).reduce<Run | null>((a, b) => (a && a.length >= b.length ? a : b), null)
 }

@@ -1,5 +1,5 @@
 import { Recorder, type Route } from './ghost'
-import type { Level, Resort } from './resort'
+import type { Level, Resort, Run } from './resort'
 import { clamp } from './terrain'
 
 /** 一趟滑行的紀錄：成績單的曲線、和最佳時間比較用的分段時間、最遠的一跳。 */
@@ -30,9 +30,9 @@ interface Rider {
   x: number; y: number; z: number; heading: number; speed: number
   time: number; travelled: number; airborne: boolean; crash: number
   clearance: number
-  run: { level: Level } | null
+  run: Run | null
   /** 最後一次好好待在哪條滑道上；在大雪坡上、離每條滑道都遠時，難度照這條算 */
-  safe: { run: { level: Level } }
+  safe: { run: Run }
 }
 
 export class RideLog {
@@ -80,7 +80,8 @@ export class RideLog {
     if (moved < TRACK_GAP) return
     this.last = r.travelled
     this.mark(r)
-    this.share[r.clearance <= 0 ? (r.run ?? r.safe.run).level : 'off'] += moved
+    const run = r.run ?? r.safe.run, on = run.stages && this.resort.near(r.x, r.z).find((n) => n.run === run)
+    this.share[r.clearance > 0 ? 'off' : on ? this.resort.levelAt(run, on.along) : run.level] += moved
     if (r.airborne || r.crash > 0) return
     const grade = this.resort.gradeAlong(r.x, r.z, r.heading, 5)
     if (grade > this.steepest.grade) this.steepest = { grade, at: r.travelled }

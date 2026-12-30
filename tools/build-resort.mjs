@@ -1,7 +1,7 @@
 // 把真實滑雪場的公開資料轉成遊戲用的檔案。
 // 用法：npm run resort -- naeba
 //   --refresh      重新下載原始圖資，換掉專案裡存的那份
-//   --keep-map     滑道、纜車、建築沿用現在的雪場檔，只套用設定檔的 trace、width、slopes 並重算地形；連不上 OpenStreetMap 時用
+//   --keep-map     滑道、纜車、建築沿用現在的雪場檔，只套用設定檔的 trace、width、slopes、名稱和難度，加上新描的聯絡道，並重算地形；連不上 OpenStreetMap 時用
 //   --drop-starts  真的要拿掉某個起點時才加；玩家在那裡的紀錄和挑戰會失效
 import { readFile, writeFile } from 'node:fs/promises'
 import { openSource, TREE_COVER } from './resort-sources.mjs'
@@ -148,22 +148,32 @@ const drawnLink = (link) => {
   return { name: link.name, ja: link.ja ?? '', tag: '', level: link.level, width: 10, widths: widthsOf(path, link.trace, 10), path }
 }
 const pistes = osm.filter((w) => w.tags['piste:type'] && w.geometry.length > 1)
-const drawn = keepMap ? before.runs.map((r) => {
+/** 雪場檔裡的滑道在設定檔的哪一筆：用日文名稱找，改過名的看 was。 */
+const settingOf = (r) => (r.ja && Object.values(config.runs).find((own) => own.ja === r.ja || own.was === r.ja)) || {}
+/** 沿用路線時，名稱和難度照設定檔的。 */
+const relabeled = (r) => {
+  const { name = r.name, ja = r.ja, was, level = r.level, stages } = settingOf(r)
+  return { ...r, name, ja, was, level, stages }
+}
+const kept = keepMap ? before.runs.map((r) => {
   const link = config.links?.find((l) => l.trace && l.name === r.name && (l.ja ?? '') === r.ja)
   if (link) return drawnLink(link)
   const own = config.runs[r.ja] ?? {}, width = own.width ?? r.width
   const path = retraced(r.path, own)
   // 之前就重描過、這次沒改的，不要再拉順一次
   const off = Math.max(...path.map((p) => Math.min(...r.path.map((q, i) => toSegment(p, r.path[Math.max(0, i - 1)], q)))))
-  if (off < 1.5) return { ...r, tag: r.ja }
-  return { ...r, tag: r.ja, width, widths: widthsOf(path, own.trace, width), path }
-}) : join(pistes.map((w) => {
+  if (off < 1.5) return { ...relabeled(r), tag: r.ja }
+  return { ...relabeled(r), tag: r.ja, width, widths: widthsOf(path, own.trace, width), path }
+}) : []
+// 雪場檔裡還沒有的，接在最後面，起點記的編號才不會跑掉
+const added = keepMap ? (config.links ?? []).filter((l) => l.trace && !before.runs.some((r) => r.name === l.name && r.ja === (l.ja ?? ''))).map(drawnLink) : []
+const drawn = keepMap ? [...kept, ...added] : join(pistes.map((w) => {
   const tag = w.tags.name ?? ''
   // 同名但不同條的滑道，可以用 OSM 的編號分開設定
   const own = config.runs[`w${w.id}`] ?? lookup(config.runs, tag), ja = own.ja ?? tag
   const path = w.geometry.map(toLocal)
   if (heightAt(...path[0]) < heightAt(...path.at(-1))) path.reverse()
-  return { own, tag, name: own.name ?? '', ja, level: own.level ?? LEVELS[w.tags['piste:difficulty']] ?? 'easy', width: own.width ?? (ja ? WIDTH : 9), path }
+  return { own, tag, name: own.name ?? '', ja, was: own.was, stages: own.stages, level: own.level ?? LEVELS[w.tags['piste:difficulty']] ?? 'easy', width: own.width ?? (ja ? WIDTH : 9), path }
 }).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: retraced(resample(smooth(r.path, own.trace ? SMOOTH : own.smooth ?? SMOOTH), 10), own) }))
   .map(({ own, ...r }) => ({ ...r, widths: widthsOf(r.path, own.trace, r.width) }))
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
@@ -286,11 +296,43 @@ for (let j = 0; j < rows; j++) {
   }
 }
 
+// ---- 沿著山腰挖平的小路（聯絡道的 bench）：路面左右一樣高，橫著滑才不會被帶下坡。圖資的格子太粗，看不出這種路 ----
+/** 離路中間這麼近是平的，再過這麼遠慢慢接回原本的山坡（公尺） */
+const BENCH = 9
+const BENCH_EASE = 9
+for (const { bench, name } of config.links ?? []) {
+  if (!bench) continue
+  const run = runs.find((r) => r.name === name && !r.tag), line = resample(run.path, 4)
+  // 路面的高度拉順，而且一路往下
+  const raws = line.map((p) => heightAt(...p)), level = raws.map((_, i) => {
+    const r = Math.min(5, i, raws.length - 1 - i), near = raws.slice(i - r, i + r + 1)
+    return near.reduce((a, b) => a + b, 0) / near.length
+  })
+  for (let i = 1; i < level.length; i++) level[i] = Math.min(level[i], level[i - 1] - 0.1)
+  for (let n = 0; n < groomed.length; n++) {
+    const x = (n % cols) * CELL - halfX, z = Math.floor(n / cols) * CELL - halfZ
+    let sum = 0, total = 0, gap = Infinity
+    line.forEach((p, i) => {
+      const d = Math.hypot(p[0] - x, p[1] - z)
+      if (d > BENCH + BENCH_EASE) return
+      gap = Math.min(gap, d)
+      const w = 1 / (d * d + 4)
+      sum += level[i] * w
+      total += w
+    })
+    if (!total) continue
+    // 別的滑道維持原樣，舊紀錄才比得下去
+    const free = Math.min(...runs.filter((r) => r !== run).flatMap((r) => r.path.map((p, i) => Math.hypot(p[0] - x, p[1] - z) - (r.widths?.[i] ?? r.width))))
+    const weight = Math.min(1, Math.max(0, 1 - (gap - BENCH) / BENCH_EASE)) * Math.min(1, Math.max(0, (free - 4) / 10))
+    groomed[n] += (sum / total - groomed[n]) * weight
+  }
+}
+
 // 沿用現在的滑道時，雪場檔裡的路線已經取過整數，重算會差一兩公寸；離重描的地方夠遠的，一律維持原樣
 if (keepMap) {
   const old = Buffer.from(before.heights, 'base64')
   const only = (a, b) => a.filter((p) => !b.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1))
-  const moved = runs.flatMap((r, i) => (config.runs[r.tag]?.trace || (!r.tag && r.name) ? [...only(r.path, before.runs[i].path), ...only(before.runs[i].path, r.path)] : []))
+  const moved = runs.flatMap((r, i) => (config.runs[r.tag]?.trace || (!r.tag && r.name) ? [...only(r.path, before.runs[i]?.path ?? []), ...only(before.runs[i]?.path ?? [], r.path)] : []))
   for (let n = 0; n < groomed.length; n++) {
     const x = (n % cols) * CELL - halfX, z = Math.floor(n / cols) * CELL - halfZ
     if (!moved.some((p) => Math.hypot(p[0] - x, p[1] - z) < 60)) groomed[n] = before.base + old.readUInt16LE(n * 2) / 10
@@ -433,8 +475,8 @@ const whole = (path) => path.map((p) => p.map(Math.round))
 /** 樹林區照設定檔描的路線拉順；沒有整地，所以不影響地形。 */
 const groves = (config.groves ?? []).map(({ name, ja, level, path: points, find }) => {
   const path = resample(smooth(points.map(([lat, lon]) => toLocal({ lat, lon })), 20), 8)
-  const [x, z] = toLocal({ lat: find.at[0], lon: find.at[1] })
-  return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), find: { name: find.name, x: Math.round(x), z: Math.round(z) } }
+  const [x, z] = find ? toLocal({ lat: find.at[0], lon: find.at[1] }) : []
+  return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), ...(find && { find: { name: find.name, x: Math.round(x), z: Math.round(z) } }) }
 })
 /** 鋪雪包的路段：flat 是哪一邊留一條平的，1 是往下看的右邊。 */
 const moguls = (config.moguls ?? []).map(({ run, from, to, flat }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1 }))
@@ -448,7 +490,7 @@ const data = {
   id: config.id, name: config.name, base, cell: CELL, cols, rows, heights: packed(groomed, base),
   forest: bits(cols * rows, (i) => isTree((i % cols) * CELL - halfX, Math.floor(i / cols) * CELL - halfZ)),
   far: keepMap ? before.far : { cell: FAR_CELL, cols: farCols, rows: farRows, heights: packed(farValues, base), forest: bits(farValues.length, (i) => isTree(...farAt(i))) },
-  runs: runs.map(({ name, ja, level, width, widths, path }) => ({ name, ja, level, width, ...(widths && { widths }), path: fine(path) })),
+  runs: runs.map(({ name, ja, was, level, stages, width, widths, path }) => ({ name, ja, ...(was && { was }), level, ...(stages && { stages }), width, ...(widths && { widths }), path: fine(path) })),
   ...(slopes.length && { slopes }),
   ...(groves.length && { groves }),
   ...(moguls.length && { moguls }),

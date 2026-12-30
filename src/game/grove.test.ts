@@ -10,7 +10,7 @@ import type { SimEvent } from './skater'
 import { PATIENCE, Weave } from './weave'
 
 const nekoma = loadResort('nekoma')
-const [grove] = nekoma.groves
+const [grove] = nekoma.groves, find = grove.find!
 const runNamed = (name: string) => nekoma.runs.find((r) => r.name === name)!
 const frozen = runNamed('霧冰 1'), peak = runNamed('山頂 3')
 const start = { ...nekoma.starts.find((s) => s.name === '霧冰纜椅')!, run: frozen, along: 0 }
@@ -202,7 +202,7 @@ describe('樹林區：霧冰樹林 A', () => {
     const [cx, cz] = grove.path[3]
     for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) {
       const t = nekoma.treeAt(Math.floor(cx / TREE_CELL) + i * 2, Math.floor(cz / TREE_CELL) + j * 2)
-      if (t && Math.min(...grove.path.map(([x, z]) => Math.hypot(t.x - x, t.z - z))) > 200) expect(t.frosted).toBe(false)
+      if (t && Math.min(...nekoma.groves.flatMap((g) => g.path).map(([x, z]) => Math.hypot(t.x - x, t.z - z))) > 200) expect(t.frosted).toBe(false)
     }
   })
 
@@ -230,7 +230,7 @@ describe('樹林區：霧冰樹林 A', () => {
     ride(lazy, () => lazy.finishTime !== null)
     expect(lazy.found).toEqual([])
 
-    const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60), { find } = grove
+    const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60)
     f.x = find.x + 9
     f.z = find.z - 4
     f.y = nekoma.heightAt(f.x, f.z)

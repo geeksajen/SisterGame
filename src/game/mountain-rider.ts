@@ -392,7 +392,7 @@ export class MountainRider extends Rider {
   snapshot(): Omit<RideState, 'ascent' | 'alighting' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
     const { sim, resort, rival } = this
     this.toastsChanged = false
-    const run = sim.visited.at(-1)
+    const run = sim.visited.at(-1), on = run && resort.near(sim.x, sim.z).find((n) => n.run === run)
     const line = resort.toFinish(sim.x, sim.z, sim.run ?? run)
     const behind = sim.finished || !rival ? null : sim.log.behind(rival.trace)
     return {
@@ -402,7 +402,7 @@ export class MountainRider extends Rider {
       air: sim.airborne && sim.airTime > AIR_TIME && sim.log.current ? { height: sim.y - resort.heightAt(sim.x, sim.z), seconds: sim.airTime } : null,
       split: behind === null ? null : { seconds: behind, name: rival!.name },
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
-      run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: run.level } : null,
+      run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: on ? resort.levelAt(run, on.along) : run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint,
       moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, weave: sim.grove && { streak: sim.weave.streak, neat: sim.weave.neat }, elapsed: sim.time, finished: sim.finished,
       cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(), folded: this.folded,
