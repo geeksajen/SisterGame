@@ -19,6 +19,7 @@ import { nextStamp, passport } from './passport'
 import { merge, worthKeeping } from './progress'
 import { levelsFor, Pace } from './quality'
 import { Race } from './race'
+import { storyOf } from './report'
 import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
@@ -36,6 +37,7 @@ import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { AvalancheView } from './view/avalanche'
 import type { Pit } from './view/pit'
+import type { Frame } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 
@@ -632,6 +634,7 @@ export class Engine {
         this.tellRoom({ menu: false, early: false, banter: null })
       }
     }
+    if (screen === 'over') this.award()
     if (this.shouting > 0 && (this.shouting -= raw) <= 0) this.tellRoom({ banter: null })
     this.duelClock += raw
     if (this.duelClock > HUD_INTERVAL) {
@@ -639,6 +642,33 @@ export class Engine {
       const { duel: scene } = this.state, room = duel.snapshot()
       if (scene?.phase === 'room' && JSON.stringify(scene.room) !== JSON.stringify(room)) this.tellRoom()
     }
+  }
+  /** 兩個人都有結果了，開始頒獎。自己棄權時不頒。 */
+  private award() {
+    const { duel, gates } = this
+    if (!duel || !gates || gates.awarding || !gates.lastResult) return
+    const { match } = duel.snapshot()
+    if (!match?.settled || !match.mine || match.out === 'me') return
+    const { mine, theirs, friend } = match, won = !theirs || mine.time <= theirs.time
+    const me = this.gear, winner = won ? me : friend, loser = won ? friend : me
+    // 平手時兩支手機都把房主放在右邊，畫面才會一樣
+    const flip = theirs?.time === mine.time && !duel.snapshot().hosting
+    gates.award(flip ? loser : winner, flip ? winner : loser, theirs && storyOf(mine, theirs, match.n))
+  }
+  /** 介面量好剩下的地方，頒獎台就放進去。回傳兩個人在畫面上的哪裡；還沒開始頒獎是 null。 */
+  frameStage = (frame: Frame) => this.gates?.frameStage(frame) ?? null
+  /** 拍一張頒獎照貼到新的畫布上，frame 是照片多大、人放在哪裡；放大 ratio 倍來拍。畫面馬上換回來，看不出來。 */
+  photograph(frame: Frame, ratio: number) {
+    const { renderer, gates, atmosphere } = this
+    if (!gates?.awarding) return null
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(frame.width, frame.height, false)
+    const places = gates.photograph(renderer, this.stage.scene, atmosphere, this.snowfall, frame)!
+    const sheet = Object.assign(document.createElement('canvas'), { width: frame.width * ratio, height: frame.height * ratio })
+    sheet.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
+    this.resize()
+    this.draw()
+    return { sheet, places }
   }
   private duelClock = 0
   /** 上次超車是在第幾門，以及那句話還要留幾秒 */
@@ -1230,6 +1260,7 @@ export class Engine {
     if (gates.over && (scene?.phase !== 'room' || scene.early || !scene.room.match || scene.room.match.settled)) {
       if (this.duelMenu) this.tellRoom({ menu: false })
       audio.ambience(0, 0, 0)
+      this.award()
       this.set({ screen: 'over', gate: gates.snapshot(), gateResult: gates.lastResult })
       this.keeper.save()
       return

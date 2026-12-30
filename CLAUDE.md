@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`duel`、`banter`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -114,6 +114,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 房間裡的東西是對方寫的，都經過 `readRoom` 檢查。
 - `GameState.duel` 是 `DuelScene`；`Engine.duel` 是房間，`Engine.opponent` 有值代表正在比。`Engine.tickDuel` 每一幀都跑（包括載入時）；比賽中由 `advanceDuel` 推進，畫面停住的時間用 `GateRide.fallBehind` 算進成績，所以比賽中 `screen` 一直是 `playing`，選單是 `duel.menu`，不會進 `paused`。
 - 超車的表情和嗆聲（`banter.ts`）只用兩邊都有的過門時間和第幾場算出來，所以兩邊會看到同一句，沒有另外傳，也不用改資料庫權限。不能用只有一邊知道的東西決定說什麼。`DuelScene.banter` 有值就是正在說。
+- 比完的頒獎台：`report.ts` 的 `storyOf` 決定標題和輸的人的糗樣，和 `banter.ts` 一樣只用兩邊都有的成績和第幾場，兩支手機才會一樣，不能用只有一邊知道的東西。`GateMode.award` 建 `PodiumView`（`view/podium.ts`），這時 `GateRider.offstage` 把自己的角色收起來；重新站上起點就清掉。介面（`ui/Podium.tsx`）量好標題和名牌中間剩下哪裡，用 `engine.frameStage` 交給它。贏的人固定在右邊，平手時是房主在右邊。
+- 連戰比分（`DuelState.score`）由 `Duel.count` 從房間裡最後一場的結果算，記在 `Wire.tally`（這台裝置的 `localStorage`），沒有寫進房間，所以不用改資料庫權限。同一場可能先算棄權、後來又收到成績，所以最後一場先留著，下一場才加進去。
+- 戰報圖是 `ui/report-card.ts`：`engine.photograph` 把畫布暫時改成圖的大小拍一張，再寫上字。要在按下去的當下同步做好，中間不能有 `await`，不然手機不讓打開分享選單。圖要維持橫的（1200×630），字要大到在聊天室縮成三分之一還看得清楚。
 - `GhostView` 也畫對手：`Shade` 有 `live` 就是即時的（`Live`），有 `route` 是重播。
 - 匿名的代號存在瀏覽器裡（`browserLocalPersistence`），房主關掉後再點自己的連結才回得去；所以同一個瀏覽器的兩個分頁是同一個人，自己測對戰要開無痕視窗。
 - 房主離開後房間留 `HOLD` 秒，兩個人同時在過（`Duel.met`）就只留 `AWAY` 秒。沒有伺服器會準時刪，由看到的人用 `players/*/gone` 的時間判斷：`peek`（打開連結）、客人的 `tick`、連回來的房主 `hear`。`gone` 只能由 `hear` 看過時間後清掉，不要在 `line.ts` 一連線就清。`Wire.memo` 記房主最後開的房間和 `met`，下次開房間時順手刪掉舊的。

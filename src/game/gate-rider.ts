@@ -62,6 +62,8 @@ export class GateRider extends Rider {
   private posing = 1
   pit: Pit | null = null
   private readonly pitCamera = new THREE.PerspectiveCamera(PIT.fov)
+  /** 正在頒獎，自己的角色站到台上去了，這裡的先收起來 */
+  offstage = false
   /** 過終點後站住多久了 */
   private rest = 0
 
@@ -80,6 +82,7 @@ export class GateRider extends Rider {
     this.shake = this.orbit = this.rest = 0
     this.style.reset()
     this.posing = this.turnAround = posing ? 1 : 0
+    this.offstage = false
     this.settle()
   }
   /** 鏡頭直接到位，不從遠處滑過去。 */
@@ -188,7 +191,7 @@ export class GateRider extends Rider {
       tumble: sim.crash > 0 && !slipped ? 1 - sim.crash / 1.1 : 0,
       sit: slipped && sim.crash > 0.25 ? 1 : 0,
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
-      visible: sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
+      visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0)),
       race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 

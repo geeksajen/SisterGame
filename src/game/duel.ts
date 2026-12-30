@@ -43,6 +43,8 @@ export interface Wire {
   watch(code: string, tell: (room: unknown) => void, lost: () => void): () => void
   /** 記在這台裝置上的字：自己最後開的房間 */
   memo: string
+  /** 也記在這台裝置上：在現在這個房間贏了幾場，重新載入才不會歸零 */
+  tally: string
   /** 斷線時請伺服器在 path 記下時間；連回來由 Duel 看過時間再清掉。 */
   attend(code: string, path: string): () => void
 }
@@ -168,6 +170,25 @@ export async function enterRoom(wire: Wire, code: string, gear: Gear) {
 /** 規則裡需要知道的自己這一趟。 */
 export interface Runner { x: number; z: number; speed: number; lift: number; splits: readonly number[]; marks: string; missed: number; finished: boolean }
 
+/** 在這個房間裡各贏幾場。friend 是和誰比的，換了人就重新算；n 是最後算進來的那一場，won 是那一場誰贏（代號，平手是空字串）。 */
+interface Tally { friend: string; mine: number; theirs: number; n: number; won: string | null }
+/** 記成一串字：房間、對方、前面各贏幾場、第幾場和誰贏。 */
+const writeTally = (code: string, { friend, mine, theirs, n, won }: Tally) => JSON.stringify([code, friend, mine, theirs, n, won])
+function readTally(text: string, code: string): Tally {
+  try {
+    const [room, friend, mine, theirs, n, won] = JSON.parse(text)
+    if (room === code && typeof friend === 'string') return { friend, mine: count(mine), theirs: count(theirs), n: count(n), won: typeof won === 'string' ? won : null }
+  } catch { /* 沒有記過 */ }
+  return { friend: '', mine: 0, theirs: 0, n: 0, won: null }
+}
+/** 房間裡最後一場誰贏（代號，平手是空字串）；還沒比完是 null。兩個人都滑完就只看時間，中間斷線過也算數。 */
+function winnerOf({ heat, host, guest, runs }: Room) {
+  if (!heat || !guest) return null
+  const [a, b] = [host, guest].map((id) => { const run = runs.get(id); return run?.heat === heat.n ? run.end : null })
+  if (a && b) return a.time === b.time ? '' : a.time < b.time ? host : guest
+  return heat.out === host ? guest : heat.out === guest ? host : null
+}
+
 /** 正在比的這一場。 */
 interface Match { n: number; id: string; friend: Player; live: Live; out: string | null; theirs: Run | null; mine: End | null }
 
@@ -183,8 +204,12 @@ export interface DuelState {
   holding: number | null
   /** 房間裡的朋友；還沒來是 null */
   friend: (Gear & { ready: boolean; gone: boolean }) | null
+  /** 在這個房間裡，兩個人各贏幾場 */
+  score: { mine: number; theirs: number }
   /** 正在比或剛比完的那一場 */
   match: {
+    /** 第幾場 */
+    n: number
     friend: Player
     /** 對方過了幾門 */
     passed: number
@@ -220,6 +245,7 @@ export class Duel {
   private clock = 0
   private sent = 0
   private passed = 0
+  private tally: Tally
 
   constructor(wire: Wire, code: string, room: Room) {
     this.wire = wire
@@ -228,6 +254,8 @@ export class Duel {
     this.event = room.event
     this.last = room.heat?.n ?? 0
     this.met = !!room.guest && !!room.heat
+    this.tally = readTally(wire.tally, code)
+    this.count()
     this.stops.push(
       wire.watch(code, this.hear, () => { this.closed = true }),
       wire.attend(code, `players/${wire.me}/gone`),
@@ -251,6 +279,7 @@ export class Duel {
       return
     }
     this.room = room
+    this.count()
     // 斷線以後連回來了，或伺服器現在才發現之前斷過線；房主離開太久，房間就不留了
     if (online && this.self?.gone) {
       if (this.hosting && (timeLeft(room, this.met, this.now) ?? 1) <= 0) {
@@ -271,6 +300,20 @@ export class Duel {
       this.silent = 0
     }
     match.theirs = run
+  }
+
+  /** 把最後一場的輸贏記下來。同一場可能先算棄權，後來又收到成績，所以先留著，下一場才加進去。 */
+  private count() {
+    const { room, friendId, tally, wire } = this, won = winnerOf(room), n = room.heat?.n ?? 0
+    if (!friendId || won === null) return
+    const base = friendId !== tally.friend ? { mine: 0, theirs: 0 } : n > tally.n ? this.score : tally
+    this.tally = { friend: friendId, mine: base.mine, theirs: base.theirs, n, won }
+    const text = writeTally(this.code, this.tally)
+    if (wire.tally !== text) wire.tally = text
+  }
+  private get score() {
+    const { tally: { mine, theirs, won, friend }, wire: { me } } = this
+    return { mine: mine + (won === me ? 1 : 0), theirs: theirs + (won && won === friend ? 1 : 0) }
   }
 
   /** 房主記住兩個人到過了沒，關掉再回來時才知道能等多久。 */
@@ -377,7 +420,8 @@ export class Duel {
       code: this.code, hosting: this.hosting, closed: this.closed, online: this.wire.online, ready: self?.ready === next,
       holding: left === null ? null : Math.max(0, Math.ceil(left)),
       friend: friend && { ...friend, ready: friend.ready === next, gone: !!friend.gone },
-      match: match && { friend: match.friend, passed: this.theirSplits.length, out: this.out, mine: match.mine, theirs: match.theirs?.end ?? null, settled: this.settled },
+      score: this.score,
+      match: match && { n: match.n, friend: match.friend, passed: this.theirSplits.length, out: this.out, mine: match.mine, theirs: match.theirs?.end ?? null, settled: this.settled },
     }
   }
 

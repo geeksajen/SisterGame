@@ -229,5 +229,10 @@ export class GameAudio {
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i * 0.13, i === 5 ? 0.9 : 0.3, 0.2)) }
   /** 對戰時超車：超過別人往上揚，被超過往下掉。 */
   overtake(mine: boolean) { (mine ? [659, 880, 1319] : [659, 523, 392]).forEach((f, i) => this.tone(f, i * 0.09, 0.22, 0.13)) }
+  /** 對戰比完：輸的人摔進雪裡，接著拍手 */
+  podium() {
+    this.thud(420, 0.45, 0.8)
+    for (let i = 0; i < 26; i++) this.thud(2100 + Math.random() * 1500, 0.05, 0.05 + Math.random() * 0.09, 0.3 + i * 0.055 + Math.random() * 0.05)
+  }
   buy() { [659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.08, 0.35, 0.15)) }
 }

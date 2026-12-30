@@ -12,7 +12,7 @@ class Hub {
   wire(me: string) {
     const read = (code: string) => structuredClone(this.rooms[code] ?? null)
     const wire = {
-      me, memo: '', online: true as boolean, now: () => this.time,
+      me, memo: '', tally: '', online: true as boolean, now: () => this.time,
       read: async (code: string) => read(code),
       write: async (code: string, values: Record<string, unknown>) => {
         for (const [path, value] of Object.entries(values)) this.put([code, ...path.split('/').filter(Boolean)], value)
@@ -296,5 +296,50 @@ describe('比賽', () => {
     finish(ben, 11, 21)
     anna.leave()
     expect(ben.snapshot()).toMatchObject({ closed: true, match: { out: null, settled: true, theirs: { time: 20 } } })
+  })
+})
+
+describe('連戰比分', () => {
+  const heat = (a: number, b: number) => {
+    start()
+    finish(anna, a)
+    finish(ben, b)
+  }
+  const scores = () => both().map((d) => d.snapshot().score)
+  it('兩邊的比分對得起來，平手不加分', () => {
+    heat(50, 60)
+    expect(scores()).toEqual([{ mine: 1, theirs: 0 }, { mine: 0, theirs: 1 }])
+    heat(60, 50)
+    heat(50, 50)
+    heat(60, 50)
+    expect(scores()).toEqual([{ mine: 1, theirs: 2 }, { mine: 2, theirs: 1 }])
+  })
+  it('還在滑的時候，是前面幾場的比分', () => {
+    heat(50, 60)
+    start()
+    finish(ben, 50)
+    expect(scores()[0]).toEqual({ mine: 1, theirs: 0 })
+  })
+  it('棄權算對方贏；後來兩個人都滑完，就看時間', () => {
+    start()
+    ben.giveUp()
+    expect(scores()).toEqual([{ mine: 1, theirs: 0 }, { mine: 0, theirs: 1 }])
+    finish(anna, 60)
+    finish(ben, 50)
+    expect(scores()).toEqual([{ mine: 0, theirs: 1 }, { mine: 1, theirs: 0 }])
+  })
+  it('重新載入網頁，比分還在', async () => {
+    heat(50, 60)
+    anna = await enterRoom(wires[0], anna.code, ANNA)
+    expect(anna.snapshot().score).toEqual({ mine: 1, theirs: 0 })
+    heat(50, 60)
+    expect(scores()).toEqual([{ mine: 2, theirs: 0 }, { mine: 0, theirs: 2 }])
+  })
+  it('換一個朋友就重新算', async () => {
+    heat(50, 60)
+    ben.leave()
+    ben = await enterRoom(hub.wire('c'), anna.code, BEN)
+    heat(60, 50)
+    expect(scores()).toEqual([{ mine: 0, theirs: 1 }, { mine: 1, theirs: 0 }])
   })
 })

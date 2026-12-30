@@ -629,15 +629,15 @@ export class ResortMode {
     this.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.whereabouts, time)
   }
 
-  /** 從這位玩家的鏡頭看出去；me 是要畫得最仔細的地方。 */
-  shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, rider: Rider, me: { x: number; y: number; z: number }, time: number) {
+  /** 從這位玩家的鏡頭看出去；me 是要畫得最仔細的地方，size 是畫多大，平常是整個視窗。 */
+  shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, rider: Rider, me: { x: number; y: number; z: number }, time: number, size = { width: innerWidth, height: innerHeight }) {
     const { camera } = rider
-    rider.setAspect(innerWidth / Math.max(1, innerHeight))
+    rider.setAspect(size.width / Math.max(1, size.height))
     this.view.focus(me, this.jumped)
     this.jumped = false
     atmosphere.haze = 260
     snowfall.update(time, camera, renderer.domElement.height)
-    this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time)
+    this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time, size)
   }
 
   /** 飯店裡面是另一個場景。窗外是走進來那一刻，從飯店看出去的雪場。 */
@@ -653,11 +653,11 @@ export class ResortMode {
     room.draw(renderer, look)
   }
 
-  private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number) {
+  private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number, { width, height } = { width: innerWidth, height: innerHeight }) {
     const look = lookOf(this.sky)
     atmosphere.update(look, focus, camera, time)
     this.view.update(time, atmosphere.lamps, nightOf(look), focus, this, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
-    renderer.setViewport(0, 0, innerWidth, innerHeight)
+    renderer.setViewport(0, 0, width, height)
     renderer.setScissorTest(false)
     renderer.render(scene, camera)
   }
