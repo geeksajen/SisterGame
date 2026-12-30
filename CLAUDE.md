@@ -105,7 +105,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 滑進來的那一段是 `glide-in.ts` 的 `GlideIn`：只把時間放慢，滑行的規則和成績不變。`GameState.arriving` 有值代表還在進來，`shown` 是畫面出現了幾樣，`App` 寫成 `<html>` 的 `data-shown`，藏哪些在 `index.css`；滑行畫面加了新東西要一起加。`hint` 是手指影子（電腦是左右鍵），**這一段不用文字教怎麼玩**，是使用者要的，不要加回說明或「出發」按鈕。
 - 這時聲音還被瀏覽器擋著，第一次碰到才由 `nudge` 打開；`slideIn` 裡不要呼叫 `unlock`。
 - 路邊的牌子是 `MountainView.greet`，下一趟 `begin` 就收掉。
-- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`），次數存在 `save.hints`、`save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
+- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`）：每條雪道在這次打開遊戲提醒一次，不存檔；現在能不能提醒看 `Engine.signable`。紅點的次數存在 `save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。
 
@@ -139,7 +139,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `GhostView` 也畫對手：`Shade` 有 `live` 就是即時的（`Live`），有 `route` 是重播。
 - 匿名的代號存在瀏覽器裡（`browserLocalPersistence`），房主關掉後再點自己的連結才回得去；所以同一個瀏覽器的兩個分頁是同一個人，自己測對戰要開無痕視窗。
 - 房主離開後房間留 `HOLD` 秒，兩個人同時在過（`Duel.met`）就只留 `AWAY` 秒。沒有伺服器會準時刪，由看到的人用 `players/*/gone` 的時間判斷：`peek`（打開連結）、客人的 `tick`、連回來的房主 `hear`。`gone` 只能由 `hear` 看過時間後清掉，不要在 `line.ts` 一連線就清。`Wire.memo` 記房主最後開的房間和 `met`，下次開房間時順手刪掉舊的。
-- 「傳到 LINE」（`lineShare`）只有手機的 LINE 支援，電腦維持複製。在 LINE 裡面直接換網址，其他瀏覽器開新分頁，才不會離開房間。
+- 「傳到 LINE」（`lineShare`）只有手機的 LINE 支援，電腦維持複製。iPhone 和 LINE 裡面直接換網址（iPhone 用 `window.open` 會多留一頁空白的擋住遊戲），其他瀏覽器開新分頁，才不會離開房間。
 - `#duel` 是「即時對戰」的專用網址（`lesson.ts` 的 `DUEL_PAGE`）：`openLink` 直接呼叫 `practise`，不經過首頁，也不把 `taught` 設成 `true`。已經貼到外面宣傳了，不能改。`main.ts` 先下載的雪場和 `practise` 都用 `courseOf` 決定，兩邊才會一樣。
 - 房間代號留在網址的 `#d=`，手機切出去再回來、網頁重新載入時才回得到房間；離開時由 `hangUp` 清掉。
 

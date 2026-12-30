@@ -17,8 +17,6 @@ import { SignButton } from './ShareRun'
 import { tapped } from './taps'
 
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
-/** 第一次用競速操控時，按鍵提醒留幾秒 */
-const COACH_TIME = 14
 
 /** 路牌：正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
 function Sign({ ride, next }: { ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
@@ -214,7 +212,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
       )}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
       {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
-      {board && !ride.moguls && !engine.trained && ride.elapsed < COACH_TIME && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
+      {engine.coaching && !ride.moguls && <Coach ride={engine.carver!} tricks thumb={engine.grip === 'thumb'} />}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>公尺</small></b><span>離地高度</span>

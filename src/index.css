@@ -973,6 +973,8 @@ kbd {
   .touch .fork { right: 10px; left: 10px; width: auto; translate: none; }
   .touch .fork button { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 4px; font-size: 14px; }
   .touch .sign { top: calc(var(--top) + 92px); }
+  /* 讓開雪道的名稱 */
+  .snow-sign.snow-sign.under { top: calc(var(--top) + 140px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
   .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 258px); }
@@ -1060,13 +1062,15 @@ kbd {
 .snow-sign::before { inset: -4px; background: #fff; }
 .snow-sign::after { background: conic-gradient(from 20deg at 46% 60%, #1f3a68, #1a3158 14%, var(--ink) 14% 37%, #172d52 37% 58%, #1f3a68 58% 71%, var(--ink) 71%); }
 .snow-sign .snow { position: absolute; top: -8px; left: calc(var(--tail) + 4px); width: calc(100% - var(--tail) - 6px); height: 20px; fill: #fff; stroke: #c9dcf2; stroke-width: 1.5; overflow: visible; }
-.snow-sign.beside { --tail: 12px; position: fixed; bottom: max(21px, var(--safe-bottom) + 3px); left: 78px; transform-origin: 0 50%; pointer-events: none; animation: sign 4.6s both; }
+.snow-sign.beside { --tail: 12px; position: fixed; bottom: max(21px, var(--safe-bottom) + 3px); left: 78px; transform-origin: 0 50%; pointer-events: none; animation: sign 3.5s both; }
 .righty .snow-sign.beside { right: 78px; left: auto; padding: 4px 33px 0 18px; transform-origin: 100% 50%; }
 .righty .snow-sign.beside::before, .righty .snow-sign.beside::after { scale: -1 1; }
 .righty .snow-sign.beside .snow { left: 2px; }
-.snow-sign.under { position: fixed; top: calc(var(--top) + 60px); left: calc(var(--left) + 4px); transform-origin: 20px 0; touch-action: none; animation: sign 4.6s both; }
+/* 下面有抓地力時，放在它上面 */
+:root:has(.grip) .snow-sign.beside { --tail: 0px; bottom: calc(var(--bottom) + 62px); }
+.snow-sign.under { position: fixed; top: calc(var(--top) + 60px); left: calc(var(--left) + 4px); transform-origin: 20px 0; touch-action: none; animation: sign 3.5s both; }
 .snow-sign.lift { position: absolute; bottom: calc(100% + 14px); left: 4px; transform-origin: 20px 100%; pointer-events: auto; animation: sign 7s both; }
-@keyframes sign { 0%, 100% { transform: scale(0); } 5% { transform: scale(1.1); } 8%, 96% { transform: none; } }
+@keyframes sign { 0% { transform: scale(0); } 5% { transform: scale(1.1); } 8%, 100% { transform: none; } 86% { opacity: 1; } 100% { opacity: 0; } }
 /* 包著雪霧的紅色雪球，一次大約 1.5 秒 */
 .frost { position: absolute; top: -3px; right: -4px; width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #ff9c8f, #e2402f 45%, #b3261a); box-shadow: 0 0 4px 2px #ffffffe0, 0 0 9px 6px #ffe3df90; pointer-events: none; animation: breathe .75s ease-in-out infinite alternate; }
 .frost::before { content: ''; position: absolute; top: 7%; left: 19%; width: 62%; height: 30%; border-radius: 60% 60% 45% 55% / 90% 90% 40% 50%; background: #ffffffe0; filter: blur(.5px); }

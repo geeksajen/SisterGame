@@ -89,8 +89,6 @@ export interface SaveData {
   lookAt: number
   /** 提醒過可以登入保存進度了 */
   nudged: boolean
-  /** 有幾次打開遊戲時，路牌提醒過可以分享雪道；分享過就直接算滿 */
-  hints: number
   /** 看過幾次暫停選單裡的「分享雪道」；看夠了紅點就不再出現 */
   glances: number
 }
@@ -115,7 +113,7 @@ const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, hud: 'simple', crowd: 'normal',
   handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
-  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, hints: 0, glances: 0,
+  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -209,7 +207,6 @@ export function parseSave(raw: string | null): SaveData {
     owner: typeof data.owner === 'string' ? data.owner : DEFAULTS.owner,
     lookAt: count(data.lookAt),
     nudged: data.nudged === true,
-    hints: count(data.hints),
     glances: count(data.glances),
   }
 }

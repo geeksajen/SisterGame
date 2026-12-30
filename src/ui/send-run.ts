@@ -7,7 +7,7 @@ import { address, PHONE, runMessage, sendToLine } from './invite'
 export function sendRun(engine: Engine, run: Run | null = engine.sharedRun) {
   if (!run) return
   const site = address(), message = runMessage(run.name, engine.place!.name, engine.inviteTo(run), site)
-  engine.sentRun()
+  engine.sentRun(run)
   if (PHONE && site) {
     engine.pause()
     sendToLine(message)
