@@ -38,6 +38,25 @@ export function signTexture(name: string, ja: string, color: string) {
   return texture
 }
 
+/** 朋友分享雪道的路牌：深藍底白字、白框，上面的雪是立體的。 */
+export function greetingTexture(who: string, run: string, where: string) {
+  const { texture, redraw } = canvasTexture(768, 384, (c) => {
+    c.fillStyle = '#ffffff'
+    c.fillRect(0, 0, 768, 384)
+    c.fillStyle = '#14284a'
+    c.fillRect(16, 16, 736, 352)
+    c.fillStyle = '#ffffff'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    for (const [text, size, y] of [[who, 74, 100], [run, 122, 212], [where, 52, 320]] as const) {
+      c.font = `900 ${size}px ${FONT}`
+      c.fillText(text, 384, y, 690)
+    }
+  })
+  void document.fonts.load(`900 74px ${FONT}`, who + run + where).then(redraw, () => {})
+  return texture
+}
+
 /** 建築牆面，每格一扇窗；lit 為 true 時是夜晚發光的部分。 */
 export function windowTexture(lit: boolean) {
   const { texture } = canvasTexture(256, 256, (c) => {

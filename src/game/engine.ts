@@ -12,6 +12,7 @@ import { COUNT_IN } from './gate-ride'
 import type { GateState } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { courseOf, homeOf, isDuelPage, LESSON } from './lesson'
+import { GlideIn, type Arriving } from './glide-in'
 import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
 import { findOutfit } from './outfits'
 import { isParcel, labelled, pack, unpack } from './parcel'
@@ -91,6 +92,8 @@ export interface GameState {
   goal: CourseInvite | null
   /** 提醒可以分享雪道的路牌出現了 */
   sign: boolean
+  /** 剛從朋友分享的連結滑進來；沒有在進來時是 null */
+  arriving: Arriving | null
   /** 分享完要說的話；沒有是 null */
   notice: Notice | null
   /** 這一趟正在和哪位朋友比；自己滑時是 null */
@@ -245,7 +248,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -399,8 +402,27 @@ export class Engine {
   }
 
   // ---- 分享雪道 ----
-  /** 首頁要顯示的、朋友分享的雪道；先去學一分鐘時收起來。 */
-  get invite() { return this.postponed ? null : this.state.invite }
+  /** 剛從朋友分享的連結滑進來，時間慢慢變快，畫面慢慢恢復成平常的樣子 */
+  private gliding: GlideIn | null = null
+  /** 碰了畫面或按了鍵；works 是 false 代表那樣碰不會轉彎。 */
+  private nudge(works = true) {
+    if (!this.gliding || this.state.screen !== 'playing') return
+    this.stage.audio.unlock()
+    this.gliding.touch(works)
+  }
+  /** 進來的這一段走多快；都恢復了就結束。 */
+  private glide(dt: number) {
+    if (!this.gliding) return dt
+    const step = this.gliding.update(dt), { shown, hint } = this.gliding.state, { arriving } = this.state
+    // 一直沒碰就滑到山腳的，換成「接下來去哪裡」
+    if (this.gliding.done || this.freeRide!.finished) this.endGlide()
+    else if (shown !== arriving?.shown || hint !== arriving.hint) this.set({ arriving: { shown, hint } })
+    return step
+  }
+  private endGlide() {
+    this.gliding = null
+    if (this.state.arriving) this.set({ arriving: null })
+  }
   /** 要分享的是哪一條：正在滑的，或最近滑過的；去搭車的聯絡道和樹林不算。 */
   get sharedRun(): Run | null {
     const sim = this.freeRide, { place } = this
@@ -432,7 +454,7 @@ export class Engine {
   /** 路牌只在有空看的時候出現：滑得順、下面沒有別的東西，或剛坐上纜車。 */
   private get lull(): Lull | null {
     const { ride } = this.state, sim = this.freeRide
-    if (!this.relaxed || !ride || !sim || ride.lobby || ride.alighting) return null
+    if (!this.relaxed || this.gliding || !ride || !sim || ride.lobby || ride.alighting) return null
     if (ride.ascent) return ride.result && !ride.ascent.cue ? 'lift' : null
     // 用鍵盤時沒有暫停鍵可以放在旁邊；競速操控的下面是抓地力
     if (this.grip === 'keys' || ride.board || ride.fork || ride.moguls || ride.dock || ride.hotel || ride.hint || sim.finished || sim.crash > 0) return null
@@ -447,19 +469,35 @@ export class Engine {
     }
     this.set({ sign })
   }
-  /** 不去滑朋友分享的雪道。 */
-  dropInvite = () => {
-    this.forgetInvite()
-    if (this.state.screen === 'menu') this.goHome()
-  }
   private forgetInvite() {
-    if (findInvite(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    this.clearInvite()
     this.set({ invite: null })
   }
-  /** 學完了，直接去滑朋友分享的雪道。 */
-  takeInvite = () => {
-    this.toMenu()
-    this.go()
+  /** 網址留著分享的雪道，滑到一半重新載入才回得來；去別的地方就清掉。 */
+  private clearInvite() {
+    if (findInvite(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+  }
+  /** 雪山準備好了：人直接從分享的雪道滑出去，不用按任何按鈕。 */
+  private slideIn(ready: ResortMode, invite: RunInvite) {
+    const run = runOf(invite, ready.resort)
+    if (!run) {
+      this.set({ trouble: 'lost' })
+      this.forgetInvite()
+      this.goHome()
+      return
+    }
+    const entry = ready.resort.entryTo(run), first = !Object.keys(this.state.save.times).length
+    // 第一次玩的人先不要遇到人潮
+    this.depart(entry.start, true, first ? { ...this.usualTerms, crowd: 'empty' } : this.usualTerms, entry)
+    ready.slideIn(invite.name)
+    this.gliding = new GlideIn()
+    // 會自己滑雪道了，就不用再從教學開始
+    this.saveWith({ mode: 'resort', resort: invite.resort, taught: true, ...(entry.midway ? {} : { start: entry.start.id }) })
+    this.measure()
+    // 第一次畫會久一點，趁照片還蓋著時先畫好
+    this.advance(0)
+    this.draw()
+    this.set({ screen: 'playing', scenic: true, invite: null, arriving: this.gliding.state, ride: ready.snapshot() })
   }
 
   // ---- 分享練習的賽道 ----
@@ -499,7 +537,6 @@ export class Engine {
     }
     const invite = findInvite(text)
     if (invite) {
-      this.postponed = false
       if (invite === 'lost') this.forgetInvite()
       this.set(invite === 'lost' ? { trouble: invite } : { invite, trouble: null })
       this.toMenu()
@@ -536,7 +573,7 @@ export class Engine {
       this.receive(hash)
       return
     }
-    // 分享的雪道也留在網址上，出發了才清掉，重新整理還看得到
+    // 分享的雪道也留在網址上，去別的地方才清掉，重新整理還回得來
     if (findInvite(hash)) {
       this.receive(hash)
       return
@@ -932,8 +969,8 @@ export class Engine {
     this.hangUp()
     this.set({ promised: null, sign: false })
     this.dropGoal()
-    // 學到一半離開也回得去朋友分享的雪道
-    if (this.state.invite) this.postponed = false
+    this.endGlide()
+    if (!this.state.invite) this.clearInvite()
     if (!this.away) this.bank()
     this.gates?.dispose()
     this.gates = null
@@ -946,7 +983,7 @@ export class Engine {
   }
 
   // ---- 首頁 ----
-  get home() { return this.invite?.resort ?? homeOf(this.state.save, this.invitation) }
+  get home() { return this.state.invite?.resort ?? homeOf(this.state.save, this.invitation) }
   private goHome() {
     // 教學上完了，換朋友的挑戰
     if (this.state.save.taught) this.postponed = false
@@ -959,19 +996,13 @@ export class Engine {
     const ready = this.shelf.take(this.home)
     if (!ready) return
     this.enter(ready)
-    const { invitation, invite } = this, { resort } = ready, lesson = !invitation && !invite && !this.state.save.taught
+    const { invitation } = this, { invite } = this.state, { resort } = ready, lesson = !invitation && !this.state.save.taught
     if (invite) {
-      const run = runOf(invite, resort)
-      if (!run) {
-        this.set({ trouble: 'lost' })
-        this.dropInvite()
-        return
-      }
-      const entry = resort.entryTo(run)
-      this.depart(entry.start, true, this.usualTerms, entry)
+      this.slideIn(ready, invite)
+      return
     }
     // 朋友的挑戰如果是自由滑，就先站在同一個起點
-    else if (invitation && 'resort' in invitation.course) {
+    if (invitation && 'resort' in invitation.course) {
       const start = startOf(invitation, resort)
       if (!start) {
         this.set({ trouble: 'gone' })
@@ -998,13 +1029,7 @@ export class Engine {
     this.stage.audio.unlock()
     const setOff = () => {
       const resort = this.resort!
-      const { midway, start } = this.freeRide!
-      this.saveWith(resort.lesson ? { mode: 'resort' } : { mode: 'resort', resort: this.home, ...(midway ? {} : { start: start.id }) })
-      if (this.invite) {
-        // 會自己選雪道了，就不用再從教學開始
-        this.saveWith({ taught: true })
-        this.forgetInvite()
-      }
+      this.saveWith(resort.lesson ? { mode: 'resort' } : { mode: 'resort', resort: this.home, start: this.freeRide!.start.id })
       resort.setOff()
       this.set({ screen: 'playing', ride: resort.snapshot() })
     }
@@ -1188,6 +1213,8 @@ export class Engine {
       : trace ? { trace, name: isBest(trace, times[key]) ? '最佳' : '上次' } : null
     // 輕鬆操控不放自己的影子，風景留給想慢慢滑的人
     this.resort!.lead = rival?.route ?? null
+    this.endGlide()
+    if (!entry) this.clearInvite()
     this.resort!.entry = entry
     this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow && own ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest
@@ -1560,6 +1587,7 @@ export class Engine {
 
   /** 按下一個動作；鍵盤和螢幕上的按鈕都走這裡，滑起來才會一樣。 */
   private act(rider: Rider, action: Action, repeat = false) {
+    this.nudge()
     // 按住不放走進大廳的，要重新按才算，不然馬上又走出去
     if (!repeat || !(this.away && this.resort!.lobby)) rider.held.add(action)
     if (action === 'jump' && !repeat) rider.jumpTapped = true
@@ -1633,6 +1661,7 @@ export class Engine {
   private onPointer = (e: PointerEvent) => {
     // 第一次打開聲音要一點時間，手指一碰到就先準備，放開時才來得及
     this.stage.audio.unlock()
+    if (!(e.target as Element).closest('button, a')) this.nudge(e.pointerType === 'touch')
     // 用滑鼠點視窗外面的雪山，就收起來；用手指玩時由 Touch 分辨是點一下還是要轉彎
     if (this.asking && e.target === this.renderer.domElement) this.fold(true)
     if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
@@ -1720,8 +1749,8 @@ export class Engine {
     if (playing && (this.hudClock > HUD_INTERVAL || this.riders.some((r) => r.toastsChanged))) this.pushHud()
   }
 
-  private advanceRide(dt: number) {
-    const resort = this.resort!, { rider } = resort
+  private advanceRide(raw: number) {
+    const resort = this.resort!, { rider } = resort, dt = this.state.screen === 'playing' ? this.glide(raw) : raw
     this.step = dt
     this.time += dt
     if (this.state.screen === 'menu') this.advanceHome(resort, dt)

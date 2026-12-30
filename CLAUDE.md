@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -101,7 +101,10 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 - 連結是 `#r=` 加一小串碼（`run-link.ts`），寫的是雪場 id 和雪道 `ja` 的記號，所以雪道的 `ja` 不能隨便改名，改了舊連結會變成 `lost`；改寫法時把版本加一，舊的要照樣讀得出來。內容可能來自別人，名字只能當文字顯示。`main.ts` 會 import 它，不要讓它 import 滑行規則。
 - 能分享哪些看 `Resort.shareable`，站在哪裡看 `Resort.entryTo`。不是從起點出發的，`FreeRide.midway` 有值，不記成績、影子和護照。`shared-runs.test.ts` 會檢查每一條放著不管都滑得到山腳或車站。
-- `GameState.invite` 是收到的邀請，網址留到出發才清掉；`takeInvite` 是學完一分鐘後過去。
+- 朋友打開不經過首頁：`GameState.invite` 是收到、雪山還在準備的邀請（`Home` 這時和下載中長得一樣，不放按鈕），準備好由 `stageHome` 呼叫 `slideIn` 直接滑出去。網址的 `#r=` 留著，重新載入才回得來，去別的地方（`depart` 沒有 `entry`、`toMenu`）才清掉。
+- 滑進來的那一段是 `glide-in.ts` 的 `GlideIn`：只把時間放慢，滑行的規則和成績不變。`GameState.arriving` 有值代表還在進來，`shown` 是畫面出現了幾樣，`App` 寫成 `<html>` 的 `data-shown`，藏哪些在 `index.css`；滑行畫面加了新東西要一起加。`hint` 是手指影子（電腦是左右鍵），**這一段不用文字教怎麼玩**，是使用者要的，不要加回說明或「出發」按鈕。
+- 這時聲音還被瀏覽器擋著，第一次碰到才由 `nudge` 打開；`slideIn` 裡不要呼叫 `unlock`。
+- 路邊的牌子是 `MountainView.greet`，下一趟 `begin` 就收掉。
 - 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`），次數存在 `save.hints`、`save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。

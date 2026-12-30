@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { Engine, GameState } from '../game/engine'
+import type { Arriving } from '../game/glide-in'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
 import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
@@ -82,7 +83,9 @@ const tried = { ski: false, walk: false }
  * 單手滑：整個畫面都能按。圓圈只在教學時出現（guide）：平常在下面，按住時移到手指底下。
  * 之後靠手感，畫面上只留加速能量；一直沒碰螢幕才提醒一次怎麼操作。walking 是在飯店裡，remind 是可以提醒。
  */
-function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false, sign = false }: {
+function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false, sign = false, arriving = null }: {
+  /** 剛從朋友分享的連結滑進來 */
+  arriving?: Arriving | null
   /** 分享的路牌出現了 */
   sign?: boolean
   engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; guide?: boolean; remind?: boolean; walking?: boolean
@@ -98,6 +101,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     const spotOf = ({ clientX: x, clientY: y }: globalThis.PointerEvent): Spot => {
       const { left, top, width, height } = rest.current!.getBoundingClientRect(), box = board.current?.getBoundingClientRect()
+      // 暫停鍵還沒出現，那裡只能轉彎
+      if (engine.getState().arriving?.shown === 0) return 'open'
       if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
       return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
     }
@@ -153,6 +158,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       {idle && remind && !guide && (
         <p className="nudge">{walking ? '按住畫面，往想走的方向滑' : <>按住畫面，往左右滑就轉彎<small>往上{up}，往下{down}，點一下跳</small></>}</p>
       )}
+      {arriving?.hint && <Finger />}
       {/* 只畫出來，不自己收手指：從這裡開始滑也要能轉彎，點一下才是暫停 */}
       <div className="pause-button" ref={rest}><i /><i />{engine.dotted && <Frost />}</div>
       {sign && <DrawnSign ref={board} />}
@@ -163,6 +169,9 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     </div>
   )
 }
+
+/** 左右滑動的手指影子，不用文字教。 */
+const Finger = () => <div className="finger"><i /><svg viewBox="0 0 48 60"><path d="M17 33V9a5 5 0 0 1 10 0v17l11 3c4 1 6 4 5 8l-3 13c-1 4-3 6-7 6H20c-3 0-5-1-7-4L5 40c-3-5 3-9 7-6z" /></svg></div>
 
 /** 坐在纜車上沒有東西要按，拖曳畫面就能轉頭看風景。 */
 function Scenery({ engine }: { engine: Engine }) {
@@ -183,19 +192,19 @@ function Scenery({ engine }: { engine: Engine }) {
 }
 
 /** 用手指玩的時候，滑行畫面底下的那一層按鈕。 */
-export function Touch({ engine, state: { ride, gate, players, sign } }: { engine: Engine; state: GameState }) {
+export function Touch({ engine, state: { ride, gate, players, sign, arriving } }: { engine: Engine; state: GameState }) {
   if (ride?.ascent) return <Scenery engine={engine} />
   // 正在下車，全部自己動
   if (ride?.alighting) return null
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
   if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />
-  const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : undefined
+  const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
   // 競速操控第一次滑時另外有說明，不用再提醒
   if (thumb) return (
     <OneHand
       engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"
-      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving} sign={sign}
+      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving && !arriving} sign={sign} arriving={arriving}
     />
   )
   return (
