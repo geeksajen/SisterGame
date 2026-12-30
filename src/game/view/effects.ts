@@ -225,7 +225,9 @@ export class SkiTrail {
 const TRENCH = [[-0.92, -0.05, 0.05], [-0.6, 0.12, 0], [-0.4, 0.1, 0.25], [-0.22, 0.04, 0.95], [0.22, 0.04, 0.95], [0.4, 0.1, 0.25], [0.6, 0.12, 0], [0.92, -0.05, 0.05]]
 /** 推起來的雪高高低低、寬寬窄窄，最多差幾成，才不會像用機器挖的 */
 const ROUGH = 0.55
-const RIM = [1, 1, 1], GROOVE = [0.42, 0.56, 0.82]
+const RIM = [1, 1, 1]
+/** 溝底的顏色；樹林裡雪面比較亮，溝也淺一點 */
+export const GROOVE = [0.42, 0.56, 0.82], SOFT_GROOVE = [0.7, 0.76, 0.9]
 /** 在鬆雪裡滑過留下的深溝。和雪痕一樣循環使用固定數量的線段。 */
 export class PowderTrail {
   private static readonly SEGMENTS = 260
@@ -236,13 +238,13 @@ export class PowderTrail {
   private last: { x: number; z: number; depth: number; row: number[] | null } | null = null
   private readonly ground: Ground
 
-  constructor(scene: THREE.Scene, materials: Materials, ground: Ground) {
+  constructor(scene: THREE.Scene, materials: Materials, ground: Ground, groove = GROOVE) {
     this.ground = ground
     const wide = TRENCH.length, count = this.positions.length / 3, colors = new Float32Array(count * 3), normals = new Float32Array(count * 3), index: number[] = []
     for (let v = 0; v < count; v++) {
       normals[v * 3 + 1] = 1
       const blue = TRENCH[v % wide][2]
-      RIM.forEach((c, k) => { colors[v * 3 + k] = lerp(c, GROOVE[k], blue) })
+      RIM.forEach((c, k) => { colors[v * 3 + k] = lerp(c, groove[k], blue) })
     }
     for (let s = 0; s < PowderTrail.SEGMENTS; s++) {
       for (let i = 0; i < wide - 1; i++) {

@@ -48,6 +48,9 @@ export abstract class Rider {
   private readonly toastLeft = new Map<number, number>()
   protected color = ''
 
+  /** 身邊的霧有多濃 0..1，在樹林區裡才有 */
+  mist = 0
+
   protected shake = 0
   /** 1 是在選單轉身面對鏡頭，0 是滑行中 */
   protected turnAround = 1

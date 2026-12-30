@@ -215,6 +215,8 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 
 貓魔有一片可以穿樹的**樹林區「霧冰樹林 A」**，照[官網開放的樹林區](https://en.nekoma.co.jp/feature/treerun/)做的，適合第一次滑樹林的人。從霧冰纜椅的起點選霧冰 1，到底以後直直滑過山頂 3，就會看到綠色箭頭和牌子；出來會接到山頂 4。
 
+- 這裡的樹是葉子掉光的**霧冰樹**：深色的樹幹有點歪，樹枝上積著雪、結著霧冰。從滑道靠近時，松樹之間先混進幾棵，愈往裡面愈多，出來再慢慢換回松樹。
+- 雪**沒有壓過**：一團一團軟軟的，樹根旁邊堆高，滑過去留下一道深溝。進去約 45 公尺內從平的慢慢變鬆，天色也淡一點、多一層薄霧。這些都只是樣子，不影響速度和成績。
 - 樹又高又密，中間有一條彎彎的小路，放開左右鍵會順著它滑出來。每兩棵樹中間都過得去。
 - 樹林裡滑得比較慢（時速約 30 公里），也轉得比較靈活，來得及看下一道縫；競速操控在這裡也用輕鬆的滑法，粉雪板最快。沒有其他滑雪的人。
 - 碰到樹枝不會摔，只有雪掉下來、慢一點點；從旁邊擦到樹幹會滑開，正面撞上才摔，很快就爬起來。快要正面撞上時，雪板會自己偏開一點。
@@ -583,6 +585,7 @@ src/
 │   ├── powder.ts     鬆雪滑道：雪在哪裡多鬆，壓平的那條在哪裡
 │   ├── rhythm.ts     在饅頭道上的節奏：換邊、連續幾顆、彈起來
 │   ├── weave.ts      在樹林區裡連續穿過幾道縫
+│   ├── drift.ts      樹林區裡沒壓過的雪，高高低低的形狀
 │   ├── freeride.ts   自由滑的規則與物理，不依賴畫面
 │   ├── knock.ts      撞到人的力道：分成碰到、撞倒、噴飛，以及怎麼飛、怎麼滑
 │   ├── crowd.ts      雪場裡的其他人：安排、滑行、互相閃避、碰撞與繞過的判定
@@ -676,7 +679,11 @@ src/
 | 樹林區的樹幹多粗、多正面才摔、躺多久 | `freeride.ts` 的 `TRUNK`、`SQUARE`、`TREE_TIME` |
 | 樹林區的雪有多慢、離小發現多近算找到 | `freeride.ts` 的 `GROVE_DRAG`、`FIND_RANGE` |
 | 兩棵樹離多開還算一道縫、多中間才變金色、多久沒有下一道就重新數 | `weave.ts` 的 `GAP`、`MIDDLE`、`PATIENCE` |
-| 樹林區裡鏡頭多低、多近、讓開樹多少 | `mountain-rider.ts` 的 `LOWER`、`CLOSER`、`CLEAR`、`SPOTS` |
+| 樹林區裡鏡頭多低、多近、讓開樹多少 | `mountain-rider.ts` 的 `LOWER`、`CLOSER`、`CLEAR`、`CLEAR_BARE`、`SPOTS` |
+| 樹林區的鬆雪起伏多高、多大一團，樹根的雪堆，進去多遠才全部變鬆 | `drift.ts` 開頭的常數 |
+| 霧冰樹長到樹林區外面多遠、入口混多少松樹 | `resort.ts` 的 `FROST_REACH`、`FROST_FULL`、`FROST_MOUTH`、`FROST_FADE` |
+| 霧冰樹的樣子、樹枝多密，近中遠各畫多細 | `view/frost.ts` 的 `PLAN`、`BARK`、`RIME` |
+| 樹林裡的薄霧多濃 | `view/atmosphere.ts` 的 `veil`、`MIST_FAR` |
 | 大雪坡的範圍、中間的樹叢（`trees`）、單獨的樹（`lone`） | `tools/resorts/naeba.mjs` 的 `slopes`，改完執行 `npm run resort -- naeba --keep-map` |
 | 樹林區的位置、寬度和小發現 | `tools/resorts/nekoma.mjs` 的 `groves`，改完執行 `npm run resort -- nekoma --keep-map` |
 | 饅頭道的雪包多高、多密 | `moguls.ts` 的 `MOGUL`、`ROW`、`LANE` |

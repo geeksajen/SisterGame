@@ -1,3 +1,4 @@
+import { driftHeight, wildness } from './drift'
 import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
 import { powderDepth, type PowderData, type PowderSpot } from './powder'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
@@ -153,7 +154,8 @@ const SKIRT = 3.2
 /** 半徑小於這麼多的才會和旁邊的合在一起 */
 const CLUSTER = 12
 /** tall 是比一般的樹瘦高幾倍，樹林區裡的才會大於 1 */
-export interface Tree { x: number; z: number; scale: number; tall: number; rot: number; key: number }
+/** frosted 是葉子掉光、結著霧冰的闊葉樹，在樹林區和它外圍；其他的是松樹 */
+export interface Tree { x: number; z: number; scale: number; tall: number; rot: number; key: number; frosted: boolean }
 export interface Post { x: number; z: number; radius: number; height: number }
 /** 車站旁邊的小木屋；path 是下車的人滑過去休息的路 */
 export interface Station { x: number; z: number; rot: number; scale: number; color: number; lift: Lift; path: Trail }
@@ -194,6 +196,12 @@ const GROVE_DENSE = [0.95, 0.75]
 const GROVE_JITTER = 0.4
 /** 樹林區的小路這麼寬（中間到兩側）不長樹，順著走一定過得去 */
 export const GROVE_LANE = 3
+/** 樹林區外面這麼遠以內也長霧冰樹，先是一整片，再慢慢換回松樹（公尺） */
+const FROST_REACH = 115
+const FROST_FULL = 25
+/** 頭尾的地方，每幾棵有一棵是霧冰樹；往裡面走這麼多公尺以後全部都是 */
+const FROST_MOUTH = 0.22
+const FROST_FADE = 37
 /** 小路左右彎多遠、多長彎一次（公尺），以及頭尾多長慢慢接回中線 */
 const WIND = 4
 const WIND_LENGTH = 95
@@ -338,6 +346,9 @@ export class Resort {
   private readonly bulky: { x: number; z: number; radius: number; lone: boolean }[] = []
   /** 單獨站在大雪坡上的樹，以樹木格點為鍵 */
   private readonly loners = new Map<number, Tree>()
+  /** 樹林區裡每一格的樹，算過就記著：雪面高度要看附近的樹。整座山準備好以後才開始記 */
+  private readonly rooted = new Map<number, Tree | null>()
+  private ready = false
   private readonly junctions = new Map<Run, Junction[]>()
   /** 每條滑道最後會滑到哪一條終點線；通不到山下的沒有 */
   private readonly goals = new Map<Run, Point[]>()
@@ -367,7 +378,7 @@ export class Resort {
     })
     for (const { lone } of this.slopes) for (const [x, z] of lone) {
       const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
-      this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), tall: 1, rot: hash2(j, i) * 40, key: treeKey(i, j) })
+      this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), tall: 1, rot: hash2(j, i) * 40, key: treeKey(i, j), frosted: false })
     }
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i)
@@ -458,6 +469,7 @@ export class Resort {
     }
     if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
+    this.ready = true
   }
 
   /** 找出大雪坡上放開方向鍵時要繞過去的東西。 */
@@ -496,10 +508,37 @@ export class Resort {
   }
 
   // ---- 地形 ----
-  /** 雪面高度，包含雪包。 */
+  /** 雪面高度，包含雪包和樹林區裡鬆雪的起伏。 */
   heightAt(x: number, z: number) {
     const spot = this.moguls.length ? this.mogulsAt(x, z) : null
-    return this.slopeHeight(x, z) + (spot ? mogulAt(spot) : 0)
+    return this.slopeHeight(x, z) + (spot ? mogulAt(spot) : 0) + this.driftAt(x, z)
+  }
+
+  /** 在樹林區沒壓過的雪上：deep 是離頭尾多遠，inside 是離兩側邊界或壓過的滑道多遠；不在上面是 null。 */
+  looseAt(x: number, z: number) {
+    const at = this.groveAt(x, z), inside = at ? Math.min(at.width - at.gap, this.clearance(x, z)) : 0
+    return at && inside > 0 ? { deep: Math.min(at.along, at.grove.length - at.along), inside } : null
+  }
+
+  /** 樹林區的雪有多像沒壓過的 0..1：頭尾和兩側慢慢變，壓過的滑道上是 0。 */
+  wildAt(x: number, z: number) {
+    const at = this.looseAt(x, z)
+    return at ? wildness(at.deep, at.inside) : 0
+  }
+
+  /** 樹林區裡鬆雪的起伏，比平的雪面高多少。 */
+  driftAt(x: number, z: number) {
+    if (!this.ready || !this.groves.length) return 0
+    const wild = this.wildAt(x, z)
+    if (!wild) return 0
+    const near: Tree[] = [], i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const key = treeKey(a, b)
+      let tree = this.rooted.get(key)
+      if (tree === undefined) this.rooted.set(key, (tree = this.treeAt(a, b)))
+      if (tree) near.push(tree)
+    }
+    return driftHeight(x, z, near) * wild
   }
 
   /** 在哪片雪包的哪裡；pad 大於 0 時連旁邊這麼寬也算。 */
@@ -523,7 +562,7 @@ export class Resort {
     return null
   }
 
-  /** 不算雪包的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  /** 不算雪包和鬆雪起伏的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
   slopeHeight(x: number, z: number) {
     const { cols, rows, heights } = this
     const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
@@ -746,6 +785,25 @@ export class Resort {
     }
     const { x, z } = spot(along), [a, b] = [spot(along - 2), spot(along + 2)]
     return { x, z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) }
+  }
+
+  /** 這裡的樹有多少成是霧冰樹 0..1：樹林區裡面全部都是，頭尾和外圍慢慢換成松樹。 */
+  private frostAt(x: number, z: number) {
+    let most = 0
+    for (const grove of this.groves) {
+      let gap = Infinity, deep = 0, out = Infinity
+      for (let i = 1; i < grove.path.length; i++) {
+        const { gap: d, t } = toSegment(x, z, grove.path[i - 1], grove.path[i])
+        if (i === 1 && d > grove.length + FROST_REACH + REACH * 2) break
+        if (d >= gap) continue
+        gap = d
+        const along = lerp(grove.reach[i - 1], grove.reach[i], t)
+        deep = Math.min(along, grove.length - along)
+        out = d - widthIn(grove, i, t)
+      }
+      most = Math.max(most, clamp(FROST_MOUTH + ((1 - FROST_MOUTH) * deep) / FROST_FADE, 0, 1) * clamp((FROST_REACH - out) / (FROST_REACH - FROST_FULL), 0, 1))
+    }
+    return most
   }
 
   /** 在哪個樹林區裡：離中線多遠、滑了多長。整理過的滑道上不算，要另外看 clearance。 */
@@ -1069,8 +1127,8 @@ export class Resort {
     for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
     if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)
-    // 樹林區的樹又瘦又高，下面露出樹幹，才看得到縫在哪裡
-    return { x, z, ...(glade ? { scale: 1.05 + size * 0.4, tall: 1.75 + hash2(i, j + 3571) * 0.5 } : { scale: 1 + size * size * 1.1, tall: 1 }), rot: size * 40, key: treeKey(i, j) }
+    // 樹林區的樹又瘦又高，才看得到縫在哪裡
+    return { x, z, ...(glade ? { scale: 1.05 + size * 0.4, tall: 1.75 + hash2(i, j + 3571) * 0.5 } : { scale: 1 + size * size * 1.1, tall: 1 }), rot: size * 40, key: treeKey(i, j), frosted: hash2(i + 5051, j) < this.frostAt(x, z) }
   }
 
   /**

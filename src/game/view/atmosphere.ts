@@ -57,11 +57,16 @@ void main() {
   gl_FragColor = vec4(color * a * 0.75 * strength, 1.0);
 }`
 
+/** 樹林裡的薄霧，多遠以外完全看不見（公尺） */
+const MIST_FAR = 300
+
 /** 天空、遠山、光線，以及四種場景之間的平滑過渡。 */
 export class Atmosphere {
   readonly sun = new THREE.DirectionalLight()
   /** 目前窗光強度，給小屋燈光使用 */
   lamps = 0
+  /** 薄霧有多濃 0..1。只讓天色變淡、遠處變白，看得出還是原本的早晚 */
+  mist = 0
 
   private readonly materials: Materials
   private readonly fog = new THREE.Fog('#ffffff', 45, 350)
@@ -135,6 +140,7 @@ export class Atmosphere {
   enter(open: boolean) {
     this.open = open
     this.mountains.visible = !open
+    this.mist = 0
     this.fog.near = 45
     this.fog.far = 350
     // 天空放大到比真實地形更遠，太陽轉到山腳的方向
@@ -209,6 +215,18 @@ export class Atmosphere {
     this.fog.far = near + 6000
   }
 
+  /** 樹林裡的薄霧。夜裡只有一點點，不然會亮得像白天。 */
+  private veil(mist: number, night: number) {
+    const pale = mist * lerp(0.6, 0.1, night), { top, horizon } = this.skyColors
+    top.value.lerp(this.a.set('#b4bcd6'), pale)
+    this.fog.color.copy(horizon.value.lerp(this.a.set('#ebe2e4'), pale))
+    this.fog.near = lerp(this.fog.near, 20, mist)
+    // 用倒數內插，霧才會平均地變濃
+    this.fog.far = 1 / lerp(1 / this.fog.far, 1 / MIST_FAR, mist)
+    this.sun.intensity *= 1 - 0.25 * mist
+    this.ambient.intensity *= 1 + 0.1 * mist
+  }
+
   /** distance 只用來讓山路的遠山慢慢移動。 */
   update(look: Look, focus: THREE.Vector3, camera: THREE.Camera, time: number, distance = 0) {
     const { current: f, next: n, blend: t } = look
@@ -233,6 +251,7 @@ export class Atmosphere {
     this.disc.material.opacity = lerp(f.discOpacity, n.discOpacity, t)
     this.lamps = lerp(f.lamps, n.lamps, t)
     const night = nightOf(look)
+    if (this.mist > 0.001) this.veil(this.mist, night)
     this.stars.material.opacity = night
     this.stars.visible = this.auroraGroup.visible = night > 0.01
     this.aurora.strength.value = night
