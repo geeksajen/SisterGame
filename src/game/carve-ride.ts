@@ -19,6 +19,8 @@ const TAKE_OVER = 0.8
 /** 自動帶方向時最多壓多深；彎太急、這樣還不夠時，每秒減多少速度 */
 const GENTLE = 0.9
 const EASE_OFF = 12
+/** 鬆雪滑道的雪，是滑道外最深的雪的幾成 */
+const FLUFFY = 0.4
 /** 平地和緩上坡可以踏步前進，至少這麼快；再陡就爬不上去 */
 const WALK = 3
 const CLIMB = -0.3
@@ -111,7 +113,7 @@ export class CarveRide extends FreeRide implements Glide {
   protected slide(dt: number, input: Input) {
     const { resort, x, z } = this
     this.loose = input.steer ? 0 : this.loose + dt
-    glide(this, this.board, dt, input, input.steer ? 0 : this.homing(dt), { ...resort.slopeAt(x, z), deep: clamp(this.clearance / 7, 0, 1) })
+    glide(this, this.board, dt, input, input.steer ? 0 : this.homing(dt), { ...resort.slopeAt(x, z), deep: Math.max(clamp(this.clearance / 7, 0, 1), FLUFFY * (this.powder?.depth ?? 0)) })
     this.push(dt, input)
     if (Math.abs(this.slip) > SKID) this.skidded += dt
     else if (Math.abs(this.edge) > EDGED) this.carved += dt

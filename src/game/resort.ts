@@ -1,4 +1,5 @@
 import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
+import { powderDepth, type PowderData, type PowderSpot } from './powder'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
 
@@ -40,6 +41,8 @@ export interface ResortData extends Grid {
   groves?: GroveData[]
   /** 鋪了雪包的路段（饅頭道） */
   moguls?: MogulData[]
+  /** 沒有壓過、鋪著鬆雪的路段 */
+  powder?: PowderData[]
   /** both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
   /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
@@ -297,6 +300,8 @@ export class Resort {
   readonly slopes: Slope[]
   readonly groves: Grove[]
   readonly moguls: (MogulField & { run: Run })[]
+  /** 鬆雪路段，以及它的範圍 */
+  readonly powder: (Omit<PowderData, 'run'> & { run: Run; minX: number; maxX: number; minZ: number; maxZ: number })[]
   readonly lifts: Lift[]
   readonly starts: Start[]
   readonly stations: Station[]
@@ -359,6 +364,11 @@ export class Resort {
     this.moguls = (data.moguls ?? []).map((m) => {
       const run = this.runs[m.run]
       return { ...layMoguls(m, this.widthAt(run, (m.from + m.to) / 2), (along) => this.pointOn(run, along)), run }
+    })
+    this.powder = (data.powder ?? []).map((p) => {
+      const run = this.runs[p.run], path = run.path.filter((_, i) => run.reach[i] > p.from - 20 && run.reach[i] < p.to + 20), reach = Math.max(run.width, ...(run.widths ?? []))
+      const xs = path.map(([x]) => x), zs = path.map(([, z]) => z)
+      return { ...p, run, minX: Math.min(...xs) - reach, maxX: Math.max(...xs) + reach, minZ: Math.min(...zs) - reach, maxZ: Math.max(...zs) + reach }
     })
     for (const run of this.runs) this.index(run)
 
@@ -485,6 +495,18 @@ export class Resort {
     for (const m of this.moguls) {
       const spot = spotOn(m, x, z, pad)
       if (spot) return spot
+    }
+    return null
+  }
+
+  /** 在哪段鬆雪滑道的哪裡；depth 是雪有多鬆，壓平的那條上是 0。不在這種路段是 null。 */
+  powderAt(x: number, z: number): PowderSpot | null {
+    for (const field of this.powder) {
+      if (x < field.minX || x > field.maxX || z < field.minZ || z > field.maxZ) continue
+      const here = this.near(x, z).find((n) => n.run === field.run)
+      if (!here || here.along < field.from || here.along > field.to) continue
+      const p = this.pointOn(field.run, here.along), side = here.gap * Math.sign((x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading))
+      return { flat: field.flat, along: here.along, side, half: here.width, depth: powderDepth(field, here.along, side, here.width) }
     }
     return null
   }
