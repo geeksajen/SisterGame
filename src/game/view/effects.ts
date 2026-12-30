@@ -1,10 +1,89 @@
 import * as THREE from 'three'
-import { groundHeight } from '../terrain'
+import { groundHeight, lerp } from '../terrain'
 import type { Materials } from './atmosphere'
 
 export type Ground = (x: number, z: number) => number
 
 interface Flake { p: THREE.Vector3; v: THREE.Vector3; size: number; life: number; span: number }
+
+interface Puff { p: THREE.Vector3; v: THREE.Vector3; size: number; life: number; span: number }
+/**
+ * 鬆雪揚起的雪霧：柔柔的一團，慢慢散開、變淡，不像雪屑很快落地。
+ * 一直都在場景裡（沒有雪霧時大小是 0），著色器在首頁就編譯好，滑進鬆雪時才不會頓一下。
+ */
+class SnowMist {
+  private static readonly SIZE = 200
+  private readonly pool: Puff[] = Array.from({ length: SnowMist.SIZE }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0, span: 1 }))
+  private readonly positions = new THREE.BufferAttribute(new Float32Array(SnowMist.SIZE * 3), 3)
+  /** 每一團多大（公尺）、多濃 */
+  private readonly looks = new THREE.BufferAttribute(new Float32Array(SnowMist.SIZE * 2), 2)
+  private readonly uniforms = { color: { value: new THREE.Color() }, height: { value: 1 } }
+  private readonly snow: THREE.Color
+  private next = 0
+  private busy = false
+
+  constructor(scene: THREE.Scene, materials: Materials) {
+    this.snow = materials.snow.color
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', this.positions)
+    g.setAttribute('look', this.looks)
+    const points = new THREE.Points(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec2 look; uniform float height; varying float strength;
+        void main() {
+          vec4 view = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * view;
+          strength = look.y * smoothstep(0.8, 2.6, -view.z);
+          gl_PointSize = strength > 0.0 ? look.x * projectionMatrix[1][1] * height / max(0.5, -view.z) : 0.0;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 color; varying float strength;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          gl_FragColor = vec4(color, strength * (1.0 - d) * (1.0 - d * 0.4));
+          #include <colorspace_fragment>
+        }`,
+    }))
+    points.frustumCulled = false
+    const box = new THREE.Vector4()
+    // 兩人分割畫面時，每一邊的高度不同
+    points.onBeforeRender = (renderer) => { this.uniforms.height.value = renderer.getCurrentViewport(box).w / 2 }
+    scene.add(points)
+  }
+
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, span: number) {
+    const f = this.pool[this.next]
+    this.next = (this.next + 1) % SnowMist.SIZE
+    f.p.set(x, y, z)
+    f.v.set(vx, vy, vz)
+    f.size = size
+    f.life = f.span = span
+    this.busy = true
+  }
+  clear() { for (const f of this.pool) f.life = 0 }
+
+  update(dt: number) {
+    if (!this.busy) return
+    this.busy = false
+    // 沒有打光，所以把雪的顏色加深一點：夜裡偏藍、黃昏偏粉紅，才不會像在發光
+    const deepen = (v: number) => v ** 2.2, { r, g, b } = this.snow
+    this.uniforms.color.value.setRGB(deepen(r), deepen(g), deepen(b))
+    const slow = Math.exp(-2.2 * dt)
+    this.pool.forEach((f, i) => {
+      f.life = Math.max(0, f.life - dt)
+      if (f.life > 0) this.busy = true
+      f.v.multiplyScalar(slow)
+      f.v.y -= 0.9 * dt
+      f.p.addScaledVector(f.v, dt)
+      const age = 1 - f.life / f.span
+      this.positions.setXYZ(i, f.p.x, f.p.y, f.p.z)
+      this.looks.setXY(i, f.size * (0.6 + age * 1.8), f.life > 0 ? Math.min(1, age * 8) * (1 - age) * 0.85 : 0)
+    })
+    this.positions.needsUpdate = this.looks.needsUpdate = true
+  }
+}
 
 /** 雪屑：轉彎、落地、摔倒和雪崩都共用這個粒子池。 */
 export class SnowSpray {
@@ -14,8 +93,11 @@ export class SnowSpray {
   private readonly mesh: THREE.InstancedMesh
   private readonly dummy = new THREE.Object3D()
   private next = 0
+  /** 鬆雪揚起的雪霧 */
+  readonly mist: SnowMist
 
   constructor(scene: THREE.Scene, materials: Materials, size = 420) {
+    this.mist = new SnowMist(scene, materials)
     const material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#dfe9ff', emissiveIntensity: 0.22, flatShading: true })
     materials.smoke.emissive.set('#ffffff')
     materials.smoke.emissiveIntensity = 0.12
@@ -44,9 +126,13 @@ export class SnowSpray {
     }
   }
 
-  clear() { for (const f of this.pool) f.life = 0 }
+  clear() {
+    for (const f of this.pool) f.life = 0
+    this.mist.clear()
+  }
 
   update(dt: number) {
+    this.mist.update(dt)
     this.pool.forEach((f, i) => {
       if (f.life > 0) {
         f.life -= dt
@@ -132,6 +218,78 @@ export class SkiTrail {
     }
     this.geometry.attributes.position.needsUpdate = true
     this.last = { x, z, half, apart, ends }
+  }
+}
+
+/** 溝的橫切面：離中間幾公尺、多高、多藍（0 白、1 藍）。中間是壓下去的溝，兩邊是推起來的雪 */
+const TRENCH = [[-0.92, -0.05, 0.05], [-0.6, 0.12, 0], [-0.4, 0.1, 0.25], [-0.22, 0.04, 0.95], [0.22, 0.04, 0.95], [0.4, 0.1, 0.25], [0.6, 0.12, 0], [0.92, -0.05, 0.05]]
+/** 推起來的雪高高低低、寬寬窄窄，最多差幾成，才不會像用機器挖的 */
+const ROUGH = 0.55
+const RIM = [1, 1, 1], GROOVE = [0.42, 0.56, 0.82]
+/** 在鬆雪裡滑過留下的深溝。和雪痕一樣循環使用固定數量的線段。 */
+export class PowderTrail {
+  private static readonly SEGMENTS = 260
+  private readonly positions = new Float32Array(PowderTrail.SEGMENTS * TRENCH.length * 2 * 3)
+  private readonly geometry = new THREE.BufferGeometry()
+  readonly mesh: THREE.Mesh
+  private cursor = 0
+  private last: { x: number; z: number; depth: number; row: number[] | null } | null = null
+  private readonly ground: Ground
+
+  constructor(scene: THREE.Scene, materials: Materials, ground: Ground) {
+    this.ground = ground
+    const wide = TRENCH.length, count = this.positions.length / 3, colors = new Float32Array(count * 3), normals = new Float32Array(count * 3), index: number[] = []
+    for (let v = 0; v < count; v++) {
+      normals[v * 3 + 1] = 1
+      const blue = TRENCH[v % wide][2]
+      RIM.forEach((c, k) => { colors[v * 3 + k] = lerp(c, GROOVE[k], blue) })
+    }
+    for (let s = 0; s < PowderTrail.SEGMENTS; s++) {
+      for (let i = 0; i < wide - 1; i++) {
+        const a = s * wide * 2 + i, b = a + 1, c = a + wide, d = c + 1
+        index.push(a, b, c, b, d, c)
+      }
+    }
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    this.geometry.setIndex(index)
+    // 和雪坡用同一種材質，不用多編譯著色器
+    this.mesh = new THREE.Mesh(this.geometry, materials.slope)
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+    scene.add(this.mesh)
+  }
+
+  clear() {
+    this.positions.fill(0)
+    this.geometry.attributes.position.needsUpdate = true
+    this.last = null
+  }
+  lift() { this.last = null }
+
+  /** depth 是雪有多鬆 0..1，愈鬆溝愈寬、兩邊推得愈高。 */
+  mark(x: number, z: number, depth: number) {
+    const from = this.last
+    if (!from) {
+      this.last = { x, z, depth, row: null }
+      return
+    }
+    const length = Math.hypot(x - from.x, z - from.z)
+    if (length < 0.6) return
+    const rx = (from.z - z) / length, rz = (x - from.x) / length
+    const row = (p: { x: number; z: number; depth: number }) => TRENCH.flatMap(([out, high]) => {
+      const rough = high > 0.05 || high < 0 ? (Math.random() - 0.5) * ROUGH : 0
+      const d = out * (0.5 + p.depth * 0.5) * (1 + rough * 0.4), px = p.x + rx * d, pz = p.z + rz * d
+      return [px, this.ground(px, pz) + 0.03 + high * p.depth * (1 + rough), pz]
+    })
+    const start = from.row ?? row(from), end = row({ x, z, depth })
+    const o = this.cursor * TRENCH.length * 2 * 3
+    this.positions.set(start, o)
+    this.positions.set(end, o + start.length)
+    this.cursor = (this.cursor + 1) % PowderTrail.SEGMENTS
+    this.geometry.attributes.position.needsUpdate = true
+    this.last = { x, z, depth, row: end }
   }
 }
 

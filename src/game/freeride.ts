@@ -1,6 +1,7 @@
 import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
+import { onPacked, packedMiddle, type PowderSpot } from './powder'
 import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Way } from './resort'
 import { Rhythm, type Guidance } from './rhythm'
 import { RideLog } from './ride-log'
@@ -85,6 +86,9 @@ const BRACE_RATE = 0.4
 /** 至少滑過雪包區的這個比例，滑出來才算滑完 */
 const THROUGH = 0.7
 
+/** 鬆雪滑道：慢幾成。雪還是滑道上的，比外面的深雪好滑得多 */
+const FLUFFY = 0.14
+
 /** 騰空超過這麼久才報告這一跳，雪面小起伏不算 */
 const LEAP_TIME = 0.5
 
@@ -132,6 +136,8 @@ export class FreeRide extends Skater {
   private began = 0
   /** 被雪包彈起來的，不是自己跳的；按鍵不會變成特技 */
   private tossed = false
+  /** 正在鬆雪滑道的路段上；雪多鬆看 depth */
+  powder: PowderSpot | null = null
   /** 旁邊可以搭的纜車 */
   dock: Dock | null = null
   /** 飯店大門就在旁邊 */
@@ -224,7 +230,7 @@ export class FreeRide extends Skater {
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.faceForward()
     this.pivoting = false
-    this.graze = this.hint = this.grove = this.rhythm = this.spot = null
+    this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
     this.tossed = false
   }
 
@@ -415,7 +421,7 @@ export class FreeRide extends Skater {
   private course(here: Nearby | null) {
     const { goal } = this
     if (goal) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: Math.hypot(goal.x - this.x, goal.z - this.z) < 3 ? 0 : 3 }
-    const strip = here && this.strip()
+    const strip = here && (this.strip() ?? this.lane(here))
     if (strip) return strip
     if (here) {
       // 髮夾彎要看近一點、轉快一點，才不會切過彎內側的樹林
@@ -444,6 +450,14 @@ export class FreeRide extends Skater {
     return { heading: field.heading + Math.atan2(edge + field.flat * 2.8 - u, 14), pull: 1.9 }
   }
 
+  /** 鬆雪滑道旁邊壓平的那條上，就順著它滑，不會被帶進鬆雪。 */
+  private lane(here: Nearby) {
+    const { powder } = this
+    if (!powder || !onPacked(powder)) return null
+    const p = this.resort.pointOn(here.run, here.along + 10 + this.speed * 0.45), out = packedMiddle(powder.flat, powder.half)
+    return { heading: Math.atan2(p.x + Math.cos(p.heading) * out - this.x, -(p.z + Math.sin(p.heading) * out - this.z)), pull: 1.9 }
+  }
+
   /** 在雪包裡的位置；滑進去、滑出來時記下來。 */
   private feel() {
     const spot = this.finished ? null : this.resort.mogulsAt(this.x, this.z)
@@ -456,6 +470,7 @@ export class FreeRide extends Skater {
       this.rhythm = null
     }
     this.spot = spot
+    this.powder = this.finished ? null : this.resort.powderAt(this.x, this.z)
   }
 
   /** 過一排雪包：跟上節奏，或直直衝被彈起來。 */
@@ -533,7 +548,8 @@ export class FreeRide extends Skater {
     const grade = this.resort.gradeAlong(this.x, this.z, this.heading)
     // 滑道外的雪比較深，樹林裡更深
     const deep = clamp(this.clearance / 7, 0, 1) * (this.grove ? GROVE_DRAG : lerp(0.24, 0.5, this.resort.forestAt(this.x, this.z)))
-    let target = clamp(SKATING + SPEED_PER_GRADE * grade, grade > -0.3 ? 3 : 0, MAX_SPEED) * (1 - deep)
+    const fluffy = FLUFFY * (this.powder?.depth ?? 0)
+    let target = clamp(SKATING + SPEED_PER_GRADE * grade, grade > -0.3 ? 3 : 0, MAX_SPEED) * (1 - Math.max(deep, fluffy))
     if (steering) target *= 0.94
     const { goal } = this
     if (this.finished) target = Math.min(target, FOOT_SPEED)

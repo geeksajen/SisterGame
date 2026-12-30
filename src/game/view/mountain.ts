@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
 import { MOGUL, mogulAt, pointOf } from '../moguls'
+import { PACKED } from '../powder'
 import { loopOf, onLoop, TREE_CELL, type Grove, type Level, type Lift, type Point, type Resort, type Run, type Station, type Tree } from '../resort'
 import { GET_OFF, ROPE_SIDE } from '../terminal'
 import { clamp, hash2, lerp } from '../terrain'
@@ -58,7 +59,15 @@ const SPEED = { chair: 4, gondola: 6 }, CRAWL = 1.7
 const DOORWAY = 6
 
 const SNOW = [1, 1, 1], POWDER = [0.89, 0.935, 1], SHADE = [0.77, 0.85, 0.94], WOODS = [0.56, 0.69, 0.75], FAR_WOODS = [0.45, 0.6, 0.64], ROCK = [0.62, 0.67, 0.78], HOLLOW = [0.3, 0.45, 0.74]
+/** 鬆雪滑道：一團一團軟軟的，凹的地方比較藍；每團大約幾公尺 */
+const PILLOW = [0.7, 0.81, 0.98], PILLOW_SIZE = 5
 const blend = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t))
+
+/** 平滑起伏的亂數 0..1。 */
+const billow = (u: number, v: number) => {
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b)
+  return lerp(lerp(hash2(i, j), hash2(i + 1, j), s), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), s), t)
+}
 
 /** 矩形區塊到一點的水平距離。 */
 const distanceTo = (x: number, z: number, size: number, p: { x: number; z: number }) =>
@@ -311,7 +320,8 @@ export class MountainView {
     const off = clamp(resort.clearance(x, z) / 4 + 0.5, 0, 1)
     const wild = blend(POWDER, detail === 'far' ? WOODS : SHADE, forest)
     const steep = off > 0.5 ? clamp((resort.fallLine(x, z, 6).grade - 1.1) * 2, 0, 1) : 0
-    const color = blend(blend(SNOW, wild, off), ROCK, steep)
+    const loose = resort.powderAt(x, z)?.depth ?? 0
+    const color = blend(blend(loose ? blend(SNOW, PILLOW, loose * (0.4 + 0.6 * billow(x / PILLOW_SIZE, z / PILLOW_SIZE))) : SNOW, wild, off), ROCK, steep)
     if (detail === 'far') return color
     // 雪面深淺不一，滑過去才看得出速度
     const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.12
@@ -449,6 +459,13 @@ export class MountainView {
           const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
           if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color })
         }
+      }
+    }
+    // 鬆雪滑道旁邊壓平的那條用綠色桿子隔開，新手才看得出從哪裡下去
+    for (const { run, from, to, flat } of this.resort.powder) {
+      for (let s = from; s <= to; s += 16) {
+        const p = this.resort.pointOn(run, s), d = flat * (this.resort.widthAt(run, s) - PACKED)
+        spots.push({ x: p.x + Math.cos(p.heading) * d, z: p.z + Math.sin(p.heading) * d, color: LEVEL_COLORS.easy })
       }
     }
     const mesh = new THREE.InstancedMesh(models.poleGeometry(), this.mat.painted, spots.length)

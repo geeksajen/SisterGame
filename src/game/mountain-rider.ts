@@ -13,7 +13,9 @@ import { MOGUL } from './moguls'
 import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
+import { PowderTrail } from './view/effects'
 import { Loose } from './view/loose'
+import { discard } from './view/discard'
 import type { Door, Ease, RoomId } from './rooms'
 import type { SimEvent } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -124,6 +126,11 @@ const OVERLOOK = 1.5
 /** 下車時鏡頭離人至少多遠（公尺） */
 const BERTH = 6
 
+/** 在鬆雪裡：慢的時候陷多深、有速度浮起來以後還陷多深（公尺），以及換邊時起伏多少 */
+const SUNKEN = 0.5
+const AFLOAT = 0.3
+const PORPOISE = 0.18
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 噴飛時在空中翻一圈多久（秒），以及鏡頭往後拉幾公尺 */
@@ -186,6 +193,9 @@ export class MountainRider extends Rider {
   /** 撞到人時飛掉的雪板和雪杖，以及鏡頭跟著往後拉的程度 0..1 */
   private readonly loose = new Loose()
   private chase = 0
+  /** 鬆雪裡的深溝，以及陷進雪裡多深（公尺） */
+  private readonly trench: PowderTrail
+  private sunk = 0
   /** 跳得最遠的紀錄（公尺） */
   farthest = 0
 
@@ -193,11 +203,18 @@ export class MountainRider extends Rider {
     super(stage, (x, z) => resort.heightAt(x, z), 0.3, 14000)
     this.resort = resort
     this.sim = sim
+    this.trench = new PowderTrail(stage.scene, stage.materials, (x, z) => resort.heightAt(x, z))
+  }
+
+  dispose() {
+    super.dispose()
+    discard(this.trench.mesh, this.stage.materials)
   }
 
   protected clear() {
     super.clear()
     this.loose.clear()
+    this.trench.clear()
   }
 
   reset(sim: FreeRide, rival: Rival | null = null) {
@@ -216,6 +233,8 @@ export class MountainRider extends Rider {
   settle() {
     const { sim } = this
     this.trail.lift()
+    this.trench.lift()
+    this.sunk = 0
     this.aim = this.facing()
     this.focusY = sim.y
     this.slope = this.slopeAhead()
@@ -453,7 +472,10 @@ export class MountainRider extends Rider {
     this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : 0, 18, dt)
     const grip = sim.airborne ? 0.35 : 1, steer = carver ? 0 : sim.steer
     const flat = afoot ? 0 : grip, pitch = -this.pitch * flat, roll = this.roll * flat
-    this.at.set(sim.x, sim.y + 0.06, sim.z)
+    const loose = sim.airborne ? 0 : sim.powder?.depth ?? 0
+    // 有速度才浮得起來；轉彎壓下去、換邊時又浮上來
+    this.sunk = damp(this.sunk, loose * (lerp(SUNKEN, AFLOAT, clamp((sim.speed - 5) / 13, 0, 1)) + (Math.abs(board ? board.edge : sim.steer) - 0.5) * PORPOISE), 6, dt)
+    this.at.set(sim.x, sim.y + 0.06 - this.sunk, sim.z)
     const fallen = sim.tumble && sprawl(sim.tumble)
     this.skier.update({
       position: this.at,
@@ -471,15 +493,36 @@ export class MountainRider extends Rider {
       race: board && !afoot && !sim.tumble ? style.pose(board) : undefined, board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))
 
+    if (loose > 0.15 && !afoot) this.wade(dt, loose)
+    else this.trench.lift()
     if (afoot) this.trail.lift()
     else if (carver) style.scatter(dt, carver, this.stage, this.trail, this.slope)
     else this.scatter(dt)
+    // 鬆雪裡看到的是深溝，不是細細的雪痕；雪也把聲音悶住
+    if (loose > 0.5) this.trail.lift()
+    this.carving *= 1 - loose * 0.6
+    this.skidding *= 1 - loose * 0.8
     this.loose.step(dt, (x, z) => resort.heightAt(x, z))
     this.plough(sim, sim.tumble, dt)
     for (const p of sim.crowd?.near ?? []) this.plough(p, p.thrown, dt)
     // 動物跑過時踢起的雪
     for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
     this.moveCamera(dt, time)
+  }
+
+  /** 在鬆雪裡滑：身後是一道深溝和雪霧，轉彎時雪往外撲。 */
+  private wade(dt: number, depth: number) {
+    const { sim, stage: { spray } } = this, { speed } = sim, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
+    if (sim.crash > 0 || speed < 0.5) this.trench.lift()
+    else this.trench.mark(sim.x - sin * 0.6, sim.z + cos * 0.6, depth)
+    const rush = clamp((speed - 3) / 14, 0, 1) * depth, turn = sim instanceof CarveRide && this.carver ? sim.edge : sim.steer
+    for (let n = Math.floor((22 + Math.abs(turn) * 90) * rush * dt + Math.random()); n > 0; n--) {
+      const out = Math.abs(turn) > 0.2 ? -Math.sign(turn) : Math.random() < 0.5 ? -1 : 1, r = Math.random(), push = out * (0.8 + r * (1.2 + Math.abs(turn) * 3)), back = 0.3 + r * 0.7, keep = speed * (0.25 + r * 0.3)
+      spray.mist.emit(
+        sim.x + cos * out * 0.4 - sin * back, sim.y + 0.25 + this.slope * back, sim.z + sin * out * 0.4 + cos * back,
+        cos * push + sin * keep, 0.9 + Math.random() * (1.2 + Math.abs(turn) * 3), sin * push - cos * keep, 0.7 + Math.random() * 1, 0.7 + Math.random() * 0.8,
+      )
+    }
   }
 
   /** 摔倒的人在雪上滑，兩邊推起雪花。 */
