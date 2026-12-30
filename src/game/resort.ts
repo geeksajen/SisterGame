@@ -152,7 +152,8 @@ const LONE_SCALE = 1.45
 const SKIRT = 3.2
 /** 半徑小於這麼多的才會和旁邊的合在一起 */
 const CLUSTER = 12
-export interface Tree { x: number; z: number; scale: number; rot: number; key: number }
+/** tall 是比一般的樹瘦高幾倍，樹林區裡的才會大於 1 */
+export interface Tree { x: number; z: number; scale: number; tall: number; rot: number; key: number }
 export interface Post { x: number; z: number; radius: number; height: number }
 /** 車站旁邊的小木屋；path 是下車的人滑過去休息的路 */
 export interface Station { x: number; z: number; rot: number; scale: number; color: number; lift: Lift; path: Trail }
@@ -184,10 +185,17 @@ interface Keepout { a: Point; b: Point; reach: number }
 export const TREE_CELL = 6.6
 /** 樹林最密的地方，每一格有樹的機率 */
 const DENSE = 0.93
-/** 樹林區每一格除了固定的樹，另外多長一棵的機率 */
-const SPRIG = 0.12
-/** 樹林區中間這麼寬（中線到兩側）不長樹，順著走一定過得去 */
-export const GROVE_LANE = 3.4
+/** 樹林區小路兩旁這麼遠以內，每一格有樹的機率；再遠一點疏一些 */
+const GROVE_SIDE = 13
+const GROVE_DENSE = [0.95, 0.75]
+/** 樹林區的樹離格子中間最多偏幾成，愈小縫愈整齊 */
+const GROVE_JITTER = 0.4
+/** 樹林區的小路這麼寬（中間到兩側）不長樹，順著走一定過得去 */
+export const GROVE_LANE = 3
+/** 小路左右彎多遠、多長彎一次（公尺），以及頭尾多長慢慢接回中線 */
+const WIND = 4
+const WIND_LENGTH = 95
+const WIND_EASE = 30
 /** 小發現四周多遠不長樹 */
 const FIND_ROOM = 9
 const HASH_CELL = 40
@@ -357,7 +365,7 @@ export class Resort {
     })
     for (const { lone } of this.slopes) for (const [x, z] of lone) {
       const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
-      this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), rot: hash2(j, i) * 40, key: treeKey(i, j) })
+      this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), tall: 1, rot: hash2(j, i) * 40, key: treeKey(i, j) })
     }
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i)
@@ -727,6 +735,17 @@ export class Resort {
     return best
   }
 
+  /** 樹林區裡彎彎的小路，在 along 的位置和方向；頭尾接回中線，才好進出。 */
+  laneAt(grove: Grove, along: number) {
+    const spot = (s: number) => {
+      const p = this.pointOn(grove, s), [a, b] = [this.pointOn(grove, s - 8).heading, this.pointOn(grove, s + 8).heading], heading = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2
+      const out = Math.sin((s / WIND_LENGTH) * Math.PI * 2) * WIND * clamp(Math.min(s, grove.length - s) / WIND_EASE, 0, 1)
+      return { x: p.x + Math.cos(heading) * out, z: p.z + Math.sin(heading) * out }
+    }
+    const { x, z } = spot(along), [a, b] = [spot(along - 2), spot(along + 2)]
+    return { x, z, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) }
+  }
+
   /** 在哪個樹林區裡：離中線多遠、滑了多長。整理過的滑道上不算，要另外看 clearance。 */
   groveAt(x: number, z: number) {
     for (const grove of this.groves) {
@@ -1018,20 +1037,23 @@ export class Resort {
   treeAt(i: number, j: number): Tree | null {
     const lone = this.loners.get(treeKey(i, j))
     if (lone) return lone
-    const x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
+    let x = (i + 0.14 + 0.72 * hash2(i, j)) * TREE_CELL, z = (j + 0.14 + 0.72 * hash2(i + 7919, j)) * TREE_CELL
     const luck = hash2(i, j + 6151)
     if (this.outside(x, z) > -2) return null
     const glade = this.groveAt(x, z)
     if (glade) {
-      // 樹林區每隔一格交錯種一棵，中間穿得過去；再隨意多長幾棵，才不會太整齊
-      const spaced = j % 2 === 0 && (i + j / 2) % 2 === 0
-      if (glade.gap < GROVE_LANE || (!spaced && luck > SPRIG)) return null
+      // 樹林區的樹站得密，但離彼此都有一段，每一道縫都過得去
+      x = lerp((i + 0.5) * TREE_CELL, x, GROVE_JITTER)
+      z = lerp((j + 0.5) * TREE_CELL, z, GROVE_JITTER)
+      const lane = Math.min(...[-4, 0, 4].map((s) => { const p = this.laneAt(glade.grove, glade.along + s); return Math.hypot(p.x - x, p.z - z) }))
+      if (lane < GROVE_LANE || luck > GROVE_DENSE[lane < GROVE_SIDE ? 0 : 1]) return null
     // 樹林裡幾乎每格都有，開闊處偶爾才有一棵
     } else if (luck > (this.inClump(x, z) ? DENSE : lerp(0.016, DENSE, clamp((this.forestAt(x, z) - 0.35) / 0.3, 0, 1)))) return null
     for (const k of this.keepouts.get(Math.floor(x / HASH_CELL) * 4096 + Math.floor(z / HASH_CELL)) ?? []) if (toSegment(x, z, k.a, k.b).gap < k.reach) return null
     if (this.clearance(x, z) < 2 || this.buildingAt(x, z, 4)) return null
     const size = hash2(i + 104729, j)
-    return { x, z, scale: 1 + size * size * 1.1, rot: size * 40, key: treeKey(i, j) }
+    // 樹林區的樹又瘦又高，下面露出樹幹，才看得到縫在哪裡
+    return { x, z, ...(glade ? { scale: 1.05 + size * 0.4, tall: 1.75 + hash2(i, j + 3571) * 0.5 } : { scale: 1 + size * size * 1.1, tall: 1 }), rot: size * 40, key: treeKey(i, j) }
   }
 
   /**

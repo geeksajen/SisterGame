@@ -8,7 +8,7 @@ import { Rhythm, type Guidance } from './rhythm'
 import { RideLog } from './ride-log'
 import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
-import { BESIDE, Weave } from './weave'
+import { Weave } from './weave'
 import type { Species, Wildlife } from './wildlife'
 
 /**
@@ -71,8 +71,33 @@ const SKIRT_SECONDS = 1.6
 const GROVE_DRAG = 0.46
 /** 離小發現這麼近就算找到 */
 const FIND_RANGE = 11
+/** 樹林裡最快多快、按加速時再快多少，以及太快時多快慢下來：來得及看下一道縫 */
+const GROVE_PACE = 8.6
+const GROVE_RUSH = 3.4
+const GROVE_SOAK = 1.5
+/** 樹林裡轉得比較靈活 */
+const GROVE_NIMBLE = 1.3
+/** 樹林裡快要正面撞上樹時，雪板自己往比較空的一邊偏多少（弧度／秒），以及看多遠（公尺）、多寬 */
+const SHY = 0.8
+const SHY_FAR = 8
+const SHY_WIDE = 1.1
+/** 樹林裡的樹幹多粗（一般大小的樹，公尺）；樹枝在這外面多遠還會擦到 */
+const TRUNK = 0.26
+const TWIGS = 0.6
+/** 離樹幹中間不到這個比例才算正面撞上；再偏一點就從旁邊滑開 */
+const SQUARE = 0.55
+/** 擦到樹枝、從樹幹旁邊滑開時，剩下幾成的速度 */
+const RUSTLED = 0.9
+const GLANCED = 0.7
+/** 在樹林裡撞到樹，很快就爬起來 */
+const TREE_TIME = 0.75
+
+/** 離樹這麼近（公尺）滑過，樹上的雪會掉下來 */
+const BESIDE = 1.9
+/** 在樹林區裡，左右兩邊的樹要看到這麼遠；只查旁邊一格的樹，所以不能再大 */
+const ABREAST = 5.2
 /** 比這慢就不算貼著樹滑過，樹上的雪也不會被帶下來 */
-const BRISK = 6
+const BRISK = 5
 /** 至少滑過樹林區的這個比例，出來時才算穿過 */
 const CROSSED = 0.6
 
@@ -134,10 +159,13 @@ export class FreeRide extends Skater {
   grove: { grove: Grove; along: number } | null = null
   /** 這次從樹林區的哪裡進來，有沒有摔過 */
   private entered = { along: 0, clean: true }
-  /** 在樹林區裡連續貼著幾棵樹滑過；每次進去重新算 */
+  /** 這次摔倒一共躺多久 */
+  down = CRASH_TIME
+  /** 在樹林區裡連續穿過幾道縫；每次進去重新算 */
   weave = new Weave()
-  /** 旁邊的樹裡，還在前面沒滑過的 */
+  /** 旁邊的樹裡，還在前面沒滑過的，以及剛擦過、還沒離開的那棵 */
   private readonly coming = new Set<number>()
+  private rustled: number | null = null
   /** 這一趟找到的小發現 */
   readonly found: string[] = []
   /** 正在滑饅頭道：節奏，以及從哪裡開始滑的 */
@@ -444,8 +472,8 @@ export class FreeRide extends Skater {
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: lerp(1.9, 4, this.tight) }
     }
     if (this.grove) {
-      // 順著樹林中間沒有樹的地方；彎彎的，所以看近一點
-      const p = this.resort.pointOn(this.grove.grove, this.grove.along + 6 + this.speed * 0.4)
+      // 順著樹林裡的小路；彎彎的，所以看近一點
+      const p = this.resort.laneAt(this.grove.grove, this.grove.along + 5 + this.speed * 0.3)
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 2.6 }
     }
     const lead = this.resort.leadIn(this.x, this.z)
@@ -509,7 +537,7 @@ export class FreeRide extends Skater {
     this.tight = this.hairpin(here)
     const { spot, rhythm } = this
 
-    const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1)
+    const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1) * (this.grove ? GROVE_NIMBLE : 1)
     if (this.airborne) {
       if (!this.spinning) this.heading += this.steer * (this.jumpMode === 'instant' ? 0.95 : 0.45) * dt
       if (spot) rhythm!.skip(spot)
@@ -521,6 +549,7 @@ export class FreeRide extends Skater {
       const off = wrap(heading - this.heading)
       // 已經快橫過來時越轉越慢，按住不放會變成斜滑，而不是原地打轉
       const across = this.finished ? 0 : clamp((-off * Math.sign(this.steer) - 0.85) / 0.55, 0, 1)
+      if (this.grove) this.heading += this.shy() * dt
       if (lead && lead.heading !== null) this.heading += clamp(wrap(lead.heading - this.heading) * HOP, -HOP_RATE, HOP_RATE) * dt
       else this.heading += this.steer * nimble * lerp(1, this.braking ? 0.5 : 0.14, across) * dt
       if (!steering && !lead) this.heading += clamp(off * pull, -1.5 - this.tight, 1.5 + this.tight) * (1 - Math.min(1, Math.abs(this.steer))) * dt
@@ -574,10 +603,15 @@ export class FreeRide extends Skater {
     if (goal && !steering) target = Math.min(target, Math.max(0, Math.hypot(goal.x - this.x, goal.z - this.z) - 2) * 0.9)
     if (this.boosting) target = target * 1.25 + 6
     target = Math.min(target, cap)
+    const rushing = this.grove ? this.pace + (this.boosting ? GROVE_RUSH : 0) : Infinity
+    target = Math.min(target, rushing)
     if (this.braking) target *= 0.32
-    const losing = this.braking ? 1.8 : cap < Infinity ? SOAK : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
+    const losing = this.braking ? 1.8 : cap < Infinity ? SOAK : this.speed > rushing ? GROVE_SOAK : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
     this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 2.4 : 0.85) : losing, dt)
   }
+
+  /** 在樹林裡最快多快；浮得起來的雪板快一點。 */
+  protected get pace() { return GROVE_PACE }
 
   private move(dt: number) {
     this.x += Math.sin(this.heading) * this.speed * dt
@@ -620,8 +654,12 @@ export class FreeRide extends Skater {
     for (let a = i - 1; a <= i + 1; a++) {
       for (let b = j - 1; b <= j + 1; b++) {
         const tree = resort.treeAt(a, b)
-        if (!tree || above > 4.4 * tree.scale) continue
-        const gap = Math.hypot(tree.x - x, tree.z - z) - 0.5 * tree.scale - 0.35
+        if (!tree || above > 4.4 * tree.scale * tree.tall) continue
+        const out = Math.hypot(tree.x - x, tree.z - z), gap = out - 0.5 * tree.scale - 0.35
+        if (this.grove) {
+          if (this.thread(tree, out)) return
+          continue
+        }
         if (gap < 0) {
           this.doCrash('tree')
           return
@@ -644,15 +682,54 @@ export class FreeRide extends Skater {
     }
   }
 
-  /** 貼著樹滑過去的那一刻：在樹林區裡數一棵。 */
+  /** 貼著樹滑過去的那一刻，樹上的雪會掉下來；在樹林區裡，和另一邊的樹湊成一道縫。 */
   private weigh(tree: Tree, gap: number) {
-    const { coming, heading } = this, dx = tree.x - this.x, dz = tree.z - this.z
-    if (gap > BESIDE) coming.delete(tree.key)
+    const { coming, heading } = this, dx = tree.x - this.x, dz = tree.z - this.z, across = dx * Math.cos(heading) + dz * Math.sin(heading), side = across < 0 ? -1 : 1
+    if (gap > (this.grove ? ABREAST : BESIDE)) coming.delete(tree.key)
     else if (dx * Math.sin(heading) - dz * Math.cos(heading) > 0) coming.add(tree.key)
     else if (coming.delete(tree.key) && this.speed > BRISK) {
-      const side = dx * Math.cos(heading) + dz * Math.sin(heading) < 0 ? -1 : 1
-      this.events.push({ type: 'tree', x: tree.x, z: tree.z, scale: tree.scale, side, streak: this.grove ? this.weave.pass() : 0 })
+      if (gap < BESIDE && this.rustled !== tree.key) this.rustle(tree, side, false)
+      if (this.grove && this.weave.pass(side, Math.abs(across), this.travelled)) this.events.push({ type: 'gap', streak: this.weave.streak, neat: this.weave.neat })
     }
+  }
+  private rustle({ x, z, scale, tall }: Tree, side: number, brush: boolean) { this.events.push({ type: 'tree', x, z, scale, tall, side, brush }) }
+
+  /** 前面最近的一棵樹快要正面撞上時，往旁邊讓一點；只幫一點忙，要過哪道縫還是自己轉。 */
+  private shy() {
+    const sin = Math.sin(this.heading), cos = Math.cos(this.heading)
+    let near = SHY_FAR, turn = 0
+    const i = Math.floor((this.x + sin * 4) / TREE_CELL), j = Math.floor((this.z - cos * 4) / TREE_CELL)
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const tree = this.resort.treeAt(a, b)
+      if (!tree) continue
+      const dx = tree.x - this.x, dz = tree.z - this.z, ahead = dx * sin - dz * cos, across = dx * cos + dz * sin
+      if (ahead < 0 || ahead > near || Math.abs(across) > SHY_WIDE) continue
+      near = ahead
+      turn = across > 0 ? -SHY : SHY
+    }
+    return turn
+  }
+
+  /** 樹林區裡的一棵樹：擦到樹枝只會慢一點，從旁邊碰到樹幹會滑開，正面撞上才摔。回傳是不是摔了。 */
+  private thread(tree: Tree, out: number) {
+    const { heading } = this, trunk = TRUNK * tree.scale + 0.35, dx = tree.x - this.x, dz = tree.z - this.z
+    const across = dx * Math.cos(heading) + dz * Math.sin(heading), ahead = dx * Math.sin(heading) - dz * Math.cos(heading), side = across < 0 ? -1 : 1
+    if (out < trunk && ahead > 0 && Math.abs(across) < trunk * SQUARE) {
+      this.doCrash('tree')
+      this.crash = this.down = TREE_TIME
+      return true
+    }
+    if (out < trunk + TWIGS && this.rustled !== tree.key) {
+      this.rustled = tree.key
+      this.speed *= out < trunk ? GLANCED : RUSTLED
+      this.rustle(tree, side, true)
+    } else if (out > trunk + TWIGS && this.rustled === tree.key) this.rustled = null
+    if (out < trunk) {
+      this.x = tree.x - (dx / Math.max(out, 0.01)) * trunk
+      this.z = tree.z - (dz / Math.max(out, 0.01)) * trunk
+    }
+    this.weigh(tree, out - 0.5 * tree.scale - 0.35)
+    return false
   }
 
   /** 撞到人：帶著剩下的速度往前滑，撞得愈快愈久才爬起來。 */
@@ -680,7 +757,7 @@ export class FreeRide extends Skater {
 
   protected doCrash(kind: CrashKind) {
     this.entered.clean = this.tossed = false
-    this.crash = CRASH_TIME
+    this.crash = this.down = CRASH_TIME
     this.fell = kind
     this.tumble = null
     // 滑倒的人會順著原本的方向再滑一段，不像撞到東西會彈回來

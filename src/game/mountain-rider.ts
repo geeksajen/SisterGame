@@ -51,8 +51,8 @@ export interface RideState {
   hint: Hint
   /** 在饅頭道上才有：連續跟上幾顆，接下來換哪一邊（0 是都可以） */
   moguls: { streak: number; next: -1 | 0 | 1 } | null
-  /** 在樹林區裡連續穿過幾棵樹；還沒開始連續是 0 */
-  trees: number
+  /** 在樹林區裡才有：連續穿過幾道縫，以及最近一道是不是正好從中間過去 */
+  weave: { streak: number; neat: boolean } | null
   elapsed: number
   finished: boolean
   /** 剛過終點線，正在歡呼 */
@@ -133,9 +133,14 @@ const SUNKEN = 0.5
 const AFLOAT = 0.3
 const PORPOISE = 0.18
 
-/** 樹林區裡，鏡頭和人中間離樹至少多寬才看得清楚（公尺，一般大小的樹），以及最多讓開多少 */
-const CLEAR = 2.3
-const DODGE = 2.4
+/** 樹林區裡，鏡頭看到人的那條線離樹至少多寬才看得清楚（公尺，一般大小的樹） */
+const CLEAR = 1.95
+/** 樹林區裡鏡頭可以站的地方：往旁邊讓開和往前靠近多少（公尺） */
+const SPOTS = [0, 1, 1.8].flatMap((closer) => [0, -0.8, 0.8, -1.6, 1.6, -2.4, 2.4].map((aside) => ({ aside, closer })))
+/** 樹林區裡鏡頭靠近、放低和抬頭多少（公尺），才有被樹包圍的感覺 */
+const CLOSER = 1.4
+const LOWER = 1.15
+const UPWARD = 1.1
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -201,6 +206,10 @@ export class MountainRider extends Rider {
   private chase = 0
   /** 在樹林區裡，鏡頭往右讓開樹多少公尺 */
   private dodge = 0
+  private near = 0
+  private view = SPOTS[0]
+  /** 鏡頭有多像在樹林裡 0..1 */
+  private wooded = 0
   /** 鬆雪裡的深溝，以及陷進雪裡多深（公尺） */
   private readonly trench: PowderTrail
   private sunk = 0
@@ -249,7 +258,8 @@ export class MountainRider extends Rider {
     this.focusY = sim.y
     this.slope = this.slopeAhead()
     this.low = this.carver ? 1 : 0
-    this.high = this.chase = this.dodge = 0
+    this.high = this.chase = this.dodge = this.near = 0
+    this.wooded = this.sim.grove ? 1 : 0
     this.loose.clear()
   }
   /** 半側身站在起點，山谷在身後。 */
@@ -314,8 +324,8 @@ export class MountainRider extends Rider {
     Object.assign(sim, { x, y, z, heading, speed, steer })
   }
 
-  /** 正在用競速操控滑；過了終點線和在饅頭道上是輕鬆的滑法。 */
-  private get carver() { return this.sim instanceof CarveRide && !this.sim.finished && !this.sim.rhythm ? this.sim : null }
+  /** 正在用競速操控滑；過了終點線、在饅頭道和樹林裡是輕鬆的滑法。 */
+  private get carver() { return this.sim instanceof CarveRide && !this.sim.finished && !this.sim.rhythm && !this.sim.grove ? this.sim : null }
 
   /** 鏡頭想看的方向。 */
   private facing() {
@@ -377,7 +387,7 @@ export class MountainRider extends Rider {
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
       run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint,
-      moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, trees: sim.grove && sim.weave.streak > 1 ? sim.weave.streak : 0, elapsed: sim.time, finished: sim.finished,
+      moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, weave: sim.grove && { streak: sim.weave.streak, neat: sim.weave.neat }, elapsed: sim.time, finished: sim.finished,
       cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(), folded: this.folded,
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
@@ -405,9 +415,15 @@ export class MountainRider extends Rider {
         this.toast('擦身而過', 'good')
         break
       case 'tree':
-        audio.whoosh(e.side, clamp(sim.speed / 20, 0.4, 1))
-        if (e.streak > 1) audio.weave(e.streak)
+        audio.whoosh(e.side, clamp(sim.speed / 14, 0.4, 1))
+        if (e.brush) {
+          audio.rustle()
+          this.shake = Math.max(this.shake, 0.2)
+        }
         this.shed(e)
+        break
+      case 'gap':
+        audio.weave(e.streak, e.neat)
         this.toastsChanged = true
         break
       case 'pass':
@@ -421,7 +437,7 @@ export class MountainRider extends Rider {
         break
       case 'grove':
         audio.polite()
-        this.toast(e.best > 2 ? `穿過${e.name}，連續 ${e.best} 棵！` : e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place', undefined, undefined, LEAP_TOAST)
+        this.toast(e.best > 2 ? `穿過${e.name}，連續 ${e.best} 道縫！` : e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place', undefined, undefined, LEAP_TOAST)
         break
       case 'found': {
         const fresh = !this.finds.includes(e.id)
@@ -510,7 +526,7 @@ export class MountainRider extends Rider {
       crouch: cheering || waiting ? 0 : carver ? style.crouch(carver) : clamp(0.42 + this.knees + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
       air: cheering ? 1 : sim.airborne ? (carver ? 0.5 : 1) : 0,
       spin: sim.spin, flip: sim.flip,
-      tumble: sim.crash > 0 && !sim.tumble ? 1 - sim.crash / 1.1 : 0, ...fallen,
+      tumble: sim.crash > 0 && !sim.tumble ? 1 - sim.crash / sim.down : 0, ...fallen,
       speed: waiting ? 3 : Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
       walk: afoot ? { stride: afoot.stride, pace: afoot.gait === 'walk' ? 1 : 0, carry: true } : undefined,
@@ -535,12 +551,12 @@ export class MountainRider extends Rider {
   }
 
   /** 樹上的雪被風帶下來：一塊一塊往下掉，旁邊揚起細細的雪霧。 */
-  private shed({ x, z, scale, side }: { x: number; z: number; scale: number; side: number }) {
+  private shed({ x, z, scale, tall, side }: { x: number; z: number; scale: number; tall: number; side: number }) {
     const { sim, stage: { spray }, resort } = this, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading), y = resort.heightAt(x, z)
     // 往玩家這邊掉，也被帶著往前一點，才看得到
     for (let i = 0; i < 60; i++) {
       const high = Math.random(), a = Math.random() * Math.PI * 2, r = lerp(1.5, 0.5, high) * scale, near = -side * Math.random() * 0.9, along = sim.speed * (0.15 + Math.random() * 0.4)
-      const at = [x + Math.cos(a) * r, y + lerp(1.7, 4.2, high) * scale, z + Math.sin(a) * r] as const
+      const at = [x + Math.cos(a) * r, y + lerp(1.7, 3, high) * scale * tall, z + Math.sin(a) * r] as const
       if (i % 4) spray.emit(...at, cos * near + sin * along, 0.4 - Math.random() * 1.5, sin * near - cos * along, 0.03 + Math.random() ** 2 * 0.09, 0.8 + Math.random() * 0.5)
       else spray.mist.emit(...at, (cos * near + sin * along) * 1.6, -0.6 - Math.random() * 1.6, (sin * near - cos * along) * 1.6, 0.7 + Math.random() * 0.8, 0.8 + Math.random() * 0.8)
     }
@@ -626,22 +642,33 @@ export class MountainRider extends Rider {
     this.setFov(camera.aspect < 1 ? 74 : 62)
   }
 
-  /** 有樹擋在鏡頭和人中間時，鏡頭要往右讓開多少（負值是往左）。dx、dz 是鏡頭看的方向，distance 是離人多遠。 */
-  private asideFrom(dx: number, dz: number, distance: number) {
-    const { sim, resort } = this, i = Math.floor((sim.x - (dx * distance) / 2) / TREE_CELL), j = Math.floor((sim.z - (dz * distance) / 2) / TREE_CELL)
-    let left = 0, right = 0
-    for (let a = i - 1; a <= i + 1; a++) {
-      for (let b = j - 1; b <= j + 1; b++) {
+  /** 樹林裡鏡頭站哪裡才看得到人：往右讓開 aside（負值是往左）、往前靠近 closer 公尺。dx、dz 是鏡頭看的方向，distance 是離人多遠。 */
+  private peek(dx: number, dz: number, distance: number) {
+    const { sim, resort, view } = this, i = Math.floor((sim.x - (dx * distance) / 2) / TREE_CELL), j = Math.floor((sim.z - (dz * distance) / 2) / TREE_CELL)
+    // 鏡頭移動要一點時間，所以也看樹再過一下會到哪裡
+    const trees: { back: number; side: number; wide: number }[] = []
+    for (let a = i - 2; a <= i + 2; a++) {
+      for (let b = j - 2; b <= j + 2; b++) {
         const tree = resort.treeAt(a, b)
         if (!tree) continue
-        const x = tree.x - sim.x, z = tree.z - sim.z, back = -(x * dx + z * dz), side = z * dx - x * dz
-        if (back < -1.5 || back > distance + 1) continue
-        const need = Math.max(0, CLEAR * tree.scale - Math.abs(side))
-        if (side > 0) left = Math.max(left, need)
-        else right = Math.max(right, need)
+        const x = tree.x - sim.x, z = tree.z - sim.z, back = -(x * dx + z * dz)
+        if (back > -2.5 && back < distance + 3) for (const soon of [0, 1.4]) trees.push({ back: back + soon, side: z * dx - x * dz, wide: CLEAR * tree.scale })
       }
     }
-    return clamp(right - left, -DODGE, DODGE)
+    let best = view, least = Infinity
+    for (const spot of SPOTS) {
+      const far = distance - spot.closer, long = Math.hypot(far, spot.aside)
+      let cost = Math.abs(spot.aside) * 0.5 + spot.closer * 0.6 + (Math.abs(spot.aside - view.aside) + Math.abs(spot.closer - view.closer)) * 0.35
+      for (const { back, side, wide } of trees) {
+        // 樹離「鏡頭看到人」的那條線多近
+        const along = clamp((back * far + side * spot.aside) / (long * long), 0, 1)
+        const gap = Math.hypot(back - far * along, side - spot.aside * along)
+        // 就站在樹旁邊的人，樹幹擋不到，只要鏡頭那一頭讓開
+        cost += Math.max(0, wide * lerp(0.45, 1, Math.min(1, along * 2)) - gap) * 8
+      }
+      if (cost < least) [best, least] = [spot, cost]
+    }
+    return best
   }
 
   private moveCamera(dt: number, time: number) {
@@ -671,9 +698,16 @@ export class MountainRider extends Rider {
     // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住；直拿手機的首頁上面是卡片、下面是按鈕，退遠一點、看低一點，人才在中間不被擋住
     this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(lerp(1.7, 0.6, this.low) - this.high * 0.5, wide ? 1.5 : 0.6, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
-    this.dodge = damp(this.dodge, sim.grove && this.swoop <= 0 ? this.asideFrom(dx, dz, distance) : 0, 7, dt)
-    this.eye.x += rx * this.dodge
-    this.eye.z += rz * this.dodge
+    this.wooded = damp(this.wooded, sim.grove && this.swoop <= 0 ? 1 - facing : 0, 2, dt)
+    this.eye.x += dx * CLOSER * this.wooded
+    this.eye.z += dz * CLOSER * this.wooded
+    this.eye.y = Math.max(this.eye.y - LOWER * this.wooded, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
+    this.look.y += UPWARD * this.wooded
+    this.view = sim.grove && this.swoop <= 0 ? this.peek(dx, dz, distance - CLOSER) : SPOTS[0]
+    this.dodge = damp(this.dodge, this.view.aside, 7, dt)
+    this.near = damp(this.near, this.view.closer, 7, dt)
+    this.eye.x += rx * this.dodge + dx * this.near
+    this.eye.z += rz * this.dodge + dz * this.near
     const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
