@@ -24,7 +24,7 @@ import { storyOf } from './report'
 import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
-import { GLANCES, HINTS, ShareSign, type Lull } from './nudge'
+import { GLANCES, ShareSign } from './nudge'
 import type { Entry, Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
 import { COURSE_LINK, findCourse, writeCourse, type CourseInvite } from './course-link'
@@ -140,6 +140,8 @@ const SOLO_KEYS: Record<string, Action>[] = [{ ...WASD, ...ARROWS, Space: 'jump'
 const DUO_KEYS: Record<string, Action>[] = [{ ...WASD, Space: 'jump' }, { ...ARROWS, Enter: 'jump', NumpadEnter: 'jump' }]
 
 const HUD_INTERVAL = 0.08
+/** 第一次用競速操控時，說明按鍵的卡片留幾秒 */
+const COACH_TIME = 14
 /** 螢幕是不是直的 */
 export const UPRIGHT = matchMedia('(orientation: portrait)')
 /** 按住左右鍵時，大地圖每秒轉多少 */
@@ -255,7 +257,6 @@ export class Engine {
       act()
       seen.forEach((r) => { r.world.visible = true })
     })
-    if (save.hints < HINTS) this.shareSign = new ShareSign()
     this.prepare()
     this.openLink()
 
@@ -431,43 +432,42 @@ export class Engine {
   }
   /** 接在網址後面的那一段，朋友打開就站在這條雪道的入口。 */
   inviteTo = (run: Run) => RUN_LINK + writeInvite({ name: this.state.save.name, resort: this.place!.id as ResortId, run: markOfRun(run) })
-  /** 分享過了，不用再提醒。 */
-  sentRun = () => {
-    this.shareSign = null
+  /** 路牌記得哪一條提醒過了 */
+  private signOf = (run: Run) => `${this.place!.id}/${run.id}`
+  /** 分享過這一條了，這次不用再提醒；紅點也收起來。 */
+  sentRun = (run: Run) => {
+    this.shareSign.skip(this.signOf(run))
     this.glancing = false
-    this.saveWith({ hints: HINTS, glances: GLANCES })
+    this.saveWith({ glances: GLANCES })
     this.set({ sign: false })
   }
   tell = (notice: Notice | null) => this.set({ notice })
-  /** 這次打開遊戲還會提醒；提醒夠了或分享過是 null */
-  private shareSign: ShareSign | null = null
-  private hinted = false
+  private readonly shareSign = new ShareSign()
   /** 這次打開暫停選單，「分享雪道」旁邊有紅點 */
   glancing = false
-  /** 自己在雪場隨意滑，而且不是第一趟，才提醒可以分享。 */
+  /** 自己在雪場隨意滑，不是在教學或比賽，才提醒可以分享。 */
   private get relaxed() {
-    const { ride, rival, save } = this.state
-    return this.away && !this.gates && !!ride && !ride.beginner && !rival && Object.keys(save.times).length > 0
+    const { ride, rival } = this.state
+    return this.away && !this.gates && !!ride && !ride.beginner && !rival
   }
-  /** 暫停鍵上要有紅點。 */
-  get dotted() { return this.relaxed && this.state.save.glances < GLANCES }
-  /** 路牌只在有空看的時候出現：滑得順、下面沒有別的東西，或剛坐上纜車。 */
-  private get lull(): Lull | null {
+  /** 暫停鍵上要有紅點。第一趟先不要。 */
+  get dotted() {
+    const { glances, times } = this.state.save
+    return this.relaxed && glances < GLANCES && Object.keys(times).length > 0
+  }
+  /** 現在可以提醒分享哪一條：正在滑的，而且下面沒有別的東西擋著。 */
+  private get signable(): Run | null {
     const { ride } = this.state, sim = this.freeRide
     if (!this.relaxed || this.gliding || !ride || !sim || ride.lobby || ride.alighting) return null
-    if (ride.ascent) return ride.result && !ride.ascent.cue ? 'lift' : null
-    // 用鍵盤時沒有暫停鍵可以放在旁邊；競速操控的下面是抓地力
-    if (this.grip === 'keys' || ride.board || ride.fork || ride.moguls || ride.dock || ride.hotel || ride.hint || sim.finished || sim.crash > 0) return null
-    return 'ride'
+    // 用鍵盤時沒有暫停鍵可以放在旁邊，改在纜車上提醒
+    if (this.grip === 'keys') return ride.ascent && ride.result && !ride.ascent.cue ? this.sharedRun : null
+    if (ride.ascent || ride.fork || ride.moguls || ride.dock || ride.hotel || ride.hint || this.coaching || sim.finished || sim.crash > 0) return null
+    const run = sim.visited.at(-1)
+    return run && this.place!.shareable(run) ? run : null
   }
   private remind(dt: number) {
-    const sign = this.shareSign?.update(dt, this.lull) ?? false
-    if (sign === this.state.sign) return
-    if (sign && !this.hinted) {
-      this.hinted = true
-      this.saveWith({ hints: this.state.save.hints + 1 })
-    }
-    this.set({ sign })
+    const run = this.signable, sign = this.shareSign.update(dt, run && this.signOf(run))
+    if (sign !== this.state.sign) this.set({ sign })
   }
   private forgetInvite() {
     this.clearInvite()
@@ -490,6 +490,8 @@ export class Engine {
     // 第一次玩的人先不要遇到人潮
     this.depart(entry.start, true, first ? { ...this.usualTerms, crowd: 'empty' } : this.usualTerms, entry)
     ready.slideIn(invite.name)
+    // 才剛從別人那裡收到這一條，滑到下一條再提醒
+    this.shareSign.skip(this.signOf(run))
     this.gliding = new GlideIn()
     // 會自己滑雪道了，就不用再從教學開始
     this.saveWith({ mode: 'resort', resort: invite.resort, taught: true, ...(entry.midway ? {} : { start: entry.start.id }) })
@@ -1419,6 +1421,8 @@ export class Engine {
   get seasoned() { return hasCarved(this.state.save) }
   /** 用競速操控滑過現在這種板（雙板或單板），不用再提醒按鍵。 */
   get trained() { return hasCarved(this.state.save, boardsOf(this.carver!.board.sport)) }
+  /** 在雪場第一次用競速操控，正在說明按鍵。 */
+  get coaching() { return !!this.carver && !this.trained && (this.state.ride?.elapsed ?? COACH_TIME) < COACH_TIME }
   /** 用現在這塊雪板滑完過一趟。 */
   get practised() { return hasCarved(this.state.save, [findBoard(this.state.save.board)]) }
   /** 用現在這塊雪板在這條賽道的最佳成績。 */
