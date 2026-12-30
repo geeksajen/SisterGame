@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AWAY, type Duel, enterRoom, findRoom, HOLD, openRoom, peek, readRoom, ROOM_LINK, type Gear, type Runner, type Wire } from './duel'
 import { EVENTS } from './gates'
+import { COUNT_IN } from './gate-ride'
 
 /** 放在記憶體裡的房間，代替 Firebase：寫下去，兩邊馬上都收到。 */
 class Hub {
@@ -216,7 +217,7 @@ describe('一起出發', () => {
     ben.setReady(true)
     both().forEach((d) => d.tick(FRAME))
     expect(anna.call).toBe(ben.call)
-    expect(anna.call! - hub.time).toBeGreaterThan(2000)
+    expect(anna.call! - hub.time).toBeGreaterThan(COUNT_IN * 1000 + 1000)
   })
   it('取消準備或換了雪板，就要重新按', () => {
     anna.setReady(true)

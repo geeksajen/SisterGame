@@ -1019,6 +1019,9 @@ kbd {
   .touch .dash { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .ride .coach { top: calc(var(--top) + 172px); right: 0; left: 0; width: max-content; margin: 0 auto; }
   .touch .race > .grip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
+  /* 競速出發時，倒數的數字在上面，說明就放到下面 */
+  .touch .race .coach { top: auto; bottom: calc(var(--bottom) + 118 * var(--p) + 74px); }
+  .touch.thumb .race .coach { bottom: calc(var(--bottom) + 68px); }
   .touch .ride:has(.coach) .toasts { top: calc(var(--top) + 282px); }
   .touch .strolling { top: calc(var(--top) + 146px); }
   .touch .report { top: calc(var(--top) + 92px); right: 12px; left: 12px; width: auto; }

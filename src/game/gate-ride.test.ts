@@ -38,13 +38,25 @@ function run(ride: GateRide, seconds: number, drive: (ride: GateRide) => Partial
 const atFinish = (ride: GateRide) => ride.finished
 
 describe('出發', () => {
+  it('第一次數 3 秒，重來只數一半，都是三拍', () => {
+    for (const [quick, seconds] of [[false, 3], [true, 1.5]] as const) {
+      const ride = new GateRide(track, 'gs', 'instant'), heard: number[] = []
+      ride.go(quick)
+      let t = 0
+      for (; ride.countdown > 0; t += DT) ride.update(DT, idle)
+      for (const e of ride.events) if (e.type === 'count') heard.push(e.left)
+      expect(t).toBeCloseTo(seconds, 1)
+      expect(heard).toEqual([3, 2, 1, 0])
+      expect(ride.time).toBeLessThan(DT)
+    }
+  })
   it('選雪板時不會動，也可以換；倒數完才出發、才開始計時', () => {
     const ride = new GateRide(track, 'sl', 'instant'), { x, z } = ride
     run(ride, 1, () => ({ steer: 1, up: true, jump: true }))
     ride.equip('dh')
     expect(ride.board.id).toBe('dh')
     ride.go()
-    const keys = () => ({ steer: 1, up: true, jump: true }), waiting = run(ride, 1.4, keys)
+    const keys = () => ({ steer: 1, up: true, jump: true }), waiting = run(ride, 2.9, keys)
     expect([ride.x, ride.z, ride.time, ride.racing]).toEqual([x, z, 0, false])
     const events = [...waiting, ...run(ride, 0.2, keys)]
     expect(events.map((e) => e.type === 'count' && e.left)).toEqual([3, 2, 1, 0])

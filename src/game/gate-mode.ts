@@ -66,7 +66,7 @@ export class GateMode {
     this.stage.ghost.begin(null)
   }
 
-  /** 站上起點。go 為 true 就直接倒數，否則先等玩家選雪板。 */
+  /** 站上起點。go 為 true 就是重來，直接快快倒數，否則先等玩家選雪板。 */
   lineUp(board: BoardId, stance: Stance, jumpMode: JumpMode, against: Against, go: boolean) {
     const ride = new GateRide(this.track, board, jumpMode)
     ride.equip(board, stance)
@@ -76,7 +76,7 @@ export class GateMode {
     this.place.lend()
     this.rider.reset(ride, !go)
     this.face(against)
-    if (go) ride.go()
+    if (go) ride.go(true)
   }
   /** 還站在起點時換一塊雪板，或換一個對手。 */
   equip(board: BoardId, stance: Stance, against: Against) {
