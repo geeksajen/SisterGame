@@ -4,10 +4,11 @@ import { MISS_PENALTY, relative, through, type Spot, type Track } from './gates'
 import type { CrashKind, Input, JumpMode } from './skater'
 import { clamp, damp, lerp } from './terrain'
 
-/** 倒數幾拍、每拍幾秒 */
+/** 倒數幾拍、每拍幾秒；重來時已經認得賽道，就數快一點 */
 const BEATS = 3
-const BEAT = 0.5
-/** 從開始倒數到出發幾秒 */
+const BEAT = 1
+const QUICK_BEAT = 0.5
+/** 從開始倒數到出發幾秒，重來時不算 */
 export const COUNT_IN = BEATS * BEAT
 /** 從起跑門推出去的速度 */
 const KICK = 7
@@ -37,6 +38,7 @@ export class GateRide extends CarveRide {
   waiting = true
   /** 倒數剩幾秒，0 是已經出發 */
   countdown = COUNT_IN
+  private tempo = BEAT
   /** 下一門是第幾門，從 0 開始 */
   next = 0
   missed = 0
@@ -57,8 +59,10 @@ export class GateRide extends CarveRide {
     this.speed = 0
   }
 
-  /** 開始倒數。 */
-  go() {
+  /** 開始倒數。quick 是重來一次，數得比較快。 */
+  go(quick = false) {
+    this.tempo = quick ? QUICK_BEAT : BEAT
+    this.countdown = BEATS * this.tempo
     this.waiting = false
     this.events.push({ type: 'count', left: BEATS })
   }
@@ -70,7 +74,7 @@ export class GateRide extends CarveRide {
     this.time += seconds - counted
   }
   /** 倒數還剩幾拍，0 是已經出發。 */
-  get beats() { return Math.ceil(this.countdown / BEAT) }
+  get beats() { return Math.ceil(this.countdown / this.tempo) }
   /** 正在計時。 */
   get racing() { return !this.waiting && this.countdown <= 0 && !this.finished }
   /** 成績：花的時間加上漏門的罰時。 */

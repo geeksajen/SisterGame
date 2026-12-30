@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`nudge`、`duel`、`banter`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -86,7 +86,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 雪板架的單板用 `deckArt` 照角色腳下那塊畫；賽道小地圖是 `course-line.ts`，沒去過的雪場沒有資料，先用 `sketch` 畫成直的。
 - 首頁的按鈕是「即時對戰」，進去後主要的按鈕是「找朋友對戰」（`openDuel`），「練習」（`launch`）是旁邊的小按鈕；`engine.duels` 是 `false` 時沒有對戰，才變回「競速練習」和「出發」。連不上或房間關了時，`Boards` 的 `stuck` 會換成重試和「練習」，不會沒有按鈕。
 - 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板、「找朋友對戰」和「練習」，其他選項按「更多」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
-- 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數；滑到一半再呼叫就是重來）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
+- 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數 3 秒；滑到一半或滑完再呼叫就是重來，只數 1.5 秒）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 
 ### 影子與挑戰碼
@@ -106,6 +106,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。
 
+### 分享練習的成績和賽道
+
+- 滑完的畫面是 `ui/Practice.tsx`：時間寫在天上，細節和建議收在 i，不要加回白色面板。標題由 `report.ts` 的 `feat` 決定。
+- 成績圖：`GateRider` 每過一門留一個樣子（`snaps`），打開分享時 `engine.photographRun` 用最好看的那一門拍照（`strike` 擺姿勢和鏡頭，`relax` 換回來），`runCard` 再寫字。照片在打開面板時就拍好，按「傳成績圖」時前面不能有 `await`（`sendPicture`）。鏡頭來回跳很遠，前後都要 `ResortMode.leap()`。
+- 連結是 `#g=` 加一小串碼（`course-link.ts`），寫的是賽道 id 的記號或日期、成績和名字，沒有影子。規矩和分享雪道一樣：改寫法版本加一、舊的要讀得出來、內容不能相信、不要 import 滑行規則。改了 `EDITION`，舊的每日賽道連結會說已經不在了。
+- 朋友打開時和 `#duel` 一樣不經過首頁：`receive` → `toFriend` → `toCourse`，直接站上起點，也不把 `taught` 設成 `true`。`GameState.goal` 有值就是要超過的成績；網址留到離開（`toMenu`）或按「換賽道」（`pickCourse`）才清掉，重新載入還在同一條。
+
 ### 朋友的挑戰
 
 - `GameState.challenge` 是收到、還沒贏過的挑戰（也存在 `save.challenge`）；`rival` 是這一趟正在和誰比，離開就清掉；`sharing` 有值代表分享視窗開著，這時遊戲停住，引擎不收按鍵。
@@ -123,6 +130,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 房間裡的東西是對方寫的，都經過 `readRoom` 檢查。
 - `GameState.duel` 是 `DuelScene`；`Engine.duel` 是房間，`Engine.opponent` 有值代表正在比。`Engine.tickDuel` 每一幀都跑（包括載入時）；比賽中由 `advanceDuel` 推進，畫面停住的時間用 `GateRide.fallBehind` 算進成績，所以比賽中 `screen` 一直是 `playing`，選單是 `duel.menu`，不會進 `paused`。
 - 超車的表情和嗆聲（`banter.ts`）只用兩邊都有的過門時間和第幾場算出來，所以兩邊會看到同一句，沒有另外傳，也不用改資料庫權限。不能用只有一邊知道的東西決定說什麼。`DuelScene.banter` 有值就是正在說。
+- 比完的頒獎台：`report.ts` 的 `storyOf` 決定標題和輸的人的糗樣，和 `banter.ts` 一樣只用兩邊都有的成績和第幾場，兩支手機才會一樣，不能用只有一邊知道的東西。`GateMode.award` 建 `PodiumView`（`view/podium.ts`），這時 `GateRider.offstage` 把自己的角色收起來；重新站上起點就清掉。介面（`ui/Podium.tsx`）量好標題和名牌中間剩下哪裡，用 `engine.frameStage` 交給它。贏的人固定在右邊，平手時是房主在右邊。
+- 連戰比分（`DuelState.score`）由 `Duel.count` 從房間裡最後一場的結果算，記在 `Wire.tally`（這台裝置的 `localStorage`），沒有寫進房間，所以不用改資料庫權限。同一場可能先算棄權、後來又收到成績，所以最後一場先留著，下一場才加進去。
+- 戰報圖是 `ui/report-card.ts`：`engine.photograph` 把畫布暫時改成圖的大小拍一張，再寫上字。要在按下去的當下同步做好，中間不能有 `await`，不然手機不讓打開分享選單。圖要維持橫的（1200×630），字要大到在聊天室縮成三分之一還看得清楚。
 - `GhostView` 也畫對手：`Shade` 有 `live` 就是即時的（`Live`），有 `route` 是重播。
 - 匿名的代號存在瀏覽器裡（`browserLocalPersistence`），房主關掉後再點自己的連結才回得去；所以同一個瀏覽器的兩個分頁是同一個人，自己測對戰要開無痕視窗。
 - 房主離開後房間留 `HOLD` 秒，兩個人同時在過（`Duel.met`）就只留 `AWAY` 秒。沒有伺服器會準時刪，由看到的人用 `players/*/gone` 的時間判斷：`peek`（打開連結）、客人的 `tick`、連回來的房主 `hear`。`gone` 只能由 `hear` 看過時間後清掉，不要在 `line.ts` 一連線就清。`Wire.memo` 記房主最後開的房間和 `met`，下次開房間時順手刪掉舊的。

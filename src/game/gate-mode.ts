@@ -8,12 +8,15 @@ import type { ResortMode } from './resort-mode'
 import type { Stage } from './rider'
 import type { Live } from './live'
 import type { Gear } from './duel'
+import { podiumOf } from './podium'
+import type { Story } from './report'
 import type { RaceRecord } from './save'
 import type { JumpMode, Stance } from './skater'
 import { lookOf, nightOf } from './themes'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { GatesView } from './view/gates'
+import { PodiumView, type Frame, type Places } from './view/podium'
 
 /** 滑完一趟的成績。 */
 export interface GateResult {
@@ -51,6 +54,10 @@ export class GateMode {
   lastResult: GateResult | null = null
   private rest = 0
   private cut = 0
+  /** 對戰比完的頒獎台；沒有在頒獎是 null */
+  private podium: PodiumView | null = null
+  /** 介面空出來放頒獎台的地方 */
+  private frame: Frame | null = null
 
   constructor(stage: Stage, place: ResortMode, event: RaceEvent) {
     this.place = place
@@ -61,22 +68,24 @@ export class GateMode {
   }
 
   dispose() {
+    this.clearStage()
     this.rider.dispose()
     this.view.dispose()
     this.stage.ghost.begin(null)
   }
 
-  /** 站上起點。go 為 true 就直接倒數，否則先等玩家選雪板。 */
+  /** 站上起點。go 為 true 就是重來，直接快快倒數，否則先等玩家選雪板。 */
   lineUp(board: BoardId, stance: Stance, jumpMode: JumpMode, against: Against, go: boolean) {
     const ride = new GateRide(this.track, board, jumpMode)
     ride.equip(board, stance)
+    this.clearStage()
     this.lastResult = null
     this.rest = 0
     this.cut++
     this.place.lend()
     this.rider.reset(ride, !go)
     this.face(against)
-    if (go) ride.go()
+    if (go) ride.go(true)
   }
   /** 還站在起點時換一塊雪板，或換一個對手。 */
   equip(board: BoardId, stance: Stance, against: Against) {
@@ -89,6 +98,58 @@ export class GateMode {
   }
   go() { this.rider.sim.go() }
 
+  // ---- 對戰的頒獎台 ----
+  get awarding() { return !!this.podium }
+  /** 開始頒獎。story 是 null 就是另一個人棄權，只有贏的人上台。 */
+  award(winner: Gear, loser: Gear, story: Story | null) {
+    const { stage, track, rider } = this
+    this.clearStage()
+    this.podium = new PodiumView(stage.scene, stage.materials, track.resort, stage.spray, podiumOf(track), winner, story && loser, story && story.sulk)
+    rider.offstage = true
+    rider.skier.root.visible = false
+    stage.ghost.begin(null)
+    stage.audio.podium()
+    this.film()
+  }
+  private clearStage() {
+    this.podium?.dispose()
+    this.podium = null
+    this.rider.offstage = false
+    this.rider.camera.clearViewOffset()
+  }
+  /** 介面量好按鈕以外剩下哪裡以後呼叫。回傳兩個人在畫面上的哪裡。 */
+  frameStage(frame: Frame) {
+    this.frame = frame
+    return this.film()
+  }
+  private film(): Places | null {
+    const frame = this.frame?.width === innerWidth && this.frame.height === innerHeight ? this.frame : { left: 0, right: innerWidth, top: innerHeight * 0.22, bottom: innerHeight * 0.74, width: innerWidth, height: innerHeight }
+    return this.podium?.film(this.rider.camera, frame) ?? null
+  }
+  /** 拍一張頒獎照，畫在 renderer 的畫布上；畫布多大由呼叫的人先調好。 */
+  photograph(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, frame: Frame) {
+    const { podium, place, rider } = this
+    if (!podium) return null
+    podium.strike(nightOf(lookOf(place.sky)))
+    const places = podium.film(rider.camera, frame)
+    place.shoot(renderer, scene, atmosphere, snowfall, rider, podium.focus, 1, frame)
+    this.film()
+    return places
+  }
+
+  /** 拍剛剛那一趟最帥的一門，畫在 renderer 的畫布上；角色和鏡頭拍完就換回來。還沒過門是 false。 */
+  snap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, size: { width: number; height: number }) {
+    const { rider, place, stage } = this, night = nightOf(lookOf(place.sky)), spot = rider.strike(night)
+    if (!spot) return false
+    place.leap()
+    place.shoot(renderer, scene, atmosphere, snowfall, rider, spot, spot.time, size)
+    rider.relax(night)
+    stage.spray.clear()
+    stage.spray.update(0)
+    place.leap()
+    return true
+  }
+
   /** 前進一幀。 */
   advance(dt: number, time: number) {
     const { rider, place } = this, { sim } = rider
@@ -99,6 +160,10 @@ export class GateMode {
     // 影子和自己同時出發，自己到終點以後也繼續滑完
     if (!sim.waiting && !sim.countdown) this.stage.ghost.update(dt, time, place.resort, sim, nightOf(lookOf(place.sky)))
     if (sim.finished) this.rest += dt
+    if (this.podium) {
+      this.podium.update(dt, nightOf(lookOf(place.sky)))
+      this.film()
+    }
   }
 
   /** 過終點後看夠了，可以顯示成績。 */
@@ -130,6 +195,6 @@ export class GateMode {
   }
 
   draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, snowfall: Snowfall, time: number) {
-    this.place.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.rider.sim, time)
+    this.place.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.podium?.focus ?? this.rider.sim, time)
   }
 }

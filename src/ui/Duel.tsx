@@ -2,23 +2,21 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { copyText } from '../copy'
 import type { Banter, Line } from '../game/banter'
 import type { BoardId } from '../game/carve'
-import { NAME_LENGTH, outcome, weakest } from '../game/challenge'
+import { NAME_LENGTH } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
-import { AWAY, HOLD, ROOM_LINK, type DuelState, type DuelTrouble, type End } from '../game/duel'
+import { AWAY, HOLD, ROOM_LINK, type DuelState, type DuelTrouble } from '../game/duel'
 import type { DuelScene, Engine } from '../game/engine'
-import type { GateResult } from '../game/gate-mode'
-import { MISS_PENALTY, type RaceEvent } from '../game/gates'
+import type { RaceEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { BoardArt } from './board-art'
 import { FaceArt } from './faces'
-import { DISCIPLINES, gear, stopwatch } from './format'
-import { Crown, Icon } from './icons'
-import { address, margin, PHONE, sendToLine, VERDICTS } from './invite'
-import { useReady } from './ready'
+import { DISCIPLINES, gear } from './format'
+import { Icon } from './icons'
+import { address, PHONE, sendToLine } from './invite'
 import { tapped } from './taps'
 
-/** 雙人即時對戰的畫面：收到邀請、房間、比賽中和結果。 */
+/** 雙人即時對戰的畫面：收到邀請、房間、比賽中。結果在 Podium.tsx。 */
 
 type InRoom = Extract<DuelScene, { phase: 'room' }>
 
@@ -170,45 +168,5 @@ export function DuelPause({ engine, room: { match } }: { engine: Engine; room: D
         </div>
       </div>
     </div>
-  )
-}
-
-const missedIn = ({ missed }: End) => (missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了')
-
-/** 比完了：誰贏、差多少、差在哪裡。 */
-export function DuelResultPanel({ engine, result, room }: { engine: Engine; result: GateResult; room: DuelState }) {
-  const { first, ready: awake } = useReady()
-  const { record } = result, { match, friend, ready, closed } = room
-  if (!match) return null
-  const { friend: { name }, theirs, out } = match, verdict = theirs && outcome(record.time, theirs.time)
-  const spot = verdict && (verdict === 'lost' || verdict === 'close') ? weakest(record.splits, theirs!.splits) : null
-  const here = friend && !closed
-  return (
-    <main className="map">
-      <section className="chooser finish duel" aria-label="對戰結果" onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
-        <h1>{out === 'me' ? '這一場算棄權' : out === 'friend' ? `${name}離開了` : verdict ? VERDICTS[verdict](name) : `等${name}滑完`}</h1>
-        {verdict ? <p className={`gap ${verdict === 'won' ? 'faster' : verdict === 'tied' ? '' : 'slower'}`}>{margin(record.time, theirs!.time, name)}</p>
-          : <p className="gap">{out === 'me' ? `離開或斷線超過 ${AWAY} 秒` : out === 'friend' ? '你滑完了，成績有存下來' : `${name}過了 ${match.passed} 門`}</p>}
-        {!here && <p className="news" role="status">{name}離開了房間。</p>}
-        {here && friend.ready && !ready && <p className="news" role="status">{friend.name}想再來一場！</p>}
-        <ol className="scores">
-          {[{ who: '你', end: record as End, mine: true }, { who: name, end: theirs, mine: false }].map(({ who, end, mine }) => (
-            <li key={mine ? 'me' : 'friend'} className={`${mine ? 'mine' : ''}${verdict && verdict !== 'tied' && (verdict === 'won') === mine ? ' winner' : ''}`}>
-              {verdict && verdict !== 'tied' && (verdict === 'won') === mine && <Crown />}
-              <b>{who}</b><strong>{end ? stopwatch(end.time) : out === 'friend' ? '沒有滑完' : '還在滑'}</strong>
-              {end && <small>{missedIn(end)}</small>}
-              {end && <span className="marks" aria-hidden="true">{[...end.marks].map((m, i) => <i key={i} className={m} />)}</span>}
-            </li>
-          ))}
-        </ol>
-        {spot && <p className="advice">第 {spot.from} 門到{spot.to > record.splits.length - 1 ? '終點' : `第 ${spot.to} 門`}之間慢了 {spot.seconds.toFixed(2)} 秒，差最多。</p>}
-        {result.isBest && <p className="advice">這也是你在這條賽道的新紀錄！</p>}
-        <div className="start">
-          {here && <button ref={first} className="primary" disabled={!awake || !match.settled} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? `等${friend.name}，按這裡取消` : '再來一場'}</button>}
-          <button disabled={!awake} onClick={engine.backToRoom}>{here ? '換雪板' : '回到房間'}</button>
-          <button disabled={!awake} onClick={engine.toMenu}>離開</button>
-        </div>
-      </section>
-    </main>
   )
 }

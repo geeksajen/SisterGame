@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
-import { outcome, weakest, type Challenge } from '../game/challenge'
+import type { Challenge } from '../game/challenge'
+import type { CourseInvite } from '../game/course-link'
 import { dateOf, dayIn } from '../game/daily'
 import type { DuelScene, Engine } from '../game/engine'
-import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY, NATURAL, type RaceEvent } from '../game/gates'
 import { raceKey, type SaveData } from '../game/save'
 import { BoardArt } from './board-art'
@@ -13,9 +13,8 @@ import { Credits } from './About'
 import { DuelStart, Room } from './Duel'
 import { GUIDE, traits } from './guide'
 import { Flame, Icon, Star, Through } from './icons'
-import { manner, margin, VERDICTS } from './invite'
+import { manner } from './invite'
 import { Bank, Card, SportSwitch } from './pit'
-import { useReady } from './ready'
 import { useCard, usePit } from './use-pit'
 
 /** 去過的賽道畫真正的樣子，換到別條時還留著 */
@@ -63,14 +62,14 @@ function BoardCard({ engine, save, onClose }: { engine: Engine; save: SaveData; 
   )
 }
 
-/** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
-export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; duel: DuelScene | null; brief: boolean }) {
+/** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；goal 是朋友分享了這條賽道，要超過他的成績；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
+export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; goal: CourseInvite | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
   const { card, setCard, toggle, close } = useCard<'course' | 'board'>()
   const { event } = engine.track!, { streak, today } = engine
   const board = findBoard(save.board), natural = NATURAL[board.sport][event.kind], best = save.races[raceKey(event.id, board.id)]
-  const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival}`)
-  const versus = engine.duels && !rival && !duel
+  const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival} ${!!goal}`)
+  const versus = engine.duels && !rival && !goal && !duel
   /** 連不上，或房間關了：留在原地也要有事可以做 */
   const stuck = duel?.phase === 'trouble' || (duel?.phase === 'room' && duel.room.closed)
   const alone = () => {
@@ -90,6 +89,11 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
         <div className="versus">
           <b>{rival.name}</b><strong>{stopwatch(rival.time)}</strong><small title={manner(rival)}>{rival.missed ? `MISS ${rival.missed} 門` : '每一門都過了'}</small>
           <button onClick={engine.decline}>不比了</button>
+        </div>
+      ) : goal && !duel ? (
+        <div className="versus">
+          <b>{goal.name}邀你來滑</b><strong>{stopwatch(goal.time)}</strong><small>超過這個成績！</small>
+          {!brief && <button onClick={engine.pickCourse}>換賽道</button>}
         </div>
       ) : !brief && !duel && (
         <fieldset className="courses">
@@ -135,63 +139,13 @@ export function Boards({ engine, save, rival, duel, brief }: { engine: Engine; s
             {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? '再試一次' : '自己開房間'}</button> : duel ? <DuelStart engine={engine} duel={duel} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>找朋友對戰</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>出發</button>}
             {(versus || stuck) && <button className="small" aria-label="自己練習" onClick={stuck ? alone : engine.launch}><Icon name="flag" size={26} />練習</button>}
             {brief && <button className="small" aria-label="更多選項" onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}><Icon name="more" size={26} />更多</button>}
-            {engine.canShare && !rival && !duel && <button className="small" aria-label="向朋友挑戰" onClick={engine.share}><Icon name="send" size={26} />挑戰</button>}
+            {engine.canShare && !rival && !goal && !duel && <button className="small" aria-label="向朋友挑戰" onClick={engine.share}><Icon name="send" size={26} />挑戰</button>}
           </div>
           <Credits />
         </Bank>
       </div>
       {card === 'course' && <CourseCard engine={engine} onClose={close} />}
       {card === 'board' && <BoardCard engine={engine} save={save} onClose={close} />}
-    </main>
-  )
-}
-
-/** 這一趟最該先改進的地方。 */
-function advice({ record, before, isBest, clean, skidded, falls }: GateResult, rival: Challenge | null) {
-  if (falls) return `滑倒了 ${falls} 次。打滑時身體開始晃，就先放開，站穩了再壓；進彎前慢一點，也比較不會打滑。`
-  if (record.missed) return '先求每一門都過：過了這一門，馬上看下一門的旗子，提早轉。'
-  if (clean < 0.75) return `打滑了 ${skidded.toFixed(1)} 秒。抓地力快到紅線時就放開左右鍵，速度才留得住。`
-  const ahead = rival ? (rival.time < record.time ? rival : null) : isBest ? null : before
-  const spot = ahead && weakest(record.splits, ahead.splits)
-  if (spot) return `第 ${spot.from} 門到${spot.to > record.splits.length - 1 ? '終點' : `第 ${spot.to} 門`}之間慢了 ${spot.seconds.toFixed(2)} 秒，差最多。下一趟看看影子在這裡怎麼走。`
-  return '每一門都過，也滑得很乾淨！接下來在比較直的路段多按 ↑ 蹲低，並貼著內側的旗子過。'
-}
-
-/** 滑完一趟的成績。和朋友比時，先說輸贏。 */
-export function GateResultPanel({ engine, result, save, rival }: { engine: Engine; result: GateResult; save: SaveData; rival: Challenge | null }) {
-  const { first, ready } = useReady()
-  const { record: { time, missed, marks }, before, isBest } = result, daily = dayIn(engine.track!.event.id) !== null
-  const board = findBoard(save.board), verdict = rival && outcome(time, rival.time)
-  const gap = before && Math.round((time - before.time) * 100) / 100
-  // 最後一格是次要的，直拿手機放不下時先收起來
-  const rows: [string, string, 'minor'?][] = [
-    ['旗門', missed ? `MISS ${missed}，+${missed * MISS_PENALTY} 秒` : '每一門都過了'],
-    ['最高時速', `${result.topSpeed} 公里`, 'minor'],
-    ['乾淨刻滑', `${Math.round(result.clean * 100)}%${result.falls ? `，滑倒 ${result.falls} 次` : ''}`],
-    ...(rival ? [[`${rival.name}的成績`, stopwatch(rival.time)], ['自己的最佳', isBest ? '這一趟！' : stopwatch(before!.time), 'minor']] as [string, string, 'minor'?][] : [daily ? ['每日賽道', `連續滑了 ${engine.streak} 天`] : ['雪板', board.name, 'minor']] as [string, string, 'minor'?][]),
-  ]
-  const versus = engine.duels && !rival
-  const again = <button ref={first} className={verdict === 'won' ? '' : 'primary'} disabled={!ready} onClick={engine.launch}>{rival ? '再比一次' : '再滑一次'}</button>
-  const share = engine.canShare && <button className={verdict === 'won' ? 'primary' : ''} disabled={!ready} onClick={engine.share}>{verdict === 'won' ? '傳回我的成績' : '向朋友挑戰'}</button>
-  return (
-    <main className="map">
-      <section className="chooser finish" aria-label="成績" onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
-        <h1>{verdict ? VERDICTS[verdict](rival!.name) : before && isBest ? '新紀錄！' : '抵達終點！'}</h1>
-        <p className="total">{stopwatch(time)}</p>
-        {rival ? <p className={`gap ${verdict === 'won' ? 'faster' : verdict === 'tied' ? '' : 'slower'}`}>{margin(time, rival.time, rival.name)}</p> : (
-          <p className={`gap ${gap === null || gap === 0 ? '' : gap < 0 ? 'faster' : 'slower'}`}>
-            {gap === null ? `用${board.name}的第一個成績` : gap === 0 ? '和最佳成績一樣快' : gap < 0 ? `比之前的最佳快 ${(-gap).toFixed(2)} 秒` : `比最佳 ${stopwatch(before!.time)} 慢 ${gap.toFixed(2)} 秒`}
-          </p>
-        )}
-        <ol className="marks" aria-label="每一門：綠色是乾淨，黃色是打滑，紅色是 MISS">{[...marks].map((m, i) => <li key={i} className={m} />)}</ol>
-        <dl className="stats">{rows.map(([k, v, minor]) => <div key={k} className={minor}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        <p className="advice">{advice(result, rival)}</p>
-        <div className={versus ? 'start trio' : 'start'}>
-          {verdict === 'won' ? <>{share}{again}</> : <>{again}{versus && <button disabled={!ready} onClick={engine.findFriend}>找朋友對戰</button>}{share}</>}
-          <button disabled={!ready} onClick={engine.openBoards}>{rival ? '換雪板' : '換賽道、雪板'}</button>
-          <button disabled={!ready} onClick={engine.toMenu}>回主畫面</button>
-        </div>
-      </section>
     </main>
   )
 }
