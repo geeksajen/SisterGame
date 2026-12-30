@@ -41,15 +41,21 @@ export function address() {
   return protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
 }
 
-/** 手機或平板；iPad 說自己是 Mac，但是有觸控螢幕 */
-export const PHONE = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+const agent = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+/** iPhone 或 iPad；iPad 說自己是 Mac，但是有觸控螢幕 */
+const IOS = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)
+/** 手機或平板 */
+export const PHONE = IOS || /Android/.test(agent)
 /** 在 LINE 裡面的瀏覽器打開的 */
-export const inLine = typeof navigator !== 'undefined' && / Line\//.test(navigator.userAgent)
+export const inLine = / Line\//.test(agent)
 /** 打開 LINE 選朋友或群組，訊息已經填好。只有手機的 LINE 支援。 */
 export const lineShare = (message: string) => `https://line.me/R/share?text=${encodeURIComponent(message)}`
-/** 打開 LINE 傳出去。在 LINE 裡面直接換網址；其他瀏覽器沒有裝 LINE 時會打開網頁，開在新分頁才不會離開遊戲。 */
+/**
+ * 打開 LINE 傳出去。iPhone 直接換網址：系統會打開 LINE，遊戲留在原地；用 window.open 會多留一頁空白的，擋住遊戲（WebKit 199029）。
+ * 其他手機沒有裝 LINE 時會打開網頁，開在新分頁才不會離開遊戲。
+ */
 export function sendToLine(message: string) {
-  if (inLine) location.href = lineShare(message)
+  if (inLine || IOS) location.href = lineShare(message)
   else window.open(lineShare(message), '_blank', 'noopener')
 }
 
@@ -65,7 +71,7 @@ export function squares(marks: string) {
 
 /** 揪朋友來滑同一條雪道的訊息。link 是接在網址後面的那一段；沒有網址就請對方在遊戲裡貼上。 */
 export const runMessage = (run: string, resort: string, link: string, site: string) =>
-  `來《雪崩快遞》滑${resort}的${run}！${site ? '點開就站在起點' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}\n${site}${link}`
+  `來《雪崩快遞》滑${resort}的${run}！${site ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}\n${site}${link}`
 
 /** 揪朋友來滑同一條練習賽道的訊息。 */
 export const courseMessage = (event: string, time: number, link: string, site: string) =>
