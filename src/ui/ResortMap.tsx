@@ -9,6 +9,7 @@ import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES, summary 
 import { GUIDE } from './guide'
 import { BoardPick, Kit } from './Kit'
 import { Pick, SportPick } from './Pick'
+import { ShareStart } from './ShareRun'
 import { still } from './taps'
 
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
@@ -209,6 +210,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
         )}
         <div className="start">
           <button className="primary" onClick={engine.ride}>出發</button>
+          <ShareStart engine={engine} start={chosen} />
           <button className="secondary" onClick={engine.toMenu}>回主畫面</button>
         </div>
       </section>
