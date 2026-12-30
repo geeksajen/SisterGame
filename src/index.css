@@ -405,6 +405,7 @@ kbd {
 .lesson.praised em.done { background: var(--gold); }
 .beat { grid-auto-flow: column; align-items: center; gap: 16px; padding: 10px 16px; font-size: clamp(18px, calc(26 * var(--u)), 30px); }
 .beat span { min-width: 7em; text-align: center; }
+.trees span { min-width: 5.5em; }
 .beat b { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #14284a1f; color: #14284a88; }
 .beat b.on { background: var(--gold); color: #14284a; }
 .ride:has(.lesson) .toasts { top: calc(150 * var(--u) + 104px); }
@@ -924,6 +925,8 @@ kbd {
 .touch .toast { font-size: 17px; }
 .touch .toast:is(.trick, .place) { font-size: 19px; }
 .touch .lesson { top: calc(var(--top) + 80px); padding: 10px 24px 12px; font-size: 21px; animation-name: rise; }
+.touch .trees { top: calc(var(--top) + 46px); padding-block: 6px 8px; }
+.touch .ride:has(.trees) .toasts { top: calc(var(--top) + 100px); }
 /* 往下滑時人在畫面中間，提示和按鈕放在兩隻手中間 */
 .touch .tip { top: auto; bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: max-content; max-width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); font-size: 16px; text-align: center; white-space: normal; }
 /* 抓地力表也在這裡時，提示放在它上面 */
@@ -978,6 +981,8 @@ kbd {
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
   .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 258px); }
+  .touch .ride:has(.trees) .toasts { top: calc(var(--top) + 222px); }
+  .touch .trees { top: calc(var(--top) + 164px); right: auto; left: 50%; translate: -50% 0; white-space: nowrap; }
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
   .touch .tip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; max-width: 380px; margin: 0 auto; translate: none; }
   .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + 118 * var(--p) + var(--above)); }
@@ -1386,6 +1391,12 @@ kbd {
 .log i.done { border: 2.5px solid var(--red); color: var(--red); rotate: -10deg; }
 .log b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.log .find b { flex: none; }
+.log .find span { flex: 1; font-size: 14px; text-align: right; }
+.log .find .star { width: 18px; height: 18px; fill: #a9b8d2; }
+.log .find.got i { border: 2.5px solid var(--gold); }
+.log .find.got .star { fill: var(--gold); }
+.pass small .star { width: 15px; height: 15px; margin-left: 4px; fill: var(--gold); vertical-align: -2px; }
 .log li button { flex: none; padding: 4px 16px; background: #dfe8f7; box-shadow: none; }
 /* 票比較矮時，章縮成一個字，才不會蓋到名字 */
 @media (orientation: portrait) and (max-height: 770px), (orientation: landscape) and (max-height: 640px) {

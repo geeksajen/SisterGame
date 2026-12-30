@@ -1,8 +1,9 @@
 import type { Level } from './resort'
 import { RESORTS, type ResortCard, type ResortId } from './resorts'
+import { FINDS } from './resorts/finds'
 import { STARTS } from './resorts/starts'
 
-/** 滑雪護照：每個起點滑到山腳就蓋一個章。只看存檔裡的最佳時間算出來，不另外存。 */
+/** 滑雪護照：每個起點滑到山腳就蓋一個章。只看存檔裡的最佳時間算出來，不另外存。樹林裡找到的小發現也收在同一頁，但不影響有沒有全滑過。 */
 
 export interface Stamp {
   start: string
@@ -12,10 +13,12 @@ export interface Stamp {
   /** 最快的一趟（秒），不分操控、雪板和人潮；還沒滑過是 null */
   time: number | null
 }
-export interface Page { resort: ResortCard; stamps: Stamp[]; done: number }
+/** 藏在樹林裡的小發現；grove 是藏在哪一片 */
+export interface Find { id: string; name: string; grove: string; found: boolean }
+export interface Page { resort: ResortCard; stamps: Stamp[]; done: number; finds: Find[] }
 
 /** 每座雪場一頁。times 是存檔的 times，鍵是起點 id，後面可能加上人潮和雪板（見 recordKey）。 */
-export function passport(times: Record<string, number>): Page[] {
+export function passport(times: Record<string, number>, found: readonly string[] = []): Page[] {
   const best = new Map<string, number>()
   for (const [key, time] of Object.entries(times)) {
     const start = key.split('+')[0]
@@ -23,7 +26,7 @@ export function passport(times: Record<string, number>): Page[] {
   }
   return RESORTS.map((resort) => {
     const stamps = STARTS[resort.id].map(([start, name, level]) => ({ start, name, level, time: best.get(start) ?? null }))
-    return { resort, stamps, done: stamps.filter((s) => s.time !== null).length }
+    return { resort, stamps, done: stamps.filter((s) => s.time !== null).length, finds: FINDS[resort.id].map(([id, name, grove]) => ({ id, name, grove, found: found.includes(id) })) }
   })
 }
 

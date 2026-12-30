@@ -11,7 +11,7 @@ import type { Dock, Level, Lift, Outlook, Resort } from './resort'
 import type { RideResult } from './resort-mode'
 import { MOGUL } from './moguls'
 import { Rider, type Stage, type Toast } from './rider'
-import { AHEAD_STEP } from './resort'
+import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
 import { PowderTrail } from './view/effects'
 import { Loose } from './view/loose'
@@ -51,6 +51,8 @@ export interface RideState {
   hint: Hint
   /** 在饅頭道上才有：連續跟上幾顆，接下來換哪一邊（0 是都可以） */
   moguls: { streak: number; next: -1 | 0 | 1 } | null
+  /** 在樹林區裡連續穿過幾棵樹；還沒開始連續是 0 */
+  trees: number
   elapsed: number
   finished: boolean
   /** 剛過終點線，正在歡呼 */
@@ -131,6 +133,10 @@ const SUNKEN = 0.5
 const AFLOAT = 0.3
 const PORPOISE = 0.18
 
+/** 樹林區裡，鏡頭和人中間離樹至少多寬才看得清楚（公尺，一般大小的樹），以及最多讓開多少 */
+const CLEAR = 2.3
+const DODGE = 2.4
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 噴飛時在空中翻一圈多久（秒），以及鏡頭往後拉幾公尺 */
@@ -193,11 +199,15 @@ export class MountainRider extends Rider {
   /** 撞到人時飛掉的雪板和雪杖，以及鏡頭跟著往後拉的程度 0..1 */
   private readonly loose = new Loose()
   private chase = 0
+  /** 在樹林區裡，鏡頭往右讓開樹多少公尺 */
+  private dodge = 0
   /** 鬆雪裡的深溝，以及陷進雪裡多深（公尺） */
   private readonly trench: PowderTrail
   private sunk = 0
   /** 跳得最遠的紀錄（公尺） */
   farthest = 0
+  /** 收進護照的小發現 */
+  finds: readonly string[] = []
 
   constructor(stage: Stage, resort: Resort, sim: FreeRide) {
     super(stage, (x, z) => resort.heightAt(x, z), 0.3, 14000)
@@ -239,7 +249,7 @@ export class MountainRider extends Rider {
     this.focusY = sim.y
     this.slope = this.slopeAhead()
     this.low = this.carver ? 1 : 0
-    this.high = this.chase = 0
+    this.high = this.chase = this.dodge = 0
     this.loose.clear()
   }
   /** 半側身站在起點，山谷在身後。 */
@@ -367,7 +377,7 @@ export class MountainRider extends Rider {
       speed: Math.round(Math.abs(sim.speed) * 3.6), altitude: Math.round(sim.altitude),
       run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: run.level } : null,
       ...(sim instanceof CarveRide ? { board: sim.board.id, boost: sim.tuck, boosting: sim.tuck > 0.6 } : { board: null, boost: sim.boost, boosting: sim.boosting }), hint: sim.hint,
-      moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, elapsed: sim.time, finished: sim.finished,
+      moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, trees: sim.grove && sim.weave.streak > 1 ? sim.weave.streak : 0, elapsed: sim.time, finished: sim.finished,
       cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(), folded: this.folded,
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
@@ -389,8 +399,16 @@ export class MountainRider extends Rider {
         this.toast(e.name, 'trick')
         break
       case 'near':
+        // 樹林區裡一直都貼著樹，改成數連續幾棵
+        if (sim.grove) break
         audio.near()
         this.toast('擦身而過', 'good')
+        break
+      case 'tree':
+        audio.whoosh(e.side, clamp(sim.speed / 20, 0.4, 1))
+        if (e.streak > 1) audio.weave(e.streak)
+        this.shed(e)
+        this.toastsChanged = true
         break
       case 'pass':
         if (e.streak) audio.polite()
@@ -403,12 +421,18 @@ export class MountainRider extends Rider {
         break
       case 'grove':
         audio.polite()
-        this.toast(e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place')
+        this.toast(e.best > 2 ? `穿過${e.name}，連續 ${e.best} 棵！` : e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place', undefined, undefined, LEAP_TOAST)
         break
-      case 'found':
+      case 'found': {
+        const fresh = !this.finds.includes(e.id)
+        if (fresh) {
+          this.finds = [...this.finds, e.id]
+          audio.stamp()
+        }
         audio.win()
-        this.toast(`發現${e.name}！`, 'place')
+        this.toast(`發現${e.name}！`, 'place', undefined, fresh ? '收進護照' : undefined, LEAP_TOAST)
         break
+      }
       case 'mogul':
         audio.mogul(e.streak)
         spray.burst(sim.x, sim.y, sim.z, 12, 2.6, sim.speed * 0.5, sim.heading)
@@ -510,6 +534,18 @@ export class MountainRider extends Rider {
     this.moveCamera(dt, time)
   }
 
+  /** 樹上的雪被風帶下來：一塊一塊往下掉，旁邊揚起細細的雪霧。 */
+  private shed({ x, z, scale, side }: { x: number; z: number; scale: number; side: number }) {
+    const { sim, stage: { spray }, resort } = this, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading), y = resort.heightAt(x, z)
+    // 往玩家這邊掉，也被帶著往前一點，才看得到
+    for (let i = 0; i < 60; i++) {
+      const high = Math.random(), a = Math.random() * Math.PI * 2, r = lerp(1.5, 0.5, high) * scale, near = -side * Math.random() * 0.9, along = sim.speed * (0.15 + Math.random() * 0.4)
+      const at = [x + Math.cos(a) * r, y + lerp(1.7, 4.2, high) * scale, z + Math.sin(a) * r] as const
+      if (i % 4) spray.emit(...at, cos * near + sin * along, 0.4 - Math.random() * 1.5, sin * near - cos * along, 0.03 + Math.random() ** 2 * 0.09, 0.8 + Math.random() * 0.5)
+      else spray.mist.emit(...at, (cos * near + sin * along) * 1.6, -0.6 - Math.random() * 1.6, (sin * near - cos * along) * 1.6, 0.7 + Math.random() * 0.8, 0.8 + Math.random() * 0.8)
+    }
+  }
+
   /** 在鬆雪裡滑：身後是一道深溝和雪霧，轉彎時雪往外撲。 */
   private wade(dt: number, depth: number) {
     const { sim, stage: { spray } } = this, { speed } = sim, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
@@ -590,6 +626,24 @@ export class MountainRider extends Rider {
     this.setFov(camera.aspect < 1 ? 74 : 62)
   }
 
+  /** 有樹擋在鏡頭和人中間時，鏡頭要往右讓開多少（負值是往左）。dx、dz 是鏡頭看的方向，distance 是離人多遠。 */
+  private asideFrom(dx: number, dz: number, distance: number) {
+    const { sim, resort } = this, i = Math.floor((sim.x - (dx * distance) / 2) / TREE_CELL), j = Math.floor((sim.z - (dz * distance) / 2) / TREE_CELL)
+    let left = 0, right = 0
+    for (let a = i - 1; a <= i + 1; a++) {
+      for (let b = j - 1; b <= j + 1; b++) {
+        const tree = resort.treeAt(a, b)
+        if (!tree) continue
+        const x = tree.x - sim.x, z = tree.z - sim.z, back = -(x * dx + z * dz), side = z * dx - x * dz
+        if (back < -1.5 || back > distance + 1) continue
+        const need = Math.max(0, CLEAR * tree.scale - Math.abs(side))
+        if (side > 0) left = Math.max(left, need)
+        else right = Math.max(right, need)
+      }
+    }
+    return clamp(right - left, -DODGE, DODGE)
+  }
+
   private moveCamera(dt: number, time: number) {
     const { sim, camera, resort, carver } = this
     this.low = damp(this.low, carver ? 1 : 0, 5, dt)
@@ -617,6 +671,9 @@ export class MountainRider extends Rider {
     // 競速操控多了抓地力表，看低一點，雪板才不會被儀表擋住；直拿手機的首頁上面是卡片、下面是按鈕，退遠一點、看低一點，人才在中間不被擋住
     this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(lerp(1.7, 0.6, this.low) - this.high * 0.5, wide ? 1.5 : 0.6, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
+    this.dodge = damp(this.dodge, sim.grove && this.swoop <= 0 ? this.asideFrom(dx, dz, distance) : 0, 7, dt)
+    this.eye.x += rx * this.dodge
+    this.eye.z += rz * this.dodge
     const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)

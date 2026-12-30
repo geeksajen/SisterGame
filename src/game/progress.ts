@@ -8,7 +8,7 @@ import { balance, parseSave, type Purse, type SaveData } from './save'
 /** 造型、雪板和名字一起換，才不會一半是這台、一半是那台的 */
 const LOOK = ['outfit', 'board', 'spare', 'stance', 'lookAt'] as const
 /** 要存到雲端的；聲音、操作方式這些每台裝置自己決定 */
-const KEPT = ['best', 'bestDistance', 'farthest', 'taught', 'times', 'traces', 'races', 'streak', 'ghosts', 'purses', 'name'] as const
+const KEPT = ['best', 'bestDistance', 'farthest', 'finds', 'taught', 'times', 'traces', 'races', 'streak', 'ghosts', 'purses', 'name'] as const
 
 /** 每個鍵留 quicker 說比較好的那一邊，回傳用的是哪一邊的。 */
 function choose<T>(theirs: Record<string, T>, mine: Record<string, T>, quicker: (mine: T, theirs: T) => boolean) {
@@ -44,6 +44,7 @@ export function merge(mine: SaveData, theirs: SaveData, today: Day): SaveData {
     ...Object.fromEntries(LOOK.map((key) => [key, look[key]])),
     name: look.name || other.name,
     best: Math.max(mine.best, theirs.best), bestDistance: Math.max(mine.bestDistance, theirs.bestDistance), farthest: Math.max(mine.farthest, theirs.farthest),
+    finds: [...new Set([...theirs.finds, ...mine.finds])].sort(),
     taught: mine.taught || theirs.taught,
     owned: [...new Set([...theirs.owned, ...mine.owned])],
     times,

@@ -42,6 +42,8 @@ export type SimEvent =
   | { type: 'land'; impact: number }
   | { type: 'trick'; name: string; points: number }
   | { type: 'near'; points: number }
+  /** 貼著一棵樹滑過；side 是樹在哪一邊（1 右、-1 左），streak 是在樹林區裡連續第幾棵，其他地方是 0 */
+  | { type: 'tree'; x: number; z: number; scale: number; side: number; streak: number }
   | { type: 'crash'; kind: CrashKind; blow?: Blow }
   | { type: 'recover' }
   | { type: 'boost' }
@@ -51,10 +53,10 @@ export type SimEvent =
   | { type: 'leap'; leap: Leap }
   /** 滑進另一條滑道 */
   | { type: 'run'; run: Run }
-  /** 穿過整片樹林區滑出來；clean 代表一次都沒摔 */
-  | { type: 'grove'; name: string; clean: boolean }
-  /** 在樹林裡找到了小發現 */
-  | { type: 'found'; name: string }
+  /** 穿過整片樹林區滑出來；clean 代表一次都沒摔，best 是最多連續穿過幾棵 */
+  | { type: 'grove'; name: string; clean: boolean; best: number }
+  /** 在樹林裡找到了小發現；id 是護照上的 */
+  | { type: 'found'; id: string; name: string }
   /** 在饅頭道上跟著節奏換了邊；streak 是連續第幾顆 */
   | { type: 'mogul'; streak: number }
   /** 直直衝，被雪包彈起來 */

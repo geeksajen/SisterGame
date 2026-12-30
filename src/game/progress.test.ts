@@ -33,6 +33,10 @@ describe('合併兩台裝置的進度', () => {
     expect(merge(save({ ghosts: { r: slow } }), save({ ghosts: { r: fast, [`daily-${TODAY - 40}+gs`]: fast } }), TODAY).ghosts).toEqual({ r: fast })
     expect(merge(save({ ghosts: { r: fast } }), save({ ghosts: { r: slow } }), TODAY).ghosts).toEqual({ r: fast })
   })
+  it('兩台找到的小發現都留著，先合哪邊都一樣', () => {
+    const a = save({ finds: ['x', 'y'] }), b = save({ finds: ['y', 'a'] })
+    for (const both of [merge(a, b, TODAY), merge(b, a, TODAY)]) expect(both.finds).toEqual(['a', 'x', 'y'])
+  })
   it('兩台輪流滑每日賽道，連續天數接得起來', () => {
     const streak = (day: number, count: number) => save({ streak: { day, count } })
     expect(merge(streak(10, 5), streak(11, 1), TODAY).streak).toEqual({ day: 11, count: 6 })

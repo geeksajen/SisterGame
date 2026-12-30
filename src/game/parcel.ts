@@ -5,7 +5,7 @@ import { parseSave, type SaveData } from './save'
 
 export const PARCEL_LINK = '#p='
 /** 影子的路線很長，網址放不下，所以不帶；分段時間要和影子一起看，也不帶 */
-const CARRIED = ['best', 'bestDistance', 'farthest', 'taught', 'times', 'races', 'streak', 'purses', 'name', 'owned', 'outfit', 'board', 'spare', 'stance', 'lookAt'] as const
+const CARRIED = ['best', 'bestDistance', 'farthest', 'finds', 'taught', 'times', 'races', 'streak', 'purses', 'name', 'owned', 'outfit', 'board', 'spare', 'stance', 'lookAt'] as const
 /** 網址和展開以後最長多少，超過的不讀：連結可能是別人亂寫的 */
 const LONGEST = 16000
 const WIDEST = 200000
