@@ -57,6 +57,40 @@ export function greetingTexture(who: string, run: string, where: string) {
   return texture
 }
 
+/**
+ * 苗場王子的牆面，橫四間、高四層：ribbon 是高樓整圈連著的鏡面玻璃，wide 是寬的窗，grid 是一格一格的方窗。
+ * lit 為 true 時是夜晚發光的部分。
+ */
+export function facadeTexture(face: 'ribbon' | 'wide' | 'grid', lit: boolean) {
+  const SIZE = 512, CELL = SIZE / 4, mirror = face === 'ribbon'
+  const [pier, top, high] = { ribbon: [0, 36, 74], wide: [13, 34, 58], grid: [28, 30, 68] }[face]
+  const { texture } = canvasTexture(SIZE, SIZE, (c) => {
+    c.fillStyle = lit ? '#000000' : '#ffffff'
+    c.fillRect(0, 0, SIZE, SIZE)
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 4; i++) {
+        // 有些房間沒開燈
+        const x = i * CELL + pier, y = j * CELL + top, wide = CELL - pier * 2, dark = (i * 7 + j * 5) % 4 === 0
+        c.fillStyle = lit ? (dark ? '#1a1208' : '#ffc766') : mirror ? (dark ? '#5d8ba6' : '#74a5bd') : dark ? '#3f4f66' : '#50637d'
+        c.fillRect(x, y, wide, high)
+        if (lit) continue
+        // 玻璃上緣映著天空，中間一道窗框
+        c.fillStyle = mirror ? '#a5cbdc' : '#7f93ad'
+        c.fillRect(x, y, wide, 16)
+        c.fillStyle = mirror ? '#c4dbe6' : '#d5dbe4'
+        c.fillRect(i * CELL + CELL / 2 - 2, y, 4, high)
+      }
+      if (lit) continue
+      // 每層樓板下面的影子
+      if (mirror) c.fillStyle = '#d5dae3'
+      if (mirror) c.fillRect(0, j * CELL + top + high, SIZE, 7)
+    }
+  })
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.anisotropy = 8
+  return texture
+}
+
 /** 建築牆面，每格一扇窗；lit 為 true 時是夜晚發光的部分。 */
 export function windowTexture(lit: boolean) {
   const { texture } = canvasTexture(256, 256, (c) => {

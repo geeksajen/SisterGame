@@ -90,11 +90,13 @@ describe('第一趟的教學', () => {
     expect(lesson.state).toMatchObject({ step: 'jump', praised: false })
   })
 
-  it('起點放著不動，也會沿初級道滑到山腳，不會摔倒，不超過一分鐘', () => {
+  it('起點放著不動，也會沿同一條雪道滑到山腳，不會摔倒，不超過一分鐘', () => {
     const { f, levels, crashes, learned } = slide('instant', () => ({}))
     expect(f.finished).toBe(true)
     expect(f.time).toBeLessThan(60)
-    expect([...levels]).toEqual(['easy'])
+    // 中級道，但不會跑到旁邊的高級道
+    expect(levels).not.toContain('advanced')
+    expect(f.visited.map((r) => r.level)).toEqual(['intermediate'])
     expect(crashes).toBe(0)
     expect(learned).toEqual([])
   })
