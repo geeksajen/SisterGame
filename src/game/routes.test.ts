@@ -26,4 +26,16 @@ describe.each(RESORTS.map((r) => r.id))('%s：地圖上的路線', (id) => {
     }
     expect(legs.some((l) => finished(...l.path.at(-1)!))).toBe(true)
   })
+  // 滑到一半的大地圖，從現在的位置畫到山腳
+  it('從每條雪道的中間往下，路線都一路接到終點線', () => {
+    for (const run of resort.runs.filter((r) => r.name)) {
+      const from = run.through / 2, legs = resort.wayDown(run, from), { x, z } = resort.pointOn(run, from)
+      expect(legs[0].path[0], run.name).toEqual([x, z])
+      legs.slice(1).forEach((l, i) => {
+        const [ax, az] = legs[i].path.at(-1)!, [bx, bz] = l.path[0]
+        expect(Math.hypot(ax - bx, az - bz), run.name).toBeLessThan(60)
+      })
+      expect(finished(...legs.at(-1)!.path.at(-1)!), run.name).toBe(true)
+    }
+  })
 })

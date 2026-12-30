@@ -1279,6 +1279,10 @@ export class Engine {
   coverMap = (left: number, bottom: number, right = 0, top = 0) => { this.mapCover = { left, bottom, right, top } }
   /** 地圖靠近看一個起點，null 是看整座山。 */
   aimMap = (id: string | null) => this.resort?.aimMap(this.place?.starts.find((s) => s.id === id) ?? null)
+  /** 正在搭的纜車，沒有就是 null。 */
+  get riding() { return this.resort?.ascent ?? null }
+  /** 滑到一半的大地圖靠近看這一趟，whole 是看整座山；fly 是慢慢移過去。 */
+  aimPath = (path: { x: number; z: number }[], whole: boolean, fly: boolean) => this.resort?.aimPath(path, whole, fly)
   turnMap = (amount: number) => this.resort?.turnMap(amount)
   /** 起點在畫面上的位置，讓標籤貼在山上。 */
   projectStart = (id: string) => {
