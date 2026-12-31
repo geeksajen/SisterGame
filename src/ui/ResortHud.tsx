@@ -24,7 +24,7 @@ const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
 function Sign({ engine, ride, next }: { engine: Engine; ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
   return (
     <div className="sign">
-      <div className="place">{engine.place!.name}</div>
+      <div className="resort-tag">{engine.place!.name}</div>
       {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
       {next && (
         <div className={`next ${!next.run ? 'goal' : engine.place!.groves.some((g) => g === next.run) ? 'wild' : next.level}`}>
