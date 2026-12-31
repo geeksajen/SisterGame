@@ -15,6 +15,7 @@ import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
 import { RideReport } from './RideReport'
 import { SignButton } from './ShareRun'
+import { Streak } from './Streak'
 import { tapped } from './taps'
 
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
@@ -198,6 +199,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
   const { dock, hotel, air } = ride, { touch } = engine, full = pro && !touch
   return (
     <>
+      <Streak engine={engine} />
       <GhostTag engine={engine} />
       <Sign engine={engine} ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro} />

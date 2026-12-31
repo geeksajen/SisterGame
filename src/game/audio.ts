@@ -91,8 +91,8 @@ export class GameAudio {
     }
     const t = this.ctx.currentTime
     const s = clamp(speed / 40, 0, 1)
-    this.wind.gain.gain.setTargetAtTime(s * s * 0.3, t, 0.12)
-    this.wind.filter.frequency.setTargetAtTime(350 + s * 1100, t, 0.12)
+    this.wind.gain.gain.setTargetAtTime(s * s * 0.3 * (1 + this.heat * 1.6), t, 0.12)
+    this.wind.filter.frequency.setTargetAtTime(350 + s * 1100 + this.heat * 500, t, 0.12)
     this.carve.gain.gain.setTargetAtTime(clamp(carving, 0, 1) * 0.12, t, 0.05)
     this.rumble.gain.gain.setTargetAtTime(danger * danger * 1.5, t, 0.2)
     this.scrape.gain.gain.setTargetAtTime(clamp(skidding, 0, 1) * 0.5, t, 0.04)
@@ -109,6 +109,35 @@ export class GameAudio {
     // 鬆雪：一直有低低的沙聲，壓下去更厚，開關都比較慢
     this.hush.gain.gain.setTargetAtTime(moving * soft * (0.13 + s * 0.12 + deep * 0.55), t, 0.11)
     this.hush.filter.frequency.setTargetAtTime(330 + s * 170 + deep * 260, t, 0.12)
+  }
+  /** 連續做得多好 0..1，風聲跟著變大 */
+  heat = 0
+  /** 用力煞停：雪板橫著刮，一大片雪撲出去。 */
+  wall(power: number) {
+    this.swish(1400, 3800, 500, 0.75, 0.6 + power * 0.8)
+    this.thud(620, 0.45, 0.5 + power * 0.8, 0.03)
+  }
+  /** 換邊換得漂亮：雪板彈起來的一聲，連愈多愈亮。 */
+  spring(streak: number, good: number, soft: number) {
+    const up = Math.min(streak - 1, 7)
+    this.swish(1500 + up * 160, 4200 + up * 260, 2200, 0.2, (0.45 + good * 0.4) * (1 - soft * 0.6))
+    if (soft > 0.3) this.thud(700, 0.2, 0.6)
+    if (streak > 1) this.tone(392 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][up] / 12), 0, 0.22, 0.05 + good * 0.025, 'sine')
+  }
+  /** 連續次數升級：愈高級，音愈多、愈響。 */
+  levelUp(level: number) {
+    const loud = 0.07 + level * 0.012
+    for (let i = 0; i < level + 1; i++) this.tone(523 * 2 ** ([0, 4, 7, 12, 16, 19][i] / 12), i * 0.055, i === level ? 0.55 : 0.2, loud, 'triangle')
+    this.swish(1200, 5200, 1800, 0.35 + level * 0.06, 0.3 + level * 0.1)
+    if (level > 2) this.thud(300, 0.3, 0.25 + level * 0.12)
+    if (level > 4) for (const n of [0, 4, 7]) this.tone(1046 * 2 ** (n / 12), 0.36, 0.9, 0.05, 'sine')
+  }
+  /** 漂亮落地：雪板順順咬住，往前滑開。 */
+  glideOut(push: number) { this.swish(900, 3000, 1300, 0.5, 0.3 + push * 0.18) }
+  /** 重重落地。 */
+  slam(heavy: number) {
+    this.thud(420, 0.34, 0.9 + heavy * 0.7)
+    this.tone(92, 0, 0.26, 0.22 * heavy, 'sine', 45)
   }
   /** 板子壓進鬆雪的「噗」。 */
   poof(strength: number) { this.thud(820, 0.32, 1.4 * strength) }

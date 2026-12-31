@@ -233,7 +233,7 @@ export class RoadRider extends Rider {
     const { spray } = this.stage
     const { time, active } = m
     this.danger = active && !sim.coasting ? clamp(1 - sim.gap / 60, 0, 1) : 0
-    const { body } = this, scrape = body.scrape(sim)
+    const { body } = this, scrape = Math.max(body.scrape(sim), body.halting(sim))
     this.carving = sim.airborne || sim.crash > 0 || sim.over ? 0 : Math.max(Math.abs(sim.heading) / 0.92 + (sim.braking ? 0.7 : 0), scrape * 1.6)
     this.skidding = scrape
 
@@ -241,7 +241,7 @@ export class RoadRider extends Rider {
     this.turnAround = damp(this.turnAround, active ? 0 : 1, 7, dt)
     if (active) this.posing = damp(this.posing, 0, 5, dt)
     const pitch = slopePitch(sim.x, sim.z)
-    const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt)
+    const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt) + body.halt(sim)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
     const riding = active && !m.waiting && !this.cheering && !buried && !sim.over && !sim.coasting
     // 滑到賽道外就是沒壓過的深雪
@@ -253,6 +253,7 @@ export class RoadRider extends Rider {
       body.surface()
       body.underfoot = null
     }
+    body.stoke(dt, sim, riding, SLOPE)
     const w = body.weigh(dt, sim, null, !riding)
     this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
     this.skier.update({

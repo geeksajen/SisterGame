@@ -1,4 +1,6 @@
 import { findBoard, glide, gripAt, tightest, type Board, type BoardId, type Glide } from './carve'
+import { SKID } from './carve-ride'
+import { Flow, LIVELY, RACE, SNAPPY } from './flow'
 import { GateRide } from './gate-ride'
 import { centreOf, GATE_WIDTH, type Track } from './gates'
 import type { Input, JumpMode, SimEvent } from './skater'
@@ -109,6 +111,7 @@ const copy = (s: Glide): Glide => ({ x: s.x, z: s.z, speed: s.speed, heading: s.
 export function race(track: Track, board: BoardId, style: Style, { jumpMode = 'instant' as JumpMode, limit = 150, path = null as Path | null, lane = laneOf(track), watch = null as ((r: GateRide, input: Input) => void) | null } = {}) {
   const ride = new GateRide(track, board, jumpMode), events: SimEvent[] = []
   const line = path ?? straight(track, lane), b = findBoard(board), fast = limits(line, b, style.margin, ride.toe)
+  const lively = { ...b, quick: b.quick * SNAPPY }
   const step = (input: Input) => {
     ride.update(DT, input)
     events.push(...ride.events)
@@ -125,12 +128,15 @@ export function race(track: Track, board: BoardId, style: Style, { jumpMode = 'i
 
   /** 在腦中照這個按法滑一段，回傳有多糟；已經比 low 糟就不用想完。 */
   const imagine = ([first, then, until, end]: Keys, up: boolean, brake: boolean, here: number, low: number) => {
-    const t = copy(ride), greed = style.plain ? 0.05 : 0.12, slope = track.resort.slopeAt(ride.x, ride.z)
+    // 換邊會往前彈、下一刃壓得比較快，想的時候也要算進去
+    const t = copy(ride), flow = Object.assign(new Flow(), ride.flow), greed = style.plain ? 0.05 : 0.12, slope = track.resort.slopeAt(ride.x, ride.z)
     let j = here, q = ride.next, bad = 0, out = 0
     const most = steps * THINK * 45 * greed + 84 * greed
     for (let m = 0; m < steps; m++) {
       const at = m * THINK, steer = at < until ? first : at < end ? then : 0
-      glide(t, b, THINK, { steer, up, down: brake && at < 0.3 }, 0, { ...slope, deep: clamp(out / 7, 0, 1) })
+      const down = brake && at < 0.3, { heading } = t
+      glide(t, flow.snap > 0 ? lively : b, THINK, { steer, up, down }, 0, { ...slope, deep: clamp(out / 7, 0, 1) })
+      t.speed += flow.step(THINK, steer, t.heading - heading, Math.abs(t.slip) > SKID, t.speed > LIVELY && !down, RACE).push * clamp((38 - t.speed) / 14, 0, 1)
       while (j < count - 2 && beyond(t, j + 1)) j++
       const o = aside(t, j), off = Math.abs(o - line.aside[j])
       out = Math.abs(o) - lane.half

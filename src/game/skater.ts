@@ -1,6 +1,7 @@
 import type { Blow } from './knock'
 import type { Gate, Obstacle } from './course'
 import type { GroupKind } from './crowd'
+import { EASY, Flow, judge, LANDING, LIVELY, type FlowTuning, type Verdict } from './flow'
 import type { Run } from './resort'
 import type { Leap } from './ride-log'
 import { FLAIR, NOTCH, PAUSES, STEADY, swivel, whirl, type Flair, type Swivel, type Whirl } from './aerial'
@@ -70,6 +71,10 @@ export type SimEvent =
   | { type: 'found'; id: string; name: string }
   /** 在饅頭道上跟著節奏換了邊；streak 是連續第幾顆 */
   | { type: 'mogul'; streak: number }
+  /** 換邊換得漂亮，往前彈出去；streak 是連續第幾次，good 是多好 0..1 */
+  | { type: 'flow'; streak: number; good: number }
+  /** 漂亮落地往前衝，push 是快了多少；或重重落地，heavy 是多重 0..1 */
+  | { type: 'settled'; push: number; heavy: number }
   /** 直直衝，被雪包彈起來 */
   | { type: 'jolt' }
   /** 滑完整片雪包；best 是最多連續幾顆 */
@@ -103,6 +108,11 @@ const WEIGHT = { shallow: 0.42, deepest: 1.15, deepen: 0.9, bite: 9, cross: 9, r
 const SETTLE = 5
 const SCRUB = 2.2
 const FOLLOW = 0.8
+
+/** 比這慢，落地就不評（公尺／秒） */
+const FALLING = 8
+/** 至少飛這麼久，漂亮落地才算一拍（秒） */
+const CHAINED = 0.7
 
 /** 轉到一半放開時，收到最近的整圈；unit 是轉多少算站得穩。 */
 const settle = (angle: number, dt: number, unit = Math.PI * 2) => damp(angle, Math.round(angle / unit) * unit, 9, dt)
@@ -229,8 +239,70 @@ export abstract class Skater {
     else this.pressed += dt
     if (!input.steer) return damp(steer, 0, release, dt)
     const t = clamp(this.pressed / deepen, 0, 1), deep = lerp(shallow, deepest, t * t * (3 - 2 * t))
-    // 換邊時先快快回正，再從淺的開始壓
-    return damp(steer, input.steer * deep, input.steer * steer < 0 ? cross : bite, dt)
+    // 換邊時先快快回正，再從淺的開始壓；剛彈出去時，下一邊壓得比較俐落
+    return damp(steer, input.steer * deep, (input.steer * steer < 0 ? cross : bite) * (this.flow.snap > 0 ? 1.5 : 1), dt)
+  }
+
+  /** 轉彎節奏，以及連續幾次漂亮的換邊和落地 */
+  readonly flow = new Flow()
+  protected get tuning(): FlowTuning { return EASY }
+  /** 正在打滑，這個彎就不乾淨；放鬆的滑法不會打滑。 */
+  protected get slipping() { return false }
+  /** 還能再快多少 0..1：已經很快就推得少一點。 */
+  protected get headroom() { return clamp((38 - this.speed) / 14, 0, 1) }
+  /** 現在換邊有多好 0..1，給聲音用。 */
+  get ripe() { return this.airborne || this.crash > 0 ? 0 : this.flow.quality(this.tuning) }
+  /** 這一趟滑完了，節奏停下來不算斷掉。 */
+  get arrived() { return false }
+  /** 剛才落地怎麼樣，以及畫面上還要寫多久（秒） */
+  private verdict: Verdict = 'plain'
+  private said = 0
+  /** 剛才落地怎麼樣；沒什麼好說的時候是 null。 */
+  get remark() { return this.said > 0 && this.crash <= 0 ? this.verdict : null }
+  /** 重重落地後還要頓多久（秒） */
+  private stalled = 0
+
+  /** 在雪面上每一步呼叫一次。turned 是這一步轉了多少，live 是這裡算不算節奏。 */
+  protected stream(dt: number, input: Input, turned: number, live: boolean) {
+    this.said = Math.max(0, this.said - dt)
+    if (this.stalled > 0) {
+      this.stalled -= dt
+      // 膝蓋壓到底的那一下，雪板吃進雪裡
+      this.speed *= Math.exp(-0.35 * dt)
+    }
+    const { push, hit } = this.flow.step(dt, input.steer, turned, this.slipping, live && this.speed > LIVELY && !this.braking, this.tuning)
+    this.speed += push * this.headroom
+    if (hit) this.events.push({ type: 'flow', streak: this.flow.streak, good: hit })
+  }
+  /** 落得漂亮就往前衝，歪了或落在平地就重重頓一下。grade 是腳下往下多陡，trick 是有沒有做動作。 */
+  protected settle(slant: number, grade: number, trick: boolean) {
+    if (this.speed < FALLING) return
+    const { flow } = this, { verdict, push, heavy } = judge(slant, grade, this.airTime, trick)
+    if (verdict === 'plain') {
+      flow.touch()
+      return
+    }
+    if (verdict === 'sweet') {
+      const chained = this.airTime >= CHAINED, times = chained ? flow.land(trick, this.tuning) : 1
+      this.speed += push * times * this.headroom
+      // 連起來時畫面上有連續次數，小小一跳也不說話
+      if (push > 0.9 && !(chained && flow.streak > 1)) this.say(verdict)
+    } else {
+      this.unsettle()
+      this.speed *= lerp(1, LANDING.keep, heavy)
+      this.stalled = LANDING.stall * heavy
+      this.say(verdict)
+    }
+    this.events.push({ type: 'settled', push, heavy })
+  }
+  private say(verdict: Verdict) {
+    this.verdict = verdict
+    this.said = 1
+  }
+  /** 摔倒或換了地方：節奏重新算。 */
+  protected unsettle() {
+    this.flow.drop()
+    this.stalled = this.said = 0
   }
 
   /** 斜著落地：板頭偏離前進方向多少（弧度）。雪板一邊側滑一邊咬住，人就往板頭的方向滑出去 */

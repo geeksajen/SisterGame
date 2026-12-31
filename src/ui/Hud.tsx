@@ -4,6 +4,7 @@ import type { Toast } from '../game/rider'
 import type { PlayerState } from '../game/road-rider'
 import { Angle } from './Dial'
 import { number } from './format'
+import { Streak } from './Streak'
 
 export const Bar = ({ fill }: { fill: number }) => <div className="bar"><i style={{ '--fill': fill } as CSSProperties} /></div>
 
@@ -47,6 +48,7 @@ export function Hud({ engine, player: state }: { engine: Engine; player: PlayerS
   const close = gap < 28
   return (
     <div className="hud">
+      <Streak engine={engine} />
       <div className="whiteout" style={{ opacity: Math.max(0, 1 - gap / 24) * 0.85 }} />
 
       <div className="card score">

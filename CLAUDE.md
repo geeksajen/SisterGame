@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -70,6 +70,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 程式怎麼分：
 
 - `body.ts` 的 `Body` 是三個 `Rider` 共用的樣子：身體慢一拍、落地下沉、愈快鏡頭愈低愈近、雪粒、鬆雪浮沉，以及腳下是什麼聲音（`underfoot`）。只有畫面，不影響規則。放鬆和競速差在 `BODY` 的 `easy`、`race`；雪崩山路比較快，多快才算快另外寫在 `ROAD`。新的樣子加在這裡，不要寫進某一個 `Rider`。
+- 換邊的節奏和落地的好壞在 `flow.ts` 的 `Flow`、`judge`，由 `Skater.stream`、`settle` 呼叫，每種玩法共用，三套數值是 `EASY`、`ROAD`、`RACE`。漂亮的換邊和落地是同一串 `streak`；放著不按的人速度要和以前一樣，原地一直跳不能愈來愈快（`flow.test.ts`）。換了地方或摔倒時呼叫 `unsettle()`。
+- 連續次數分五級（`tier`，使用者定的 2、3、5、7、10，愈多愈誇張）。圖案是 `ui/Streak.tsx`，每一幀直接改；升級的聲音、雪尾和煞停的雪牆在 `Body.stoke`。圖案放在卡片下面一層，不能蓋住人和按鈕。
 - 轉彎的輕重（剛按下去淺，按愈久愈深）、空中動作和斜著落地都在 `Skater`。`weighted` 是 `false` 的地方（雪包、樹林、過了終點線、競速）照原本的轉法。
 - 空中動作（使用者選的手感）在 `aerial.ts`：手指滑多遠就轉幾度然後停住，按鈕和鍵盤一次 45 度，什麼角度都落得了地（`Skater.slant` 側滑著慢下來，`straighten` 把方向帶過去）。每種玩法都用 `Skater.flair` 這一套；競速只有自己跳起來（`leapt`）才有值，被地形彈起來時方向鍵是先擺刃。山路和旗門都是往下滑的，所以斜著落地最多偏 `SIDEWAYS`，不會轉到往回滑。手指的位置由 `Touch` 經過 `engine.slide` 放進 `Input.slide`。`air.test.ts`、`sim.test.ts` 和 `gate-ride.test.ts` 會檢查。
 - `carve.ts` 是競速的物理（`glide`、`soar`）和九塊雪板 `BOARDS`：雙板三塊、單板六塊，`sportOf(id)` 知道是哪一種。

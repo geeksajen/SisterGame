@@ -5,6 +5,7 @@ import { BanterBubbles, DuelLine } from './Duel'
 import { GhostTag, Toasts } from './Hud'
 import { Angle, Dial } from './Dial'
 import { Coach, Gauge, Grip, Speed } from './Instruments'
+import { Streak } from './Streak'
 import { tapped } from './taps'
 
 /** 競速滑行中。pro 是直拿單手滑時換成專業儀表；coach 是第一次用這塊雪板，出發時提醒怎麼操作；rival 是正在比的朋友叫什麼；room 有值是兩個人正在對戰。 */
@@ -14,6 +15,7 @@ export function GateHud({ engine, gate, pro, coach, rival, room }: { engine: Eng
   const back = room ? '回到賽道' : '重新出發', waiting = room && engine.gateRide!.waiting
   return (
     <div className="hud ride race">
+      <Streak engine={engine} />
       <GhostTag engine={engine} />
       <div className="flash" key={`cut${gate.cut}`} />
       <div className="card timer count">

@@ -5,6 +5,7 @@ import type { PlayerState } from '../game/road-rider'
 import { Angle } from './Dial'
 import { number } from './format'
 import { Bar, Toasts } from './Hud'
+import { Streak } from './Streak'
 
 /** 差距在這以內算並駕齊驅，名次才不會一直跳 */
 const EVEN = 1
@@ -32,6 +33,7 @@ function Half({ engine, state, index }: { engine: Engine; state: GameState; inde
         <div className="shout">{state.winner === index ? '你贏了！' : state.winner === null ? '平手！' : '抵達終點'}</div>
       ) : (
         <>
+          <Streak engine={engine} player={index} />
           <Rank me={me} other={other} />
           {close && <div className="card alarm">雪崩快追上了！</div>}
           <Angle engine={engine} player={index} />

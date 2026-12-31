@@ -1,4 +1,5 @@
 import { BROADSIDE, findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
+import { RACE, SNAPPY } from './flow'
 import { FreeRide } from './freeride'
 import type { Nearby, Resort, Run, Start } from './resort'
 import type { CrashKind, Input, JumpMode, Stance } from './skater'
@@ -75,6 +76,8 @@ export class CarveRide extends FreeRide implements Glide {
   protected get playground() { return false }
   /** 刃自己有深淺，不用再加輕重。 */
   protected get weighted() { return false }
+  protected get tuning() { return RACE }
+  protected get slipping() { return Math.abs(this.slip) > SKID }
   /** 自己按跳躍跳起來才做特技，被地形彈起來時方向鍵只是先把刃擺好。 */
   protected get flair() { return this.leapt ? super.flair : null }
 
@@ -119,7 +122,9 @@ export class CarveRide extends FreeRide implements Glide {
   protected slide(dt: number, input: Input) {
     const { resort, x, z } = this
     this.loose = input.steer ? 0 : this.loose + dt
-    glide(this, this.board, dt, input, input.steer ? 0 : this.homing(dt), { ...resort.slopeAt(x, z), deep: Math.max(clamp(this.clearance / 7, 0, 1), FLUFFY * (this.powder?.depth ?? 0)) })
+    // 剛彈出去時，下一邊壓得比較俐落
+    const board = this.flow.snap > 0 ? { ...this.board, quick: this.board.quick * SNAPPY } : this.board
+    glide(this, board, dt, input, input.steer ? 0 : this.homing(dt), { ...resort.slopeAt(x, z), deep: Math.max(clamp(this.clearance / 7, 0, 1), FLUFFY * (this.powder?.depth ?? 0)) })
     this.push(dt, input)
     if (Math.abs(this.slip) > SKID) this.skidded += dt
     else if (Math.abs(this.edge) > EDGED) this.carved += dt
