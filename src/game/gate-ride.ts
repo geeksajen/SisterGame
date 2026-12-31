@@ -161,7 +161,7 @@ export class GateRide extends CarveRide {
   /** 比賽不踏步，慢下來就是慢了。 */
   protected push() {}
   /** 也不做特技。 */
-  protected get playful() { return false }
+  protected get flair() { return null }
 
   /** 雪板橫過來刮雪，人照原本的方向滑到停。 */
   private pullUp(dt: number) {

@@ -84,15 +84,19 @@ export abstract class Rider {
     this.skier.wear(outfit)
   }
   release() {
+    this.slide = null
     this.held.clear()
     this.jumpTapped = false
   }
+
+  /** 單手滑的手指滑了多遠，介面每次碰到都會更新；沒按著是 null。 */
+  slide: Input['slide'] = null
 
   readInput(): Input {
     const h = this.held
     return {
       steer: (h.has('right') ? 1 : 0) - (h.has('left') ? 1 : 0),
-      up: h.has('up'), down: h.has('down'), jump: h.has('jump') || this.jumpTapped,
+      up: h.has('up'), down: h.has('down'), jump: h.has('jump') || this.jumpTapped, slide: this.slide,
     }
   }
 

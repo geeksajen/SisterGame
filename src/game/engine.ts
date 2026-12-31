@@ -1628,6 +1628,8 @@ export class Engine {
   }
   /** 手指按下、放開螢幕上的按鈕。 */
   press = (action: Action) => { if (this.state.screen === 'playing' && !this.duelMenu) this.act(this.skiers[0], action) }
+  /** 單手滑的手指在哪裡，空中轉幾度看這個；沒按著是 null。 */
+  slide = (at: Input['slide']) => { this.skiers[0].slide = at }
   lift = (action: Action) => { this.skiers[0].held.delete(action) }
   /** 這個動作現在是不是按著。 */
   holding = (action: Action) => this.skiers[0].held.has(action)
@@ -1803,7 +1805,7 @@ export class Engine {
     }
     this.stage.spray.update(dt)
     if (resort.lobby) this.stage.audio.ambience(0, 0, 0)
-    else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0, resort.ascent ? 0 : rider.skidding)
+    else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0, resort.ascent ? 0 : rider.skidding, resort.ascent ? null : rider.underfoot)
     rider.ageToasts(dt)
     this.hudClock += dt
     if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {

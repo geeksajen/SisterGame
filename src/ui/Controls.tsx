@@ -9,20 +9,20 @@ const RESORT: Row[] = [[['Enter'], '搭纜車、進出飯店'], [['M'], '大地�
 /** 下面兩份的前幾項是滑行的動作：左右、上、下、跳 */
 const MOVES = 4
 
-/** 競速的左右和上下意思不一樣；只有公園板在雪場可以做特技。 */
-const raceRows = (jump: JumpMode, resort: boolean, { sport, tricks }: Board): Row[] => [
+/** 競速的左右和上下意思不一樣；在雪場跳起來可以做特技。 */
+const raceRows = (jump: JumpMode, resort: boolean, { sport }: Board): Row[] => [
   [['←', '→'], '壓刃轉彎，按愈久彎愈小'],
   [['↑'], '蹲低，風阻減半'],
   [['↓'], sport === 'board' ? '橫過板子煞車，加左右是甩尾' : '煞車，加左右是甩尾'],
-  [['空白鍵'], `${jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'}${tricks && resort ? '；空中按方向鍵做特技' : ''}`],
+  [['空白鍵'], `${jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'}${resort ? '；空中按方向鍵做特技' : ''}`],
   ...(resort ? RESORT : [[['R'], '重新出發'], [['C'], '看自己的正面'], [['M'], '開關聲音']] as Row[]),
   [['Esc'], '暫停'],
 ]
 const rows = (jump: JumpMode, resort: boolean): Row[] => [
-  [['←', '→'], jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
+  [['←', '→'], resort ? '轉向，空中每按一下轉 45 度' : jump === 'instant' ? '轉向，空中按住轉體' : '轉向，空中轉體'],
   [['↑'], '加速，空中前空翻'],
   [['↓'], '煞車，空中後空翻'],
-  [['空白鍵'], jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'],
+  [['空白鍵'], `${jump === 'instant' ? '跳躍，按住跳更高' : '按住蓄力，放開跳躍'}${resort ? '；空中再按抓板' : ''}`],
   ...(resort ? RESORT : [[['C'], '回頭看雪崩']] as Row[]),
   [['Esc'], '暫停'],
 ]

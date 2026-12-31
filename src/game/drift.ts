@@ -40,3 +40,6 @@ export function driftHeight(x: number, z: number, trees: readonly { x: number; z
   }
   return h
 }
+
+/** 鋪著鬆雪的滑道上，人跟著浮沉的雪面 0..1，0.5 是平的。只有畫面用，不算進雪面高度。 */
+export const snowSwell = (x: number, z: number) => billow(x / 7.5, z / 7.5) * 0.7 + billow(x / 3.2 + 40, z / 3.2) * 0.3

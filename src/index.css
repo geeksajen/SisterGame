@@ -1096,6 +1096,67 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .sheet .actions button { min-height: 56px; padding: 6px 4px; font-size: 18px; }
 .sheet .actions .primary { min-height: 64px; }
 
+/* ---- 專業儀表 ----
+   只有手機直拿單手滑、選「專業」時用，寫在人下面的雪地上；這時左上的時速換成海拔，原本的抓地力收起來。 */
+.angle { position: absolute; top: 112px; right: 0; left: 32vw; color: #fff; font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; text-align: center; text-shadow: 0 2px 0 var(--ink), 0 0 10px #14284a88; opacity: 0; transition: opacity .15s; pointer-events: none; }
+@media (orientation: portrait) { .angle { top: calc(var(--top) + 208px); left: 58vw; } }
+.dial { display: none; }
+@media (orientation: portrait) {
+  .thumb .dial { position: absolute; bottom: max(20px, var(--safe-bottom) + 4px); left: 50%; translate: -50% 0; width: 222px; display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .thumb .ride:has(.dial) :is(.speed, .dash) { display: none; }
+  /* 小地圖和暫停鍵各在一角，左右才平衡；從這裡開始滑也要能轉彎，所以自己不收手指 */
+  .thumb .ride:has(.dial) .minimap { top: auto; right: 12px; bottom: calc(max(22px, var(--safe-bottom) + 4px) + 2px); width: 64px; height: 64px; pointer-events: none; }
+  .thumb .dial.easy { margin-bottom: 8px; }
+  .thumb.righty .ride:has(.dial) .minimap { right: auto; left: 12px; }
+  .thumb .ride:has(.dial) .timer { right: var(--right); }
+  /* 提示和按鈕放在小地圖下面，不蓋住儀表 */
+  .thumb .ride:has(.dial) .tip { top: calc(var(--top) + 104px); right: 12px; bottom: auto; left: 12px; }
+  /* 第一次用這塊板：只留最重要的一句，儀表先往上讓開 */
+  .thumb .ride:has(.coach) .dial { bottom: calc(max(20px, var(--safe-bottom) + 4px) + 46px); }
+  .touch.thumb .ride:has(.dial) .coach { top: auto; bottom: calc(var(--bottom) + 6px); }
+  .touch.thumb .ride:has(.dial) .toasts { top: calc(var(--top) + 172px); }
+  .touch.thumb .ride:has(.dial) .coach span:not(:nth-child(2)) { display: none; }
+  /* 加速能量已經畫在弧上 */
+  .thumb:has(.dial) .fuel { display: none; }
+  /* 分享的路牌和選雪道的牌子出現時讓給它們 */
+  .thumb:has(.snow-sign.beside) .dial, .thumb .ride:has(.fork) .dial { visibility: hidden; }
+  .thumb:has(.dial) .nudge { bottom: calc(max(20px, var(--safe-bottom) + 4px) + 160px); }
+}
+.dial svg { display: block; width: 100%; overflow: visible; }
+.dial path { fill: none; stroke-width: 13; }
+.dial .rim { stroke: #ffffffd9; stroke-width: 19; stroke-linecap: round; }
+.dial .safe { stroke: #14284a30; }
+.dial .red { stroke: #ff4b36; }
+.dial .now { stroke: var(--ink); }
+.dial.slipping .now { stroke: #97190c; }
+.dial.slipping .rim { stroke: #ff4b36; }
+.dial .mid { stroke: var(--ink); stroke-width: 4; }
+.dial text { fill: var(--ink); stroke: #ffffffd9; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; font-weight: 900; }
+.dial .speed-now { font-size: 50px; }
+.dial .side { font-size: 32px; }
+.dial .name { font-size: 16.5px; }
+.dial.easy .now { stroke: var(--gold); }
+.dial .turns { display: grid; grid-template-columns: auto auto auto; justify-content: space-between; align-items: end; margin: 2px 0 0; font-size: 12px; font-weight: 900; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; }
+.dial .turns > span:last-child { text-align: right; }
+.dial .turns b { font-size: 14px; }
+.dial .turns p { height: 16px; margin: 0; text-align: center; font-size: 13px; line-height: 16px; }
+.dial .turns p.clean { color: #0b6b3a; }
+.dial .turns p.skid { color: #a3271a; }
+.dial .turns div div { display: flex; align-items: end; justify-content: center; gap: 2.5px; height: 19px; }
+.dial i { width: 6px; height: calc(4px + 15px * var(--tall, 0)); border-radius: 3px; background: #14284a40; box-shadow: 0 0 0 1.5px #ffffffd9; }
+.dial i.clean { background: #1c9c56; }
+.dial i.fair { background: var(--gold); }
+.dial i.skid { background: #ff4b36; }
+@media (max-width: 389px) { .thumb .dial { width: 204px; } .thumb .ride:has(.dial) .minimap { right: 8px; width: 60px; height: 60px; } .dial .turns { font-size: 11px; } }
+.altitude { display: none; }
+@media (orientation: portrait) {
+  .thumb .altitude { top: var(--top); left: var(--left); display: flex; align-items: baseline; gap: 5px; height: 44px; padding: 0 13px; border-radius: 14px; overflow: hidden; font-size: 14px; font-weight: 900; line-height: 46px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .altitude b { font-size: 24px; line-height: 46px; }
+  .altitude svg { align-self: center; width: 27px; margin-top: -3px; fill: var(--ink); }
+  .altitude .snow { fill: #fff; }
+  .altitude i { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--gold); transform-origin: left; }
+}
+
 /* ---- 分享雪道 ----
    積雪的路牌：深藍底、上緣一層雪，框跟著文字變長。--tail 是左邊指向暫停鍵的尖角有多寬。 */
 .snow-sign { --tail: 0px; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 10px; width: max-content; height: 50px; min-height: 0; padding: 4px 18px 0 calc(var(--tail) + 21px); background: none; box-shadow: none; color: #fff; font-size: 20px; font-weight: 900; line-height: 1; white-space: nowrap; filter: drop-shadow(0 4px 0 #14284a33); }
@@ -1136,12 +1197,12 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 
 /* ---- 從朋友分享的連結滑進來 ----
    滑行畫面的東西一樣一樣出現，順序是 glide-in.ts 的 PARTS：暫停、時速、時間、小地圖，最後是其他的。 */
-:root[data-shown] :is(.pause-button, .ride > :is(.speed, .gauge, .timer, .minimap, .sign, .dash, .tape, .slope, .air), .fuel, .pad) { transition: opacity .5s; }
+:root[data-shown] :is(.pause-button, .ride > :is(.speed, .gauge, .timer, .minimap, .sign, .dash, .tape, .slope, .air, .dial, .altitude), .fuel, .pad) { transition: opacity .5s; }
 :root[data-shown='0'] :is(.pause-button, .pad:not(.teach)),
-:root:is([data-shown='0'], [data-shown='1']) .ride > :is(.speed, .gauge),
+:root:is([data-shown='0'], [data-shown='1']) .ride > :is(.speed, .gauge, .dial),
 :root:is([data-shown='0'], [data-shown='1'], [data-shown='2']) .ride > .timer,
 :root:is([data-shown='0'], [data-shown='1'], [data-shown='2'], [data-shown='3']) .ride > .minimap,
-:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.sign, .dash, .tape, .slope, .air), .fuel) { opacity: 0; pointer-events: none; }
+:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.sign, .dash, .tape, .slope, .air, .altitude), .fuel) { opacity: 0; pointer-events: none; }
 .ride > .credits { right: 0; bottom: max(8px, var(--safe-bottom)); left: 0; max-width: none; background: none; font-size: 10px; text-align: center; }
 /* 不用文字教：手機是左右滑動的手指影子，電腦是輪流按下的左右鍵 */
 .finger { position: absolute; bottom: calc(var(--bottom) + 96px); left: 50%; width: 150px; height: 74px; margin-left: -75px; opacity: .85; animation: rise .5s; }

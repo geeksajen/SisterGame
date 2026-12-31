@@ -31,7 +31,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /**
  * 雪場自由滑的競速操控：雪場的規則和 FreeRide 一樣，滑行換成 carve.ts 的物理。
- * 沒有加速條，除了公園板也沒有特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
+ * 沒有加速條，自己跳起來才做特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
  * 競速練習也是以它為基礎（GateRide）。
  */
 export class CarveRide extends FreeRide implements Glide {
@@ -71,8 +71,9 @@ export class CarveRide extends FreeRide implements Glide {
   /** 雪板現在朝哪個方向。 */
   get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
   protected get pop() { return this.board.pop }
-  /** 這一跳可以做特技。 */
-  protected get playful() { return this.board.tricks && this.leapt }
+  protected get weighted() { return null }
+  /** 自己按跳躍跳起來才做特技，被地形彈起來時方向鍵只是先把刃擺好。 */
+  protected get flair() { return this.leapt ? super.flair : null }
 
   /** 轉彎時有多少是乾淨的刻滑 0..1。 */
   get clean() { return this.carved / Math.max(0.1, this.carved + this.skidded) }
@@ -97,7 +98,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.clearance = resort.clearance(x, z)
     this.run = this.choose(input)
     const before = resort.slopeHeight(x, z)
-    if (this.airborne) soar(this, this.board, dt, this.playful ? 0 : input.steer)
+    if (this.airborne) soar(this, this.board, dt, this.flair && this.spinning ? 0 : input.steer)
     else this.slide(dt, input)
     this.travelled += Math.hypot(this.x - x, this.z - z)
     this.contour(dt, input, before)
@@ -177,5 +178,5 @@ export class CarveRide extends FreeRide implements Glide {
     this.leapt = this.airborne
   }
   /** 壓刃和低姿的按鍵在空中不該變成特技，不然過一個起伏就會摔。 */
-  protected fly(dt: number, input: Input) { super.fly(dt, this.playful ? input : { ...input, steer: 0, up: false, down: false }) }
+  protected fly(dt: number, input: Input) { super.fly(dt, this.flair ? input : { ...input, steer: 0, up: false, down: false }) }
 }

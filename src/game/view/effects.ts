@@ -376,3 +376,69 @@ export class FlyingParcels {
     return arrived
   }
 }
+
+const RUSH_BOX = 26
+/**
+ * 速度感：空中的雪粒停在原地，人衝過去時從兩旁飛過，愈快拉得愈長。
+ * 一直都在場景裡，strength 是 0 時不畫，切換時才不會重編著色器。
+ */
+export class RushingSnow {
+  readonly mesh: THREE.Mesh
+  /** 多明顯 0..1 */
+  strength = 0
+  /** 往哪裡滑、多快（公尺／秒） */
+  readonly motion = new THREE.Vector3()
+
+  constructor(scene: THREE.Scene, count = 520) {
+    const seeds = new Float32Array(count * 4 * 3), corners = new Float32Array(count * 4 * 3), index: number[] = []
+    for (let i = 0; i < count; i++) {
+      const seed = [Math.random() * RUSH_BOX, Math.random() * RUSH_BOX, Math.random() * RUSH_BOX], kind = Math.random()
+      for (let k = 0; k < 4; k++) {
+        seeds.set(seed, (i * 4 + k) * 3)
+        corners.set([k % 2 ? 1 : -1, k < 2 ? 0 : 1, kind], (i * 4 + k) * 3)
+      }
+      const o = i * 4
+      index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
+    g.setAttribute('corner', new THREE.BufferAttribute(corners, 3))
+    g.setIndex(index)
+    const uniforms = { center: { value: new THREE.Vector3() }, motion: { value: this.motion }, strength: { value: 0 } }
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
+      vertexShader: /* glsl */ `
+        uniform vec3 center; uniform vec3 motion; uniform float strength;
+        attribute vec3 corner; varying float glow; varying vec2 at; varying float kind;
+        void main() {
+          vec3 p = mod(position - center, ${RUSH_BOX.toFixed(1)}) - ${(RUSH_BOX / 2).toFixed(1)};
+          vec4 head = viewMatrix * vec4(p + center, 1.0), tail = viewMatrix * vec4(p + center + motion * 0.04, 1.0);
+          vec2 run = tail.xy / max(0.3, -tail.z) - head.xy / max(0.3, -head.z);
+          vec2 way = length(run) > 0.0001 ? normalize(run) : vec2(0.0, 1.0);
+          float far = -head.z, wide = 0.016 + corner.z * 0.018;
+          // 中間留給人和前面的路，只畫在兩旁
+          float aside = length(head.xy) / max(0.3, far);
+          glow = strength * smoothstep(1.2, 2.6, min(far, -tail.z)) * (1.0 - smoothstep(9.0, 13.0, far)) * smoothstep(0.16, 0.45, aside);
+          vec4 view = mix(head, tail, corner.y);
+          view.xy += vec2(-way.y, way.x) * corner.x * wide + way * (corner.y * 2.0 - 1.0) * wide;
+          at = corner.xy; kind = corner.z;
+          gl_Position = glow > 0.003 ? projectionMatrix * view : vec4(2.0, 2.0, 2.0, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float glow; varying vec2 at; varying float kind;
+        void main() {
+          float soft = (1.0 - abs(at.x)) * smoothstep(0.0, 0.25, at.y) * smoothstep(1.0, 0.75, at.y);
+          // 雪地上白色看不見，一半帶一點藍
+          gl_FragColor = vec4(kind < 0.5 ? vec3(1.0) : vec3(0.3, 0.45, 0.78), glow * min(1.0, soft * 1.6));
+          #include <colorspace_fragment>
+        }`,
+    }))
+    this.mesh.frustumCulled = false
+    this.mesh.onBeforeRender = (_r, _s, camera) => {
+      uniforms.center.value.setFromMatrixPosition(camera.matrixWorld)
+      uniforms.strength.value = this.strength
+      ;(this.mesh.material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+    }
+    scene.add(this.mesh)
+  }
+}

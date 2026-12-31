@@ -75,7 +75,7 @@ describe('雪場的競速操控', () => {
     expect(low.speed).toBeGreaterThan(tall.speed + 0.5)
   })
 
-  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，除了公園板，空中按方向鍵不會變成特技', (jumpMode) => {
+  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，空中按方向鍵可以空翻和轉體，落地不會摔', (jumpMode) => {
     const f = new CarveRide(naeba, start, 'gs', jumpMode)
     while (f.speed < 16 || f.clearance > -8 || f.airborne) f.update(DT, idle)
     f.events = []
@@ -85,7 +85,7 @@ describe('雪場的競速操控', () => {
     const events = [...press(f, 0.3, { steer: 1, up: true }), ...press(f, 0.3, { down: true }), ...press(f, 2.5)]
     expect(f.airborne).toBe(false)
     expect(events.filter((e) => e.type === 'crash')).toEqual([])
-    expect(f.tricks).toBe(0)
+    expect(events.flatMap((e) => (e.type === 'trick' ? [e.name] : []))).toEqual(['前空翻＋轉體 45'])
   })
 
   it('過了終點線放著不管，會自己滑到搭車的地方停好', () => {

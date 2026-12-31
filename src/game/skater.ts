@@ -3,6 +3,7 @@ import type { Gate, Obstacle } from './course'
 import type { GroupKind } from './crowd'
 import type { Run } from './resort'
 import type { Leap } from './ride-log'
+import { NOTCH, PAUSES, STEADY, swivel, whirl, type Flair, type Swivel, type Whirl } from './aerial'
 import { clamp, damp, lerp } from './terrain'
 import type { Species } from './wildlife'
 
@@ -19,6 +20,8 @@ export interface Input {
   /** 下：地面煞車／空中後空翻 */
   down: boolean
   jump: boolean
+  /** 單手滑時手指的左右位置（像素）；id 每次重新按下都不同。沒按著或用其他方式操作時沒有 */
+  slide?: { x: number; id: number } | null
 }
 
 /**
@@ -99,6 +102,8 @@ const settle = (angle: number, dt: number, unit = Math.PI * 2) => damp(angle, Ma
 const flipDirection = (input: Input) => (input.up === input.down ? 0 : input.up ? -1 : 1)
 
 export interface Landing {
+  /** 落地時板頭偏離前進方向多少（弧度），正的是往右；雪崩山路一律是 0 */
+  slant: number
   /** 轉到一半就落地 */
   clumsy: boolean
   impact: number
@@ -147,6 +152,20 @@ export abstract class Skater {
   private carriedSteer = 0
   private carriedFlip = 0
   private spinHold = 0
+  private spinner: Swivel = { at: 0, rate: 0, aim: 0, bound: null }
+  /** 手指從哪裡開始滑、那時已經想轉幾度，以及滑到底以後多轉了多少 */
+  private grip: { id: number; x: number; from: number; more: number } | null = null
+  /** 按鈕按著多久、轉了幾格 */
+  private notch = { way: 0, wait: 0, count: 0 }
+  /** 在雪面上轉彎的速度（弧度／秒），起跳時會帶到空中 */
+  protected turning = 0
+  private flipper: Whirl = { at: 0, rate: 0, goal: 0 }
+  /** 還差幾度才轉到想要的角度（弧度），上半身會先轉過去 */
+  get winding() { return this.spinner.bound !== null ? this.spinner.bound - this.spinner.at : this.spinner.aim - this.spinner.at }
+  /** 正在抓板；抓了多久 */
+  grabbing = false
+  private grabbed = 0
+  private grabLeft = 0
 
   constructor(jumpMode: JumpMode) { this.jumpMode = jumpMode }
 
@@ -176,13 +195,21 @@ export abstract class Skater {
   private get unit() { return this.stance ? Math.PI : Math.PI * 2 }
 
   /** 空中按住方向鍵轉體時，不該同時改變前進方向。 */
-  protected get spinning() { return this.spinHold > SPIN_DELAY }
+  protected get spinning() { return this.flair ? Math.abs(this.spinner.aim) > 0.25 || Math.abs(this.spinner.at) > 0.25 || this.flipper.goal !== this.flipper.at : this.spinHold > SPIN_DELAY }
+
+  /** 雪場才有的空中動作（aerial.ts）；null 是按住就轉、放開收到整圈的特技。 */
+  protected get flair(): Flair | null { return null }
+  /** 還有幾秒會碰到雪面。 */
+  protected get airLeft() { return Infinity }
+
+  /** 按左右時轉多深 -1..1。 */
+  protected lean(dt: number, input: Input) { return damp(this.steer, input.steer, 10, dt) }
 
   /** 處理加速、煞車與跳躍鍵的狀態，每一步先呼叫。 */
   protected readControls(dt: number, input: Input) {
     if (input.jump && !this.jumpHeld) this.jumpBuffer = JUMP_BUFFER
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
-    this.steer = damp(this.steer, input.steer, 10, dt)
+    this.steer = this.lean(dt, input)
     this.braking = !this.airborne && input.down
     const wasBoosting = this.boosting
     this.boosting = !this.airborne && input.up && this.boost > (wasBoosting ? 0 : 0.08)
@@ -219,6 +246,13 @@ export abstract class Skater {
     this.jumpHold = this.coyote = this.spinHold = 0
     this.carriedSteer = Math.sign(input.steer)
     this.carriedFlip = flipDirection(input)
+    // 起跳前正在轉彎，身體會順著多轉一點點
+    this.spinner = { at: 0, rate: clamp(this.turning * 0.5, -1.2, 1.2), aim: this.flair ? clamp(this.turning * 0.1, -0.18, 0.18) : 0, bound: null }
+    this.grip = null
+    this.notch = { way: 0, wait: 0, count: 0 }
+    this.flipper = { at: 0, rate: 0, goal: 0 }
+    this.grabbing = false
+    this.grabbed = this.grabLeft = 0
   }
 
   /** 這一刻方向鍵要求的特技方向；0 代表不轉。 */
@@ -249,10 +283,60 @@ export abstract class Skater {
     this.vy -= gravity * dt
     this.y += this.vy * dt
 
+    if (this.flair) return this.perform(dt, input, this.flair)
     // 按住就轉，放開會自動收到最近的整圈；單板收到最近的半圈
     const trick = this.trickInput(dt, input)
     this.spin = trick.spin ? this.spin + trick.spin * SPIN_RATE * dt : settle(this.spin, dt, this.unit)
     this.flip = trick.flip ? this.flip + trick.flip * SPIN_RATE * 0.92 * dt : settle(this.flip, dt)
+  }
+
+  /** 想轉到幾度：手指滑多遠就轉多少；按鈕和鍵盤一次 45 度，按著會一格一格往上加。 */
+  private point(dt: number, input: Input, steer: number, { reach, far, whirl: quick }: Flair) {
+    const s = this.spinner, { slide } = input
+    if (slide) {
+      if (this.grip?.id !== slide.id) this.grip = { id: slide.id, x: slide.x, from: s.aim, more: 0 }
+      const { grip } = this, off = slide.x - grip.x, way = Math.sign(off)
+      if (Math.abs(off) > far) grip.more += way * quick * dt
+      else {
+        grip.from += grip.more
+        grip.more = 0
+      }
+      const near = Math.max(0, Math.min(Math.abs(off), far) - STEADY)
+      // 前 90 度慢慢加，好抓準；再過去加得快，拇指才搆得到 180 度
+      const turn = near / reach
+      if (near || grip.more) s.aim = grip.from + grip.more + way * (turn > 1 ? 1 + (turn - 1) * 2.4 : turn) * (Math.PI / 2)
+      return
+    }
+    this.grip = null
+    const { notch } = this
+    if (steer !== notch.way) this.notch = { way: steer, wait: 0, count: 0 }
+    if (!steer) return
+    this.notch.wait -= dt
+    if (this.notch.wait > 0) return
+    this.notch.wait = PAUSES[Math.min(this.notch.count++, PAUSES.length - 1)]
+    s.aim = (Math.round(s.aim / NOTCH) + steer) * NOTCH
+  }
+
+  /** 雪場的空中動作：左右轉到想要的角度就停住。空翻滯空不夠轉完就不開始，所以不會轉到一半摔下來。 */
+  private perform(dt: number, input: Input, flair: Flair) {
+    const steer = Math.abs(input.steer) > 0.5 ? Math.sign(input.steer) : 0, tumble = flipDirection(input)
+    // 起跳前就按著的不算，放開再按才算
+    if (steer !== this.carriedSteer) this.carriedSteer = 0
+    if (tumble !== this.carriedFlip) this.carriedFlip = 0
+    const left = this.airLeft, { flip, hurry } = flair
+    this.point(dt, input, this.carriedSteer ? 0 : steer, flair)
+    const { aim } = this.spinner
+    this.spinner = swivel(this.spinner, !this.stance, this.grabbing, flair, left, dt)
+    // 雙板轉完整圈後，手指從現在的位置重新算
+    if (this.grip) this.grip.from += this.spinner.aim - aim
+    this.flipper = whirl(this.flipper, this.carriedFlip ? 0 : tumble, Math.PI * 2, flip, hurry, left, dt)
+    this.spin = this.spinner.at
+    this.flip = this.flipper.at
+    // 在空中再按一次跳就抓板；點一下也會抓一小段時間，手機才按得出來
+    if (input.jump && !this.jumpHeld && this.airTime > 0.1 && left > 0.2) this.grabLeft = 0.4
+    this.grabLeft = Math.max(input.jump && this.grabLeft > 0 ? 0.05 : 0, this.grabLeft - dt)
+    this.grabbing = this.grabLeft > 0 && left > 0.12
+    if (this.grabbing) this.grabbed += dt
   }
 
   /** 沒有操作時，單純落下並收回轉體。回傳是否碰到雪面。 */
@@ -278,13 +362,19 @@ export abstract class Skater {
     const flips = Math.abs(Math.round(this.flip / (Math.PI * 2)))
     const names = []
     if (flips) names.push((flips > 1 ? '雙' : '') + (this.flip < 0 ? '前空翻' : '後空翻'))
-    if (spins) names.push(`轉體 ${spins * 360}`)
+    // 雪場的空中動作什麼角度都可以落地，說最接近的 45 度
+    const slant = this.flair ? this.spin - Math.round(this.spin / this.unit) * this.unit : 0
+    const turned = this.flair ? Math.round(Math.abs(this.spin) / (Math.PI / 4)) * 45 : spins * 360
+    if (turned) names.push(`轉體 ${turned}`)
+    if (this.grabbed > 0.2) names.push('抓板')
+    this.grabbing = false
+    this.grabbed = this.grabLeft = 0
     // 短跳時只是輕碰方向鍵不該受罰，所以只有真的轉到一半才算摔；單板則是整塊板橫著落地才會
-    const clumsy = off(this.spin, this.unit) > (this.stance ? 1.25 : 1.75) || off(this.flip) > 1.35
+    const clumsy = off(this.spin, this.unit) > (this.flair ? 1.8 : this.stance ? 1.25 : 1.75) || off(this.flip) > 1.35
     if (halves % 2 && !clumsy) this.turnRound()
     this.airborne = false
     this.vy = 0
     this.spin = this.flip = 0
-    return { clumsy, impact: clamp(this.airTime / 1.4, 0.15, 1), spins, flips, name: names.join('＋') }
+    return { slant, clumsy, impact: clamp(this.airTime / 1.4, 0.15, 1), spins, flips, name: names.join('＋') }
   }
 }

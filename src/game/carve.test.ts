@@ -144,10 +144,9 @@ describe('六塊單板各有擅長', () => {
     expect(best((b) => hold(standing(15, 1), b, 6, {}, slope(0.35)).speed)).toBe(pgs.id)
     expect(sharpest(hh, 20)).toBeGreaterThan(sharpest(all, 20) * 1.3)
   })
-  it('公園板最靈活、跳得最高，也只有它能在空中做特技', () => {
+  it('公園板最靈活、跳得最高', () => {
     expect(best((b) => b.pivot)).toBe(park.id)
     expect(best((b) => b.pop)).toBe(park.id)
-    expect(boardsOf('board').filter((b) => b.tricks)).toEqual([park])
   })
   it('粉雪板在滑道外的鬆雪上最快，也抓得最牢；在壓過的雪道上反而不突出', () => {
     const deep = slope(0.3, 1)

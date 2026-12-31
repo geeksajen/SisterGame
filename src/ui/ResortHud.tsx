@@ -7,6 +7,7 @@ import type { JumpMode } from '../game/skater'
 import { HOTEL_COLOR, LIFT_COLORS } from '../game/view/mountain'
 import { Credits } from './About'
 import { clock, LEVEL_NAMES, number } from './format'
+import { Altitude, Angle, Dial } from './Dial'
 import { Bar, GhostTag, Toasts } from './Hud'
 import { Icon } from './icons'
 import { Ahead, Coach, Gauge, Grip, Slope, Speed, Tape } from './Instruments'
@@ -192,7 +193,7 @@ function Nearby({ engine, ride: { dock, hint, finished } }: { engine: Engine; ri
     : <div className="card tip">{why}按 <kbd>R</kbd> {way}</div>
 }
 
-/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上。 */
+/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上；直拿單手滑的 pro 換成 Dial 和海拔。 */
 function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode; stamped: Stamped | null; promised: GameState['promised'] }) {
   const { dock, hotel, air, board } = ride, { touch } = engine, full = pro && !touch
   return (
@@ -210,6 +211,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
           {full && <Ahead ahead={ride.ahead} />}
         </div>
       )}
+      {pro && touch && !ride.finished && !dock && !hotel && <><Altitude engine={engine} ride={ride} /><Dial engine={engine} ride={ride} race={!!board && !ride.moguls && !ride.weave} /></>}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
       {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
       {ride.weave && ride.weave.streak > 1 && !ride.lesson && <div className={ride.weave.neat ? 'card lesson beat gaps neat' : 'card lesson beat gaps'} role="status"><span>連續 {ride.weave.streak} 道縫</span></div>}
@@ -220,6 +222,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
           <b>{air.seconds.toFixed(1)}<small>秒</small></b><span>騰空時間</span>
         </div>
       )}
+      <Angle engine={engine} />
       <Toasts toasts={ride.toasts} />
       {ride.cheering && <div className="shout arrived">抵達山腳！</div>}
       {hotel ? (
