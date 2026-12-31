@@ -37,6 +37,13 @@ describe('傳給朋友的訊息', () => {
     expect(manner({ ...ride, stance: 'regular' })).toBe('單板，雪場裡有其他人')
   })
 
+  it('有代號時網址很短，沒有就整串寫在網址裡；沒有網址時一定是整串', () => {
+    const site = 'https://example.com/'
+    expect(messageFor(race, { site, short: 'K7Q4MX2P' }).tail).toBe(`${site}#s=K7Q4MX2P`)
+    expect(messageFor(race, { site, short: '' }).tail).toMatch(/#c=[\w-]{80,}$/)
+    expect(messageFor(race, { site: '', short: 'K7Q4MX2P' }).tail).toMatch(/^[\w-]{80,}$/)
+  })
+
   it('每日賽道寫日期和地點，每一門一個方塊', () => {
     const daily: Challenge = { ...race, course: { event: 'daily-9857' } }, { words, tail } = messageFor(daily, { site: 'https://example.com/' })
     expect(words).toBe('我在《雪崩快遞》滑出 0:15.00。12/27 的每日賽道，貓魔的黑谷 1，超級大迴轉，大迴轉板，MISS 1 門。\n🟩🟥\n換你來挑戰！')

@@ -20,11 +20,13 @@ import type { Updater } from '../update'
 import { say } from '../text'
 import { opening } from '../text/opening'
 
-const TROUBLES: Record<Trouble | 'lost', string> = {
+const TROUBLES: Record<Trouble | 'lost' | 'missing' | 'unreached', string> = {
   broken: say.home.broken,
   newer: say.home.newer,
   lost: say.home.lost,
   gone: say.home.gone,
+  missing: say.home.missing,
+  unreached: say.home.unreached,
 }
 
 /** 要從哪裡滑下去，以及那裡有哪些難度。每一行右邊的按鈕就是換那一行。start 要等雪山準備好才知道；onKit 是點那行設定。 */
@@ -86,7 +88,7 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
 }
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
-export function Home({ engine, save, account, scenic, stranded, trouble, invite, duel, parcel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | 'lost' | null; /** 朋友分享的雪道 */ invite: RunInvite | null; duel: DuelScene | null; parcel: SaveData | null; updater: Updater | null }) {
+export function Home({ engine, save, account, scenic, stranded, trouble, invite, duel, parcel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | 'lost' | 'missing' | 'unreached' | null; /** 朋友分享的雪道 */ invite: RunInvite | null; duel: DuelScene | null; parcel: SaveData | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false)
   const [about, setAbout] = useState(false)
   const [saving, setSaving] = useState(false)

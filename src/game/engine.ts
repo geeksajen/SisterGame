@@ -3,6 +3,7 @@ import { GameAudio, isPlace } from './audio'
 import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
 import { cleanName, SOMEONE, findChallenge, LINK, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
+import { unfold } from '../depot'
 import { ACCOUNTS, DUELS } from '../firebase'
 import { banterOf, lastOvertake, type Banter } from './banter'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
@@ -30,6 +31,7 @@ import type { Entry, Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
 import { COURSE_LINK, findCourse, writeCourse, type CourseInvite } from './course-link'
 import { findInvite, markOfRun, RUN_LINK, runOf, writeInvite, type RunInvite } from './run-link'
+import { findShort } from './short-link'
 import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
@@ -90,7 +92,7 @@ export interface GameState {
   /** 朋友傳來、還沒贏過的挑戰 */
   challenge: Challenge | null
   /** 剛打開或貼上的挑戰為什麼讀不出來 */
-  trouble: Trouble | 'lost' | null
+  trouble: Trouble | 'lost' | 'missing' | 'unreached' | null
   /** 朋友分享、還沒去滑的雪道 */
   invite: RunInvite | null
   /** 朋友分享的賽道：站在那條的起點，要超過他的成績；離開就清掉 */
@@ -634,6 +636,13 @@ export class Engine {
   get reconsidering() { return this.reopened }
   /** 收到一段文字；裡面有挑戰就回首頁顯示，讀不出來就說明原因。 */
   private receive(text: string) {
+    // 又收到別的，前一個短網址就不用等了
+    this.fetching = null
+    const short = findShort(text)
+    if (short) {
+      void this.fetchDare(short)
+      return
+    }
     // 還在選雙板或單板時打開別的連結，就不去原本那條了
     if (this.state.screen === 'sport' && (findRoom(text) || findCourse(text))) this.set({ invite: null })
     const room = findRoom(text)
@@ -671,12 +680,31 @@ export class Engine {
     }
     this.toMenu()
   }
+  /** 正在問的是哪一個短網址 */
+  private fetching: string | null = null
+  /** 短網址：先跟資料庫拿整串的挑戰，再和長的一樣處理。剛打開網頁時 main.ts 已經換好了，這裡是遊戲開著時收到的，或剛才沒拿到。 */
+  private async fetchDare(short: string) {
+    this.fetching = short
+    const found = await unfold(short)
+    if (this.fetching !== short) return
+    this.fetching = null
+    // 連不上時網址留著，重新載入就會再試一次
+    if (found !== 'unreached' && findShort(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (typeof found === 'object') this.receive(LINK + found.code)
+    else this.set({ trouble: found })
+  }
   /** 網址裡有挑戰就收下來，是「即時對戰」的網址就直接過去；再把網址清乾淨，重新整理時才不會又跳出來。 */
   private openLink = () => {
     const { hash, pathname, search } = location
     if (isParcel(hash)) {
       history.replaceState(null, '', pathname)
       void unpack(hash).then((parcel) => { if (parcel) this.set({ parcel }) })
+      return
+    }
+    if (findShort(hash)) {
+      // 已經在對戰的房間裡就留在原地
+      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      else this.receive(hash)
       return
     }
     // 房間的連結留在網址上：手機切去傳訊息時，網頁可能會重新載入，這樣才回得來

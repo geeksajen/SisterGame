@@ -1,8 +1,7 @@
-import { initializeApp } from 'firebase/app'
-import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, inMemoryPersistence, initializeAuth, signInAnonymously } from 'firebase/auth'
 import { connectDatabaseEmulator, get, getDatabase, onDisconnect, onValue, ref, serverTimestamp, set, update } from 'firebase/database'
-import { EMULATED, LOCAL, PROJECT } from './firebase'
+import { EMULATED } from './firebase'
 import type { Wire } from './game/duel'
+import { stranger } from './stranger'
 
 /** 雙人對戰的線路：用 Firebase 的 Realtime Database 傳話，匿名登入。按下「和朋友對戰」或打開房間連結時才下載。 */
 
@@ -15,15 +14,8 @@ const recall = (key: string) => { try { return localStorage.getItem(key) ?? '' }
 const remember = (key: string, text: string) => { try { localStorage.setItem(key, text) } catch { /* 記不住也能玩，只是舊房間不會清掉、重新載入後比分歸零 */ } }
 
 export async function connect(): Promise<Wire> {
-  const app = initializeApp(EMULATED ? LOCAL : PROJECT!)
-  // 代號留在這個瀏覽器裡：房主關掉遊戲，再點自己傳的連結，才回得去原本的房間
-  const auth = initializeAuth(app, { persistence: [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence] }), db = getDatabase(app)
-  if (EMULATED) {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
-    connectDatabaseEmulator(db, '127.0.0.1', 9000)
-  }
-  await auth.authStateReady()
-  const { uid } = auth.currentUser ?? (await signInAnonymously(auth)).user
+  const { app, user: { uid } } = await stranger(), db = getDatabase(app)
+  if (EMULATED) connectDatabaseEmulator(db, '127.0.0.1', 9000)
   let online = false, skew = 0
   onValue(ref(db, '.info/connected'), (s) => { online = s.val() === true })
   onValue(ref(db, '.info/serverTimeOffset'), (s) => { skew = s.val() ?? 0 })

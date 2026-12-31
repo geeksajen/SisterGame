@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { copyText } from '../copy'
+import { warm } from '../depot'
 import { findBoard } from '../game/carve'
 import { outcome, weakest } from '../game/challenge'
 import type { CourseInvite } from '../game/course-link'
@@ -19,6 +20,7 @@ import { useEscape, useReady } from './ready'
 import { runCard, shootRun, toFile } from './report-card'
 import { sendPicture } from './send-picture'
 import { useCard } from './use-pit'
+import { useShort } from './use-short'
 import { say } from '../text'
 
 /** 自己練習滑完的畫面：時間寫在天上，角色站在雪地裡；其他的收在 i，分享從下面升上來。 */
@@ -44,6 +46,7 @@ export function GateResultPanel({ engine, result, save, goal, leaving }: { engin
   const { record, before, isBest, falls } = result, { event } = engine.track!
   const verdict = goal && outcome(record.time, goal.time), dare = () => setPhoto(shootRun(engine))
   const title = feat({ ...record, falls, before: !!before, isBest })
+  useEffect(warm, [])
   return (
     <main className="map pit award run-over" aria-label={say.practice.title} onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
       <h1>{say.practice.title}</h1>
@@ -98,10 +101,11 @@ function SendOff({ engine, photo, result: { record }, title, name, onPicture, on
   const { event } = engine.track!, [asking] = useState(!name)
   useEscape(onClose)
   const sheet = useMemo(() => toFile(runCard(photo, { title, time: stopwatch(record.time), course: event.name, marks: record.marks, name }), FILE), [photo, title, record, event, name])
+  const run = engine.thisRun, { short, waiting } = useShort(run)
   const invite = () => {
-    const site = address(), run = engine.thisRun
+    const site = address()
     // 滑太久沒有留下路線，就只傳賽道和成績
-    const { words, tail } = run ? messageFor(run, { site }) : { words: courseMessage(event.id, record.time, engine.courseLink(record), site), tail: '' }, message = tail ? `${words}\n${tail}` : words
+    const { words, tail } = run ? messageFor(run, { site, short }) : { words: courseMessage(event.id, record.time, engine.courseLink(record), site), tail: '' }, message = tail ? `${words}\n${tail}` : words
     if (PHONE && site) sendToLine(message)
     else void copyText(message).then((done) => engine.tell(done ? 'copied' : { message }))
   }
@@ -114,7 +118,7 @@ function SendOff({ engine, photo, result: { record }, title, name, onPicture, on
         <div className="ways">
           {asking && <NameField engine={engine} name={name} />}
           <p>{say.practice.anytime}</p>
-          <button className="primary" onClick={invite}><Icon name="flag" size={26} />{say.common.dare}</button>
+          <button className="primary" disabled={waiting} onClick={invite}><Icon name="flag" size={26} />{say.common.dare}</button>
           <button onClick={() => void sendPicture(sheet, onPicture)}><Icon name="send" size={26} />{say.practice.sendPicture}</button>
         </div>
       </div>

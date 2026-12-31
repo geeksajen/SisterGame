@@ -17,7 +17,7 @@ npm run build:play          # 打包獨立的試玩版到 play/；使用者可�
 npm run play                # 開啟上次打包的試玩版，存檔和開發版分開
 npm run build:web           # 打包網頁版到 web/（靜態檔案，可以放在子目錄）
 npm run preview:web         # 在瀏覽器看打包好的網頁版
-npm run test:rules          # 檢查雙人對戰的資料庫權限（要有 Java），改 firebase/database.rules.json 後要跑
+npm run test:rules          # 檢查雙人對戰和短網址的資料庫權限（要有 Java），改 firebase/database.rules.json 後要跑
 npm run lint
 npx tsc -b                  # 只做型別檢查
 npm test                    # 全部測試，約 40–80 秒
@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`short-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -113,6 +113,14 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一，而且舊的要照樣讀得出來（版本 1 沒有寫哪隻腳在前，都是雙板；版本 2 沒有每一門過得怎樣，`marks` 是空字串）。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
 - `main.ts` 會 import `challenge.ts`（要先知道去哪座雪場、是誰挑戰），所以它和 `gates.ts` 不要 import 滑行規則，不然第一次打開要下載的東西會變多。
 
+### 短網址
+
+- 傳出去的挑戰是 `#s=` 加 8 個字的代號（`short-link.ts`），挑戰碼存在 Firebase 的 `dares/代號`，由 `src/depot.ts` 存（`stow`）和拿（`unfold`）。它用 `fetch`，不用 Firebase 的程式，因為 `main.ts` 會 import 它。
+- 打開分享畫面時就先存好（`ui/use-short.ts`），按下去才能馬上打開 LINE；存不進去或等太久，就用整串的 `#c=`，**不能因為資料庫有問題就傳不出去**。滑完的畫面先呼叫 `warm` 登入，打開分享才快。
+- 打開時 `main.ts` 先把 `#s=` 換成 `#c=`，後面都和長網址一樣；遊戲開著時收到的由 `Engine.fetchDare` 處理。找不到是 `missing`，連不上是 `unreached`，網址留著重新載入再試。
+- 存進去的不能改、不能刪，也沒有期限；代號和長度的限制寫在 `short-link.ts` 和 `database.rules.json` 兩個地方，要一起改。
+- 匿名登入在 `src/stranger.ts`，和對戰共用同一個人，不要另外登入。
+
 ### 分享雪道
 
 - 連結是 `#r=` 加一小串碼（`run-link.ts`），寫的是雪場 id 和雪道 `ja` 的記號，所以雪道的 `ja` 不能隨便改名，改了舊連結會變成 `lost`；改寫法時把版本加一，舊的要照樣讀得出來。內容可能來自別人，名字只能當文字顯示。`main.ts` 會 import 它，不要讓它 import 滑行規則。
@@ -137,7 +145,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 朋友的挑戰
 
 - `GameState.challenge` 是收到、還沒贏過的挑戰（也存在 `save.challenge`）；`rival` 是這一趟正在和誰比，離開就清掉；`sharing` 有值代表分享視窗開著，這時遊戲停住，引擎不收按鍵。
-- 收到：網址的 `#c=`（`openLink`）或在首頁等畫面貼上（`onPaste`）→ `receive` → 首頁顯示 `Invitation` → `accept`。讀不出來時 `GameState.trouble` 說明原因。
+- 收到：網址的 `#s=`、`#c=`（`openLink`）或在首頁等畫面貼上（`onPaste`）→ `receive` → 首頁顯示 `Invitation` → `accept`。讀不出來時 `GameState.trouble` 說明原因。
 - 首頁按「先不要」是 `shelve`：`save.shelved` 變成 `true`，挑戰收成首頁的小按鈕（`engine.shelved`），`unshelve` 再打開；`decline` 才是刪掉。首頁要顯示挑戰時看 `invitation`，不要直接看 `challenge`。
 - 競速的挑戰（`#c=` 裡是賽道）和 `#g=` 一樣不經過首頁：`receive` → `toMenu` → `toRival` → `toCourse`，直接站上起點，不改玩家的雪板，也不把 `taught` 設成 `true`；網址留到離開（`toMenu`）、按「不比了」或去開房間才由 `forgetRival` 清掉。
 - 使用者要的是「和即時對戰的感覺一樣，只是不同時間」：朋友站在起點旁邊（`GhostView.wait`，位置是 `GateRider.beside`，出發後慢慢靠回錄好的路線、變成半透明），比賽中用同一套嗆聲（`GameState.banter`），比完上同一種頒獎台（`RivalResultPanel`）。改即時對戰的這些畫面時，兩邊要一起看。

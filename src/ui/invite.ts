@@ -1,6 +1,7 @@
 import { LINK, resortOf, writeChallenge, type Challenge, type Outcome } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import { findEvent } from '../game/gates'
+import { SHORT_LINK } from '../game/short-link'
 import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
@@ -80,10 +81,10 @@ export const runMessage = (run: string, resort: string, link: string, site: stri
 export const courseMessage = (event: string, time: number, link: string, site: string) =>
   `${say.invite.course(courseName(event), stopwatch(time), !!site)}\n${site}${link}`
 
-/** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手。 */
-export function messageFor(run: Challenge, { site, start, beaten }: { site: string; start?: string; beaten?: Challenge | null }) {
+/** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手。short 是存在資料庫的代號（use-short.ts），沒有的話整串寫在網址裡。 */
+export function messageFor(run: Challenge, { site, short, start, beaten }: { site: string; short?: string; start?: string; beaten?: Challenge | null }) {
   const won = beaten && beaten.time > run.time ? say.invite.beat((beaten.time - run.time).toFixed(2)) : ''
   const words = say.invite.dare(won, stopwatch(run.time), placeOf(run, start), manner(run), run.marks ? `\n${squares(run.marks)}\n` : '')
-  const code = writeChallenge(run)
-  return site ? { words, tail: site + LINK + code } : { words: words + say.invite.paste, tail: code }
+  if (site) return { words, tail: site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) }
+  return { words: words + say.invite.paste, tail: writeChallenge(run) }
 }

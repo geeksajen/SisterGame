@@ -12,7 +12,7 @@ async function join(name) {
   connectDatabaseEmulator(db, '127.0.0.1', 9000)
   const me = name === 'nobody' ? 'nobody' : (await (GOOGLE.includes(name) ? signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email: `${name}@example.com`, email_verified: true }))) : signInAnonymously(auth))).user.uid
   const at = (path, code = CODE) => ref(db, `rooms/${code}${path && `/${path}`}`)
-  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')), keep: (who, v) => set(ref(db, `saves/${who.me}`), v), look: (who) => get(ref(db, `saves/${who.me}`)), saves: () => get(ref(db, 'saves')) }
+  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')), keep: (who, v) => set(ref(db, `saves/${who.me}`), v), look: (who) => get(ref(db, `saves/${who.me}`)), saves: () => get(ref(db, 'saves')), dare: (v, id = 'K7Q4MX2P') => set(ref(db, `dares/${id}`), v), dared: (id = 'K7Q4MX2P') => get(ref(db, `dares/${id}`)), dares: () => get(ref(db, 'dares')) }
 }
 let failed = 0
 async function check(name, allowed, act) {
@@ -74,6 +74,20 @@ await check('沒有登入的人讀進度', false, () => nobody.look(winter))
 await check('進度寫成別的東西', false, () => winter.keep(winter, { best: 5 }))
 await check('進度太大', false, () => winter.keep(winter, 'x'.repeat(2000001)))
 await check('刪掉自己的進度', true, () => winter.keep(winter, null))
+
+const dare = 'DFMDFm4C_-'.repeat(40)
+await check('沒有登入的人存挑戰', false, () => nobody.dare(dare))
+await check('奇怪的挑戰代號', false, () => host.dare(dare, 'K7Q4MX20'))
+await check('挑戰寫成別的東西', false, () => host.dare({ code: dare }))
+await check('挑戰裡有奇怪的字', false, () => host.dare(`${dare}<b>`))
+await check('挑戰太短', false, () => host.dare('abc'))
+await check('挑戰太長', false, () => host.dare('x'.repeat(4001)))
+await check('存挑戰', true, () => host.dare(dare))
+await check('沒有登入的人打開挑戰', true, () => nobody.dared())
+await check('蓋掉別人的挑戰', false, () => guest.dare(dare))
+await check('改自己的挑戰', false, () => host.dare(`${dare}a`))
+await check('刪掉挑戰', false, () => host.dare(null))
+await check('列出所有挑戰', false, () => host.dares())
 
 await Promise.all(apps.map(deleteApp))
 console.log(failed ? `${failed} 項不對` : '全部正確')
