@@ -8,7 +8,7 @@ describe('存檔', () => {
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
       board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
-      purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
+      purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, medals: {}, deeds: {}, admired: 0,
     })
   })
 
@@ -20,8 +20,13 @@ describe('存檔', () => {
       board: 'hh', spare: 'dh', picked: true, stance: 'goofy', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
       shadow: false, oneHand: false, hand: 'right', ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a', shelved: true,
       purses: { a1: [150, 150], b2: [42, 0] }, purse: 'a1', owner: 'winter', lookAt: 1798000000000, nudged: true, glances: 1,
+      medals: { daily: [2, 1798000000000] }, deeds: { streak: 7 }, admired: 1,
     }
     expect(parseSave(JSON.stringify(save))).toEqual(save)
+  })
+
+  it('徽章壞掉的不收，不認得的留著', () => {
+    expect(parseSave('{"medals":{"first":[1,5],"future":[2,9],"spin":[0,1],"king":"x","soak":[1.5,2]},"deeds":{"run":1,"spin":-1,"streak":"9"}}')).toMatchObject({ medals: { first: [1, 5], future: [2, 9] }, deeds: { run: 1 } })
   })
 
   it('加入帳號以前的存檔，花掉的金幣從買過的造型算，剩下的不變', () => {
@@ -38,7 +43,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [] })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [], medals: {}, deeds: {}, admired: 0 })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {

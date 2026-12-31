@@ -1783,6 +1783,85 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .rescue { padding: 0 18px; font-size: 18px; }
 }
 
+/* ---- 徽章 ----
+   「我的」名字旁邊的一格、掛在桿子上的徽章布、點一枚的說明，以及滑到一半拿到時跳出來的。圖案在 ui/medal-art.ts。 */
+.medal { display: block; overflow: visible; }
+.medal .faint { opacity: .4; filter: grayscale(1) brightness(1.5); }
+.medal text { font-family: inherit; }
+.medal-chip { position: relative; flex: 0 1 auto; display: flex; align-items: center; gap: 6px; height: 52px; min-height: 0; padding: 0 10px 0 8px; border-radius: 17px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.medal-chip.fresh::after, .home nav button.fresh::after { content: ''; position: absolute; top: -3px; right: -3px; width: 15px; height: 15px; border: 2px solid #fff; border-radius: 50%; background: var(--red); }
+.home nav button.fresh { position: relative; }
+/* 放不下的那幾枚換到下一行，就看不到了 */
+.medal-chip span { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; height: 48px; overflow: hidden; }
+.medal-chip .medal { flex: none; width: 46px; height: 48px; }
+.medal-chip small { font-size: 15px; font-weight: 500; }
+.medal-chip .icon { rotate: 180deg; }
+.profile .nick { flex: none; }
+.profile.hung > :not(h1) { visibility: hidden; }
+
+.medals { --side: 14px; position: fixed; inset: 0; color: #fff; }
+.medals > .veil { z-index: 2; }
+.medals > h2 { position: absolute; top: max(12px, calc(var(--safe-top) + 6px)); left: calc(max(var(--side), var(--safe-left)) + 60px); display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; border-radius: 24px; background: var(--ink); font-size: 22px; line-height: 1; }
+.medals > h2 b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.medals > h2 small { font-size: 16px; font-weight: 500; }
+.cloth { position: absolute; bottom: -20px; left: max(var(--side), var(--safe-left)); right: max(var(--side), var(--safe-right)); top: max(190px, 100dvh - 620px); max-width: 640px; margin: 0 auto; background: #24406f; box-shadow: inset 0 10px 0 #1a3059; animation: slide .2s ease-out; }
+.cloth::before { content: ''; position: absolute; z-index: 1; top: -9px; left: -9px; right: -9px; height: 13px; border-radius: 7px; background: #a8703f; box-shadow: 0 3px 0 #14284a55; }
+.cloth::after { content: ''; position: absolute; inset: 17px 7px 0; border: 2.5px dashed #ffffff2e; border-bottom: 0; border-radius: 10px; pointer-events: none; }
+.cloth ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 100%; align-content: start; margin: 0; padding: 26px 14px 34px; overflow-y: auto; overscroll-behavior: contain; }
+.cloth button { display: grid; justify-items: center; align-content: start; gap: 2px; width: 100%; min-height: 0; padding: 4px 2px 6px; border-radius: 16px; background: none; box-shadow: none; color: #fff; font-size: 15px; line-height: 1.2; }
+.cloth button:hover:not(:disabled) { background: #ffffff14; }
+.cloth button:focus-visible { outline-color: var(--gold); outline-offset: -2px; }
+.cloth button.none { color: #c5d3ec; font-weight: 500; }
+.cloth .medal { width: min(92px, 23vw); aspect-ratio: 112 / 114; }
+
+.medal-card { position: relative; width: min(374px, 100%); margin: 90px auto 0; padding: 86px 20px 20px; border-radius: 26px; background: #fff; color: var(--ink); text-align: center; box-shadow: 0 8px 0 #14284a40; }
+.medal-card > .medal { position: absolute; left: 50%; top: -84px; width: 160px; margin-left: -80px; }
+.medal-card .round { position: absolute; top: 12px; right: 12px; width: 44px; min-height: 44px; background: #eef2f8; }
+.medal-card h2 { margin: 0; font-size: 29px; line-height: 1.2; text-wrap: balance; }
+.medal-card p { margin: 4px 0 0; font-size: 18px; line-height: 1.4; text-wrap: balance; }
+.medal-card .far { position: relative; height: 30px; margin-top: 14px; border-radius: 15px; background: #dfe8f7; overflow: hidden; font-size: 17px; line-height: 30px; font-variant-numeric: tabular-nums; }
+.far i { position: absolute; inset: 0; background: var(--gold); transform: scaleX(var(--fill)); transform-origin: 0 0; }
+.far b { position: relative; }
+.medal-card .prize { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 19px; font-weight: 900; }
+.medal-card .prize .coin { width: 20px; height: 20px; margin: 0; border-width: 5px; }
+.medal-card .primary { width: 100%; margin-top: 14px; border-radius: 20px; font-size: 26px; }
+
+.medal-won { position: fixed; z-index: 3; top: calc(max(12px, var(--safe-top)) + 142px); left: 0; right: 0; display: grid; justify-items: center; pointer-events: none; animation: medal-off .25s 2.15s ease-in forwards; }
+.medal-won > * { grid-column: 1; }
+.medal-won .medal { grid-row: 1; width: 124px; animation: medal-on .42s cubic-bezier(.2, 1.4, .4, 1); }
+.medal-won .rays { grid-row: 1; align-self: center; width: 190px; margin: -34px; animation: medal-rays 2.4s ease-out; }
+.medal-won b { grid-row: 2; position: relative; margin-top: -14px; padding: 9px 22px 7px; border-radius: 19px; background: var(--gold); color: var(--ink); font-size: 24px; line-height: 1.2; text-align: center; animation: rise .3s ease-out; }
+.medal-won small { display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.medal-won .coin { border-color: #97190c; }
+/* 同時要說的話讓到下面 */
+:has(> .medal-won) .toasts { visibility: hidden; }
+@keyframes medal-on { from { transform: scale(2.2) rotate(-18deg); opacity: 0; } 55% { transform: scale(.9); opacity: 1; } }
+@keyframes medal-off { to { transform: translateY(-14px); opacity: 0; } }
+@keyframes medal-rays { from { transform: scale(.4) rotate(-20deg); } 20% { transform: scale(1.05); } to { transform: rotate(14deg); } }
+@media (orientation: portrait) and (max-height: 640px) { .cloth { top: 80px; } }
+@media (orientation: landscape) {
+  .medals { --side: 32px; }
+  .cloth { top: max(90px, 100dvh - 560px); max-width: 760px; }
+  .cloth ul { grid-template-columns: repeat(4, 1fr); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .medals { --side: 14px; }
+  .cloth { top: 76px; }
+  .cloth ul { grid-template-columns: repeat(6, 1fr); padding-top: 22px; }
+  .cloth .medal { width: 72px; }
+  .medal-card { width: min(560px, 100%); margin-top: 0; padding: 18px 18px 18px 176px; }
+  .medal-card > .medal { top: 50%; left: 14px; width: 146px; margin: -74px 0 0; }
+  .medal-card h2 { padding-right: 44px; font-size: 24px; }
+  .medal-card p { font-size: 16px; }
+  .medal-card :is(.far, .prize, .primary) { margin-top: 9px; }
+  .medal-card .primary { min-height: 48px; font-size: 22px; }
+  /* 中間是雪道的牌子和人，讓到左邊 */
+  .medal-won { top: calc(max(12px, var(--safe-top)) + 58px); right: 50%; }
+  .medal-won .medal { width: 84px; }
+  .medal-won .rays { width: 130px; margin: -24px; }
+  .medal-won b { font-size: 19px; padding: 7px 18px 5px; }
+}
+
 /* ---- 日文和英文 ----
    字比中文長。按鈕寫短一點還放不下的，才在這裡調；中文的排法不變。 */
 :root:lang(ja) { word-break: auto-phrase; line-break: strict; }

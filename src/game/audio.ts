@@ -277,6 +277,8 @@ export class GameAudio {
     }
     ;[440, 349].forEach((f, i) => this.tone(f, sorry + i * 0.16, 0.2, 0.12, 'sine'))
   }
+  /** 拿到徽章：別上去的一聲，接著往上亮起來 */
+  medal() { this.thud(1700, 0.06, 0.4); [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.06 + i * 0.075, i === 3 ? 0.6 : 0.2, 0.12)) }
   polite() { [988, 1319].forEach((f, i) => this.tone(f, i * 0.07, 0.16, 0.07, 'sine')) }
   /** 饅頭道：跟上節奏時愈連愈高，被彈起來是悶悶的一聲 */
   mogul(streak: number) { this.thud(700, 0.12, 0.2); this.tone(523 * 2 ** ([0, 2, 4, 7, 9][(streak - 1) % 5] / 12 + (streak > 5 ? 1 : 0)), 0, 0.12, 0.05, 'sine') }

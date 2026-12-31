@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -220,6 +220,14 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 第一趟的教學
 
 `save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，而且清場，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 是正在上教學，纜車上顯示 `Welcome` 而不是成績單。
+
+### 徽章
+
+- 有哪些、怎樣算拿到都在 `medals.ts` 的 `MEDALS`，只看存檔：能從 `times`、`races`、`finds` 算的就不另外記；算不出來的才記在 `save.deeds`（留最好的數字，合併時取大的）。
+- 所有存檔都經過 `Engine.saveWith`，在那裡檢查有沒有新拿到的，所以加徽章不用到處呼叫；滑行中做到的事用 `achieve` 記，山路、雪場、競速三個地方都要看過。
+- 徽章的金幣有自己的一格 `purses.medals`，每次從 `save.medals` 重算，兩台裝置合併才不會給兩次。不要用 `earn`。
+- 加一枚：`MEDALS`、`ui/medal-art.ts` 的圖案、三種語言的 `medals.names` 和 `hows`、`Engine.goFor` 去哪裡拿、README 的表。id 存在存檔裡，定了不能改；玩家已經做得到的會由 `backfill` 安靜補發。
+- 不做鼓勵撞人或貼著樹滑的徽章。
 
 ### 存檔
 

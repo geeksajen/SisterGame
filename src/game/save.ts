@@ -2,6 +2,7 @@ import { BOARDS, sportOf, type Board, type BoardId } from './carve'
 import { cleanName } from './challenge'
 import type { CrowdLevel } from './crowd'
 import type { Streak } from './daily'
+import type { Earned } from './medals'
 import { OUTFITS } from './outfits'
 import { RESORTS, type ResortId } from './resorts'
 import type { JumpMode, Stance } from './skater'
@@ -89,6 +90,12 @@ export interface SaveData {
   lookAt: number
   /** 提醒過可以登入保存進度了 */
   nudged: boolean
+  /** 拿到的徽章（見 medals.ts），鍵是徽章的 id */
+  medals: Record<string, Earned>
+  /** 徽章要看、成績裡看不出來的事，各記最好的一次 */
+  deeds: Record<string, number>
+  /** 看過幾級徽章了；拿到的比較多，「我的」就有紅點。每台裝置各自記 */
+  admired: number
   /** 看過幾次暫停選單裡的「分享雪道」；看夠了紅點就不再出現 */
   glances: number
 }
@@ -116,7 +123,7 @@ const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
   board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
-  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
+  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, medals: {}, deeds: {}, admired: 0,
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -137,6 +144,10 @@ const isPurse = (v: unknown): v is Purse => Array.isArray(v) && v.length === 2 &
 
 /** 裡面寫了什麼，要用的時候 readChallenge 會仔細檢查 */
 const isCode = (v: unknown): v is string => typeof v === 'string' && v.length < 9000 && /^[\w-]+$/.test(v)
+const isEarned = (v: unknown): v is Earned => Array.isArray(v) && v.length === 2 && v[0] > 0 && v.every((n) => typeof n === 'number' && n === count(n))
+/** 不認得的也留著，可能是新版的遊戲存的 */
+const entriesOf = <T>(v: unknown, fits: (value: unknown) => value is T): Record<string, T> =>
+  Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter((e): e is [string, T] => e[0].length < 40 && fits(e[1])).slice(0, 200))
 const isMode = (v: unknown): v is Mode => v === 'solo' || v === 'duo' || v === 'resort' || v === 'gates'
 /** 每一門的時間越來越大，最後一項就是成績 */
 function isRecord(v: unknown): v is RaceRecord {
@@ -212,6 +223,9 @@ export function parseSave(raw: string | null): SaveData {
     lookAt: count(data.lookAt),
     nudged: data.nudged === true,
     glances: count(data.glances),
+    medals: entriesOf(data.medals, isEarned),
+    deeds: entriesOf(data.deeds, (v): v is number => typeof v === 'number' && v > 0 && v === count(v)),
+    admired: count(data.admired),
   }
 }
 

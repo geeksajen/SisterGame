@@ -162,6 +162,8 @@ export abstract class Skater {
   invulnerable = 0
   time = 0
   tricks = 0
+  /** 轉滿一圈又站穩，做過幾次 */
+  whirls = 0
   /** 單板現在哪隻腳在前；雙板是 null */
   stance: Stance | null = null
   /** 單板倒著滑：空中轉了半圈，換成不習慣的那隻腳在前 */
@@ -479,6 +481,7 @@ export abstract class Skater {
     // 整塊板橫著都站得住，再倒過去、或空翻到一半才算摔
     const clumsy = off(this.spin, this.unit) > 1.8 || off(this.flip) > 1.35
     if (halves % 2 && !clumsy) this.turnRound()
+    if (spins >= 1 && !clumsy) this.whirls++
     this.airborne = false
     this.vy = 0
     this.spin = this.flip = 0
