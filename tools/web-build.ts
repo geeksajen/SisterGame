@@ -7,15 +7,27 @@ import { tightResort } from '../src/game/resorts/tight'
 
 /** 打包時用的 Vite 外掛：讓第一次打開要下載的東西愈少愈好。 */
 
-/** 遊戲裡會顯示的字：程式、雪場檔和 index.html 裡出現過的都算，不含註解和測試；英數和半形符號全留。 */
-function lettersIn(root: string) {
+/** 不是中文版要用的文字檔 */
+const FOREIGN = /^text\/(places-)?(ja|en)\.ts$/
+/**
+ * 遊戲裡會顯示的字：程式、雪場檔和 index.html 裡出現過的都算，不含註解和測試；英數和半形符號全留。
+ * 日文的字型（日文版和英文版用）只看那兩種語言的文字，以及雪場檔裡的日文名稱。
+ */
+function lettersIn(root: string, japanese: boolean) {
   const used = new Set<number>()
-  const files = readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
-    .filter((f) => /\.(tsx?|json)$/.test(f) && !/(\.test|-bot)\.ts$/.test(f)).map((f) => path.join('src', f))
+  const files = readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
+    .filter((f) => /\.(tsx?|json)$/.test(f) && !/(\.test|-bot)\.ts$/.test(f) && (japanese ? FOREIGN.test(f) || /^(text\/opening|ui\/About|game\/rooms)\.tsx?$/.test(f) : !FOREIGN.test(f))).map((f) => path.join('src', f))
   for (const file of ['index.html', ...files]) {
     const text = readFileSync(path.join(root, file), 'utf8')
     const shown = /\.tsx?$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '') : text
-    for (const c of shown) used.add(c.codePointAt(0)!)
+    // 雪道的名稱是用中文找的，日文的字型用不到
+    for (const c of japanese ? shown.replace(/^ {2}'[^']+': (?=['"])/gm, '') : shown) used.add(c.codePointAt(0)!)
+  }
+  if (japanese) {
+    const dir = path.join(root, 'src/game/resorts')
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+      for (const [, ja] of readFileSync(path.join(dir, file), 'utf8').matchAll(/"ja":"([^"]*)"/g)) for (const c of ja) used.add(c.codePointAt(0)!)
+    }
   }
   for (let code = 0x20; code < 0x7f; code++) used.add(code)
   return [...used].filter((code) => code >= 0x20)
@@ -42,6 +54,17 @@ function slim(dir: string, weight: string, letters: number[]) {
   return font!.write({ type: 'woff2', toBuffer: true })
 }
 
+/** 日文和英文還沒公開；加上 LANGUAGES=1 打包或開發，才能換語言 */
+const MANY = process.env.LANGUAGES === '1'
+/** 選語言的程式，直接寫進 index.html，比什麼都先跑 */
+const languageScript = (fonts: string[]) => readFileSync(path.join(import.meta.dirname, 'language.js'), 'utf8').replace(/^\/\/.*\n/gm, '').replace('FONTS', JSON.stringify(fonts))
+/** 開發時也要能換語言。 */
+export const chooseLanguages = (): Plugin => ({
+  name: 'choose-languages',
+  apply: 'serve',
+  transformIndexHtml: () => (MANY ? [{ tag: 'script', children: languageScript([]), injectTo: 'head-prepend' }] : []),
+})
+
 /** 玩家自己打的字（例如名字）不在裡面時，會用系統的字型顯示。preload 是和程式一起先下載，介面出現時文字才不會閃一下。 */
 export function slimFonts(preload: boolean): Plugin {
   let root = ''
@@ -51,19 +74,23 @@ export function slimFonts(preload: boolean): Plugin {
     enforce: 'pre',
     configResolved(config) { root = config.root },
     async load(id) {
-      const weight = /@fontsource\/noto-sans-tc\/(\d+)\.css$/.exec(id)?.[1]
-      if (!weight) return null
+      const found = /@fontsource\/noto-sans-(tc|jp)\/(\d+)\.css$/.exec(id.replaceAll('\\', '/'))
+      if (!found) return null
+      const [, script, weight] = found
       await fonteditor.woff2.init()
-      const made = path.join(root, 'node_modules/.cache/fonts', `noto-${weight}.woff2`)
+      const made = path.join(root, 'node_modules/.cache/fonts', `noto-${script}-${weight}.woff2`)
       mkdirSync(path.dirname(made), { recursive: true })
-      writeFileSync(made, slim(path.dirname(id), weight, lettersIn(root)))
+      writeFileSync(made, slim(path.dirname(id), weight, lettersIn(root, script === 'jp')))
       const url = path.relative(path.dirname(id), made).replaceAll('\\', '/')
-      return `@font-face { font-family: 'Noto Sans TC'; font-weight: ${weight}; font-display: swap; src: url(${url}) format('woff2'); }`
+      return `@font-face { font-family: 'Noto Sans ${script.toUpperCase()}'; font-weight: ${weight}; font-display: swap; src: url(${url}) format('woff2'); }`
     },
     transformIndexHtml: {
       order: 'post',
-      handler: (_, { bundle }) => Object.keys(preload && bundle ? bundle : {}).filter((file) => file.endsWith('.woff2'))
-        .map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `./${file}` }, injectTo: 'head' })),
+      handler: (_, { bundle }) => {
+        const files = Object.keys(preload && bundle ? bundle : {}).filter((file) => file.endsWith('.woff2'))
+        if (MANY) return [{ tag: 'script', children: languageScript(files.map((file) => `./${file}`)), injectTo: 'head-prepend' }]
+        return files.filter((file) => file.includes('noto-tc')).map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `./${file}` }, injectTo: 'head' }))
+      },
     },
   }
 }

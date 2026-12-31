@@ -25,6 +25,17 @@ function draw({ shown }: Climb, word: string) {
 export function greet(place: string, title = opening.heading(place)) {
   part('.mast b').textContent = place
   part('.title').textContent = title
+  // index.html 裡先寫著中文，換成玩家的語言
+  document.title = opening.title
+  part('h1').replaceChildren(...opening.mark.map((line) => {
+    const span = document.createElement('span')
+    span.textContent = line
+    return span
+  }))
+  part('.rate').setAttribute('aria-label', opening.climbing)
+  const credits = opening.credits.split(/\{\w+\}/)
+  part('.credits').childNodes.forEach((node, i) => { if (i % 2 === 0) node.textContent = credits[i / 2] })
+  page.classList.add('named')
 }
 /** 遊戲還在下載。 */
 export function download() {

@@ -2,6 +2,7 @@ import type { Level } from './resort'
 import { RESORTS, type ResortCard, type ResortId } from './resorts'
 import { FINDS } from './resorts/finds'
 import { STARTS } from './resorts/starts'
+import { placeName } from '../text'
 
 /** 滑雪護照：每個起點滑到山腳就蓋一個章。只看存檔裡的最佳時間算出來，不另外存。樹林裡找到的小發現也收在同一頁，但不影響有沒有全滑過。 */
 
@@ -25,8 +26,8 @@ export function passport(times: Record<string, number>, found: readonly string[]
     best.set(start, Math.min(time, best.get(start) ?? Infinity))
   }
   return RESORTS.map((resort) => {
-    const stamps = STARTS[resort.id].map(([start, name, level]) => ({ start, name, level, time: best.get(start) ?? null }))
-    return { resort, stamps, done: stamps.filter((s) => s.time !== null).length, finds: FINDS[resort.id].map(([id, name, grove]) => ({ id, name, grove, found: found.includes(id) })) }
+    const stamps = STARTS[resort.id].map(([start, name, level]) => ({ start, name: placeName(name), level, time: best.get(start) ?? null }))
+    return { resort, stamps, done: stamps.filter((s) => s.time !== null).length, finds: FINDS[resort.id].map(([id, name, grove]) => ({ id, name: placeName(name), grove: placeName(grove), found: found.includes(id) })) }
   })
 }
 

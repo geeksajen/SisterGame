@@ -15,7 +15,7 @@ import { DISCIPLINES, gear } from './format'
 import { Icon } from './icons'
 import { address, PHONE, sendToLine } from './invite'
 import { tapped } from './taps'
-import { say } from '../text'
+import { placeName, say } from '../text'
 
 /** 雙人即時對戰的畫面：收到邀請、房間、比賽中。結果在 Podium.tsx。 */
 
@@ -30,7 +30,7 @@ const TROUBLES: Record<DuelTrouble, string> = {
 
 function courseOf(event: RaceEvent) {
   const { name } = RESORTS.find((r) => r.id === event.resort)!, day = dayIn(event.id)
-  return day === null ? say.common.courseIn(name, event.run, DISCIPLINES[event.kind]) : say.common.dailyCourse(dateOf(day), name, event.run, DISCIPLINES[event.kind])
+  return day === null ? say.common.courseIn(name, placeName(event.run), DISCIPLINES[event.kind]) : say.common.dailyCourse(dateOf(day), name, placeName(event.run), DISCIPLINES[event.kind])
 }
 
 /** 首頁：打開了朋友的房間連結。 */

@@ -1,3 +1,5 @@
+import '@fontsource/noto-sans-jp/500.css'
+import '@fontsource/noto-sans-jp/900.css'
 import '@fontsource/noto-sans-tc/500.css'
 import '@fontsource/noto-sans-tc/900.css'
 import './index.css'

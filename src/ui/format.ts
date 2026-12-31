@@ -8,7 +8,7 @@ import type { Stance } from '../game/skater'
 import type { ThemeId } from '../game/themes'
 import { say } from '../text'
 
-export const number = (n: number) => n.toLocaleString('zh-TW')
+export const number = (n: number) => n.toLocaleString('en-US')
 /** 秒數寫成 分:秒，例如 1:23.4 */
 export const clock = (seconds: number) => {
   const tenths = Math.round(seconds * 10)

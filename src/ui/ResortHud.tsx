@@ -150,7 +150,7 @@ function Next({ engine, onward, hotel, stamped, promised, beginner }: { engine: 
       {stamped && (
         <section className="stamped" role="status">
           <i>{stamped.done === stamped.total ? say.ride.allStamped : say.ride.stamped}</i>
-          <span><b>{stamped.name}</b><small>{stamped.resort} {stamped.done}／{stamped.total}</small></span>
+          <span><b>{stamped.name}</b><small>{stamped.resort} {stamped.done}{say.common.slash}{stamped.total}</small></span>
           {next && <button tabIndex={-1} aria-label={say.ride.nextStampAt(next.place)} title={next.place} {...tapped(() => engine.rideFrom(next.resort, next.start))}>{say.ride.nextStamp}</button>}
         </section>
       )}
@@ -193,7 +193,7 @@ function Nearby({ engine, ride: { dock, hint, finished } }: { engine: Engine; ri
   )
   if (!hint) return null
   const why = hint === 'stuck' ? say.ride.stuck : say.ride.far, way = finished ? say.ride.toStationNear : say.ride.toRun
-  return engine.touch ? <button className="card tip board back" {...tapped(engine.backToRun)}>{why}{hint === 'far' && '，'}{way}</button>
+  return engine.touch ? <button className="card tip board back" {...tapped(engine.backToRun)}>{why}{hint === 'far' && say.common.comma}{way}</button>
     : <div className="card tip">{why}<Rich text={say.ride.press} with={{ way }} /></div>
 }
 

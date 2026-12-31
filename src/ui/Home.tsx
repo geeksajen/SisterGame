@@ -101,7 +101,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     <main className="menu home">
       <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />
       <section className="intro">
-        <h1>{opening.title}</h1>
+        <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>
         <div className="where"><Stranded /></div>
       </section>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
@@ -116,7 +116,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     <main className="menu home">
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
       <section className="intro">
-        <h1>{opening.title}</h1>
+        <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>{say.common.gotIt}</button></p>}
         <div className={invitation || duel ? 'where invited' : 'where'}>
           {duel ? <DuelInvitation duel={duel} /> : invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}

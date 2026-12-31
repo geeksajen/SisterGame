@@ -6,6 +6,8 @@ import { reliefHeight, type ReliefData } from './relief'
 import { loosen, readPlain, toBytes } from './resorts/tight'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
+import { placeName } from '../text'
+import { opening } from '../text/opening'
 
 /**
  * 真實滑雪場的地形、滑道、纜車與樹林。規則與畫面都從這裡取高度。
@@ -68,6 +70,8 @@ export interface ResortData extends Grid {
 
 export interface Run extends RunData {
   id: number
+  /** 雪場檔裡的中文名，賽道用它找雪道；name 是畫面上的，會換成玩家的語言 */
+  key: string
   /** 路線全長 */
   length: number
   /** 從起點到每個點的長度 */
@@ -392,7 +396,7 @@ export class Resort {
 
   constructor(data: ResortData) {
     this.id = data.id
-    this.name = data.name
+    this.name = opening.resorts[data.id as keyof typeof opening.resorts] ?? data.name
     this.base = data.base
     this.cell = data.cell
     this.cols = data.cols
@@ -406,7 +410,7 @@ export class Resort {
     const measured = <T extends RunData>(r: T, id: number) => {
       const reach = [0]
       for (let i = 1; i < r.path.length; i++) reach.push(reach[i - 1] + Math.hypot(r.path[i][0] - r.path[i - 1][0], r.path[i][1] - r.path[i - 1][1]))
-      return { ...r, id, reach, length: reach.at(-1)!, through: 0 }
+      return { ...r, key: r.name, name: placeName(r.name), id, reach, length: reach.at(-1)!, through: 0 }
     }
     this.runs = data.runs.map(measured)
     this.slopes = (data.slopes ?? []).map(({ path, trees = [], lone = [], flow = [] }) => {
@@ -419,7 +423,7 @@ export class Resort {
     }
     this.groves = (data.groves ?? []).map((g, i) => {
       const grove = measured(g, data.runs.length + i), widest = Math.max(g.width, ...(g.widths ?? [])), xs = g.path.map((p) => p[0]), zs = g.path.map((p) => p[1])
-      return { ...grove, through: grove.length, widest, minX: Math.min(...xs) - widest, maxX: Math.max(...xs) + widest, minZ: Math.min(...zs) - widest, maxZ: Math.max(...zs) + widest }
+      return { ...grove, find: g.find && { ...g.find, name: placeName(g.find.name) }, through: grove.length, widest, minX: Math.min(...xs) - widest, maxX: Math.max(...xs) + widest, minZ: Math.min(...zs) - widest, maxZ: Math.max(...zs) + widest }
     })
     this.moguls = (data.moguls ?? []).map((m) => {
       const run = this.runs[m.run]
@@ -450,7 +454,7 @@ export class Resort {
     })
     const { hotel } = data
     this.hotel = hotel ? {
-      name: hotel.name, heading: hotel.heading, door: { x: hotel.x, z: hotel.z },
+      name: placeName(hotel.name), heading: hotel.heading, door: { x: hotel.x, z: hotel.z },
       x: hotel.x + Math.sin(hotel.heading) * PORCH, z: hotel.z - Math.cos(hotel.heading) * PORCH,
     } : null
     // 纜椅盡頭的小房子就是車站，換成看得到轉輪的
@@ -470,7 +474,7 @@ export class Resort {
       const run = this.runs[s.run]
       const foot = Math.min(...(this.goals.get(run) ?? this.finishes.flat()).map(([x, z]) => this.heightAt(x, z)))
       return {
-        id: s.id, name: s.name, ja: s.ja, x: s.x, z: s.z, height: s.height, run, along: run.reach[s.index],
+        id: s.id, name: placeName(s.name), ja: s.ja, x: s.x, z: s.z, height: s.height, run, along: run.reach[s.index],
         drop: Math.round(this.heightAt(s.x, s.z) - foot), choices: s.choices.map((i) => this.runs[i]),
       }
     })
@@ -1376,7 +1380,7 @@ export class Resort {
     const side = data.lifts[i].side ?? this.sideOf(data, i, top ?? this.tip(data, i, true))
     // 面向站外時，山下那一頭的左右和山上相反，下車的那側也跟著反過來兩次
     const ends = [bottom, top].map((t) => t && { ...t, kind, side, hut: this.hut({ ...t, side }, kind) }) as Lift['ends']
-    return strung(name, kind, this.supports(ropes, kind === 'gondola' ? 15 : 10, lows, [!!bottom, !!top]), side, ends)
+    return strung(placeName(name), kind, this.supports(ropes, kind === 'gondola' ? 15 : 10, lows, [!!bottom, !!top]), side, ends)
   }
 
   /** 雪道的入口在車站的哪一側，就從哪一側上來。 */

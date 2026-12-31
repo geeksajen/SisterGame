@@ -105,7 +105,7 @@ export function centreOf(resort: Resort, run: Run, along: number): Line {
 
 /** 照設定插好旗門，左右交替。 */
 export function layTrack(resort: Resort, event: RaceEvent): Track {
-  const run = resort.runs.filter((r) => r.name === event.run).sort((a, b) => b.length - a.length)[0]
+  const run = resort.runs.filter((r) => r.key === event.run).sort((a, b) => b.length - a.length)[0]
   const along = (event.from ?? 0) + TOP, end = Math.min(run.length - TAIL, along + (event.span ?? Infinity)), gates: Gate[] = []
   const random = event.seed === undefined ? null : createRandom(event.seed), phase = random ? random() * Math.PI * 2 : 0
   const first = random && random() < 0.5 ? -1 : 1, jitter = () => (random ? (random() * 2 - 1) * JITTER : 0)

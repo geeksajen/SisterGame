@@ -7,8 +7,9 @@ import { progressOf } from './format'
 import { Google, Icon, type IconName } from './icons'
 import { useSheet } from './ready'
 import { say } from '../text'
+import { chooseLanguage, language, LANGUAGE_NAMES, manyLanguages, type Language } from '../text/language'
 
-interface Option<T> { id: T; name: string; icon: IconName; detail: string }
+interface Option<T> { id: T; name: string; icon?: IconName; detail: string }
 
 const JUMPS: Option<JumpMode>[] = [
   { id: 'instant', name: say.settings.instant, icon: 'tap', detail: say.settings.instantHelp },
@@ -33,7 +34,10 @@ const SMALL_HUDS: Option<HudStyle>[] = [
   { ...HUDS[1], detail: say.settings.proTouchHelp },
 ]
 
-/** 一行二選一。explain 是打開 i 的時候，寫出選的這個是什麼。不用 fieldset：Safari 的 legend 一定自己占一行，排不到左邊。 */
+/** 只換這台裝置的，選了就重新載入 */
+const LANGUAGES: Option<Language>[] = LANGUAGE_NAMES.map(([id, name]) => ({ id, name, detail: say.settings.languageHelp }))
+
+/** 一行裡選一個。explain 是打開 i 的時候，寫出選的這個是什麼。不用 fieldset：Safari 的 legend 一定自己占一行，排不到左邊。 */
 function Row<T extends string>({ name, legend, options, value, explain, onPick }: { name: string; legend: string; options: Option<T>[]; value: T; explain: boolean; onPick: (id: T) => void }) {
   return (
     <div className="row" role="radiogroup" aria-label={legend}>
@@ -42,7 +46,7 @@ function Row<T extends string>({ name, legend, options, value, explain, onPick }
         {options.map((o) => (
           <label key={o.id}>
             <input type="radio" name={name} checked={value === o.id} onChange={() => onPick(o.id)} />
-            <Icon name={o.icon} size={22} />{o.name}
+            {o.icon && <Icon name={o.icon} size={22} />}{o.name}
           </label>
         ))}
       </div>
@@ -73,6 +77,8 @@ export function Settings({ engine, save, account, aside, help, onClose, onAccoun
           {engine.touch && <Row name="grip" legend={say.settings.grip} options={GRIPS} value={save.oneHand ? 'thumb' : 'pads'} explain={explain} onPick={(id) => engine.setOneHand(id === 'thumb')} />}
           {engine.touch && save.oneHand && <Row name="hand" legend={say.settings.pauseKey} options={HANDS} value={save.hand} explain={explain} onPick={engine.setHand} />}
           <Row name="hud" legend={say.settings.hud} options={engine.touch ? SMALL_HUDS : HUDS} value={save.hud} explain={explain} onPick={engine.setHud} />
+          {/* 滑到一半不能換，重新載入會中斷 */}
+          {manyLanguages && !help && <Row name="language" legend={say.settings.language} options={LANGUAGES} value={language} explain={explain} onPick={chooseLanguage} />}
           <div className="switches">
             <Switch on={save.shadow} onFlip={engine.setShadow}>{say.settings.shadow}</Switch>
             <Switch on={!save.muted} onFlip={engine.toggleMute}>{say.settings.sound}</Switch>

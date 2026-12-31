@@ -6,6 +6,8 @@ const two = (first: string, second: string): [string, string] => [first, second]
  * 給 ui/Rich.tsx 排的句子可以寫 [Esc]（按鍵）、*粗體* 和 {名字}（由畫面放進來的東西）。
  */
 export const zh = {
+  /** 雪道、纜車和起點的名稱，用中文名找；中文寫在雪場檔裡，這裡不用再寫 */
+  places: {} as Record<string, string>,
   common: {
     close: '關閉',
     cancel: '取消',
@@ -59,6 +61,7 @@ export const zh = {
     comma: '，',
     and: '、',
     dot: '・',
+    slash: '／',
     missedGates: (n: number) => `MISS ${n} 門`,
     missedTime: (n: number, seconds: number) => `MISS ${n}，+${seconds} 秒`,
     missPenalty: (seconds: number) => `MISS +${seconds} 秒`,
@@ -81,6 +84,8 @@ export const zh = {
     skies: { dawn: '清晨', ice: '午後', dusk: '黃昏', night: '夜滑' },
     themes: { dawn: '清晨松林', ice: '午後冰河', dusk: '黃昏村莊', night: '極光夜滑' },
     sports: { ski: '雙板', board: '單板' },
+    /** 三種設定排在同一行、放不下時的寫法 */
+    shortSports: { ski: '雙板', board: '單板' },
     stances: { regular: '左腳在前', goofy: '右腳在前' },
     crowds: { empty: '清場', normal: '普通', busy: '熱鬧' },
     /** 和其他設定寫在一起時，要看得出是在說人潮 */
@@ -93,6 +98,8 @@ export const zh = {
     regions: { naeba: '新潟縣', nekoma: '福島縣', rusutsu: '北海道', kiroro: '北海道' },
     rooms: { lobby: '大廳', puppy: '大耳狗的房間', bird: '長尾山雀的房間', onsen: '露天溫泉' },
     events: { 'naeba-gs': '男子大迴轉' },
+    /** 寫在選賽道的小牌子上 */
+    shortEvents: { 'naeba-gs': '男子大迴轉' },
     daily: (date: string) => `${date} 每日賽道`,
     transfer: (first: string, then: string) => `${first}，轉${then}`,
     bestGhost: '最佳紀錄',
@@ -300,6 +307,8 @@ export const zh = {
     copyLink: '複製連結',
     copyLinkOnly: '只複製連結',
     run: '分享雪道',
+    /** 和「出發」排在一起的小按鈕 */
+    here: '分享雪道',
     whichRun: '分享哪一條雪道',
     which: '分享哪一條？',
     toFriend: '分享給朋友',
@@ -400,6 +409,7 @@ export const zh = {
     dareWithGhost: '向朋友挑戰，附上我的影子',
   },
   profile: {
+    unknown: '？？？',
     pickName: '取個名字',
     allDone: '全滑過',
     /** 蓋在護照上的章，只放得下一個字 */
@@ -410,6 +420,7 @@ export const zh = {
     ride: '去滑',
     hidden: (grove: string) => `藏在${grove}`,
     resorts: '雪場',
+    starts: '起點',
     daily: '每日賽道',
     days: ' 天',
     farthest: '跳最遠',
@@ -555,6 +566,8 @@ export const zh = {
     shadow: '自己的影子',
     sound: '音效',
     shadowHelp: '競速練習時，最快的那一趟會變成影子和你一起滑。',
+    language: '語言',
+    languageHelp: '每台裝置各自記住，選了會重新打開遊戲。',
     account: '帳號',
     back: '回到設定',
     lesson: '重新看教學',
@@ -645,7 +658,6 @@ export const zh = {
   },
   about: {
     version: (version: string, latest: boolean) => `版本 ${version}${latest ? '（最新）' : ''}`,
-    credits: '地形：{gsi}を加工，滑道與建築：{osm}，樹林：© ESA WorldCover 2021（Copernicus Sentinel data）',
     title: '關於這個遊戲',
     unofficial: '這是自己做的非官方作品，和苗場、貓魔、留壽都、Kiroro 滑雪場以及那裡的飯店都沒有關係。滑道寬度、樹和部分建築的位置是估計的，請不要拿來當實際滑雪的路線參考。',
     privacy: '沒有登入時，成績、金幣和造型只存在你的電腦或手機裡。用 Google 登入後，成績、滑過的路線、金幣、造型和你取的名字會存到 Google 的 Firebase，只有你自己讀得到；Firebase 的帳號資料裡會有你的 Google 名字、照片網址和 email，遊戲只拿 email 讓你認出是哪個帳號，不會給其他玩家看。在「保存進度」可以刪除帳號和雲端的進度。和朋友即時對戰時，名字、造型和滑行的位置會經過 Firebase 傳給對方。你自己傳給朋友的挑戰連結裡，有你寫的名字、造型、成績和滑過的路線，只有拿到連結的人看得到。',

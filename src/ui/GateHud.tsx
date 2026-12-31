@@ -21,7 +21,7 @@ export function GateHud({ engine, gate, pro, coach, rival, room }: { engine: Eng
       <GhostTag engine={engine} />
       <div className="flash" key={`cut${gate.cut}`} />
       <div className="card timer count">
-        <span>{say.gateHud.gates}</span><b>{gate.passed}<small>／{gate.total}</small></b>
+        <span>{say.gateHud.gates}</span><b>{gate.passed}<small>{say.common.slash}{gate.total}</small></b>
         {missed > 0 && <em className="slower">MISS {missed}</em>}
       </div>
       <div className="card timer">

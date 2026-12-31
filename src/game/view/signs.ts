@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FONT } from '../../text/language'
 
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -11,8 +12,6 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   texture.anisotropy = 4
   return { texture, redraw: () => { draw(c); texture.needsUpdate = true } }
 }
-
-const FONT = '"Noto Sans TC", "Microsoft JhengHei", "Yu Gothic", sans-serif'
 
 /** 滑道名牌：左側色塊是難度，大字中文、小字是現場看得到的日文名稱。 */
 export function signTexture(name: string, ja: string, color: string) {
@@ -29,6 +28,8 @@ export function signTexture(name: string, ja: string, color: string) {
     c.fillStyle = '#14284a'
     c.textBaseline = 'middle'
     fit(c, name, 900, 72, 416)
+    // 日文版的名字就是下面那行日文，寫一次就好
+    if (name === ja) return c.fillText(name, 76, 100)
     c.fillText(name, 76, 78)
     fit(c, ja, 500, 32, 416)
     c.fillText(ja, 78, 148)

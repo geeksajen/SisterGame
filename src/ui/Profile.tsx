@@ -50,7 +50,7 @@ const Pass = ({ page: { resort, stamps, done, finds }, onOpen }: { page: Page; o
       {full && <span className="stamp">{say.profile.allDone}</span>}
       <b>{resort.name}</b>
       <i><u style={{ width: `${(done / stamps.length) * 100}%` }} /></i>
-      <small>{done ? `${done}／${stamps.length}` : say.profile.notYet}{finds.some((f) => f.found) && <Star />}</small>
+      <small>{done ? `${done}${say.common.slash}${stamps.length}` : say.profile.notYet}{finds.some((f) => f.found) && <Star />}</small>
     </button>
   )
 }
@@ -63,7 +63,7 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
       <section className="panel log" role="dialog" aria-modal="true" aria-label={say.profile.passport(resort.name)}>
         <header>
           <img src={portraitOf(resort.id)} alt="" />
-          <h2>{resort.name}<small>{done}／{stamps.length}</small></h2>
+          <h2>{resort.name}<small>{done}{say.common.slash}{stamps.length}</small></h2>
           <button className="round" aria-label={say.common.close} title={say.common.close} autoFocus onClick={onClose}><Icon name="close" /></button>
         </header>
         <ol>
@@ -77,7 +77,7 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
           {finds.map(({ id, name, grove, found }) => (
             <li key={id} className={found ? 'find got' : 'find'}>
               <i><Star /></i>
-              <b>{found ? name : '？？？'}</b>
+              <b>{found ? name : say.profile.unknown}</b>
               <span>{found ? grove : say.profile.hidden(grove)}</span>
             </li>
           ))}
@@ -102,8 +102,8 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
           {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label={say.common.saveProgress} title={say.common.saveProgress} aria-haspopup="dialog" onClick={() => toggle('account')}><Icon name={!account.email ? 'person' : account.safe ? 'saved' : 'cloud'} /></button>}
         </div>
         <dl className="tally">
-          <Tally icon={<Icon name="mountain" />} name={say.profile.resorts} unit={`／${pages.length}`}>{pages.filter((p) => p.done).length}</Tally>
-          <Tally icon={<Icon name="flag" />} name={say.common.start} unit={`／${total((p) => p.stamps.length)}`}>{total((p) => p.done)}</Tally>
+          <Tally icon={<Icon name="mountain" />} name={say.profile.resorts} unit={`${say.common.slash}${pages.length}`}>{pages.filter((p) => p.done).length}</Tally>
+          <Tally icon={<Icon name="flag" />} name={say.profile.starts} unit={`${say.common.slash}${total((p) => p.stamps.length)}`}>{total((p) => p.done)}</Tally>
           <Tally icon={<Flame size={20} />} name={say.profile.daily} unit={say.profile.days}>{engine.streak}</Tally>
           <Tally icon={<Icon name="jump" />} name={say.profile.farthest} unit={say.profile.meters}>{save.farthest}</Tally>
         </dl>
