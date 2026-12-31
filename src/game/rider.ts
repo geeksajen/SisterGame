@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { GameAudio } from './audio'
+import type { Body } from './body'
 import { BROADSIDE, type BoardId } from './carve'
 import type { Outfit } from './outfits'
 import type { Input, SimEvent, Skater } from './skater'
@@ -26,6 +27,8 @@ let toastId = 0
 /** 一位玩家的角色、鏡頭、按鍵和提示。各場地怎麼滑、鏡頭怎麼跟，由子類別決定。 */
 export abstract class Rider {
   abstract sim: Skater
+  /** 身體的重量、速度感和腳下的雪 */
+  abstract readonly body: Body
   readonly camera: THREE.PerspectiveCamera
   readonly skier = new SkierView()
   readonly held = new Set<Action>()
@@ -160,6 +163,13 @@ export abstract class Rider {
         break
       case 'boost':
         audio.boost()
+        break
+      case 'settled':
+        if (e.heavy) this.shake = Math.max(this.shake, 0.35 + e.heavy * 0.35)
+        this.body.react(e, sim)
+        break
+      case 'flow':
+        this.body.react(e, sim)
         break
     }
   }

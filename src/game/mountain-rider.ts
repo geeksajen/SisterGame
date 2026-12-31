@@ -196,7 +196,7 @@ export class MountainRider extends Rider {
   private pitch = 0
   private roll = 0
   /** 身體的重量、速度感和腳下的雪 */
-  private readonly body: Body
+  readonly body: Body
   /** 過終點線後過了多久 */
   private rest = 0
   /** 收起「接下來去哪裡」；下一趟滑到山腳會再打開 */
@@ -524,7 +524,7 @@ export class MountainRider extends Rider {
     const { sim, resort, body } = this
     const { spray } = this.stage
     // 沒有側滑，但是單板煞車時還是會橫過來
-    const ski = sim.heading + sim.slant + this.swing(dt), scrape = body.scrape(sim)
+    const ski = sim.heading + sim.slant + this.swing(dt) + body.halt(sim), scrape = Math.max(body.scrape(sim), body.halting(sim))
     // 斜著落地時雪板橫著刮雪；在箱子和鐵桿上沒有雪可以刮
     this.carving = sim.grind ? 0 : Math.max(sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0), scrape * 1.6)
     this.skidding = sim.grind ? GRIND : scrape
@@ -554,6 +554,7 @@ export class MountainRider extends Rider {
     this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
     const fallen = sim.tumble && sprawl(sim.tumble), flinch = this.flinch(sim)
     const gliding = sim.crash <= 0 && !cheering && !waiting && !afoot
+    body.stoke(dt, sim, gliding && !sim.finished, this.slope)
     const w = body.weigh(dt, sim, null, !gliding, this.knees)
     this.skier.update({
       position: this.at,

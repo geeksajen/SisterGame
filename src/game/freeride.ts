@@ -343,6 +343,7 @@ export class FreeRide extends Skater {
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.slant = this.swerve = 0
     this.faceForward()
+    this.unsettle()
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
     this.tossed = this.launched = this.playing = false
@@ -741,6 +742,7 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'jolt' })
   }
 
+  get arrived() { return this.finished }
   /** 雪包、樹林和山腳照原本的，左右才換得快。 */
   protected get weighted() { return !this.spot && !this.grove && !this.finished }
   /** 斜著落地後還有多久不幫忙轉回滑道（秒），才真的會往那個方向滑出去；前面有東西擋著時照樣繞開 */
@@ -826,7 +828,9 @@ export class FreeRide extends Skater {
       this.y = ground
       this.straighten(dt)
       this.slideVy = damp(this.slideVy, groundVy, 18, dt)
-      this.turning = damp(this.turning, wrap(this.heading - this.faced) / dt, 10, dt)
+      const turned = wrap(this.heading - this.faced)
+      this.turning = damp(this.turning, turned / dt, 10, dt)
+      this.stream(dt, input, turned, !this.finished && !this.spot && !this.grove && this.clearance < 1)
       this.faced = this.heading
       // 快到邊緣才按跳：留到邊緣再彈起來，才不會在半路就跳掉
       this.lipIn = this.seeLip()
@@ -869,8 +873,8 @@ export class FreeRide extends Skater {
     const surge = this.surge
     const rushing = this.grove ? Math.min(this.pace + (this.boosting ? GROVE_RUSH : 0) + Math.max(0, surge) * SWOOP_SPARE, Math.max(SWOOP_FASTEST, this.pace + GROVE_RUSH)) : Infinity
     target = Math.min(target, rushing)
-    if (this.braking) target *= 0.32
-    const losing = this.braking ? 1.8 : cap < Infinity ? SOAK : this.speed > rushing ? GROVE_SOAK : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
+    if (this.braking) target *= 0.12
+    const losing = this.braking ? 2.3 : cap < Infinity ? SOAK : this.speed > rushing ? GROVE_SOAK : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
     this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 2.4 : 0.85) : losing, dt)
     // 煞車時不加速，才停得下來
     if (surge && !(this.braking && surge > 0) && (surge > 0 || this.speed > SWOOP_SLOWEST)) this.speed = surge > 0 ? Math.max(this.speed, Math.min(this.speed + surge * GRAVITY * SWOOP * dt, SWOOP_FASTEST + (this.boosting ? 1.5 : 0))) : this.speed + surge * GRAVITY * SWOOP * dt
@@ -919,6 +923,11 @@ export class FreeRide extends Skater {
     this.slant = slant
     this.swerve = SWERVE * Math.min(1, Math.abs(slant) / 0.6)
     this.events.push({ type: 'land', impact })
+    if (!this.finished && !this.grove && !this.spot) {
+      // 看腳下前面幾公尺，才不會被小起伏騙了
+      const { x, z, heading, resort } = this
+      this.settle(slant, (resort.slopeHeight(x, z) - resort.slopeHeight(x + Math.sin(heading) * 5, z - Math.cos(heading) * 5)) / 5, !!name)
+    }
     if (leap && leap.seconds > LEAP_TIME) this.events.push({ type: 'leap', leap })
     if (!name) return
     this.tricks += spins + flips
@@ -1084,6 +1093,7 @@ export class FreeRide extends Skater {
   }
 
   protected doCrash(kind: CrashKind) {
+    this.unsettle()
     this.entered.clean = this.tossed = this.launched = false
     this.grind = this.lipIn = null
     this.slant = this.swerve = 0

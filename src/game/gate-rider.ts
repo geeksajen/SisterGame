@@ -178,7 +178,7 @@ export class GateRider extends Rider {
         audio.trick()
         this.toast(e.name, 'trick')
         break
-      case 'jump': case 'land': case 'crash':
+      case 'jump': case 'land': case 'crash': case 'flow': case 'settled':
         this.handleMotion(e, sim.heading)
         break
     }
@@ -197,7 +197,7 @@ export class GateRider extends Rider {
   animate(dt: number, time: number, look: Look) {
     const { sim, track: { resort } } = this
     const slipped = sim.crash > 0 && sim.fell === 'slip'
-    const { style, body } = this, ski = sim.pointing + sim.slant, scrape = body.scrape(sim), { id } = sim.board
+    const { style, body } = this, ski = sim.pointing + sim.slant + body.halt(sim), scrape = Math.max(body.scrape(sim), body.halting(sim)), { id } = sim.board
     style.update(dt, time, sim)
     // 斜著落地時雪板橫著刮雪
     this.carving = Math.max(style.carving, scrape * 1.6)
@@ -214,6 +214,7 @@ export class GateRider extends Rider {
     const gliding = !sim.waiting && sim.beats <= 0 && !cheering && sim.crash <= 0
     if (gliding) body.press(sim, 0, sim)
     else body.underfoot = null
+    body.stoke(dt, sim, gliding && !sim.finished, this.slope)
     const w = body.weigh(dt, sim, { ride: sim, style }, !gliding)
     const grip = sim.airborne ? 0.35 : 1, { buzz } = style
     const pitch = -this.pitch * grip, roll = this.roll * grip

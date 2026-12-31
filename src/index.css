@@ -1099,6 +1099,62 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .angle { position: absolute; top: 112px; right: 0; left: 32vw; color: #fff; font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; text-align: center; text-shadow: 0 2px 0 var(--ink), 0 0 10px #14284a88; opacity: 0; transition: opacity .15s; pointer-events: none; }
 .half .angle { left: 62%; }
 @media (orientation: portrait) { .angle { top: calc(var(--top) + 208px); left: 58vw; } }
+.angle.word { color: var(--gold); font-size: 30px; }
+.angle.bad { color: #fff; font-size: 26px; }
+/* 連續次數：平常小小的在人的右上方，升級時放大到中間一下子 */
+.streaks { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+.streak-mark { --x: 66cqw; --y: 190px; --small: 1; position: absolute; top: 0; left: 0; width: 380px; height: 230px; margin: -125px 0 0 -190px; transform: translate(var(--x), var(--y)) scale(var(--small)); opacity: 0; transition: transform .28s cubic-bezier(.3, 1.3, .5, 1), opacity .15s; pointer-events: none; }
+.streak-mark svg { position: absolute; inset: 0; overflow: visible; font-weight: 900; }
+.streak-mark svg text { font-family: inherit; }
+.streak-mark.on { opacity: 1; }
+.streak-mark.t3 { --small: .68; }
+.streak-mark.t4 { --small: .62; }
+.streak-mark.t5 { --small: .58; }
+.streak-mark.grand { transform: translate(var(--mid, 50cqw), var(--high, 205px)) scale(var(--big, .9)); }
+.streak-mark.grand.t2 { transform: translate(var(--x), var(--y)) scale(1.2); }
+.streak-mark .num, .streak-mark .tag, .streak-mark .art, .streak-mark .flame, .streak-mark .shine { transform-origin: 0 0; }
+.streak-mark.pop .num { animation: streak-pop .32s cubic-bezier(.2, .9, .3, 1); }
+.streak-mark.pop.grand .num { animation: streak-slam .45s cubic-bezier(.2, .9, .3, 1); }
+.streak-mark.pop.grand .art { animation: streak-open .4s cubic-bezier(.2, 1.4, .4, 1); }
+.streak-mark.pop.grand .tag { animation: streak-tag .5s cubic-bezier(.2, 1.4, .4, 1); }
+.streak-mark .shine { opacity: 0; transition: opacity .3s; }
+.streak-mark.grand .shine { opacity: 1; animation: streak-shine 1.1s ease-out; }
+.streak-mark .flame { transform-origin: 0 40px; animation: streak-flame .26s ease-in-out infinite alternate; }
+.streak-mark .flame.two { animation-duration: .19s; }
+.streak-mark .flame.three { animation-duration: .15s; }
+.streak-mark.fall { opacity: 1; transition: none; }
+.streak-mark .shard { position: absolute; inset: 0; animation: streak-shard .7s cubic-bezier(.35, .15, .75, .6) forwards; }
+.streak-mark .flake { animation: streak-flake .85s cubic-bezier(.2, .2, .7, .7) both; }
+@keyframes streak-pop { from { transform: scale(1.55) rotate(-6deg); } 60% { transform: scale(.94); } }
+@keyframes streak-slam { from { transform: scale(2.6) rotate(-14deg); opacity: 0; } 45% { transform: scale(.88); opacity: 1; } 70% { transform: scale(1.08); } }
+@keyframes streak-open { from { transform: scale(.1); opacity: 0; } }
+@keyframes streak-tag { 0%, 40% { transform: scale(.1); opacity: 0; } }
+@keyframes streak-shine { from { transform: scale(.3) rotate(-12deg); } to { transform: rotate(6deg); } }
+@keyframes streak-flame { from { transform: scale(1, .92); } to { transform: scale(1.02, 1.08); } }
+@keyframes streak-shard { to { transform: translate(calc(var(--x) * 1.6), 190px) rotate(calc(var(--turn) * 1.5)) scale(.6); opacity: 0; } }
+@keyframes streak-flake { from { opacity: 1; } to { transform: translate(var(--x), var(--y)); opacity: 0; } }
+.streak-edge { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.streak-edge svg { position: absolute; width: 100%; height: 100%; animation: streak-rush .3s linear infinite alternate; }
+.streak-edge.on { opacity: .3; }
+.streak-edge.on.t5 { opacity: .55; box-shadow: inset 0 0 70px 12px #ffc933cc; }
+.streak-edge.on.grand { opacity: .85; }
+@keyframes streak-rush { from { transform: scale(1); } to { transform: scale(1.09); } }
+@media (orientation: portrait) {
+  .streak-mark { --x: 72cqw; --y: calc(var(--top, 12px) + 232px); --high: calc(var(--top, 12px) + 246px); --big: .86; }
+}
+/* 兩人比賽時每人只有半個畫面 */
+.half .streak-mark { --x: 74cqw; --big: .72; }
+/* 動作的名稱讓到下面 */
+@media (min-height: 501px) { .hud:not(:has(.half)):has(.streak-mark.on) .toasts, .half:has(.streak-mark.on) .toasts { top: 316px !important; } }
+/* 橫拿：放在人和右邊按鈕中間 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .streak-mark { --x: 69cqw; --y: 168px; --mid: 69cqw; --high: 168px; --big: .58; --small: .8; }
+  .streak-mark.grand.t2 { transform: translate(var(--x), var(--y)); }
+  /* 按鈕就在四周，淡一點才看得清楚 */
+  .streak-edge.on { opacity: .15; } .streak-edge.on.t5 { opacity: .25; } .streak-edge.on.grand { opacity: .45; }
+  .streak-mark.t3 { --small: .52; } .streak-mark.t4 { --small: .48; } .streak-mark.t5 { --small: .46; }
+}
+@media (prefers-reduced-motion: reduce) { .streak-mark *, .streak-edge * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
 .dial { display: none; }
 @media (orientation: portrait) {
   .thumb .dial { position: absolute; bottom: max(20px, var(--safe-bottom) + 4px); left: 50%; translate: -50% 0; width: 222px; display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1200,7 +1256,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 :root:is([data-shown='0'], [data-shown='1']) .ride > :is(.speed, .gauge, .dial),
 :root:is([data-shown='0'], [data-shown='1'], [data-shown='2']) .ride > .timer,
 :root:is([data-shown='0'], [data-shown='1'], [data-shown='2'], [data-shown='3']) .ride > .minimap,
-:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.sign, .dash, .tape, .slope, .air, .altitude), .fuel) { opacity: 0; pointer-events: none; }
+:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.streaks, .sign, .dash, .tape, .slope, .air, .altitude), .fuel) { opacity: 0; pointer-events: none; }
 .ride > .credits { right: 0; bottom: max(8px, var(--safe-bottom)); left: 0; max-width: none; background: none; font-size: 10px; text-align: center; }
 /* 不用文字教：手機是左右滑動的手指影子，電腦是輪流按下的左右鍵 */
 .finger { position: absolute; bottom: calc(var(--bottom) + 96px); left: 50%; width: 150px; height: 74px; margin-left: -75px; opacity: .85; animation: rise .5s; }

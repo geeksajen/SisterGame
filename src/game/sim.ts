@@ -1,4 +1,5 @@
 import { CHUNK, Course, GATE_RADIUS, type Obstacle, type Ramp } from './course'
+import { ROAD } from './flow'
 import { GRAVITY, Skater, type Input, type JumpMode } from './skater'
 import { clamp, crossSlope, damp, groundHeight, lerp, TRACK_HALF_WIDTH, trackCenter } from './terrain'
 
@@ -147,6 +148,7 @@ export class Sim extends Skater {
   }
 
   private halt() {
+    this.unsettle()
     this.boosting = this.braking = false
     this.crash = this.charge = this.jumpBuffer = this.slant = 0
     this.ramp = null
@@ -204,10 +206,11 @@ export class Sim extends Skater {
         cruiseSpeed(this.distance) *
         (1 + CATCH_UP_SPEED * this.catchUp) *
         (1 - 0.13 * Math.min(1, (this.heading / 0.92) ** 2)) *
-        (this.braking ? 0.5 : 1) *
+        (this.braking ? 0.3 : 1) *
         (this.boosting ? 1.45 : 1) *
         (1 - 0.5 * clamp(deep / 6, 0, 1))
-      this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 3 : 1.1) : 1.7, dt)
+      this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 3 : 1.1) : this.braking ? 2.2 : 1.7, dt)
+      this.stream(dt, input, this.heading - before, deep < 1 && !this.ramp)
     }
 
     // 移動；深雪的山壁會把人推回雪道
@@ -275,6 +278,8 @@ export class Sim extends Skater {
     }
     this.slant = slant
     this.events.push({ type: 'land', impact })
+    const { x, z, heading } = this
+    this.settle(slant, (groundHeight(x, z) - groundHeight(x + Math.sin(heading) * 5, z - Math.cos(heading) * 5)) / 5, !!name)
     if (!name) return
     // 不到半圈也有分數，以 5 分為單位
     const points = Math.round(((turned * 150 + (grabbed ? 50 : 0) + flips * 200) * (turned && flips ? 2 : 1)) / 5) * 5 * this.combo
@@ -365,6 +370,7 @@ export class Sim extends Skater {
   }
 
   private doCrash(kind: Obstacle['kind'] | 'landing') {
+    this.unsettle()
     this.crash = CRASH_TIME
     // 撞到東西會往後彈，角色才不會卡在樹裡被擋住；落地失敗則順勢往前滑
     this.speed *= kind === 'landing' ? 0.22 : -0.24
@@ -414,6 +420,11 @@ export class Sim extends Skater {
       }
     }
   }
+
+  get arrived() { return this.coasting || this.over }
+  protected get tuning() { return ROAD }
+  /** 山路本來就快，遠一點的地方也還推得動。 */
+  protected get headroom() { return clamp((52 - this.speed) / 16, 0, 1) }
 
   protected addBoost(v: number) { super.addBoost(v * (1 + this.catchUp)) }
 }

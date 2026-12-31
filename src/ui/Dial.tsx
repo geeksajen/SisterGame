@@ -107,7 +107,10 @@ export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine;
   )
 }
 
-/** 在空中轉了幾度。寫在人的旁邊，不擋住動作；每一幀直接改。兩人比賽時 player 是第幾位。 */
+/** 剛才落地怎麼樣 */
+const REMARKS = { sweet: '漂亮！', plain: '', crooked: '歪了', flat: '太平了' }
+
+/** 在空中轉了幾度；落地後寫落得好不好。寫在人的旁邊，不擋住動作；每一幀直接改。兩人比賽時 player 是第幾位。 */
 export function Angle({ engine, player = 0 }: { engine: Engine; player?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -115,8 +118,12 @@ export function Angle({ engine, player = 0 }: { engine: Engine; player?: number 
     const show = () => {
       id = requestAnimationFrame(show)
       const sim = engine.skaterOf(player), turned = sim.airborne ? Math.round(Math.abs((sim.spin * 180) / Math.PI) / 5) * 5 : 0, el = ref.current!
-      el.style.opacity = turned >= 10 ? '1' : '0'
-      if (turned >= 10) el.textContent = `${turned}°`
+      const word = turned >= 10 ? `${turned}°` : sim.airborne || !sim.remark ? '' : REMARKS[sim.remark]
+      el.style.opacity = word ? '1' : '0'
+      if (!word) return
+      el.classList.toggle('word', turned < 10)
+      el.classList.toggle('bad', turned < 10 && sim.remark !== 'sweet')
+      el.textContent = word
     }
     show()
     return () => cancelAnimationFrame(id)

@@ -1473,6 +1473,7 @@ export class Engine {
       this.keeper.save()
       return
     }
+    audio.heat = rider.body.heat
     audio.ambience(rider.sim.speed, rider.carving, 0, rider.skidding, rider.body.underfoot)
     this.hudClock += dt
     if (this.hudClock > HUD_INTERVAL || rider.toastsChanged) {
@@ -1797,6 +1798,7 @@ export class Engine {
       this.chooseStart(top.id)
     }
     this.stage.spray.update(dt)
+    this.stage.audio.heat = rider.body.heat
     if (resort.lobby) this.stage.audio.ambience(0, 0, 0)
     else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0, resort.ascent ? 0 : rider.skidding, resort.ascent ? null : rider.underfoot)
     rider.ageToasts(dt)
@@ -1862,6 +1864,7 @@ export class Engine {
 
     if (this.waiting) return
     const loudest = (of: (r: RoadRider) => number) => Math.max(...riders.map(of))
+    this.stage.audio.heat = loudest((r) => r.body.heat)
     if (sim.over) this.stage.audio.ambience(0, 0, Math.max(0, 1 - sim.overTime / 2.5))
     else this.stage.audio.ambience(moment.waiting ? 0 : loudest((r) => r.sim.speed), loudest((r) => r.carving), loudest((r) => r.danger), loudest((r) => r.skidding), this.crunch)
   }

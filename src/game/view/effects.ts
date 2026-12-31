@@ -96,7 +96,7 @@ export class SnowSpray {
   /** 鬆雪揚起的雪霧 */
   readonly mist: SnowMist
 
-  constructor(scene: THREE.Scene, materials: Materials, size = 420) {
+  constructor(scene: THREE.Scene, materials: Materials, size = 1100) {
     this.mist = new SnowMist(scene, materials)
     const material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#dfe9ff', emissiveIntensity: 0.22, flatShading: true })
     materials.smoke.emissive.set('#ffffff')
