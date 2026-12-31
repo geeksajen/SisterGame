@@ -50,16 +50,22 @@ const plater = (pen: CanvasRenderingContext2D) => (x: number, y: number, width: 
   pen.fill()
 }
 
-/** 站在左邊和右邊的人；贏的在右邊。平手時 crowned 是 false。 */
-export interface Sides { left: string; right: string; score: [number, number]; crowned: boolean }
+/** 站在左邊和右邊的人；贏的在右邊。平手時 crowned 是 false。label 有值就寫在兩個名字中間，不寫比分。 */
+export interface Sides { left: string; right: string; score: [number, number]; crowned: boolean; label?: string }
 /** 站哪一邊：輸的在左邊，贏的在右邊；平手時房主在右邊。 */
 export function sidesOf({ match, score, hosting }: DuelState, me: string): Sides & { mine: 'left' | 'right' } {
-  const { mine, theirs, friend } = match!, tied = theirs?.time === mine!.time, right = tied ? hosting : !theirs || mine!.time < theirs.time
-  return right ? { left: friend.name, right: me, score: [score.theirs, score.mine], crowned: !tied, mine: 'right' } : { left: me, right: friend.name, score: [score.mine, score.theirs], crowned: !tied, mine: 'left' }
+  const { mine, theirs, friend } = match!
+  return place(me, friend.name, mine!.time, theirs?.time ?? Infinity, hosting, score)
+}
+/** 和朋友留下的紀錄比：平手時自己在右邊。label 是第幾次挑戰。 */
+export const sidesAgainst = (me: string, friend: string, mine: number, theirs: number, label: string) => ({ ...place(me, friend, mine, theirs, true, { mine: 0, theirs: 0 }), label })
+function place(me: string, friend: string, mine: number, theirs: number, first: boolean, score: DuelState['score']): Sides & { mine: 'left' | 'right' } {
+  const tied = theirs === mine, right = tied ? first : mine < theirs
+  return right ? { left: friend, right: me, score: [score.theirs, score.mine], crowned: !tied, mine: 'right' } : { left: me, right: friend, score: [score.mine, score.theirs], crowned: !tied, mine: 'left' }
 }
 
 /** 拍照、寫字，做成一張 JPEG。還沒開始頒獎就是 null。 */
-export function reportCard(engine: Engine, { title, why }: Story, { left, right, score, crowned }: Sides) {
+export function reportCard(engine: Engine, { title, why }: Story, { left, right, score, crowned, label }: Sides) {
   const shot = engine.photograph({ width: WIDTH, height: HEIGHT, left: 268, right: 592, top: 14, bottom: 276 }, SHARP)
   if (!shot) return null
   const { sheet, places } = shot, pen = sheet.getContext('2d')!
@@ -73,8 +79,9 @@ export function reportCard(engine: Engine, { title, why }: Story, { left, right,
   pen.textAlign = 'center'
   const row = 285, middle = (places.left + places.right) / 2
   const plate = plater(pen)
-  pen.font = font(28)
-  const parts = [String(score[0]), ' : ', String(score[1])], widths = parts.map((p) => pen.measureText(p).width), all = widths.reduce((a, b) => a + b), board = all + 30
+  const size = label ? 22 : 28
+  pen.font = font(size)
+  const parts = label ? [label] : [String(score[0]), ' : ', String(score[1])], widths = parts.map((p) => pen.measureText(p).width), all = widths.reduce((a, b) => a + b), board = all + 30
   /** 名牌貼在比分旁邊，side 是左邊 -1、右邊 1 */
   const tag = (name: string, side: number, gold: boolean) => {
     pen.font = font(24)
@@ -102,7 +109,7 @@ export function reportCard(engine: Engine, { title, why }: Story, { left, right,
   pen.textAlign = 'left'
   let x = middle - all / 2
   parts.forEach((part, i) => {
-    write(part, x, row + 1, 28, i !== 1 && score[i ? 1 : 0] > score[i ? 0 : 1] ? GOLD : '#ffffff')
+    write(part, x, row + 1, size, !label && i !== 1 && score[i ? 1 : 0] > score[i ? 0 : 1] ? GOLD : '#ffffff')
     x += widths[i]
   })
   return sheet

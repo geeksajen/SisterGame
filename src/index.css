@@ -1386,6 +1386,14 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .versus small { font-size: 13px; line-height: 1.3; }
 .versus button { min-height: 40px; margin-top: 8px; padding: 4px; }
 
+/* 要挑戰的朋友站在旁邊，頭上是他說的話，腳下是名字和成績 */
+.waiting-friend > * { position: absolute; top: 0; left: 0; z-index: 1; margin: 0; pointer-events: none; font-weight: 900; white-space: nowrap; }
+.waiting-friend p span { display: block; padding: 6px 14px; border-radius: 18px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 17px; translate: 0 -50%; }
+.waiting-friend div { display: flex; align-items: baseline; gap: 8px; padding: 3px 13px; border-radius: 14px; background: #6a4bd8; color: #fff; box-shadow: 0 4px 0 #14284a33; }
+.waiting-friend b { overflow: hidden; max-width: 110px; text-overflow: ellipsis; font-size: 17px; }
+.waiting-friend strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.waiting-friend small { font-size: 13px; }
+
 .pit-foot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; }
 .which { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 var(--side); }
 .named-board { display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 12px 0 16px; border-radius: 17px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; line-height: 1.2; text-align: left; }
@@ -1500,6 +1508,9 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .name-tag span { font-size: 20px; font-variant-numeric: tabular-nums; }
 .tally-score { position: absolute; top: 10px; z-index: 1; padding: 4px 13px 6px; translate: -50% 0; border-radius: 15px; background: var(--ink); color: #fff; font-size: 24px; font-weight: 900; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tally-score .more { color: var(--gold); }
+/* 第幾次挑戰寫成兩行，兩邊的名牌才放得下 */
+.tally-score.words { display: grid; place-items: center; box-sizing: border-box; width: 84px; min-height: 48px; padding: 4px 6px; font-size: 15px; line-height: 1.25; text-align: center; white-space: normal; text-wrap: balance; }
+.award.rival .start .primary { overflow-wrap: anywhere; font-size: 22px; line-height: 1.15; }
 .bubble.grumble:not(.follow) { translate: -50% -100%; animation: rise .3s .5s backwards; }
 .award .veil { z-index: 6; }
 .award button:disabled { cursor: default; opacity: .6; }
@@ -1527,7 +1538,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .ways { display: grid; gap: 12px; margin-top: 14px; }
 .ways button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border-radius: 20px; background: #dfe8f7; font-size: 21px; }
 .ways .primary { background: var(--red); font-size: 24px; }
-.ways .minor { min-height: 44px; background: none; box-shadow: none; font-size: 16px; text-decoration: underline; }
+.ways p { font-size: 16px; text-align: center; }
 .ways .name { display: flex; align-items: center; gap: 12px; font-weight: 900; }
 .ways .name span { flex: none; }
 

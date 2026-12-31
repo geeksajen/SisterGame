@@ -21,13 +21,13 @@ export function usePit(engine: Engine, layout: string) {
   useLayoutEffect(() => {
     const measure = () => {
       const box = (name: string) => root.current?.querySelector(name)?.getBoundingClientRect()
-      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes)')
+      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes)'), paired = !!box('.waiting-friend')
       if (!root.current || !back || !foot || !bank) return
       const upright = innerWidth < innerHeight, room = innerWidth - 2 * (back.width + 14)
       const arch = engine.framePit({
         top: upright ? Math.max(4, back.top - 6) : 4, bottom: upright ? foot.top - 14 : bank.top - 8,
-        // 橫的小視窗，人站在雪板架的右邊
-        left: upright || innerWidth > 1000 ? 0 : Math.max(0, (rack?.right ?? 0) - 40), right: innerWidth, widest: upright ? room : innerWidth * 0.34,
+        // 橫的小視窗，人站在雪板架的右邊；旁邊還站著朋友的話，大視窗也要讓開
+        left: upright || (innerWidth > 1000 && !paired) ? 0 : Math.max(0, (rack?.right ?? 0) - (paired ? 10 : 40)), right: innerWidth, widest: upright ? room : innerWidth * 0.34,
       })
       root.current.style.setProperty('--foot', `${Math.round(innerHeight - foot.top)}px`)
       root.current.style.setProperty('--bank', `${Math.round(bank.height)}px`)

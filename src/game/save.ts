@@ -79,6 +79,8 @@ export interface SaveData {
   challenge: string
   /** 對上面的挑戰按了「先不要」：不佔首頁，收成一個小按鈕 */
   shelved: boolean
+  /** 對上面的挑戰比過幾趟了，還沒贏；換一個挑戰就從 0 開始 */
+  tries: number
   /** 每台裝置各自賺了和花了多少金幣，兩台合併時才不會重複算；還沒登入過的裝置是空字串。coins 就是加起來剩下的 */
   purses: Record<string, Purse>
   /** 這台裝置記在 purses 的哪一格 */
@@ -115,7 +117,7 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
-  board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
+  board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
 
@@ -206,6 +208,7 @@ export function parseSave(raw: string | null): SaveData {
     name: typeof data.name === 'string' ? cleanName(data.name) : DEFAULTS.name,
     challenge: isCode(data.challenge) ? data.challenge : DEFAULTS.challenge,
     shelved: data.shelved === true,
+    tries: count(data.tries),
     purses,
     purse: typeof data.purse === 'string' ? data.purse : DEFAULTS.purse,
     owner: typeof data.owner === 'string' ? data.owner : DEFAULTS.owner,

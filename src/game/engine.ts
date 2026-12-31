@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GameAudio, isPlace } from './audio'
 import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
-import { cleanName, SOMEONE, findChallenge, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
+import { cleanName, SOMEONE, findChallenge, LINK, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { ACCOUNTS, DUELS } from '../firebase'
 import { banterOf, lastOvertake, type Banter } from './banter'
@@ -100,6 +100,12 @@ export interface GameState {
   notice: Notice | null
   /** 這一趟正在和哪位朋友比；自己滑時是 null */
   rival: Challenge | null
+  /** 挑戰朋友的紀錄時剛剛超車，兩個人各說一句 */
+  banter: Banter | null
+  /** 剛滑完的是第幾次挑戰；以前就贏過，或還沒滑完是 null */
+  tries: number | null
+  /** 對戰等不到人，先滑一趟要留給朋友；這時滑完最主要的按鈕是傳給朋友 */
+  leaving: boolean
   /** 雙人對戰：正在連線、朋友找我、在房間裡，或連不上；沒有在對戰是 null */
   duel: DuelScene | null
   /** 先去學一分鐘，學完要去比的房間 */
@@ -250,7 +256,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -392,7 +398,10 @@ export class Engine {
   /** 有錄到路線的最快一趟；還沒有的話是 null。 */
   private recall(key: string): Challenge | null {
     const { ghosts } = this.state.save, kept = ghosts[key] ? readChallenge(ghosts[key]) : null
-    return kept && typeof kept === 'object' ? { ...kept, name: say.names.bestGhost } : null
+    if (!kept || typeof kept !== 'object') return null
+    // 以前留的影子沒有寫每一門過得怎樣，從成績補上
+    const record = this.state.save.races[key]
+    return { ...kept, name: say.names.bestGhost, marks: kept.marks || (record?.time === kept.time ? record.marks : '') }
   }
   /** 這一趟比留著的影子快，就換成這一趟。加入影子以前的紀錄沒有路線，所以從下一趟開始留。 */
   private withGhost(key: string, run: Omit<Challenge, 'name' | 'outfit' | 'route'>, route: Challenge['route'] | null) {
@@ -546,6 +555,16 @@ export class Engine {
   }
 
   // ---- 朋友的挑戰 ----
+  /** 去朋友滑過的賽道，直接站上起點，朋友在旁邊等。code 有值是從連結來的：留在網址上，重新載入還在這裡。 */
+  private toRival(rival: Challenge, code = '') {
+    if (!('event' in rival.course)) return
+    this.forgetInvite()
+    if (code) history.replaceState(null, '', location.pathname + location.search + LINK + code)
+    this.toCourse(findEvent(rival.course.event)!, null, rival)
+  }
+  private forgetRival() {
+    if (findChallenge(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+  }
   /** 首頁要顯示的挑戰。 */
   get invitation() { return this.state.invite || this.postponed || this.state.save.shelved ? null : this.state.challenge }
   /** 按過「先不要」、收在首頁小按鈕裡的挑戰。 */
@@ -581,8 +600,13 @@ export class Engine {
     this.postponed = this.reopened = false
     if (typeof found === 'string') this.set({ trouble: found })
     else {
-      this.saveWith({ challenge: writeChallenge(found), shelved: false })
+      const code = writeChallenge(found), { challenge, tries } = this.state.save
+      // 重新打開同一個挑戰，次數接著算
+      this.saveWith({ challenge: code, shelved: false, tries: code === challenge ? tries : 0 })
       this.set({ challenge: found, trouble: null })
+      this.toMenu()
+      this.toRival(found, code)
+      return
     }
     this.toMenu()
   }
@@ -611,8 +635,14 @@ export class Engine {
       else this.receive(hash)
       return
     }
-    const direct = isDuelPage(hash)
-    if (!direct && !findChallenge(hash)) return
+    const direct = isDuelPage(hash), dare = findChallenge(hash)
+    if (!direct && !dare) return
+    // 競速的挑戰也留在網址上，離開才清掉
+    if (dare && typeof dare === 'object' && 'event' in dare.course) {
+      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      else this.receive(hash)
+      return
+    }
     history.replaceState(null, '', pathname + search)
     if (direct) {
       // 已經在房間裡就留在原地
@@ -633,10 +663,7 @@ export class Engine {
       this.go()
       return
     }
-    this.event = findEvent(challenge.course.event)!
-    this.saveWith(takeBoard(this.state.save, challenge.board!))
-    this.set({ rival: challenge, brief: false })
-    this.travel(this.event.resort, this.openBoards)
+    this.toRival(challenge)
   }
   /** 先學一分鐘再比；教完回首頁，挑戰還在。 */
   learnFirst = () => {
@@ -668,7 +695,8 @@ export class Engine {
   /** 不比了，刪掉挑戰。 */
   decline = () => {
     this.reopened = false
-    this.saveWith({ challenge: '', shelved: false })
+    this.forgetRival()
+    this.saveWith({ challenge: '', shelved: false, tries: 0 })
     this.set({ challenge: null, rival: null })
     if (this.state.screen === 'menu') this.goHome()
     else if (this.state.screen === 'boards') this.equip()
@@ -688,11 +716,15 @@ export class Engine {
     this.measure()
     this.set({ screen: 'playing', ride: this.resort!.snapshot() })
   }
-  /** 剛滑完一趟：贏過朋友的話，下次打開就不用再提起。離開以前還是可以繼續比。 */
+  /** 剛滑完一趟：算第幾次挑戰；贏過朋友的話，下次打開就不用再提起。離開以前還是可以繼續比。 */
   private settleDuel(time: number) {
     const { rival } = this.state
-    if (!rival || outcome(time, rival.time) !== 'won') return
-    this.saveWith({ challenge: '', shelved: false })
+    if (!rival) return
+    const { challenge, tries } = this.state.save, won = outcome(time, rival.time) === 'won'
+    this.set({ tries: challenge ? tries + 1 : null })
+    if (challenge) this.saveWith({ tries: tries + 1 })
+    if (!won) return
+    this.saveWith({ challenge: '', shelved: false, tries: 0 })
     this.set({ challenge: null })
   }
 
@@ -741,7 +773,8 @@ export class Engine {
     if (this.state.screen !== 'boards' || this.duel) return
     this.stage.audio.unlock()
     this.dropGoal()
-    this.set({ rival: null, brief: false })
+    this.forgetRival()
+    this.set({ rival: null, brief: false, leaving: false })
     void this.dial((wire) => openRoom(wire, this.event, this.gear), this.moveIn, (duel) => duel.leave())
   }
   /** 加入朋友的房間，再去準備雪場。 */
@@ -781,6 +814,12 @@ export class Engine {
       this.set({ screen: 'over' })
       this.openBoards()
     }
+  }
+  /** 朋友一直沒來：關掉房間，先滑一趟，滑完再把紀錄傳給他。 */
+  goAhead = () => {
+    this.leaveDuel()
+    this.set({ leaving: true })
+    this.launch()
   }
   /** 學完了，去朋友的房間。 */
   keepPromise = () => this.toMenu()
@@ -839,8 +878,14 @@ export class Engine {
   }
   /** 兩個人都有結果了，開始頒獎。自己棄權時不頒。 */
   private award() {
-    const { duel, gates } = this
-    if (!duel || !gates || gates.awarding || !gates.lastResult) return
+    const { duel, gates } = this, { rival, tries } = this.state
+    if (!gates || gates.awarding || !gates.lastResult) return
+    if (!duel) {
+      if (!rival) return
+      const { record } = gates.lastResult, won = record.time <= rival.time, me = this.gear, friend: Gear = { ...rival, board: rival.board! }
+      gates.award(won ? me : friend, won ? friend : me, storyOf(record, rival, tries ?? 0))
+      return
+    }
     const { match } = duel.snapshot()
     if (!match?.settled || !match.mine || match.out === 'me') return
     const { mine, theirs, friend } = match, won = !theirs || mine.time <= theirs.time
@@ -885,12 +930,14 @@ export class Engine {
   private shouting = 0
   /** 有人超車就讓兩個人各說一句；滑完以後不說。 */
   private shout(gates: GateMode) {
-    const { sim } = gates.rider, duel = this.duel!, overtake = sim.finished ? null : lastOvertake(sim.splits, duel.theirSplits, gates.track.gates.length)
-    if (!overtake || overtake.gate === this.shouted || duel.snapshot().match?.out) return
+    const { sim } = gates.rider, { duel } = this, theirs = duel ? duel.theirSplits : this.state.rival!.splits
+    const overtake = sim.finished ? null : lastOvertake(sim.splits, theirs, gates.track.gates.length)
+    if (!overtake || overtake.gate === this.shouted || duel?.snapshot().match?.out) return
     this.shouted = overtake.gate
     this.shouting = SHOUT
     this.stage.audio.overtake(overtake.mine)
-    this.tellRoom({ banter: banterOf(overtake, duel.heat) })
+    if (duel) this.tellRoom({ banter: banterOf(overtake, duel.heat) })
+    else this.set({ banter: banterOf(overtake, this.state.save.tries + 1) })
   }
   /** 對戰什麼時候開始倒數（毫秒，兩邊共用的時間） */
   private setOffAt = 0
@@ -935,11 +982,11 @@ export class Engine {
     this.stage.audio.unlock()
     this.set({ sharing: null })
   }
-  /** 要傳給朋友的那一趟，每一門過得怎樣；沒有記到的話是空字串。 */
-  get sharedMarks() {
-    const { sharing, save } = this.state, record = sharing && save.races[this.key]
-    return record && record.time === sharing.time ? record.marks : ''
-  }
+  /** 剛滑完的這一趟，可以傳給朋友挑戰；滑太久沒有留下路線是 null。 */
+  get thisRun(): Challenge | null { return this.lastRun && { ...this.lastRun, name: this.state.save.name } }
+  private lastRun: Challenge | null = null
+  /** 打開分享視窗，傳的是剛滑完的這一趟。 */
+  shareThisRun = () => this.set({ sharing: this.thisRun })
   setName = (name: string) => this.saveWith({ name: cleanName(name) })
 
   // ---- 操作 ----
@@ -995,13 +1042,14 @@ export class Engine {
     this.hangUp()
     this.set({ promised: null, sign: false, wood: null })
     this.dropGoal()
+    this.forgetRival()
     this.endGlide()
     if (!this.state.invite) this.clearInvite()
     if (!this.away) this.bank()
     this.gates?.dispose()
     this.gates = null
     this.stage.audio.ambience(0, 0, 0)
-    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null, fitting: null })
+    this.set({ screen: 'menu', result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null, sharing: null, fitting: null, banter: null, leaving: false })
     this.goHome()
     if (!this.state.account.safe) this.keeper.save()
     // 學完了回首頁，就接著看朋友的邀請；還沒學完就離開的也是，才不會找不到
@@ -1079,11 +1127,11 @@ export class Engine {
     if (this.state.screen !== 'menu') return
     this.toCourse(courseOf(this.state.save, this.today), null)
   }
-  private toCourse(event: RaceEvent, goal: CourseInvite | null) {
+  private toCourse(event: RaceEvent, goal: CourseInvite | null, rival: Challenge | null = null) {
     this.event = event
     const { save } = this.state
     if (!this.seasoned) this.saveWith(takeBoard(save, NATURAL[sportOf(save.board)][this.event.kind]))
-    this.set({ rival: null, goal, brief: !this.seasoned })
+    this.set({ rival, goal, brief: !this.seasoned })
     this.travel(this.event.resort, this.openBoards)
   }
   /** 滑完競速練習，直接找朋友比同一條賽道。 */
@@ -1353,7 +1401,7 @@ export class Engine {
     const course = { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: !!crowd }
     this.saveWith({
       times: { ...times, [id]: result.best }, traces: keep ? traces : { ...traces, [id]: result.trace },
-      ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board: null, stance: natural, course, time: result.time, missed: 0, splits: [] }, log.recorder.route),
+      ghosts: this.resort!.lesson ? this.state.save.ghosts : this.withGhost(id, { board: null, stance: natural, course, time: result.time, missed: 0, splits: [], marks: '' }, log.recorder.route),
     })
     if (fresh) this.stamp(start.id)
   }
@@ -1451,15 +1499,16 @@ export class Engine {
     if (!this.gates || this.duel) return
     if (this.state.screen === 'boards') this.gates.go()
     else this.lineUp(true)
-    this.set({ screen: 'playing', gate: this.gates.snapshot(), gateResult: null })
+    this.set({ screen: 'playing', gate: this.gates.snapshot(), gateResult: null, banter: null, tries: null })
   }
   private lineUp(go: boolean) {
     const { board, stance, jumpMode } = this.state.save
     this.stage.audio.ambience(0, 0, 0)
     this.stage.spray.clear()
+    this.shouted = -1
     this.gates!.lineUp(board, stance, jumpMode, this.against, go)
     this.measure()
-    this.set({ gate: this.gates!.snapshot(), gateResult: null })
+    this.set({ gate: this.gates!.snapshot(), gateResult: null, banter: null, tries: null })
   }
   /** 滑完過競速至少一趟。 */
   get seasoned() { return hasCarved(this.state.save) }
@@ -1484,13 +1533,19 @@ export class Engine {
     const result = gates.settle()
     if (result) {
       const { record, isBest } = result, { races, streak } = this.state.save, { event } = gates.track, { board: { id: board }, natural: stance } = rider.sim, key = raceKey(event.id, board), day = dayIn(event.id)
+      const run = { board, stance, course: { event: event.id }, ...record }, { route } = rider.sim.log.recorder
+      this.lastRun = route && { ...run, route, name: '', outfit: this.state.save.outfit }
       this.saveWith({
         races: isBest ? { ...races, [key]: record } : races, streak: day === null ? streak : extend(streak, day, this.today),
-        ghosts: this.withGhost(key, { board, stance, course: { event: event.id }, ...record }, rider.sim.log.recorder.route),
+        ghosts: this.withGhost(key, run, route),
       })
       this.settleDuel(record.time)
     }
     if (this.state.screen !== 'playing') return
+    if (this.state.rival && !this.duel) {
+      if (this.shouting > 0 && (this.shouting -= dt) <= 0) this.set({ banter: null })
+      this.shout(gates)
+    }
     const scene = this.state.duel
     // 對戰時等對方也滑完，再一起看結果
     if (gates.over && (scene?.phase !== 'room' || scene.early || !scene.room.match || scene.room.match.settled)) {

@@ -206,6 +206,7 @@ export const zh = {
     turning: '轉彎',
     gripping: '抓地',
     straight: '直線',
+    yourTurn: '換你了，來追我！',
   },
   guide: {
     sl: { good: '最短、轉得最快，小彎很俐落。', weak: '速度一快就抓不住雪。', skill: '短短點按，過了一門馬上換邊' },
@@ -298,8 +299,8 @@ export const zh = {
     save: '存成圖片',
   },
   share: {
-    pitch: '朋友打開連結，就能和你最快的 {time} 比賽，還會看到你的影子一起滑。',
-    pitchPaste: '朋友在遊戲裡貼上這段訊息，就能和你最快的 {time} 比賽，還會看到你的影子一起滑。',
+    pitch: '朋友打開連結，就能挑戰你的 {time}，還會看到你的影子一起滑。',
+    pitchPaste: '朋友在遊戲裡貼上這段訊息，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     blocked: '瀏覽器不讓遊戲複製。',
     holdToCopy: '請長按下面的文字，全選後拷貝。',
     keysToCopy: '請在下面按 Ctrl+A 全選，再按 Ctrl+C。',
@@ -350,6 +351,8 @@ export const zh = {
     stillOn: '比賽還在進行',
     noPause: (seconds: number) => `時間不會停。離開或斷線超過 ${seconds} 秒，也算棄權。`,
     forfeit: '放棄這一場',
+    goFirst: '先滑一趟',
+    goAhead: '不等了，先滑一趟留給朋友',
   },
   podium: {
     file: '雪崩快遞戰報.jpg',
@@ -375,6 +378,11 @@ export const zh = {
     toRoom: '回到房間',
     send: '傳戰報',
     newRecord: '這也是你在這條賽道的新紀錄！',
+    /** 挑戰朋友的紀錄：第幾次才贏，或還沒贏。寫在兩個名字中間，要很短 */
+    wonOn: (n: number) => (n === 1 ? '一次就贏' : `第 ${n} 次才贏`),
+    attempt: (n: number) => `第 ${n} 次挑戰`,
+    /** 名字太長，按鈕放不下就不寫 */
+    dareBack: (name: string) => ([...name].length > 6 ? '換朋友接招' : `換${name}接招`),
   },
   practice: {
     file: '雪崩快遞成績.jpg',
@@ -387,11 +395,9 @@ export const zh = {
     title: '成績',
     seeDetails: '看這一趟的細節',
     details: '這一趟的細節',
-    sendBack: '傳回成績',
     rematch: '再比一次',
     again: '再滑一次',
     againShort: '再滑',
-    share: '分享',
     friendTime: (name: string) => `${name}的成績`,
     gates: '旗門',
     topSpeed: '最高時速',
@@ -405,8 +411,7 @@ export const zh = {
     slowerThanBest: (best: string, seconds: string) => `比最佳 ${best} 慢 ${seconds} 秒`,
     toFriend: '分享給朋友',
     sendPicture: '傳成績圖',
-    inviteHere: '邀朋友來滑這條',
-    dareWithGhost: '向朋友挑戰，附上我的影子',
+    anytime: '朋友隨時打開，就能和你這一趟的影子比。',
   },
   profile: {
     unknown: '？？？',

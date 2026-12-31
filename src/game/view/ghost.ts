@@ -20,6 +20,8 @@ const GONE = 1.6
 /** 名牌離雪面多高，以及離鏡頭多遠就不用再寫 */
 const TAG_HEIGHT = 3
 const TAG_REACH = 260
+/** 站在起點等人時多濃：是真的站在那裡，不是影子 */
+const PRESENT = 0.92
 
 /** 影子：照著一條路線滑的半透明的人，也用來畫正在對戰的對手。所有玩法共用同一個，一次只出現一個。 */
 export class GhostView {
@@ -35,6 +37,10 @@ export class GhostView {
   private lean = 0
   private pitch = 0
   private roll = 0
+  /** 站在起點時離路線的起點多遠；出發後慢慢靠回路線上 */
+  private readonly aside = { x: 0, z: 0 }
+  /** 站在起點時的濃度，出發後慢慢變回影子 */
+  private present = 0
 
   constructor(scene: THREE.Scene) {
     this.skier.haunt()
@@ -55,8 +61,28 @@ export class GhostView {
     this.hide()
     this.shade = shade
     this.ghost = shade && ('live' in shade ? shade.live : new Ghost(shade.route))
-    this.clock = this.lean = this.pitch = this.roll = this.opacity = 0
+    this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
     if (shade) this.skier.wear(findOutfit(shade.outfit))
+  }
+
+  /** 還沒出發，站在 place 等；turned 是身體轉過來面對鏡頭多少。 */
+  wait(dt: number, time: number, resort: Resort, place: { x: number; z: number; heading: number }, turned: number, night: number) {
+    const { ghost, shade, skier } = this
+    if (!ghost || !shade) return
+    const { x, z, heading } = place, start = ghost.now, y = resort.heightAt(x, z)
+    this.aside.x = x - start.x
+    this.aside.z = z - start.z
+    this.spot = { x, z }
+    skier.opacity = this.opacity = this.present = PRESENT
+    const pitch = -Math.atan(resort.tiltAt(x, z, heading)), roll = -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1))
+    skier.update({
+      position: this.at.set(x, y + 0.06, z), yaw: -heading + turned + Math.sin(time * 0.7 + 1) * 0.08,
+      pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
+      lean: 0, crouch: 0, air: 0, spin: 0, flip: 0, tumble: 0, speed: 3, visible: true,
+      race: shade.board ? { length: findBoard(shade.board).length / USUAL_LENGTH, tilt: 0, lean: 0, twist: 0, tuck: 0 } : undefined,
+      board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
+    }, time, dt, night)
+    this.at.y = y + TAG_HEIGHT
   }
 
   /** 往前播 dt 秒；me 是玩家的位置。 */
@@ -64,10 +90,14 @@ export class GhostView {
     const { ghost, shade, skier } = this
     if (!ghost || !shade) return
     this.clock += dt
-    const now = ghost.seek(this.clock), { x, z, heading, speed } = now, y = resort.heightAt(x, z) + now.lift
+    const now = ghost.seek(this.clock), { heading, speed } = now, { aside } = this
+    aside.x = damp(aside.x, 0, 1.6, dt)
+    aside.z = damp(aside.z, 0, 1.6, dt)
+    this.present = damp(this.present, 0, 1.6, dt)
+    const x = now.x + aside.x, z = now.z + aside.z, y = resort.heightAt(x, z) + now.lift
     this.spot = { x, z }
     const near = clamp((Math.hypot(x - me.x, y - me.y, z - me.z) - GONE) / (CLEAR - GONE), 0, 1)
-    this.opacity = SOLID * near
+    this.opacity = Math.max(SOLID * near, this.present)
     skier.opacity = this.opacity
 
     const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite
@@ -79,7 +109,7 @@ export class GhostView {
     skier.update({
       position: this.at.set(x, y + 0.06, z), yaw: -heading, pitch: this.pitch, roll: this.roll,
       lean: shade.board ? 0 : -this.lean * 0.5, crouch: 0.4 + tuck * 0.5 + Math.abs(this.lean) * 0.25, air: airborne ? (shade.board ? 0.5 : 1) : 0,
-      spin: 0, flip: 0, tumble: 0, speed, visible: near > 0,
+      spin: 0, flip: 0, tumble: 0, speed, visible: this.opacity > 0.01,
       race: shade.board ? { length: findBoard(shade.board).length / USUAL_LENGTH, tilt: this.lean * 1.15, lean: this.lean, twist: 0, tuck } : undefined,
       board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
     }, time, dt, night)
@@ -89,8 +119,8 @@ export class GhostView {
   /** 名牌要畫在畫面上的哪裡（像素）、多清楚；看不到影子時是 null。 */
   tag(camera: THREE.PerspectiveCamera) {
     if (!this.spot || !this.shade || this.opacity <= 0) return null
-    const far = this.at.distanceTo(camera.position), p = this.at.clone().project(camera)
+    const far = this.at.distanceTo(camera.position), p = this.at.clone().project(camera), foot = this.at.clone().setY(this.at.y - TAG_HEIGHT).project(camera)
     if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1 || far > TAG_REACH) return null
-    return { name: this.shade.name, x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, clear: Math.min(1, this.opacity / SOLID, (TAG_REACH - far) / 60) }
+    return { name: this.shade.name, x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, foot: ((1 - foot.y) / 2) * innerHeight, clear: Math.min(1, this.opacity / SOLID, (TAG_REACH - far) / 60) }
   }
 }

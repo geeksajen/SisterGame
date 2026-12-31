@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { Body } from './body'
+import type { BoardId } from './carve'
 import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
 import type { GateRide } from './gate-ride'
 import { centreOf, GATE_WIDTH, MISS_PENALTY, type Track } from './gates'
 import type { Pose } from './view/skier'
 import { Rider, type Stage, type Toast } from './rider'
-import type { SimEvent } from './skater'
+import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import type { GatesView } from './view/gates'
@@ -42,8 +43,10 @@ export interface GateState {
 
 /** 鏡頭有多少跟著賽道的方向，其餘跟著自己的方向；偏向賽道，才看得到下一門 */
 const STEADY = 0.55
-/** 選雪板時的鏡頭：在人後面多遠、多高，看向前方多遠、多低的地方，以及視角；直拿時人站在右邊一點，左邊放賽道 */
-const PIT = { back: 7, rise: 2.8, reach: 9, drop: -1.3, aside: -0.7, fov: 66 }
+/** 選雪板時的鏡頭：在人後面多遠、多高，看向前方多遠、多低的地方，以及視角；直拿時人站在右邊一點，左邊放賽道，或站著朋友（beside） */
+const PIT = { back: 7, rise: 2.8, reach: 9, drop: -1.3, aside: -0.7, beside: -1.25, fov: 66 }
+/** 要挑戰的朋友站在自己的左邊和前面多遠 */
+const FRIEND = { left: 1.75, ahead: 1.2 }
 /** 身體離旗子這麼近就會蹭到 */
 const TOUCH = 0.85
 
@@ -75,6 +78,8 @@ export class GateRider extends Rider {
   private posing = 1
   pit: Pit | null = null
   private readonly pitCamera = new THREE.PerspectiveCamera(PIT.fov)
+  /** 正在挑戰朋友的紀錄，起點要留位置給他 */
+  accompanied = false
   /** 正在頒獎，自己的角色站到台上去了，這裡的先收起來 */
   offstage = false
   /** 每過一門留一個樣子；passed 是這一幀剛過的那一門 */
@@ -113,6 +118,14 @@ export class GateRider extends Rider {
     this.snaps = []
     this.passed = null
     this.settle()
+  }
+  /** 朋友站在起點的哪裡，以及轉過來面對鏡頭多少。 */
+  beside(board: BoardId, stance: Stance | null) {
+    const { sim: { x, z, heading } } = this, sin = Math.sin(heading), cos = Math.cos(heading)
+    return {
+      place: { x: x - cos * FRIEND.left + sin * FRIEND.ahead, z: z - sin * FRIEND.left - cos * FRIEND.ahead, heading },
+      turned: this.turnBy(Math.PI * 0.86, this.turnAround, board, stance ? (stance === 'regular' ? 1 : -1) : 0),
+    }
   }
   /** 鏡頭直接到位，不從遠處滑過去。 */
   private settle() {
@@ -327,7 +340,7 @@ export class GateRider extends Rider {
   /** 選雪板時的鏡頭，讓名牌和人剛好在空出來的地方。 */
   private pitShape() {
     const { sim, pitCamera: view } = this
-    const dx = Math.sin(this.aim), dz = -Math.cos(this.aim), aside = innerWidth < innerHeight ? PIT.aside : 0
+    const dx = Math.sin(this.aim), dz = -Math.cos(this.aim), aside = innerWidth < innerHeight ? (this.accompanied ? PIT.beside : PIT.aside) : 0
     view.position.set(sim.x - dx * PIT.back - dz * aside, sim.y + PIT.rise, sim.z - dz * PIT.back + dx * aside)
     view.lookAt(sim.x + dx * PIT.reach - dz * aside, sim.y + PIT.drop, sim.z + dz * PIT.reach + dx * aside)
     return fitPit(view, this.gates.sign, sim, this.pit ?? roughPit())

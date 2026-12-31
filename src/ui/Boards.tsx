@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
 import type { Challenge } from '../game/challenge'
 import type { CourseInvite } from '../game/course-link'
@@ -63,6 +63,34 @@ function BoardCard({ engine, save, onClose }: { engine: Engine; save: SaveData; 
   )
 }
 
+/** 要挑戰的朋友站在旁邊：頭上是他說的話，腳下是名字和成績。 */
+function Waiting({ engine, rival }: { engine: Engine; rival: Challenge }) {
+  const words = useRef<HTMLParagraphElement>(null), tag = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    let id = 0
+    const place = () => {
+      id = requestAnimationFrame(place)
+      const at = engine.ghostTag, foot = innerWidth > innerHeight && document.querySelector('.pit-foot > :is(.rack, .brief)')
+      // 橫的畫面，左下角是雪板架，名字不能蓋住它
+      const taken = foot ? foot.getBoundingClientRect().right : 0
+      for (const [el, y] of [[words.current!, at?.y], [tag.current!, at?.foot]] as const) {
+        el.style.visibility = at ? '' : 'hidden'
+        if (!at) continue
+        const half = el.offsetWidth / 2 + 8
+        el.style.transform = `translate(${Math.min(Math.max(at.x, half + (el === tag.current ? taken : 0)), innerWidth - half).toFixed(1)}px, ${(y! + (el === tag.current ? 6 : 0)).toFixed(1)}px) translateX(-50%)`
+      }
+    }
+    place()
+    return () => cancelAnimationFrame(id)
+  }, [engine])
+  return (
+    <div className="waiting-friend">
+      <p ref={words}><span>{say.boards.yourTurn}</span></p>
+      <div ref={tag} title={manner(rival)}><b>{rival.name}</b><strong>{stopwatch(rival.time)}</strong>{rival.missed > 0 && <small>{say.common.missedGates(rival.missed)}</small>}</div>
+    </div>
+  )
+}
+
 /** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；goal 是朋友分享了這條賽道，要超過他的成績；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
 export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; goal: CourseInvite | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
@@ -86,12 +114,7 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
         {!brief && <button className="round" aria-label={say.boards.sky(SKIES[sky][1])} title={say.boards.sky(SKIES[sky][1])} onClick={() => engine.setSky(SKIES[(sky + 1) % SKIES.length][0])}><Icon name={save.sky} /></button>}
         <button className="round" aria-label={say.boards.about} title={say.boards.about} aria-expanded={card === 'course'} onClick={() => toggle('course')}><Icon name="info" size={30} /></button>
       </div>
-      {rival ? (
-        <div className="versus">
-          <b>{rival.name}</b><strong>{stopwatch(rival.time)}</strong><small title={manner(rival)}>{rival.missed ? say.common.missedGates(rival.missed) : say.common.clean}</small>
-          <button onClick={engine.decline}>{say.home.giveUp}</button>
-        </div>
-      ) : goal && !duel ? (
+      {rival ? <Waiting engine={engine} rival={rival} /> : goal && !duel ? (
         <div className="versus">
           <b>{say.boards.invited(goal.name)}</b><strong>{stopwatch(goal.time)}</strong><small>{say.boards.beatThis}</small>
           {!brief && <button onClick={engine.pickCourse}>{say.common.changeCourse}</button>}
@@ -139,6 +162,7 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
           <div className="start">
             {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? say.common.again : say.boards.ownRoom}</button> : duel ? <DuelStart engine={engine} duel={duel} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>{say.common.findFriend}</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>{say.common.go}</button>}
             {(versus || stuck) && <button className="small" aria-label={say.boards.practiseAlone} onClick={stuck ? alone : engine.launch}><Icon name="flag" size={26} />{say.boards.practise}</button>}
+            {rival && !brief && <button className="small" onClick={engine.decline}><Icon name="close" size={26} />{say.home.giveUp}</button>}
             {brief && <button className="small" aria-label={say.boards.moreOptions} onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}><Icon name="more" size={26} />{say.boards.more}</button>}
             {engine.canShare && !rival && !goal && !duel && <button className="small" aria-label={say.common.dare} onClick={engine.share}><Icon name="send" size={26} />{say.boards.dare}</button>}
           </div>
