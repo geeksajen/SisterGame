@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { Engine } from '../game/engine'
 import type { RideState } from '../game/mountain-rider'
-import type { Leg } from '../game/resort'
+import type { Leg, Run } from '../game/resort'
 import { LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
 import { still } from './taps'
+import { TreeMark, WoodLayer } from './Woods'
+import { boxOf, followWoods, letterOf, placeMarks, woodsOf } from './wood-map'
 
 type Spot = { x: number; z: number }
 const spotsOf = (legs: Leg[]): Spot[] => legs.flatMap((l) => l.path.map(([x, z]) => ({ x, z })))
@@ -13,25 +15,28 @@ const NAME_AT = 350
 /** 兩個名字上下至少隔幾像素 */
 const NAME_GAP = 34
 
-/** 這一趟在地圖上要畫的東西：接下來的路、岔路的名字，以及離山腳多遠。 */
+/** 這一趟在地圖上要畫的東西：接下來的路、岔路的名字、路上的樹林，以及離山腳多遠。 */
 function chart(engine: Engine, ride: RideState) {
   const place = engine.place!, ascent = engine.riding
   if (ascent) {
     // 坐車時看的是纜車和到站以後能滑的雪道
     const { lift, start } = ascent.dock, ways = place.waysFrom(start)
     return {
-      rope: [...lift.supports].sort((a, b) => b.y - a.y), track: [], ahead: place.routesFrom(start), left: undefined,
+      rope: [...lift.supports].sort((a, b) => b.y - a.y), track: [], ahead: place.routesFrom(start), left: undefined, passing: place.grovesFrom(start),
       names: ways.map(({ run, along }) => ({ name: run.name, color: LEVEL_COLORS[place.levelAt(run, along)], ...place.pointOn(run, along + Math.min(NAME_AT, (run.length - along) / 2)) })),
     }
   }
   const sim = engine.freeRide!, { track } = sim.log
   // 樹林區自己有路；在寬的雪坡上不屬於哪一條雪道，就看最近的
   const near = ride.finished ? [] : place.near(sim.x, sim.z).sort((a, b) => a.gap - b.gap), at = sim.grove && !ride.finished ? { run: sim.grove.grove, along: sim.grove.along } : near.find((n) => n.run === sim.run) ?? near[0]
-  if (!at) return { rope: [], track, ahead: [], names: [], left: undefined }
+  if (!at) return { rope: [], track, ahead: [], names: [], passing: [], left: undefined }
   const { junctions } = place.outlook(at.run, at.along, 9000)
-  const forks = new Map(junctions.filter((j) => j.side && j.run?.name).map((j) => [j.run!, j]))
+  // 樹林區畫成樹，名字寫在樹旁邊
+  const wild = (run: Run) => place.groves.includes(run)
+  const forks = new Map(junctions.filter((j) => j.side && j.run?.name && !wild(j.run)).map((j) => [j.run!, j]))
   return {
     rope: [], track, ahead: place.wayDown(at.run, at.along), left: junctions.find((j) => !j.run)?.far,
+    passing: [at.run, ...junctions.flatMap((j) => j.run ?? [])].filter(wild),
     names: [...forks].slice(0, 4).map(([run, { x, z }]) => {
       const from = place.near(x, z).find((n) => n.run === run)?.along ?? 0
       return { name: run.name, color: LEVEL_COLORS[place.levelAt(run, from)], ...place.pointOn(run, from + Math.min(NAME_AT, (run.length - from) / 2)) }
@@ -48,12 +53,17 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   const rail = useRef<SVGPolylineElement>(null)
   const trails = useRef<(SVGPolylineElement | null)[]>([])
   const lines = useRef<(SVGPolylineElement | null)[]>([])
+  const layer = useRef<SVGGElement>(null)
+  const marks = useRef<(HTMLDivElement | null)[]>([])
   const labels = useRef<(HTMLDivElement | null)[]>([])
+  const zoom = useRef<HTMLButtonElement>(null)
   const drag = useRef<number | null>(null)
   const opened = useRef(false)
   const [whole, setWhole] = useState(false)
 
-  const { rope, track, ahead, left, names: runs } = useMemo(() => chart(engine, ride), [engine, ride])
+  const { rope, track, ahead, left, passing, names: runs } = useMemo(() => chart(engine, ride), [engine, ride])
+  const woods = useMemo(() => woodsOf(engine.place!), [engine])
+  const named = useCallback((g: Run) => !whole && passing.includes(g), [whole, passing])
   const names = useMemo(() => (whole
     ? engine.place!.lifts.filter((l) => l.kind === 'gondola').map((l) => {
       const a = l.supports[0], b = l.supports[l.supports.length - 1]
@@ -93,8 +103,12 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         const f = engine.projectSpot({ x: last[0], z: last[1] })
         flag.current.setAttribute('transform', `translate(${f.x.toFixed(1)} ${f.y.toFixed(1)})`)
       }
+      if (layer.current) followWoods(layer.current, woods, engine)
+      const busy = [{ left: p.x - 20, right: p.x + 20, top: p.y - 20, bottom: p.y + 20 }], button = boxOf(zoom.current)
+      if (button) busy.push(button)
+      placeMarks(marks.current, woods, engine, named, busy, innerWidth - right)
       // 名字留在面板以外的地方；太近就往下讓
-      const kept: { x: number; y: number; wide: number }[] = []
+      const kept = marks.current.flatMap((el) => boxOf(el?.querySelector('span')) ?? []).map((b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, wide: b.right - b.left }))
       names.forEach((n, i) => {
         const label = labels.current[i], s = engine.projectSpot(n)
         if (!label) return
@@ -107,7 +121,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
     }
     paint()
     return () => cancelAnimationFrame(id)
-  }, [engine, rope, track, ahead, names])
+  }, [engine, rope, track, ahead, names, woods, named])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -125,6 +139,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
       <svg className="lines trip" ref={svg} aria-hidden="true">
+        {woods.length > 0 && <WoodLayer woods={woods} lit={named} ref={layer} />}
         {ahead.map((_, i) => <polyline key={`u${i}`} className="edge" ref={(el) => { lines.current[i * 2] = el }} />)}
         {ahead.map((l, i) => <polyline key={`o${i}`} className={`way ${l.level}`} ref={(el) => { lines.current[i * 2 + 1] = el }} />)}
         {rope.length > 0 && <polyline className="rope" style={{ stroke: LIFT_COLORS[ascent!.kind] }} ref={rail} />}
@@ -132,8 +147,13 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         {ahead.length > 0 && !rope.length && <g ref={flag} className="goal"><path className="cloth" d="M0 -30H20L15 -22.5L20 -15H0Z" /><path d="M0 0V-31" /></g>}
         <g ref={me} className="me"><circle r="17" /><path d="M0 -17L13 14L0 7L-13 14Z" /></g>
       </svg>
+      {woods.map(({ grove }, i) => (
+        <div key={grove.id} className={named(grove) ? 'wood-mark named' : 'wood-mark'} ref={(el) => { marks.current[i] = el }}>
+          <TreeMark>{letterOf(grove)}</TreeMark>{named(grove) && <span>{grove.name}</span>}
+        </div>
+      ))}
       {names.map((n, i) => <div key={n.name} className="tag branch" style={{ background: n.color }} ref={(el) => { labels.current[i] = el }}>{n.name}</div>)}
-      <button className="zoom" aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '看這一趟' : '看整座山'}</button>
+      <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '看這一趟' : '看整座山'}</button>
 
       <section className="atlas-card" ref={card}>
         <h1 className="unseen">地圖</h1>
