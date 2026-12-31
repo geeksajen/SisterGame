@@ -1,5 +1,6 @@
 import { readChallenge } from './challenge'
 import { extendBack, forget, type Day, type Streak } from './daily'
+import { mergeDeeds, mergeMedals, prized } from './medals'
 import { findOutfit } from './outfits'
 import { balance, parseSave, type Purse, type SaveData } from './save'
 
@@ -8,7 +9,7 @@ import { balance, parseSave, type Purse, type SaveData } from './save'
 /** 造型、雪板和名字一起換，才不會一半是這台、一半是那台的 */
 const LOOK = ['outfit', 'board', 'spare', 'stance', 'lookAt'] as const
 /** 要存到雲端的；聲音、操作方式這些每台裝置自己決定 */
-const KEPT = ['best', 'bestDistance', 'farthest', 'finds', 'taught', 'times', 'traces', 'races', 'streak', 'ghosts', 'purses', 'name'] as const
+const KEPT = ['best', 'bestDistance', 'farthest', 'finds', 'taught', 'times', 'traces', 'races', 'streak', 'ghosts', 'purses', 'name', 'medals', 'deeds'] as const
 
 /** 每個鍵留 quicker 說比較好的那一邊，回傳用的是哪一邊的。 */
 function choose<T>(theirs: Record<string, T>, mine: Record<string, T>, quicker: (mine: T, theirs: T) => boolean) {
@@ -37,7 +38,8 @@ const newer = (mine: SaveData, theirs: SaveData) => mine.lookAt > theirs.lookAt
 
 /** 把雲端的進度合進這台裝置的存檔。每台裝置自己的設定不變。 */
 export function merge(mine: SaveData, theirs: SaveData, today: Day): SaveData {
-  const times = choose(theirs.times, mine.times, (a, b) => a < b), purses = mergePurses(theirs.purses, mine.purses)
+  const times = choose(theirs.times, mine.times, (a, b) => a < b), medals = mergeMedals(theirs.medals, mine.medals)
+  const purses = prized(mergePurses(theirs.purses, mine.purses), medals)
   const look = newer(mine, theirs) ? mine : theirs, other = look === mine ? theirs : mine
   return {
     ...mine,
@@ -53,6 +55,7 @@ export function merge(mine: SaveData, theirs: SaveData, today: Day): SaveData {
     races: forget(choose(theirs.races, mine.races, (a, b) => a.time < b.time), today),
     ghosts: forget(choose(theirs.ghosts, mine.ghosts, (a, b) => a !== b && paceOf(a) < paceOf(b)), today),
     streak: mergeStreaks(mine.streak, theirs.streak),
+    medals, deeds: mergeDeeds(theirs.deeds, mine.deeds),
     purses, coins: balance(purses),
   }
 }

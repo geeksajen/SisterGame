@@ -1,6 +1,9 @@
 import type { Level } from '../resort'
 import type { ResortId } from '.'
 
+/** 離苗場的飯店最近的起點 */
+export const HOTEL_START = 'naeba-第4ロマンスリフト1番線'
+
 /** 每座雪場的起點和最簡單的那條是什麼難度，由高到低，和雪場檔的 starts 一樣。寫在這裡，滑雪護照不用下載每座雪場就能列出來；start-ids.test.ts 會檢查相符。 */
 export const STARTS: Record<ResortId, [id: string, name: string, level: Level][]> = {
   naeba: [
