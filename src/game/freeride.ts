@@ -94,8 +94,22 @@ const SQUARE = 0.55
 /** 擦到樹枝、從樹幹旁邊滑開時，剩下幾成的速度 */
 const RUSTLED = 0.9
 const GLANCED = 0.7
-/** 在樹林裡撞到樹，很快就爬起來 */
-const TREE_TIME = 0.75
+/** 撞到樹不會翻：慢的時候頓一下就滑開，快又正面撞上才坐進雪裡，各多久。比這快（公尺／秒）才會坐下，再快就連擦到也會 */
+const BUMP_TIME = 0.3
+const SIT_TIME = 0.8
+const HARD = 9.6
+const HARDEST = 16
+/** 撞到樹以後剩下幾成的速度，以及最慢、最快多快（公尺／秒） */
+const BUMPED = { keep: 0.33, least: 2.8, most: 4.5 }
+const SEATED = { keep: 0.5, least: 3.2, most: 7 }
+/** 撞到樹以後轉開多少（弧度）、多快轉過去；貼著樹幹時，每秒再往外轉多少 */
+const VEER = 0.75
+const VEER_RATE = 3.2
+const VEER_OFF = 3
+/** 這麼慢碰到樹只會被擋著滑開，不算撞到 */
+const NUDGE = 3
+/** 撞到樹以後這麼久（秒）碰到別棵樹也只會滑開 */
+const BRUISED = 1
 
 /** 離樹這麼近（公尺）滑過，樹上的雪會掉下來 */
 const BESIDE = 1.9
@@ -157,6 +171,8 @@ export class FreeRide extends Skater {
   private streak = 0
   /** 這次摔倒是為什麼 */
   fell: CrashKind | null = null
+  /** 剛撞到樹：side 是往哪一邊滑開，hard 是坐進雪裡，heading 是要轉去的方向；滑開一陣子後變回 null */
+  struck: { side: number; hard: boolean; heading: number } | null = null
   /** 撞到人以後，自己怎麼飛出去；沒有撞到人是 null */
   tumble: Tumble | null = null
   /** 離滑道邊緣多遠，0 以下代表在滑道上 */
@@ -281,7 +297,7 @@ export class FreeRide extends Skater {
     this.airborne = false
     this.log?.land(0, false)
     this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
-    this.tumble = null
+    this.tumble = this.struck = null
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
     this.faceForward()
     this.pivoting = false
@@ -619,7 +635,7 @@ export class FreeRide extends Skater {
       this.tryJump(dt, input, groundVy)
     }
     this.jumpHeld = input.jump
-    this.collide()
+    this.collide(dt)
   }
 
   /** 放開方向鍵滑向雪包時，先慢下來。 */
@@ -694,9 +710,13 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'trick', name, points: 0 })
   }
 
-  private collide() {
+  private collide(dt: number) {
     const { resort, x, z } = this
-    if (this.invulnerable > 0) return
+    if (this.invulnerable > 0) {
+      if (this.struck) this.shove(dt)
+      return
+    }
+    this.struck = null
     const above = this.y - resort.heightAt(x, z)
     let beside: number | null = null
     const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
@@ -706,11 +726,12 @@ export class FreeRide extends Skater {
         if (!tree || above > 4.4 * tree.scale * tree.tall) continue
         const out = Math.hypot(tree.x - x, tree.z - z), gap = out - 0.5 * tree.scale - 0.35
         if (this.grove) {
-          if (this.thread(tree, out)) return
+          if (this.thread(tree, out, dt)) return
           continue
         }
         if (gap < 0) {
-          this.doCrash('tree')
+          if (this.speed < NUDGE && !this.airborne) this.shove(dt)
+          else this.strike(tree, 0.5 * tree.scale + 0.35)
           return
         }
         if (gap < 1.05 && this.speed > 13) beside = tree.key
@@ -760,12 +781,12 @@ export class FreeRide extends Skater {
   }
 
   /** 樹林區裡的一棵樹：擦到樹枝只會慢一點，從旁邊碰到樹幹會滑開，正面撞上才摔。回傳是不是摔了。 */
-  private thread(tree: Tree, out: number) {
+  private thread(tree: Tree, out: number, dt: number) {
     const { heading } = this, trunk = TRUNK * tree.scale + 0.35, dx = tree.x - this.x, dz = tree.z - this.z
     const across = dx * Math.cos(heading) + dz * Math.sin(heading), ahead = dx * Math.sin(heading) - dz * Math.cos(heading), side = across < 0 ? -1 : 1
     if (out < trunk && ahead > 0 && Math.abs(across) < trunk * SQUARE) {
-      this.doCrash('tree')
-      this.crash = this.down = TREE_TIME
+      if (this.speed < NUDGE && !this.airborne) this.shove(dt)
+      else this.strike(tree, trunk)
       return true
     }
     if (out < trunk + TWIGS && this.rustled !== tree.key) {
@@ -779,6 +800,41 @@ export class FreeRide extends Skater {
     }
     this.weigh(tree, out - 0.5 * tree.scale - 0.35)
     return false
+  }
+
+  /** 撞到樹：不翻也不停，雪板順著樹幹滑向比較空的那一邊。 */
+  private strike(tree: Tree, thick: number) {
+    const { heading, speed } = this, sin = Math.sin(heading), cos = Math.cos(heading), dx = tree.x - this.x, dz = tree.z - this.z, across = dx * cos + dz * sin
+    // 幾乎正中間時，看哪一邊沒有別的東西
+    const room = (side: number) => [2.4, 4].filter((far) => !this.resort.solidAt(this.x + cos * side * 2.2 + sin * far, this.z + sin * side * 2.2 - cos * far)).length
+    let side = across > 0 ? -1 : 1
+    if (Math.abs(across) < thick * 0.5 && room(-side) > room(side)) side = -side
+    const hard = speed > HARDEST || this.airborne || (speed > HARD && Math.abs(across) < thick * SQUARE)
+    this.doCrash('tree')
+    const { keep, least, most } = hard ? SEATED : BUMPED
+    this.struck = { side, hard, heading: heading + side * VEER }
+    this.crash = this.down = hard ? SIT_TIME : BUMP_TIME
+    this.speed = clamp(speed * keep, least, most)
+    this.vy = 0
+    this.events[this.events.length - 1] = { type: 'crash', kind: 'tree', tree: { x: tree.x, z: tree.z, scale: tree.scale, tall: tree.tall, side: -side, hard } }
+  }
+
+  /** 被樹擋著：推到樹幹外面，順便轉開，不會卡在樹上，也不會穿過去。 */
+  private shove(dt: number) {
+    const i = Math.floor(this.x / TREE_CELL), j = Math.floor(this.z / TREE_CELL)
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const tree = this.resort.treeAt(a, b)
+      if (!tree || this.y - this.resort.heightAt(this.x, this.z) > 4.4 * tree.scale * tree.tall) continue
+      const thick = this.grove ? TRUNK * tree.scale + 0.35 : 0.5 * tree.scale + 0.35, dx = tree.x - this.x, dz = tree.z - this.z, out = Math.hypot(dx, dz)
+      if (out > thick) continue
+      const sin = Math.sin(this.heading), cos = Math.cos(this.heading), across = dx * cos + dz * sin
+      this.x = tree.x - (dx / Math.max(out, 0.01)) * thick
+      this.z = tree.z - (dz / Math.max(out, 0.01)) * thick
+      if (dx * sin - dz * cos <= 0) continue
+      const side = this.struck && Math.abs(across) < thick * SQUARE ? this.struck.side : across > 0 ? -1 : 1
+      this.heading += side * VEER_OFF * dt
+      if (this.struck) this.struck.heading += side * VEER_OFF * dt
+    }
   }
 
   /** 撞到人：帶著剩下的速度往前滑，撞得愈快愈久才爬起來。 */
@@ -808,7 +864,7 @@ export class FreeRide extends Skater {
     this.entered.clean = this.tossed = false
     this.crash = this.down = CRASH_TIME
     this.fell = kind
-    this.tumble = null
+    this.tumble = this.struck = null
     // 滑倒的人會順著原本的方向再滑一段，不像撞到東西會彈回來
     this.speed *= kind === 'slip' ? 0.7 : kind === 'landing' ? 0.25 : -0.24
     this.vy = kind === 'slip' ? 0 : 5
@@ -834,7 +890,37 @@ export class FreeRide extends Skater {
     this.speed = tumble.speed
   }
 
+  /** 從樹旁邊滑開：方向慢慢轉過去，結束時接著滑，不會跳到別的方向。 */
+  private slideOff({ heading }: { heading: number }, dt: number) {
+    this.crash -= dt
+    this.heading += clamp(wrap(heading - this.heading) * 8, -VEER_RATE, VEER_RATE) * dt
+    const { x, z } = this
+    this.move(dt)
+    this.shove(dt)
+    if (this.resort.postAt(this.x, this.z, 0.35) || this.resort.buildingAt(this.x, this.z)) [this.x, this.z] = [x, z]
+    for (const k of ['steer', 'spin', 'flip'] as const) this[k] = damp(this[k], 0, 9, dt)
+    const ground = this.resort.heightAt(this.x, this.z)
+    this.vy -= GRAVITY * dt
+    this.y = Math.max(ground, this.y + this.vy * dt)
+    // 貼著雪面往下滑，不算離開地面
+    if (this.y - ground < 0.25) {
+      this.y = ground
+      this.vy = 0
+    }
+    // 在空中撞到的，落地才站起來
+    if (this.crash <= 0 && this.y > ground) this.crash = 1e-6
+    if (this.crash > 0) return
+    this.crash = this.spin = this.flip = 0
+    this.slideVy = -this.resort.gradeAlong(this.x, this.z, this.heading) * this.speed
+    this.invulnerable = BRUISED
+    this.events.push({ type: 'recover' })
+  }
+
   protected stepCrashed(dt: number) {
+    if (this.struck) {
+      this.slideOff(this.struck, dt)
+      return
+    }
     this.crash -= dt
     if (this.tumble) this.fling(this.tumble, dt)
     else {

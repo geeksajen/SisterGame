@@ -425,6 +425,7 @@ export class MountainRider extends Rider {
         this.loose.fling(o, sim.heading, sim.speed)
       }
     }
+    if (e.type === 'crash' && e.tree) for (const side of [-1, 1]) this.shed({ ...e.tree, side })
     const { audio, spray } = this.stage
     switch (e.type) {
       case 'trick':
@@ -541,7 +542,7 @@ export class MountainRider extends Rider {
     // 有速度才浮得起來；轉彎壓下去、換邊時又浮上來
     this.sunk = damp(this.sunk, loose * (lerp(SUNKEN, AFLOAT, clamp((sim.speed - 5) / 13, 0, 1)) + (Math.abs(board ? board.edge : sim.steer) - 0.5) * PORPOISE), 6, dt)
     this.at.set(sim.x, sim.y + 0.06 - this.sunk, sim.z)
-    const fallen = sim.tumble && sprawl(sim.tumble)
+    const fallen = sim.tumble && sprawl(sim.tumble), flinch = this.flinch(sim)
     this.skier.update({
       position: this.at,
       yaw: -ski + turned - steer * 0.16 + (carver ? style.buzz : 0) + (waiting ? Math.sin(time * 0.6) * 0.1 : 0),
@@ -551,9 +552,9 @@ export class MountainRider extends Rider {
       crouch: cheering || waiting ? 0 : carver ? style.crouch(carver) : clamp(0.42 + this.knees + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
       air: cheering ? 1 : sim.airborne ? (carver ? 0.5 : 1) : 0,
       spin: sim.spin, flip: sim.flip,
-      tumble: sim.crash > 0 && !sim.tumble ? 1 - sim.crash / sim.down : 0, ...fallen,
+      tumble: sim.crash > 0 && !sim.tumble && !flinch ? 1 - sim.crash / sim.down : 0, ...fallen, ...flinch,
       speed: waiting ? 3 : Math.abs(sim.speed),
-      visible: !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0),
+      visible: !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0),
       walk: afoot ? { stride: afoot.stride, pace: afoot.gait === 'walk' ? 1 : 0, carry: true } : undefined,
       race: board && !afoot && !sim.tumble ? style.pose(board) : undefined, board: this.stand(ski - sim.heading, this.turnAround, id),
     }, time, dt, nightOf(look))

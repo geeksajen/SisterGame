@@ -250,6 +250,8 @@ export class GameAudio {
   door() { [1047, 1319].forEach((f, i) => this.tone(f, i * 0.14, 0.6, 0.09, 'sine')) }
   step() { this.thud(420, 0.09, 0.14) }
   /** 坐下或躺下時布料的聲音、睡著時的搖籃曲、下水、水滴，以及小鳥叫 */
+  /** 撞到樹：悶悶的一聲，接著樹上的雪落下來 */
+  trunk(hard: boolean) { this.thud(hard ? 900 : 650, hard ? 0.3 : 0.16, hard ? 0.7 : 0.4); this.thud(2100, 0.35, 0.2, 0.08) }
   rustle() { this.thud(1500, 0.16, 0.16) }
   lullaby() { [659, 587, 523, 587, 523, 440, 392].forEach((f, i) => this.tone(f, i * 0.42, 1.1, 0.07, 'sine')) }
   splash() { this.thud(2600, 0.55, 0.34); this.tone(320, 0.05, 0.3, 0.05, 'sine', 150) }

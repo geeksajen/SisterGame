@@ -46,7 +46,8 @@ export type SimEvent =
   | { type: 'tree'; x: number; z: number; scale: number; tall: number; side: number; brush: boolean }
   /** 在樹林區裡從兩棵樹中間穿過去；streak 是連續第幾道，neat 是正好在中間 */
   | { type: 'gap'; streak: number; neat: boolean }
-  | { type: 'crash'; kind: CrashKind; blow?: Blow }
+  /** tree 是雪場裡撞到的那棵樹：side 是樹在哪一邊，hard 是撞得坐進雪裡 */
+  | { type: 'crash'; kind: CrashKind; blow?: Blow; tree?: { x: number; z: number; scale: number; tall: number; side: number; hard: boolean } }
   | { type: 'recover' }
   | { type: 'boost' }
   | { type: 'caught' }
