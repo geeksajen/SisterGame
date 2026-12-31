@@ -5,6 +5,7 @@ import { clamp, hash2, lerp } from '../terrain'
 import { raiseArch } from './arch'
 import type { Materials } from './atmosphere'
 import * as models from './models'
+import { say } from '../../text'
 
 /** PARK 的顏色：拱門、跳台邊緣的線和地圖上的標示。官方地圖上也是橘色。 */
 export const PARK_COLOR = '#f08a12'
@@ -110,7 +111,7 @@ export class ParkView {
   private addEntrance({ run, from, to, flat }: Park) {
     const { resort } = this, at = from + ARCH_AT
     const paint = new THREE.MeshStandardMaterial({ color: PARK_COLOR, emissive: PARK_COLOR, emissiveIntensity: 0.45, flatShading: true, roughness: 0.9 })
-    this.root.add(raiseArch(resort.pointOn(run, at), resort.widthAt(run, at) + 0.8, `${run.name} PARK`, `${run.ja}・スノーパーク`, paint, PARK_COLOR, (x, z) => resort.bareHeight(x, z), this.mat, 1.7).group)
+    this.root.add(raiseArch(resort.pointOn(run, at), resort.widthAt(run, at) + 0.8, `${run.name} PARK`, say.signs.park(run.ja), paint, PARK_COLOR, (x, z) => resort.bareHeight(x, z), this.mat, 1.7).group)
     const spots: THREE.Matrix4[] = []
     for (let s = at + 8; s < to; s += POLE_GAP) {
       const p = resort.pointOn(run, s), d = flat * (resort.widthAt(run, s) - LANE_WIDE), x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d

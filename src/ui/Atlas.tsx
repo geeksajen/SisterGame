@@ -9,6 +9,8 @@ import { ParkLayer, ParkMark } from './Parks'
 import { still } from './taps'
 import { TreeMark, WoodLayer } from './Woods'
 import { boxOf, followWoods, letterOf, placeMarks, woodsOf } from './wood-map'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 type Spot = { x: number; z: number }
 const spotsOf = (legs: Leg[]): Spot[] => legs.flatMap((l) => l.path.map(([x, z]) => ({ x, z })))
@@ -140,7 +142,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   const { run, ascent } = ride
 
   return (
-    <main className={whole ? 'map atlas whole' : 'map atlas'} aria-label="大地圖">
+    <main className={whole ? 'map atlas whole' : 'map atlas'} aria-label={say.map.bigMap}>
       <div
         className="mountain" ref={still}
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
@@ -163,17 +165,17 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         </div>
       ))}
       {names.map((n, i) => <div key={n.name} className="tag branch" style={{ background: n.color }} ref={(el) => { labels.current[i] = el }}>{n.name}</div>)}
-      <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '看這一趟' : '看整座山'}</button>
+      <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? say.map.thisRun : say.map.whole}</button>
 
       <section className="atlas-card" ref={card}>
-        <h1 className="unseen">地圖</h1>
+        <h1 className="unseen">{say.map.map}</h1>
         <div className="trip-line">
           {ascent ? <b className="now" style={{ background: LIFT_COLORS[ascent.kind] }}>{ascent.name}</b>
             : run && <b className={`now ${run.level}`}>{run.name}<small>{LEVEL_NAMES[run.level]}</small></b>}
-          {ride.finished && !ascent && <b className="now done">到山腳了</b>}
-          {left !== undefined && <span>到山腳 <strong>{number(Math.round(left))}</strong> 公尺</span>}
+          {ride.finished && !ascent && <b className="now done">{say.map.atFoot}</b>}
+          {left !== undefined && <span><Rich text={say.map.toFoot} with={{ meters: <strong>{number(Math.round(left))}</strong> }} /></span>}
         </div>
-        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? '繼續搭車' : '繼續滑'}{!engine.touch && <> <kbd>M</kbd></>}</button>
+        <button className="primary" autoFocus onClick={engine.toggleAtlas}>{ascent ? say.map.keepSitting : say.common.keepRiding}{!engine.touch && <> <kbd>M</kbd></>}</button>
       </section>
     </main>
   )

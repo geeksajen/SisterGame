@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useEscape } from './ready'
+import { say } from '../text'
 
 /** 不能直接傳圖的時候，把圖放大，讓玩家自己存或複製。 */
 export function Picture({ url, name, touch, onClose }: { url: string; /** 存成檔案時叫什麼 */ name: string; touch: boolean; onClose: () => void }) {
@@ -24,13 +25,13 @@ export function Picture({ url, name, touch, onClose }: { url: string; /** 存成
   }
   return (
     <div className="veil">
-      <div className="panel picture" role="dialog" aria-label="成績的圖">
-        <img src={url} alt="要傳給朋友的成績" />
-        <p role="status">{touch ? '長按圖片，就能儲存或傳給朋友' : copied === false ? '瀏覽器不讓遊戲複製，請改用存成圖片' : '複製後，在聊天室按 Ctrl+V 貼上'}</p>
+      <div className="panel picture" role="dialog" aria-label={say.picture.label}>
+        <img src={url} alt={say.picture.alt} />
+        <p role="status">{touch ? say.picture.hold : copied === false ? say.picture.blocked : say.picture.paste}</p>
         <div className="actions">
-          {!touch && <button className="primary" autoFocus onClick={copy}>{copied ? '複製好了' : '複製圖片'}</button>}
-          {!touch && <a className="save" href={url} download={name}>存成圖片</a>}
-          <button autoFocus={touch} onClick={onClose}>關閉</button>
+          {!touch && <button className="primary" autoFocus onClick={copy}>{copied ? say.common.copied : say.picture.copy}</button>}
+          {!touch && <a className="save" href={url} download={name}>{say.picture.save}</a>}
+          <button autoFocus={touch} onClick={onClose}>{say.common.close}</button>
         </div>
       </div>
     </div>

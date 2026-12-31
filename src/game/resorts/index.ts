@@ -1,4 +1,6 @@
 import { Resort, type ResortData } from '../resort'
+import { say } from '../../text'
+import { opening } from '../../text/opening'
 
 export type ResortId = 'naeba' | 'nekoma' | 'rusutsu' | 'kiroro'
 /** 每座的資料有幾百 KB，要去的時候才下載 */
@@ -25,10 +27,10 @@ export interface ResortCard {
 
 /** 可以去的雪場，依顯示順序。 */
 export const RESORTS: ResortCard[] = [
-  { id: 'naeba', name: '苗場', region: '新潟縣', drop: 888, runs: 24, starts: 11 },
-  { id: 'nekoma', name: '貓魔', region: '福島縣', drop: 459, runs: 36, starts: 13 },
-  { id: 'rusutsu', name: '留壽都', region: '北海道', drop: 532, runs: 37, starts: 14 },
-  { id: 'kiroro', name: 'Kiroro', region: '北海道', drop: 609, runs: 24, starts: 8 },
+  { id: 'naeba', name: opening.resorts.naeba, get region() { return say.names.regions.naeba }, drop: 888, runs: 24, starts: 11 },
+  { id: 'nekoma', name: opening.resorts.nekoma, get region() { return say.names.regions.nekoma }, drop: 459, runs: 36, starts: 13 },
+  { id: 'rusutsu', name: opening.resorts.rusutsu, get region() { return say.names.regions.rusutsu }, drop: 532, runs: 37, starts: 14 },
+  { id: 'kiroro', name: opening.resorts.kiroro, get region() { return say.names.regions.kiroro }, drop: 609, runs: 24, starts: 8 },
 ]
 
 export const readResort = async (id: ResortId) => (await DATA[id]()).default as ResortData

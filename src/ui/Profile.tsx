@@ -14,6 +14,7 @@ import { portraitOf } from './portraits'
 import { useEscape } from './ready'
 import { Settings } from './Settings'
 import { useCard, usePit } from './use-pit'
+import { say } from '../text'
 
 const Tally = ({ icon, name, unit, children }: { icon: ReactNode; name: string; unit: string; children: number }) => (
   <div>{icon}<dt>{name}</dt><dd>{number(children)}<small>{unit}</small></dd></div>
@@ -25,8 +26,8 @@ function Nick({ engine, name }: { engine: Engine; name: string }) {
   return (
     <label className="named-board nick">
       {/* 看不見的同一段字把框框撐開，名字多長就多寬 */}
-      <span data-text={typed || '取個名字'}><input
-        aria-label="你的名字" value={typed} maxLength={NAME_LENGTH * 2} placeholder="取個名字" autoComplete="off" enterKeyHint="done"
+      <span data-text={typed || say.profile.pickName}><input
+        aria-label={say.common.yourName} value={typed} maxLength={NAME_LENGTH * 2} placeholder={say.profile.pickName} autoComplete="off" enterKeyHint="done"
         onChange={(e) => { setTyped(e.target.value); engine.setName(e.target.value) }} onBlur={() => setTyped(engine.getState().save.name)}
         // 正在打字，按鍵不是給遊戲的
         onKeyUp={(e) => e.stopPropagation()}
@@ -46,10 +47,10 @@ const Pass = ({ page: { resort, stamps, done, finds }, onOpen }: { page: Page; o
   return (
     <button className={full ? 'pass full' : done ? 'pass' : 'pass none'} aria-haspopup="dialog" onClick={onOpen}>
       <img src={portraitOf(resort.id)} alt="" />
-      {full && <span className="stamp">全滑過</span>}
+      {full && <span className="stamp">{say.profile.allDone}</span>}
       <b>{resort.name}</b>
       <i><u style={{ width: `${(done / stamps.length) * 100}%` }} /></i>
-      <small>{done ? `${done}／${stamps.length}` : '還沒去'}{finds.some((f) => f.found) && <Star />}</small>
+      <small>{done ? `${done}／${stamps.length}` : say.profile.notYet}{finds.some((f) => f.found) && <Star />}</small>
     </button>
   )
 }
@@ -59,25 +60,25 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
   useEscape(onClose)
   return (
     <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className="panel log" role="dialog" aria-modal="true" aria-label={`${resort.name}的護照`}>
+      <section className="panel log" role="dialog" aria-modal="true" aria-label={say.profile.passport(resort.name)}>
         <header>
           <img src={portraitOf(resort.id)} alt="" />
           <h2>{resort.name}<small>{done}／{stamps.length}</small></h2>
-          <button className="round" aria-label="關閉" title="關閉" autoFocus onClick={onClose}><Icon name="close" /></button>
+          <button className="round" aria-label={say.common.close} title={say.common.close} autoFocus onClick={onClose}><Icon name="close" /></button>
         </header>
         <ol>
           {stamps.map(({ start, name, time }) => (
             <li key={start}>
               <i className={time === null ? '' : 'done'}>{time !== null && <Icon name="check" size={18} />}</i>
               <b>{name}</b>
-              {time === null ? <button aria-label={`去滑${name}`} onClick={() => onRide(start)}>去滑</button> : <strong>{stopwatch(time)}</strong>}
+              {time === null ? <button aria-label={say.profile.rideIt(name)} onClick={() => onRide(start)}>{say.profile.ride}</button> : <strong>{stopwatch(time)}</strong>}
             </li>
           ))}
           {finds.map(({ id, name, grove, found }) => (
             <li key={id} className={found ? 'find got' : 'find'}>
               <i><Star /></i>
               <b>{found ? name : '？？？'}</b>
-              <span>{found ? grove : `藏在${grove}`}</span>
+              <span>{found ? grove : say.profile.hidden(grove)}</span>
             </li>
           ))}
         </ol>
@@ -94,26 +95,26 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
   return (
     <>
       <main className="map pit profile" ref={root}>
-        <h1>我的</h1>
+        <h1>{say.common.me}</h1>
         <Back engine={engine} />
         <div className="pit-tools">
-          <button className="round" aria-label="設定" title="設定" aria-haspopup="dialog" onClick={() => toggle('settings')}><Icon name="gear" /></button>
-          {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label="保存進度" title="保存進度" aria-haspopup="dialog" onClick={() => toggle('account')}><Icon name={!account.email ? 'person' : account.safe ? 'saved' : 'cloud'} /></button>}
+          <button className="round" aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => toggle('settings')}><Icon name="gear" /></button>
+          {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label={say.common.saveProgress} title={say.common.saveProgress} aria-haspopup="dialog" onClick={() => toggle('account')}><Icon name={!account.email ? 'person' : account.safe ? 'saved' : 'cloud'} /></button>}
         </div>
         <dl className="tally">
-          <Tally icon={<Icon name="mountain" />} name="雪場" unit={`／${pages.length}`}>{pages.filter((p) => p.done).length}</Tally>
-          <Tally icon={<Icon name="flag" />} name="起點" unit={`／${total((p) => p.stamps.length)}`}>{total((p) => p.done)}</Tally>
-          <Tally icon={<Flame size={20} />} name="每日賽道" unit=" 天">{engine.streak}</Tally>
-          <Tally icon={<Icon name="jump" />} name="跳最遠" unit=" 公尺">{save.farthest}</Tally>
+          <Tally icon={<Icon name="mountain" />} name={say.profile.resorts} unit={`／${pages.length}`}>{pages.filter((p) => p.done).length}</Tally>
+          <Tally icon={<Icon name="flag" />} name={say.common.start} unit={`／${total((p) => p.stamps.length)}`}>{total((p) => p.done)}</Tally>
+          <Tally icon={<Flame size={20} />} name={say.profile.daily} unit={say.profile.days}>{engine.streak}</Tally>
+          <Tally icon={<Icon name="jump" />} name={say.profile.farthest} unit={say.profile.meters}>{save.farthest}</Tally>
         </dl>
         <div className="pit-foot">
           <div className="which"><Nick key={account.email ?? ''} engine={engine} name={save.name} /></div>
-          <nav className="passes" aria-label="滑雪護照">{pages.map((p) => <Pass key={p.resort.id} page={p} onOpen={() => toggle(p.resort.id)} />)}</nav>
+          <nav className="passes" aria-label={say.profile.passports}>{pages.map((p) => <Pass key={p.resort.id} page={p} onOpen={() => toggle(p.resort.id)} />)}</nav>
           <Bank>
             <div className="start">
-              <button className="small" onClick={engine.openCloset}><Icon name="hanger" />換造型</button>
-              {next ? <button className="primary" autoFocus onClick={() => engine.rideFrom(next.resort.id, next.stamp.start)}>蓋下一個章<small>{next.resort.name}・{next.stamp.name}</small></button>
-                : <button className="primary" autoFocus onClick={engine.toMenu}>再去滑</button>}
+              <button className="small" onClick={engine.openCloset}><Icon name="hanger" />{say.profile.changeOutfit}</button>
+              {next ? <button className="primary" autoFocus onClick={() => engine.rideFrom(next.resort.id, next.stamp.start)}>{say.profile.nextStamp}<small>{next.resort.name}{say.common.dot}{next.stamp.name}</small></button>
+                : <button className="primary" autoFocus onClick={engine.toMenu}>{say.profile.again}</button>}
             </div>
           </Bank>
         </div>

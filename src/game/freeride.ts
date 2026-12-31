@@ -11,6 +11,7 @@ import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './sk
 import { clamp, damp, lerp } from './terrain'
 import { Weave } from './weave'
 import type { Species, Wildlife } from './wildlife'
+import { say } from '../text'
 
 /**
  * 真實滑雪場的自由滑：可以往任何方向滑，選自己的路線到山腳。
@@ -695,7 +696,7 @@ export class FreeRide extends Skater {
     if (grind.s - grind.from < RODE) return
     this.tricks++
     this.addBoost(0.15)
-    this.events.push({ type: 'trick', name: `${grind.across > 1 ? '橫著' : ''}滑過${prop.kind === 'box' ? '箱子' : '鐵桿'}`, points: 0 })
+    this.events.push({ type: 'trick', name: grind.across > 1 ? (prop.kind === 'box' ? say.tricks.boxAcross : say.tricks.railAcross) : prop.kind === 'box' ? say.tricks.box : say.tricks.rail, points: 0 })
   }
 
   /** 還有幾秒到跳台的邊緣。 */

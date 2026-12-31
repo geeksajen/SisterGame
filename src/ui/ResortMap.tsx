@@ -13,6 +13,8 @@ import { ShareStart } from './ShareRun'
 import { still } from './taps'
 import { TreeMark, WoodLayer } from './Woods'
 import { boxOf, followWoods, letterOf, placeMarks, woodsOf, type Box } from './wood-map'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
 
@@ -191,26 +193,26 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
           <b>{place.starts.indexOf(s) + 1}</b><span>{s.name}</span>
         </label>
       ))}
-      {touch && <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? '靠近看' : '看整座山'}</button>}
+      {touch && <button className="zoom" ref={zoom} aria-pressed={whole} onClick={() => setWhole(!whole)}>{whole ? say.map.closer : say.map.whole}</button>}
 
       <section className={slim ? 'chooser slim' : 'chooser'} ref={panel} inert={slim && kit}>
         <header>
           <h1>{place.name}</h1>
-          <button onClick={engine.openResorts}>換雪場</button>
+          <button onClick={engine.openResorts}>{say.common.changeResort}</button>
         </header>
         {slim ? (
           <fieldset className="players sky filter">
-            <legend>難度</legend>
+            <legend>{say.map.level}</legend>
             {(['all', ...LEVELS] as const).map((l) => (
               <label key={l} className={l}>
-                <input type="radio" name="level" aria-label={l === 'all' ? '全部' : LEVEL_NAMES[l]} checked={!aim && level === l} disabled={!place.starts.some((s) => suits(s, l))} onChange={() => filter(l)} />
-                {l === 'all' ? '全部' : parks.length ? LEVEL_NAMES[l][0] : LEVEL_NAMES[l]}
+                <input type="radio" name="level" aria-label={l === 'all' ? say.map.all : LEVEL_NAMES[l]} checked={!aim && level === l} disabled={!place.starts.some((s) => suits(s, l))} onChange={() => filter(l)} />
+                {l === 'all' ? say.map.all : parks.length ? say.names.shortLevels[l] : LEVEL_NAMES[l]}
               </label>
             ))}
             {woods.length > 0 && (
               <label className="all">
                 <input type="radio" name="level" checked={!!grove} onChange={() => engine.chooseWood(place.groves[0].ja)} />
-                <TreeMark />樹林
+                <TreeMark />{say.map.woods}
               </label>
             )}
             {parks.length > 0 && (
@@ -224,20 +226,20 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
           <>
             {woods.length + parks.length > 0 && (
               <fieldset className="players sky filter kind">
-                <legend>滑哪裡</legend>
-                <label className="all"><input type="radio" name="kind" checked={!aim} onChange={() => engine.chooseWood(null)} />滑道</label>
-                {woods.length > 0 && <label className="all"><input type="radio" name="kind" checked={!!grove} onChange={() => engine.chooseWood(place.groves[0].ja)} /><TreeMark />樹林</label>}
+                <legend>{say.map.where}</legend>
+                <label className="all"><input type="radio" name="kind" checked={!aim} onChange={() => engine.chooseWood(null)} />{say.map.runs}</label>
+                {woods.length > 0 && <label className="all"><input type="radio" name="kind" checked={!!grove} onChange={() => engine.chooseWood(place.groves[0].ja)} /><TreeMark />{say.map.woods}</label>}
                 {parks.length > 0 && <label className="all"><input type="radio" name="kind" checked={!!park} onChange={() => engine.chooseWood(parks[0].run.ja)} /><ParkMark />PARK</label>}
               </fieldset>
             )}
             {!aim && (
               <>
-                <p>從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。</p>
+                <p>{say.map.how}</p>
                 <ul className="key">
                   {LEVELS.map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
-                  <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
-                  <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
-                  {woods.length > 0 && <li><TreeMark />樹林區</li>}
+                  <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />{say.map.gondola}</li>
+                  <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />{say.map.chair}</li>
+                  {woods.length > 0 && <li><TreeMark />{say.map.woodland}</li>}
                   {parks.length > 0 && <li><ParkMark />PARK</li>}
                 </ul>
               </>
@@ -245,7 +247,7 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
           </>
         )}
         <fieldset className="starts">
-          <legend>{grove ? '樹林' : park ? 'PARK' : '起點'}</legend>
+          <legend>{grove ? say.map.woods : park ? 'PARK' : say.common.start}</legend>
           {(grove ? place.groves : park ? parks.map((p) => p.run) : []).map((g: Run) => {
             const to = ways.get(g), name = grove ? g.name : parkName(g)
             return (
@@ -254,8 +256,8 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
                 {grove ? <TreeMark>{letterOf(g)}</TreeMark> : <ParkMark />}
                 <b>{name}</b>
                 <span className="levels"><em className={g.level} title={LEVEL_NAMES[g.level]} /></span>
-                <small>長 {Math.round(g.length / 10) * 10} 公尺</small>
-                {g === aim && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run.name}<em>›</em>{grove ? '樹林' : name}</span>}
+                <small>{say.map.length(Math.round(g.length / 10) * 10)}</small>
+                {g === aim && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run.name}<em>›</em>{grove ? say.map.woods : name}</span>}
               </label>
             )
           })}
@@ -265,39 +267,39 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
               <i>{place.starts.indexOf(s) + 1}</i>
               <b>{s.name}</b>
               <span className="levels">{passing.get(s)!.length > 0 && <TreeMark />}{[...new Set(s.choices.map((r) => r.level))].map((l) => <em key={l} className={l} title={LEVEL_NAMES[l]} />)}</span>
-              <small>落差 {s.drop} 公尺</small>
+              <small>{say.map.drop(s.drop)}</small>
               {s === chosen && passing.get(s)!.length > 0 && (
-                <span className="nearby">路上的樹林{passing.get(s)!.map((g) => <button key={g.id} type="button" aria-label={g.name} title={g.name} onClick={() => engine.chooseWood(g.ja!)}><TreeMark>{letterOf(g)}</TreeMark></button>)}</span>
+                <span className="nearby">{say.map.onTheWay}{passing.get(s)!.map((g) => <button key={g.id} type="button" aria-label={g.name} title={g.name} onClick={() => engine.chooseWood(g.ja!)}><TreeMark>{letterOf(g)}</TreeMark></button>)}</span>
               )}
               {slim && s === chosen && (
-                <span className="more">{s.choices.filter((r) => r.name).map((r) => r.name).join('、')}<span>最佳 {best ? clock(best) : '還沒有'}</span></span>
+                <span className="more">{s.choices.filter((r) => r.name).map((r) => r.name).join(say.common.and)}<span>{say.map.best(best ? clock(best) : null)}</span></span>
               )}
             </label>
           ))}
         </fieldset>
         {slim ? (
           <button className="chosen-kit" ref={change} aria-haspopup="dialog" onClick={() => setKit(true)}>
-            <span><small>這趟設定</small>{summary(save).map((t, i, all) => <b key={i}>{t}{i < all.length - 1 && '・'}</b>)}</span><em>更改</em>
+            <span><small>{say.common.setup}</small>{summary(save).map((t, i, all) => <b key={i}>{t}{i < all.length - 1 && say.common.dot}</b>)}</span><em>{say.common.change}</em>
           </button>
         ) : (
           <>
             <div className="about">
-              <p><span className="height">海拔 {number(chosen.height)} 公尺，</span>{save.crowd === 'empty' ? '清場' : '有人'}的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
+              <p><span className="height">{say.map.height(number(chosen.height))}</span><Rich text={save.crowd === 'empty' ? say.map.bestAlone : say.map.bestCrowded} with={{ time: <b>{best ? clock(best) : say.common.none}</b> }} /></p>
               <ul>
                 {(aim ? [aim] : chosen.choices.filter((r) => r.name)).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
               </ul>
             </div>
             <div className="pair">
               <SportPick engine={engine} save={save} />
-              <Pick name="crowd" legend="人潮" options={CROWDS} value={save.crowd} onPick={engine.setCrowd} named />
+              <Pick name="crowd" legend={say.common.crowd} options={CROWDS} value={save.crowd} onPick={engine.setCrowd} named />
             </div>
-            <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
+            <Pick name="sky" legend={say.common.sky} options={SKIES} value={save.sky} onPick={engine.setSky} />
           </>
         )}
         <div className="start">
-          <button className="primary" onClick={engine.ride}>出發</button>
+          <button className="primary" onClick={engine.ride}>{say.common.go}</button>
           <ShareStart engine={engine} runs={aim ? [aim] : place.sharedFrom(chosen)} />
-          <button className="secondary" onClick={engine.toMenu}>回主畫面</button>
+          <button className="secondary" onClick={engine.toMenu}>{say.common.home}</button>
         </div>
       </section>
       <Credits />

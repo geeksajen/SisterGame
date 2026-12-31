@@ -18,6 +18,7 @@ import { PeopleView } from './people'
 import { BAY, PRINCE, WINGS } from './prince'
 import { facadeTexture, greetingTexture, signTexture, windowTexture } from './signs'
 import { StationsView } from './stations'
+import { say } from '../../text'
 
 /** 滑道難度的顏色，和真實雪場的標示相同。 */
 export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermediate: '#dc3a2c', advanced: '#1f2738' }
@@ -68,7 +69,7 @@ const VAST = 200, DISTANT = 1200
 const GREETING = { ahead: 23, beside: 4.6, turn: 0.14 }
 /** 山腳的牆面多半背光，提亮、調暖一點，在雪地前面看起來才是白的 */
 const BRIGHT = [1.52, 1.42, 1.3] as const
-const GRADES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
+const GRADES: Record<Level, string> = say.names.levels
 interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[]; woods: { mesh: THREE.InstancedMesh; all: number; few: number }[] }
 /** 樹的一部分：形狀和材質 */
 type Look = [THREE.BufferGeometry, THREE.Material]
@@ -648,7 +649,7 @@ export class MountainView {
     const { resort } = this, at = Math.min(along + GREETING.ahead, run.length), p = resort.pointOn(run, at)
     const d = Math.min(GREETING.beside, resort.widthAt(run, at) - 1), x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
     const board = new THREE.Group(), frame = new THREE.Mesh(models.greetingGeometry(), this.mat.painted)
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.4), new THREE.MeshBasicMaterial({ map: greetingTexture(`${name}邀你一起滑`, run.name, `${resort.name}・${GRADES[run.level]}`) }))
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.4), new THREE.MeshBasicMaterial({ map: greetingTexture(say.sport.invited(name), run.name, resort.name + say.common.dot + GRADES[run.level]) }))
     face.position.set(0, 2.7, 0.13)
     frame.castShadow = true
     board.add(frame, face)
@@ -664,7 +665,7 @@ export class MountainView {
     const { resort } = this, { find } = grove
     // 牌子立在入口深處的一側，從滑道上就看得到，也不擋路
     const mouth = resort.pointOn(grove, 12)
-    this.addSign(mouth.x + Math.cos(mouth.heading) * 7, mouth.z + Math.sin(mouth.heading) * 7, mouth.heading, grove.name, `${grove.ja}・樹林區`, GROVE_COLOR)
+    this.addSign(mouth.x + Math.cos(mouth.heading) * 7, mouth.z + Math.sin(mouth.heading) * 7, mouth.heading, grove.name, say.signs.woods(grove.ja!), GROVE_COLOR)
 
     this.root.add(this.arrow(mouth.x, mouth.z, GROVE_COLOR))
 
@@ -847,7 +848,7 @@ export class MountainView {
     add(shape.frame, this.mat.painted)
     add(shape.snow, this.mat.snow)
     add(shape.glass, this.mat.window)
-    const sign = add(new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ map: signTexture(name, '歡迎光臨　HOTEL', HOTEL_COLOR) }))
+    const sign = add(new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ map: signTexture(name, say.signs.hotel, HOTEL_COLOR) }))
     sign.position.set(0, 7.6, 0.75)
     sign.castShadow = false
     porch.position.set(door.x, this.resort.heightAt(hotel.x, hotel.z), door.z)

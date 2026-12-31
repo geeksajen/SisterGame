@@ -3,6 +3,7 @@ import { dailyEvent, dayIn } from './daily'
 import type { Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
 import { clamp, createRandom } from './terrain'
+import { say } from '../text'
 
 /** 競速的賽道：在一條真實的滑道上插旗門。規則和畫面都用這裡算出來的位置。 */
 
@@ -30,7 +31,7 @@ export interface RaceEvent {
 }
 
 export const EVENTS: RaceEvent[] = [
-  { id: 'naeba-gs', resort: 'naeba', run: '男子大迴轉', name: '男子大迴轉', kind: 'gs', gap: 34, offset: 5.2 },
+  { id: 'naeba-gs', resort: 'naeba', run: '男子大迴轉', get name() { return say.names.events['naeba-gs'] }, kind: 'gs', gap: 34, offset: 5.2 },
 ]
 /** 依 id 找賽道，哪一天的每日賽道都找得到。 */
 export function findEvent(id: string): RaceEvent | null {

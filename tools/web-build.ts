@@ -81,6 +81,17 @@ export function tightResorts(): Plugin {
   }
 }
 
+/** 遊戲的程式要等文字下載好才跑，所以網頁一打開就先下載，不用排隊。 */
+export const preloadGame = (): Plugin => ({
+  name: 'preload-game',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (_, { bundle }) => Object.values(bundle ?? {}).flatMap((file) => (file.type === 'chunk' && file.isDynamicEntry && file.name === 'play'
+      ? [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${file.fileName}` }, injectTo: 'head' as const }] : [])),
+  },
+})
+
 /**
  * 公開時授權要求附上的檔案。雪場檔用到 OpenStreetMap 的資料，要讓人拿得到做好的資料庫，所以原檔也放一份；
  * licenses.txt 是打包進來的每個套件的授權全文。

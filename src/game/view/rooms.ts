@@ -5,6 +5,7 @@ import { clamp, createRandom, damp } from '../terrain'
 import { blob, box, capybara, cloud, DARK_WOOD, duck, moved, puppyHead, SHAPES, tit, tube, WOOD, type Vec3 } from './furniture'
 import { merged, painted, placed } from './models'
 import { signTexture } from './signs'
+import { say } from '../../text'
 
 /** 大耳狗的房間、長尾山雀的房間和露天溫泉的畫面。第一次走進去時才建。 */
 
@@ -135,7 +136,7 @@ export class RoomView {
     this.doors = this.room.doors.map((d) => new SideDoor(this.room, d, paint))
     this.root.add(...this.doors.map((d) => d.root))
     const { half, doors: [exit] } = this.room
-    this.root.add(doorSign('lobby', '回大廳', [half - 0.95, 3.2, exit.at - 0.2], 1.5, paint))
+    this.root.add(doorSign('lobby', say.signs.toLobby, [half - 0.95, 3.2, exit.at - 0.2], 1.5, paint))
     this[id]()
   }
 

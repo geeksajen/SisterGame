@@ -1,4 +1,5 @@
 import { Climb, wordOf } from './climbing'
+import { opening } from './text/opening'
 
 /**
  * 等雪山的畫面：坐纜椅上山，走過的纜繩變成金色，就是進度。樣式是 index.css 的 #climb。
@@ -21,7 +22,7 @@ function draw({ shown }: Climb, word: string) {
 }
 
 /** 寫上要去哪裡，以及標題，例如是誰邀請的。 */
-export function greet(place: string, title = `前往${place}`) {
+export function greet(place: string, title = opening.heading(place)) {
   part('.mast b').textContent = place
   part('.title').textContent = title
 }

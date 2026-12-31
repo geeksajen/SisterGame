@@ -1,3 +1,5 @@
+import { say } from '../text'
+
 /**
  * 對戰時的超車：比兩個人過每一門的時間，看誰超過誰，以及角色這時說什麼。
  * 只用兩邊都有的時間算，所以兩支手機看到的是同一次超車、同一句話，不用另外傳。
@@ -18,18 +20,14 @@ const REST = 3
 /** 一門之間慢這麼多（百分之一秒）就是出了狀況；漏一門會加 5 秒 */
 const GIFT = 400
 
+const lines = (faces: Face[], words: string[]): Line[] => faces.map((face, i) => ({ face, words: words[i] }))
+
 /** 超過去的人說的 */
-const TEASES: Line[] = [
-  { face: 'laugh', words: '掰掰囉！' }, { face: 'tongue', words: '借過借過！' }, { face: 'laugh', words: '雪好吃嗎？' },
-  { face: 'tongue', words: '來追我呀！' }, { face: 'laugh', words: '我先走囉！' }, { face: 'tongue', words: '跟得上嗎？' },
-]
+const TEASES = lines(['laugh', 'tongue', 'laugh', 'tongue', 'laugh', 'tongue'], say.banter.teases)
 /** 對方出了狀況才超過去時說的。不知道是漏門還是摔倒，所以兩種都要說得通 */
-const THANKS: Line[] = [{ face: 'laugh', words: '謝謝你讓我！' }, { face: 'tongue', words: '還好嗎？先走囉！' }]
+const THANKS = lines(['laugh', 'tongue'], say.banter.thanks)
 /** 被超過的人說的 */
-const REPLIES: Line[] = [
-  { face: 'shock', words: '等等我！' }, { face: 'mad', words: '別跑！' }, { face: 'shock', words: '什麼？！' },
-  { face: 'mad', words: '給我記住！' }, { face: 'mad', words: '馬上追回來！' },
-]
+const REPLIES = lines(['shock', 'mad', 'shock', 'mad', 'mad'], say.banter.replies)
 
 /** 最近一次超車，gates 是一共幾門（終點不算）；沒有的話是 null。 */
 export function lastOvertake(mine: readonly number[], theirs: readonly number[], gates: number): Overtake | null {

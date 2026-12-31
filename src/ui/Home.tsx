@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState, type Ref } from 'react'
-import { sportOf } from '../game/carve'
 import type { Challenge, Trouble } from '../game/challenge'
 import type { DuelScene, Engine } from '../game/engine'
 import type { Start } from '../game/resort'
@@ -9,7 +8,7 @@ import type { AccountState } from '../game/keeper'
 import type { SaveData } from '../game/save'
 import { AccountPanel } from './Account'
 import { About, Credits } from './About'
-import { CROWDS, LEVEL_NAMES, named, number, rig, SKIES, stopwatch } from './format'
+import { LEVEL_NAMES, number, stopwatch, summary } from './format'
 import { DuelInvitation, NameField } from './Duel'
 import { Kit } from './Kit'
 import { manner, placeOf } from './invite'
@@ -18,12 +17,14 @@ import { useEscape } from './ready'
 import { Stranded } from './Resorts'
 import { Settings } from './Settings'
 import type { Updater } from '../update'
+import { say } from '../text'
+import { opening } from '../text/opening'
 
 const TROUBLES: Record<Trouble | 'lost', string> = {
-  broken: '這個挑戰不完整，可能是傳送時被截斷了。請朋友按「複製訊息」再傳一次。',
-  newer: '這個連結是用比較新的遊戲做的。請重新整理網頁，或更新遊戲以後再打開。',
-  lost: '這個分享的連結打不開，請朋友再傳一次。',
-  gone: '這條賽道已經不在了，請朋友再傳一個新的。',
+  broken: say.home.broken,
+  newer: say.home.newer,
+  lost: say.home.lost,
+  gone: say.home.gone,
 }
 
 /** 要從哪裡滑下去，以及那裡有哪些難度。每一行右邊的按鈕就是換那一行。start 要等雪山準備好才知道；onKit 是點那行設定。 */
@@ -31,17 +32,17 @@ function Place({ engine, save, start, stranded, onKit, kitRef }: { engine: Engin
   const { name, region } = RESORTS.find((r) => r.id === engine.home)!
   return (
     <>
-      <h2><span>{name}<small>日本{region}</small></span>{save.taught && <button className="swap" onClick={engine.openResorts}>換雪場</button>}</h2>
+      <h2><span>{name}<small>{say.home.region(region)}</small></span>{save.taught && <button className="swap" onClick={engine.openResorts}>{say.common.changeResort}</button>}</h2>
       {stranded ? <Stranded /> : save.taught ? (
         <>
           <button className="tweak" onClick={engine.openStarts}>
-            <span>{start ? `從${start.name}出發` : '正在準備雪山'}{start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <i key={l} className={l}>{LEVEL_NAMES[l]}</i>)}</span>}</span><em>看地圖選</em>
+            <span>{start ? say.home.from(start.name) : say.home.preparing}{start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <i key={l} className={l}>{LEVEL_NAMES[l]}</i>)}</span>}</span><em>{say.home.pickOnMap}</em>
           </button>
           <button className="tweak" ref={kitRef} aria-haspopup="dialog" onClick={onKit}>
-            <span>{rig(sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
+            <span>{summary(save).join(say.common.comma)}</span><em>{say.common.change}</em>
           </button>
         </>
-      ) : <p>照真實地形做的滑雪場。第一趟滑向山腳的苗場飯店，邊滑邊學，大約半分鐘。</p>}
+      ) : <p>{say.home.firstRun}</p>}
     </>
   )
 }
@@ -51,10 +52,10 @@ function Invitation({ challenge, start, stranded }: { challenge: Challenge; star
   const { name, time } = challenge
   return (
     <>
-      <h2>{name}向你挑戰！</h2>
+      <h2>{opening.challenged(name)}</h2>
       <p>
         {placeOf(challenge, start)}<b>{stopwatch(time)}</b>
-        <small>{manner(challenge)}。{name}的影子會和你一起出發，看誰先到。</small>
+        <small>{say.home.ghostComes(manner(challenge), name)}</small>
       </p>
       {stranded && <Stranded />}
     </>
@@ -67,17 +68,17 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
   const starts = new Set(Object.keys(parcel.times).map((key) => key.split('+')[0])).size
   return (
     <div className="veil">
-      <div className="panel" role="dialog" aria-modal="true" aria-label="帶過來的進度">
-        <h2>把進度帶過來？</h2>
+      <div className="panel" role="dialog" aria-modal="true" aria-label={say.home.parcel}>
+        <h2>{say.home.bringOver}</h2>
         <dl className="stats">
-          {parcel.name && <div><dt>名字</dt><dd>{parcel.name}</dd></div>}
-          <div><dt>滑過</dt><dd>{starts} 個起點</dd></div>
-          <div><dt>金幣</dt><dd>{number(parcel.coins)}</dd></div>
-          <div><dt>造型</dt><dd>{parcel.owned.length} 套</dd></div>
+          {parcel.name && <div><dt>{say.home.name}</dt><dd>{parcel.name}</dd></div>}
+          <div><dt>{say.home.skied}</dt><dd>{say.home.starts(starts)}</dd></div>
+          <div><dt>{say.home.coins}</dt><dd>{number(parcel.coins)}</dd></div>
+          <div><dt>{say.common.outfit}</dt><dd>{say.home.outfits(parcel.owned.length)}</dd></div>
         </dl>
         <div className="actions">
-          <button className="primary" autoFocus onClick={onTake}>帶過來</button>
-          <button onClick={engine.dropParcel}>不用</button>
+          <button className="primary" autoFocus onClick={onTake}>{say.home.take}</button>
+          <button onClick={engine.dropParcel}>{say.home.drop}</button>
         </div>
       </div>
     </div>
@@ -100,7 +101,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     <main className="menu home">
       <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />
       <section className="intro">
-        <h1>雪崩快遞</h1>
+        <h1>{opening.title}</h1>
         <div className="where"><Stranded /></div>
       </section>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
@@ -115,8 +116,8 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     <main className="menu home">
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
       <section className="intro">
-        <h1>雪崩快遞</h1>
-        {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
+        <h1>{opening.title}</h1>
+        {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>{say.common.gotIt}</button></p>}
         <div className={invitation || duel ? 'where invited' : 'where'}>
           {duel ? <DuelInvitation duel={duel} /> : invitation ? <Invitation challenge={invitation} start={start?.name} stranded={stranded} /> : <Place engine={engine} save={save} start={start} stranded={stranded} onKit={() => setKit(true)} kitRef={tweak} />}
         </div>
@@ -125,30 +126,30 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
         <div className="start" key={duel ? duel.phase : invitation ? 'invited' : 'own'}>
           {duel ? (
             <>
-              {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>加入對戰</button>}
-              {learnable ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button> : <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? '知道了' : '先不要'}</button>}
+              {duel.phase === 'invited' && <button className="primary" autoFocus onClick={engine.joinDuel}>{say.home.join}</button>}
+              {learnable ? <button className="secondary" onClick={engine.learnFirst}>{say.home.learnFirst}</button> : <button className="secondary" onClick={engine.leaveDuel}>{duel.phase === 'trouble' ? say.common.gotIt : say.common.notNow}</button>}
             </>
           ) : <>
-          <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? '接受挑戰' : again ? '接著滑' : '開始滑'}</button>
-          {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>先學一分鐘</button>
-            : invitation ? <button className="secondary" onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要'}</button>
+          <button className="primary" autoFocus onClick={invitation ? engine.accept : engine.go}>{invitation ? say.home.accept : again ? say.home.goOn : say.home.go}</button>
+          {invitation && !taught ? <button className="secondary" onClick={engine.learnFirst}>{say.home.learnFirst}</button>
+            : invitation ? <button className="secondary" onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? say.home.giveUp : say.common.notNow}</button>
               : null}
           </>}
         </div>
       </section>
-      <nav aria-label="其他">
-        {duel ? learnable && <button onClick={engine.leaveDuel}>先不要對戰</button> : taught ? (
+      <nav aria-label={say.home.more}>
+        {duel ? learnable && <button onClick={engine.leaveDuel}>{say.home.noDuel}</button> : taught ? (
           <>
-            <button onClick={engine.practise}><span>{engine.duels ? '即時對戰' : '競速練習'}{engine.fresh && <em>今天有新賽道</em>}</span><small>{engine.duels ? '和朋友比過旗門' : '過旗門比時間'}</small></button>
-            <button onClick={engine.openRoad}>雪崩山路<small>邊送貨邊躲雪崩</small></button>
-            <button onClick={engine.openCloset}>更衣室</button>
+            <button onClick={engine.practise}><span>{engine.duels ? say.common.duel : say.common.race}{engine.fresh && <em>{say.home.fresh}</em>}</span><small>{engine.duels ? say.home.duelHint : say.home.raceHint}</small></button>
+            <button onClick={engine.openRoad}>{say.common.road}<small>{say.home.roadHint}</small></button>
+            <button onClick={engine.openCloset}>{say.common.closet}</button>
           </>
-        ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? '不比了' : '先不要挑戰'}</button> : <button onClick={() => engine.setTaught(true)}>我會玩了，跳過教學</button>}
-        {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{engine.shelved.name}的挑戰</span><small>還沒比</small></button>}
+        ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? say.home.giveUp : say.home.noDare}</button> : <button onClick={() => engine.setTaught(true)}>{say.home.skipLesson}</button>}
+        {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{say.home.dareFrom(engine.shelved.name)}</span><small>{say.home.notYet}</small></button>}
         {/* 一次只提醒一件事，小視窗才放得下 */}
-        {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>保存進度<small>換手機也不會不見</small></button>}
+        {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
-        {taught && !duel ? <button onClick={engine.openProfile}>我的</button> : <button onClick={() => setSettings(true)}>設定</button>}
+        {taught && !duel ? <button onClick={engine.openProfile}>{say.common.me}</button> : <button onClick={() => setSettings(true)}>{say.common.settings}</button>}
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}

@@ -6,30 +6,31 @@ import type { JumpMode } from '../game/skater'
 import { progressOf } from './format'
 import { Google, Icon, type IconName } from './icons'
 import { useSheet } from './ready'
+import { say } from '../text'
 
 interface Option<T> { id: T; name: string; icon: IconName; detail: string }
 
 const JUMPS: Option<JumpMode>[] = [
-  { id: 'instant', name: '立即跳', icon: 'tap', detail: '按下去馬上跳，按住跳更高。在雪崩山路，空中輕按左右可調整落點，按住才轉體。' },
-  { id: 'charge', name: '蓄力跳', icon: 'hold', detail: '按住蓄力，放開才跳，蓄越久跳越高。' },
+  { id: 'instant', name: say.settings.instant, icon: 'tap', detail: say.settings.instantHelp },
+  { id: 'charge', name: say.settings.charge, icon: 'hold', detail: say.settings.chargeHelp },
 ]
 /** 直拿手機時的操作 */
 const GRIPS: Option<'thumb' | 'pads'>[] = [
-  { id: 'thumb', name: '單手滑', icon: 'thumb', detail: '直拿時，按住往左右滑是轉彎，往上加速、往下煞車，點一下跳。' },
-  { id: 'pads', name: '按鈕', icon: 'pads', detail: '直拿時，兩隻手按畫面上的按鈕，和橫拿一樣。' },
+  { id: 'thumb', name: say.settings.thumb, icon: 'thumb', detail: say.settings.thumbHelp },
+  { id: 'pads', name: say.settings.pads, icon: 'pads', detail: say.settings.padsHelp },
 ]
 const HANDS: Option<SaveData['hand']>[] = [
-  { id: 'left', name: '左下', icon: 'left', detail: '用左手拇指滑的人比較好按。' },
-  { id: 'right', name: '右下', icon: 'right', detail: '用右手拇指滑的人比較好按。' },
+  { id: 'left', name: say.settings.left, icon: 'left', detail: say.settings.leftHelp },
+  { id: 'right', name: say.settings.right, icon: 'right', detail: say.settings.rightHelp },
 ]
 const HUDS: Option<HudStyle>[] = [
-  { id: 'simple', name: '簡潔', icon: 'simple', detail: '在雪場只看時速、加速、路牌、時間和小地圖。' },
-  { id: 'pro', name: '專業', icon: 'pro', detail: '再加上坡度、海拔尺、前方路況、離地高度，以及和最佳時間的差距。' },
+  { id: 'simple', name: say.settings.simple, icon: 'simple', detail: say.settings.simpleHelp },
+  { id: 'pro', name: say.settings.pro, icon: 'pro', detail: say.settings.proHelp },
 ]
 /** 用手指玩時畫面小，儀表比較少 */
 const SMALL_HUDS: Option<HudStyle>[] = [
-  { ...HUDS[0], detail: '在雪場只看時速、路牌、時間和小地圖。' },
-  { ...HUDS[1], detail: '直拿時下面有儀表：放鬆看加速、坡度，競速看抓地力、立刃和每一彎。再加上和最佳時間的差距。' },
+  { ...HUDS[0], detail: say.settings.simpleTouchHelp },
+  { ...HUDS[1], detail: say.settings.proTouchHelp },
 ]
 
 /** 一行二選一。explain 是打開 i 的時候，寫出選的這個是什麼。不用 fieldset：Safari 的 legend 一定自己占一行，排不到左邊。 */
@@ -61,35 +62,35 @@ export function Settings({ engine, save, account, aside, help, onClose, onAccoun
   useEffect(() => engine.sheet(!leaving), [engine, leaving])
   return (
     <div className={`veil tune ${aside ? 'aside' : ''} ${leaving ? 'leaving' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-      <section className="panel" role="dialog" aria-modal="true" aria-label="設定">
+      <section className="panel" role="dialog" aria-modal="true" aria-label={say.common.settings}>
         <header>
-          <h2>{helping ? '怎麼操作' : '設定'}</h2>
-          {!helping && <button className="round" aria-label="說明" title="說明" aria-pressed={explain} onClick={() => setExplain(!explain)}><Icon name="info" size={28} /></button>}
-          <button className="round" aria-label="關閉" title="關閉" ref={first} onClick={close}><Icon name="close" /></button>
+          <h2>{helping ? say.settings.how : say.common.settings}</h2>
+          {!helping && <button className="round" aria-label={say.common.help} title={say.common.help} aria-pressed={explain} onClick={() => setExplain(!explain)}><Icon name="info" size={28} /></button>}
+          <button className="round" aria-label={say.common.close} title={say.common.close} ref={first} onClick={close}><Icon name="close" /></button>
         </header>
         {helping ? help : <div className="rows">
-          <Row name="jump" legend="跳躍" options={JUMPS} value={save.jumpMode} explain={explain} onPick={engine.setJumpMode} />
-          {engine.touch && <Row name="grip" legend="操作" options={GRIPS} value={save.oneHand ? 'thumb' : 'pads'} explain={explain} onPick={(id) => engine.setOneHand(id === 'thumb')} />}
-          {engine.touch && save.oneHand && <Row name="hand" legend="暫停鍵" options={HANDS} value={save.hand} explain={explain} onPick={engine.setHand} />}
-          <Row name="hud" legend="儀表" options={engine.touch ? SMALL_HUDS : HUDS} value={save.hud} explain={explain} onPick={engine.setHud} />
+          <Row name="jump" legend={say.settings.jump} options={JUMPS} value={save.jumpMode} explain={explain} onPick={engine.setJumpMode} />
+          {engine.touch && <Row name="grip" legend={say.settings.grip} options={GRIPS} value={save.oneHand ? 'thumb' : 'pads'} explain={explain} onPick={(id) => engine.setOneHand(id === 'thumb')} />}
+          {engine.touch && save.oneHand && <Row name="hand" legend={say.settings.pauseKey} options={HANDS} value={save.hand} explain={explain} onPick={engine.setHand} />}
+          <Row name="hud" legend={say.settings.hud} options={engine.touch ? SMALL_HUDS : HUDS} value={save.hud} explain={explain} onPick={engine.setHud} />
           <div className="switches">
-            <Switch on={save.shadow} onFlip={engine.setShadow}>自己的影子</Switch>
-            <Switch on={!save.muted} onFlip={engine.toggleMute}>音效</Switch>
-            {explain && <small>競速練習時，最快的那一趟會變成影子和你一起滑。</small>}
+            <Switch on={save.shadow} onFlip={engine.setShadow}>{say.settings.shadow}</Switch>
+            <Switch on={!save.muted} onFlip={engine.toggleMute}>{say.settings.sound}</Switch>
+            {explain && <small>{say.settings.shadowHelp}</small>}
           </div>
           {engine.accounts && onAccount && (account.email ? (
             <div className="holder">
               <Icon name={account.safe ? 'saved' : 'cloud'} size={26} />
               <span><b>{account.email}</b><small role="status">{progressOf(account)}</small></span>
-              <button onClick={onAccount}>帳號</button>
+              <button onClick={onAccount}>{say.settings.account}</button>
             </div>
-          ) : <button className="google" onClick={onAccount}><Google />用 Google 登入</button>)}
+          ) : <button className="google" onClick={onAccount}><Google />{say.common.google}</button>)}
         </div>}
         {(help || onTeach || onAbout) && (
           <footer>
-            {help && <button onClick={() => setHelping(!helping)}>{helping ? '回到設定' : '怎麼操作'}</button>}
-            {onTeach && <button onClick={onTeach}>重新看教學</button>}
-            {onAbout && <button onClick={onAbout}>關於這個遊戲</button>}
+            {help && <button onClick={() => setHelping(!helping)}>{helping ? say.settings.back : say.settings.how}</button>}
+            {onTeach && <button onClick={onTeach}>{say.settings.lesson}</button>}
+            {onAbout && <button onClick={onAbout}>{say.about.title}</button>}
           </footer>
         )}
       </section>

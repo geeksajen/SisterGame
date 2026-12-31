@@ -6,6 +6,7 @@ import type { AccountState } from '../game/keeper'
 import type { Level } from '../game/resort'
 import type { Stance } from '../game/skater'
 import type { ThemeId } from '../game/themes'
+import { say } from '../text'
 
 export const number = (n: number) => n.toLocaleString('zh-TW')
 /** 秒數寫成 分:秒，例如 1:23.4 */
@@ -18,29 +19,29 @@ export const stopwatch = (seconds: number) => {
   const parts = Math.round(seconds * 100)
   return `${Math.floor(parts / 6000)}:${((parts % 6000) / 100).toFixed(2).padStart(5, '0')}`
 }
-export const LEVEL_NAMES: Record<Level, string> = { easy: '初級', intermediate: '中級', advanced: '高級' }
+export const LEVEL_NAMES: Record<Level, string> = say.names.levels
 
 /** 競速的項目 */
-export const DISCIPLINES: Record<Discipline, string> = { sl: '迴轉', gs: '大迴轉', sg: '超級大迴轉' }
+export const DISCIPLINES: Record<Discipline, string> = say.names.disciplines
 /** 雪場的天色 */
-export const SKIES: [ThemeId, string][] = [['dawn', '清晨'], ['ice', '午後'], ['dusk', '黃昏'], ['night', '夜滑']]
+export const SKIES: [ThemeId, string][] = (['dawn', 'ice', 'dusk', 'night'] as const).map((id) => [id, say.names.skies[id]])
 /** 滑什麼；滑單板時哪隻腳在前 */
-export const SPORTS: [Sport, string][] = [['ski', '雙板'], ['board', '單板']]
-export const STANCES: [Stance, string][] = [['regular', '左腳在前'], ['goofy', '右腳在前']]
+export const SPORTS: [Sport, string][] = [['ski', say.names.sports.ski], ['board', say.names.sports.board]]
+export const STANCES: [Stance, string][] = [['regular', say.names.stances.regular], ['goofy', say.names.stances.goofy]]
 /** 用哪一塊雪板。光看名字認不出是單板，所以要寫出來。 */
 export const gear = (id: BoardId) => {
   const { name, sport } = findBoard(id)
-  return sport === 'board' ? `單板（${name}）` : name
+  return sport === 'board' ? say.names.snowboard(name) : name
 }
 /** 在雪場用什麼滑，只分是不是單板。 */
-export const rig = (solo: boolean) => (solo ? '單板' : '雙板')
+export const rig = (solo: boolean) => say.names.sports[solo ? 'board' : 'ski']
 /** 雪場人潮的三種選擇 */
-export const CROWDS: [CrowdLevel, string][] = [['empty', '清場'], ['normal', '普通'], ['busy', '熱鬧']]
+export const CROWDS: [CrowdLevel, string][] = (['empty', 'normal', 'busy'] as const).map((id) => [id, say.names.crowds[id]])
 /** 選項的名稱 */
 export const named = <T extends string>(options: [T, string][], id: T) => options.find(([o]) => o === id)![1]
 /** 出發前看得到自己選了什麼 */
 export const summary = ({ board, sky, crowd }: SaveData) => [
-  rig(findBoard(board).sport === 'board'), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
+  rig(findBoard(board).sport === 'board'), named(SKIES, sky), say.names.crowdsInFull[crowd],
 ]
 /** 帳號的進度現在存得怎樣，一句話。 */
-export const progressOf = ({ busy, safe }: AccountState) => (busy === 'leaving' ? '正在登出' : busy === 'erasing' ? '正在刪除' : busy ? '正在存' : safe ? '都存好了' : '有新的進度，等一下會存')
+export const progressOf = ({ busy, safe }: AccountState) => (busy === 'leaving' ? say.account.leaving : busy === 'erasing' ? say.account.erasing : busy ? say.account.saving : safe ? say.account.safe : say.account.unsaved)

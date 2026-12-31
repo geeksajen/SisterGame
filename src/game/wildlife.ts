@@ -1,5 +1,6 @@
 import { TREE_CELL, type Level, type Resort, type Run, type Tree } from './resort'
 import { clamp, createRandom, damp, lerp } from './terrain'
+import { say } from '../text'
 
 /**
  * 雪場裡的野生動物：雪兔、狐狸和髭羚。
@@ -8,7 +9,7 @@ import { clamp, createRandom, damp, lerp } from './terrain'
  */
 
 export type Species = 'hare' | 'fox' | 'serow'
-export const SPECIES: Record<Species, string> = { hare: '雪兔', fox: '狐狸', serow: '髭羚' }
+export const SPECIES: Record<Species, string> = say.names.species
 
 export interface Animal {
   readonly herd: Herd

@@ -13,6 +13,7 @@ import { doorSign, RoomView, SideDoor } from './rooms'
 import { signTexture } from './signs'
 import { SkierView } from './skier'
 import { deckParts } from './snowboard'
+import { say } from '../../text'
 
 /**
  * 飯店裡面的畫面，自己一個場景，所以燈光不會影響雪場。大廳在這裡做，其他房間在 rooms.ts。
@@ -296,9 +297,9 @@ export class LobbyView {
       const face = this.add(new THREE.PlaneGeometry(width, width * 0.375), new THREE.MeshBasicMaterial({ map }), false)
       face.position.set(...at)
     }
-    board(signTexture('出口', '往滑雪場', '#1c9c56'), 2, [DOOR.x, 4.1, BACK + 0.12])
-    board(signTexture(name, 'ロビー　LOBBY', '#c25a0a'), 2, [1.6, 3.35, BACK + 1.4])
-    board(signTexture('櫃台', 'フロント　FRONT', '#8a5a3c'), 1.9, [9.8, 4.4, 1.6])
+    board(signTexture(say.signs.exit, say.signs.toSlopes, '#1c9c56'), 2, [DOOR.x, 4.1, BACK + 0.12])
+    board(signTexture(name, say.signs.lobby, '#c25a0a'), 2, [1.6, 3.35, BACK + 1.4])
+    board(signTexture(say.signs.desk, say.signs.deskSmall, '#8a5a3c'), 1.9, [9.8, 4.4, 1.6])
   }
 
   /** 窗外的風景；比窗戶遠一段距離，走動時會稍微移動。 */

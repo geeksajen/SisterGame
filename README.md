@@ -635,7 +635,8 @@ tools/
 firebase/             雙人對戰的資料庫權限，以及檢查它的程式
 public/               網頁的圖示，以及連結貼到聊天軟體時的預覽圖
 src/
-├── main.ts           最先執行：放上雪場照片，同時下載遊戲和雪場資料
+├── text/             遊戲裡全部的文字，一種語言一個檔案；opening.ts 是下載遊戲時就要用到的幾句
+├── main.ts           最先執行：放上雪場照片，同時下載文字、遊戲和雪場資料
 ├── play.tsx          建立引擎和介面
 ├── site.ts           網頁版放在哪個網址，預覽圖和挑戰連結要用
 ├── firebase.ts       雙人對戰用哪個 Firebase 專案
@@ -739,6 +740,7 @@ src/
     ├── faces.tsx     超車時的表情
     ├── board-art.tsx、course-line.ts、icons.tsx  選雪板畫面的雪板架、賽道小地圖和圖示
     ├── pit.tsx、use-pit.ts  出發前的畫面（競速練習、雪崩山路、更衣室、我的）共用的雪堆、說明卡片和量位置
+    ├── Rich.tsx      一句話裡夾著按鍵、粗體或連結時怎麼排
     ├── guide.ts      每塊雪板的特色、滑法和能力格數
     ├── Pick.tsx      一排單選的小按鈕，以及雙板和單板的切換
     ├── Share.tsx、invite.ts  向朋友挑戰的視窗，以及挑戰的說明文字和連結
@@ -766,7 +768,7 @@ src/
 | 手機按鈕的大小和位置 | `index.css` 的「用手指玩」，`--p` 是一個單位 |
 | 手指離按鈕多遠還算按到、要滑多遠才換到旁邊的按鈕 | `touch.ts` 的 `REACH`、`STICK` |
 | 單手滑要滑多遠才轉彎、加速，斜著滑多久看一次方向，多快算點一下，點一下跳多高，暫停鍵按多久還算點 | `touch.ts` 的 `TURN`、`PUSH`、`LEAD`、`STRIDE`、`TAP`、`HOP`、`PRESS` |
-| 教學從哪裡出發、按多久算學會 | `lesson.ts` 的 `LESSON` 與開頭的常數；提示的文字在 `Lesson.tsx` 的 `TIPS` |
+| 教學從哪裡出發、按多久算學會 | `lesson.ts` 的 `LESSON` 與開頭的常數；提示的文字在 `text/zh.ts` 的 `lesson` |
 | 樹林區的樹有多密、多整齊，小路多寬、多彎 | `resort.ts` 的 `GROVE_DENSE`、`GROVE_JITTER`、`GROVE_LANE`、`WIND` |
 | 樹林區裡最快多快、轉得多靈活、快撞上時自己偏開多少 | `freeride.ts` 的 `GROVE_PACE`、`GROVE_NIMBLE`、`SHY` |
 | 樹林區的樹幹多粗、多正面才算撞上 | `freeride.ts` 的 `TRUNK`、`SQUARE` |
@@ -801,7 +803,7 @@ src/
 | 九塊雪板的差別：彎的半徑、換刃多快、抓地力、浮力、跳多高 | `carve.ts` 的 `BOARDS` |
 | 單板和雙板在平路上差多少、單板橫過來煞車有多快 | `carve.ts` 的 `SPORTS`、`SWEEP`、`SCRAPE` |
 | 單板的形狀和花紋、兩隻腳站多寬、固定器的角度 | `view/snowboard.ts` 的 `DECKS` |
-| 每塊雪板的說明文字、哪一塊標「適合」 | `ui/guide.ts`；`gates.ts` 的 `NATURAL` |
+| 每塊雪板的說明文字、哪一塊標「適合」 | `text/zh.ts` 的 `guide`；`gates.ts` 的 `NATURAL` |
 | 旗門插在哪條滑道、隔多遠、偏離中線多少 | `gates.ts` 的 `EVENTS`；兩支旗之間多寬是 `GATE_WIDTH` |
 | 每日賽道有哪些場地、每種項目的旗門隔多遠 | `daily.ts` 的 `VENUES` 與 `RULES`，改了要把 `EDITION` 加一；旗門一段緊一段鬆的程度是 `gates.ts` 的 `RHYTHM` |
 | MISS 一門加幾秒 | `gates.ts` 的 `MISS_PENALTY` |
@@ -816,7 +818,8 @@ src/
 | 對戰比完的標題、差多少算「一根頭髮」、輸的人說什麼 | `report.ts` 開頭的常數和 `storyOf` |
 | 練習成績圖的標題、照片的鏡頭 | `report.ts` 的 `feat`、`gate-rider.ts` 的 `PRESS` |
 | 頒獎台上的姿勢、跳多高、彩紙和鏡頭 | `view/podium.ts` 開頭的常數；戰報圖的字和排法是 `ui/report-card.ts` |
-| 超車時說什麼、差多少才算、隔幾門才再喊 | `banter.ts` 開頭的常數；留幾秒是 `engine.ts` 的 `SHOUT` |
+| 畫面上的任何文字 | `text/zh.ts`；等雪山時的幾句在 `text/opening.ts` |
+| 超車時說什麼、差多少才算、隔幾門才再喊 | 說的話是 `text/zh.ts` 的 `banter`，表情和其他是 `banter.ts` 開頭的常數；留幾秒是 `engine.ts` 的 `SHOUT` |
 | 影子多濃、離多近變淡 | `view/ghost.ts` 開頭的常數；多久記一點是 `ghost.ts` 的 `GAP` |
 | 人在大雪坡上散開多寬 | `resort.ts` 的 `SHOULDER` 開頭的常數 |
 | 放開方向鍵時多早開始繞過樹 | `freeride.ts` 的 `SKIRT_FROM`、`SKIRT_SECONDS`；離多遠是 `resort.ts` 的 `SKIRT` |

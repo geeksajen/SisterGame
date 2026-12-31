@@ -1,6 +1,7 @@
 import type { Discipline, RaceEvent } from './gates'
 import type { ResortId } from './resorts'
 import { createRandom, lerp } from './terrain'
+import { say } from '../text'
 
 /** 每日賽道：每天換一條，只靠日期就算得出來，所以不用伺服器，大家同一天滑到的也都一樣。 */
 
@@ -57,7 +58,7 @@ export function dailyEvent(day: Day): RaceEvent {
   const kind = ORDER[day % ORDER.length], { gap, offset, span } = RULES[kind], venues = VENUES[kind]
   const [resort, run, from] = venues[Math.floor(day / ORDER.length) % venues.length], random = createRandom(day * 7919)
   return {
-    id: `daily-${day}`, resort, run, name: `${dateOf(day)} 每日賽道`, kind,
+    id: `daily-${day}`, resort, run, get name() { return say.names.daily(dateOf(day)) }, kind,
     gap: lerp(...gap, random()), offset: lerp(...offset, random()), from, span, seed: day,
   }
 }

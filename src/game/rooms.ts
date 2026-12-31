@@ -1,3 +1,5 @@
+import { say } from '../text'
+
 /**
  * 飯店裡的每一個空間：多大、門在哪裡、放了什麼家具、哪裡可以坐或躺。
  * 座標單位是公尺，原點在地板中央；-z 是面向雪山的那面牆，+z 是鏡頭這一側。
@@ -60,7 +62,7 @@ const ROOM_DOOR = 1.9
 /** 兩件家具不是靠在一起，就是留一個人走得過去的寬度（0.9 公尺以上），不然會卡在中間。 */
 export const ROOMS: { readonly [K in RoomId]: Room<K extends 'lobby' ? HallKind : CosyKind> } = {
   lobby: {
-    id: 'lobby', name: '大廳', ja: 'ロビー', color: '#c25a0a', half: HALF_WIDTH, back: BACK, front: FRONT,
+    id: 'lobby', name: say.names.rooms.lobby, ja: 'ロビー', color: '#c25a0a', half: HALF_WIDTH, back: BACK, front: FRONT,
     doors: [
       { to: 'outside', wall: 'back', at: DOOR.x, width: DOOR.width },
       { to: 'puppy', wall: 'left', at: -0.9, width: ROOM_DOOR },
@@ -70,7 +72,7 @@ export const ROOMS: { readonly [K in RoomId]: Room<K extends 'lobby' ? HallKind 
     furniture: FURNITURE,
   },
   puppy: {
-    id: 'puppy', name: '大耳狗的房間', ja: 'わんこの部屋', color: '#2f7fd0', half: 5.5, back: -4, front: 4,
+    id: 'puppy', name: say.names.rooms.puppy, ja: 'わんこの部屋', color: '#2f7fd0', half: 5.5, back: -4, front: 4,
     doors: [{ to: 'lobby', wall: 'right', at: 1.6, width: ROOM_DOOR }],
     furniture: [
       { kind: 'cloudbed', x: -3.3, z: -2.3, w: 2.6, d: 3.2, turn: 0 },
@@ -83,7 +85,7 @@ export const ROOMS: { readonly [K in RoomId]: Room<K extends 'lobby' ? HallKind 
     ],
   },
   bird: {
-    id: 'bird', name: '長尾山雀的房間', ja: 'シマエナガの部屋', color: '#8a5a3c', half: 5.5, back: -4, front: 4,
+    id: 'bird', name: say.names.rooms.bird, ja: 'シマエナガの部屋', color: '#8a5a3c', half: 5.5, back: -4, front: 4,
     doors: [{ to: 'lobby', wall: 'right', at: 1.6, width: ROOM_DOOR }],
     furniture: [
       { kind: 'nestbed', x: -3.4, z: -2.2, w: 3.2, d: 3.4, turn: 0 },
@@ -98,7 +100,7 @@ export const ROOMS: { readonly [K in RoomId]: Room<K extends 'lobby' ? HallKind 
     ],
   },
   onsen: {
-    id: 'onsen', name: '露天溫泉', ja: '露天風呂', color: '#24689c', half: 7, back: -5, front: 4.5,
+    id: 'onsen', name: say.names.rooms.onsen, ja: '露天風呂', color: '#24689c', half: 7, back: -5, front: 4.5,
     doors: [{ to: 'lobby', wall: 'right', at: 2.2, width: ROOM_DOOR }],
     furniture: [
       { kind: 'pool', x: -1.2, z: -2.6, w: 8.4, d: 4.8, turn: 0 },

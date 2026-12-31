@@ -9,6 +9,8 @@ import { number, STANCES } from './format'
 import { Icon } from './icons'
 import { Back, Bank, Card, SportSwitch } from './pit'
 import { useCard, usePit } from './use-pit'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 /** 掛在衣架上的一整套：帽子、外套、褲子，顏色和角色身上的一樣。 */
 const Hanger = ({ o }: { o: Outfit }) => (
@@ -41,16 +43,16 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
   const { card, setCard, toggle, close } = useCard<'how' | 'account'>(), root = usePit(engine, `${solo}`)
   return (
     <main className="map pit closet" ref={root}>
-      <h1>更衣室</h1>
+      <h1>{say.common.closet}</h1>
       <Back engine={engine} leave={engine.leaveCloset} />
       <div className="pit-tools">
-        <button className="round" aria-label="說明" title="說明" aria-expanded={card === 'how'} onClick={() => toggle('how')}><Icon name="info" size={30} /></button>
-        {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label="保存進度" title="保存進度" aria-expanded={card === 'account'} onClick={() => toggle('account')}><Icon name={account.email ? 'cloud' : 'person'} /></button>}
-        <span className="wallet" role="status" aria-label={`有 ${number(save.coins)} 枚金幣`}><i className="coin" />{number(save.coins)}</span>
+        <button className="round" aria-label={say.common.help} title={say.common.help} aria-expanded={card === 'how'} onClick={() => toggle('how')}><Icon name="info" size={30} /></button>
+        {engine.accounts && <button className={engine.nudging ? 'round fresh' : 'round'} aria-label={say.common.saveProgress} title={say.common.saveProgress} aria-expanded={card === 'account'} onClick={() => toggle('account')}><Icon name={account.email ? 'cloud' : 'person'} /></button>}
+        <span className="wallet" role="status" aria-label={say.closet.wallet(number(save.coins))}><i className="coin" />{number(save.coins)}</span>
       </div>
       {solo && (
         <fieldset className="courses stances">
-          <legend>哪隻腳在前</legend>
+          <legend>{say.common.boardStance}</legend>
           {STANCES.map(([id, name]) => (
             <label key={id}>
               <input type="radio" name="stance" checked={save.stance === id} onChange={() => { setCard(null); engine.setStance(id) }} />
@@ -62,16 +64,16 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
       )}
       <div className="pit-foot">
         <div className="which">
-          <p className="named-board" aria-live="polite"><span><b>{shown.name}</b>{fitting && <small>{short > 0 ? `試穿中，還差 ${number(short)} 金幣` : '試穿中'}</small>}</span></p>
+          <p className="named-board" aria-live="polite"><span><b>{shown.name}</b>{fitting && <small>{short > 0 ? say.closet.short(number(short)) : say.closet.trying}</small>}</span></p>
           <SportSwitch engine={engine} sport={solo ? 'board' : 'ski'} onPick={() => setCard(null)} />
         </div>
         <fieldset className="rack clothes">
-          <legend>造型</legend>
+          <legend>{say.common.outfit}</legend>
           {OUTFITS.map((o) => {
             const owned = save.owned.includes(o.id)
             return (
               <label key={o.id} title={o.name}>
-                <input type="radio" name="outfit" aria-label={owned ? o.name : `${o.name}，${o.price} 金幣`} checked={o === shown} onChange={() => { setCard(null); engine.tryOn(o.id) }} />
+                <input type="radio" name="outfit" aria-label={owned ? o.name : say.closet.priced(o.name, o.price)} checked={o === shown} onChange={() => { setCard(null); engine.tryOn(o.id) }} />
                 <span><Hanger o={o} />{!owned && <em><i className="coin" />{o.price}</em>}</span>
               </label>
             )
@@ -79,17 +81,17 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
         </fieldset>
         <Bank>
           <div className="start">
-            {!fitting ? <button className="primary" autoFocus onClick={engine.leaveCloset}>穿好了</button>
-              : short > 0 ? <button className="primary" onClick={engine.openRoad}>去撿金幣</button>
-                : <button className="primary" onClick={engine.buy}><i className="coin" />{number(shown.price)} 買下來</button>}
+            {!fitting ? <button className="primary" autoFocus onClick={engine.leaveCloset}>{say.closet.done}</button>
+              : short > 0 ? <button className="primary" onClick={engine.openRoad}>{say.closet.earn}</button>
+                : <button className="primary" onClick={engine.buy}><i className="coin" />{say.closet.buy(number(shown.price))}</button>}
           </div>
         </Bank>
       </div>
-      {card === 'account' && <Card name="about-closet" label="保存進度" onClose={close}><AccountBox engine={engine} save={save} account={account} /></Card>}
+      {card === 'account' && <Card name="about-closet" label={say.common.saveProgress} onClose={close}><AccountBox engine={engine} save={save} account={account} /></Card>}
       {card === 'how' && (
-        <Card name="about-closet" label="更衣室的說明" onClose={close}>
-          <h2>去雪崩山路撿金幣，回來換新造型<small>點一下就能試穿。去哪裡滑都會穿著。</small></h2>
-          {solo && <p><b>哪隻腳在前？</b>想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。</p>}
+        <Card name="about-closet" label={say.closet.about} onClose={close}>
+          <h2>{say.closet.how}<small>{say.closet.tryOn}</small></h2>
+          {solo && <p><Rich text={say.closet.whichFoot} /></p>}
         </Card>
       )}
     </main>

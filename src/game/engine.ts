@@ -43,6 +43,7 @@ import type { Pit } from './view/pit'
 import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
+import { say } from '../text'
 
 /** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「我的」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板；sport 是第一次從分享的雪道進來，選雙板或單板 */
 export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'sport' | 'playing' | 'paused' | 'atlas' | 'over'
@@ -391,7 +392,7 @@ export class Engine {
   /** 有錄到路線的最快一趟；還沒有的話是 null。 */
   private recall(key: string): Challenge | null {
     const { ghosts } = this.state.save, kept = ghosts[key] ? readChallenge(ghosts[key]) : null
-    return kept && typeof kept === 'object' ? { ...kept, name: '最佳紀錄' } : null
+    return kept && typeof kept === 'object' ? { ...kept, name: say.names.bestGhost } : null
   }
   /** 這一趟比留著的影子快，就換成這一趟。加入影子以前的紀錄沒有路線，所以從下一趟開始留。 */
   private withGhost(key: string, run: Omit<Challenge, 'name' | 'outfit' | 'route'>, route: Challenge['route'] | null) {
@@ -1239,7 +1240,7 @@ export class Engine {
     const key = recordKey(start.id, crowd !== 'empty'), own = !entry?.midway, trace = own ? traces[key] : undefined
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const other: Rival | null = rival ? { trace: traceOf(rival.route, rival.time, resort), name: rival.name }
-      : trace ? { trace, name: isBest(trace, times[key]) ? '最佳' : '上次' } : null
+      : trace ? { trace, name: isBest(trace, times[key]) ? say.names.best : say.names.last } : null
     // 自己的影子只在競速練習，風景留給想慢慢滑的人
     this.resort!.lead = rival?.route ?? null
     this.endGlide()
@@ -1365,7 +1366,7 @@ export class Engine {
     this.set({
       stamped: {
         name: mark.name, resort: resort.name, done, total: stamps.length,
-        next: next && { resort: next.resort.id, start: next.stamp.start, place: next.resort === resort ? next.stamp.name : `${next.resort.name}・${next.stamp.name}` },
+        next: next && { resort: next.resort.id, start: next.stamp.start, place: next.resort === resort ? next.stamp.name : next.resort.name + say.common.dot + next.stamp.name },
       },
     })
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import { tier } from '../game/flow'
 import { badge, chunk, rim } from './streak-art'
+import { say } from '../text'
 
 /** 升級時大圖案留多久（秒），之後縮小到旁邊 */
 const GRAND = 1.1
@@ -45,7 +46,7 @@ export function Streak({ engine, player = 0 }: { engine: Engine; player?: number
           const up = level > tier(last)
           if (up && level > 1) grand = GRAND
           // 漂亮落地也算一次，沒有升級時寫「漂亮！」
-          box.innerHTML = badge(streak, level, sim.flow.landed && !(up && level > 1) ? '漂亮！' : undefined)
+          box.innerHTML = badge(streak, level, sim.flow.landed && !(up && level > 1) ? say.instruments.sweet : undefined)
           box.className = `streak-mark t${level}`
           replay(box, 'pop')
           if (level > 3) rims.innerHTML = lines[level - 4]

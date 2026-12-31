@@ -5,6 +5,8 @@ import type { Engine } from '../game/engine'
 import { number } from './format'
 import type { RideState } from '../game/mountain-rider'
 import { KEPT, Turns } from '../game/turns'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 /** 手機直拿的專業儀表。競速的弧是抓地力，下面是每一彎的品質；放鬆的弧是加速能量，兩側是坡度和剩餘落差。直接寫在人下面的雪地上，沒有底板。反應要快，所以每一幀直接改，不經過 React。 */
 
@@ -18,7 +20,7 @@ const at = (part: number, r = R) => {
 }
 const arc = (from: number, to: number) => `M${at(from)}A${R} ${R} 0 0 ${to > from ? 1 : 0} ${at(to)}`
 const RED = 1 / FULL
-const GRADES = { clean: '乾淨', fair: '有點滑', skid: '打滑' }
+const GRADES = { clean: say.instruments.clean, fair: say.instruments.fair, skid: say.instruments.skid }
 
 export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pick<RideState, 'slope' | 'drop'>; race?: boolean }) {
   const root = useRef<HTMLDivElement>(null), road = useRef(ride)
@@ -44,16 +46,16 @@ export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pic
       } else right.setAttribute('stroke-dasharray', `${ride.boost} 2`)
       el.classList.toggle('slipping', slipping || (!free && !!carve && carve.wobble > ALARM))
       // 正在打滑時先說這件事，上一彎的成績等一下再寫回來
-      if (slipping && verdict) { write(verdict, '打滑！'); verdict.className = 'skid'; seen = -1 }
+      if (slipping && verdict) { write(verdict, say.instruments.skidding); verdict.className = 'skid'; seen = -1 }
       // 數字一秒換十次左右，太快會看不清楚
       if ((text += dt) > 0.09) {
         text = 0
         write(speed, String(Math.round(ride.speed * 3.6)))
         const up = ride.airborne && ride.airTime > 0.25
         write(one, up ? Math.max(0, ride.y - ride.resort.heightAt(ride.x, ride.z)).toFixed(1) : carve ? `${Math.round(turns.angle)}°` : `${Math.abs(road.current.slope)}°`)
-        write(oneName, up ? '離地公尺' : carve ? '立刃' : road.current.slope < 0 ? '上坡' : '坡度')
+        write(oneName, up ? say.instruments.airHeight : carve ? say.instruments.edge : road.current.slope < 0 ? say.instruments.uphill : say.instruments.slope)
         write(two, up ? ride.airTime.toFixed(1) : carve ? turns.g.toFixed(1) : String(road.current.drop))
-        write(twoName, up ? '騰空秒數' : carve ? 'G 力' : '還剩公尺')
+        write(twoName, up ? say.instruments.airSeconds : carve ? say.instruments.force : say.instruments.metersLeft)
       }
       if (!verdict || slipping || turns.count === seen) return
       seen = turns.count
@@ -82,14 +84,14 @@ export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pic
         <path d={arc(0, -1)} className="now" pathLength="1" data-is="left" strokeDasharray="0 2" />
         <path d={race ? arc(0, 1) : arc(-1, 1)} className="now" pathLength="1" data-is="right" strokeDasharray="0 2" />
         {race && <path d={`M${at(0, R + 9)}L${at(0, R - 9)}`} className="mid" />}
-        <text x="150" y="84" className="speed-now" data-is="speed">0</text><text x="150" y="104" className="name">公里／時</text>
-        <text x="50" y="112" className="side" data-is="one">0°</text><text x="50" y="130" className="name" data-is="one-name">立刃</text>
-        <text x="250" y="112" className="side" data-is="two">1.0</text><text x="250" y="130" className="name" data-is="two-name">G 力</text>
+        <text x="150" y="84" className="speed-now" data-is="speed">0</text><text x="150" y="104" className="name">{say.instruments.perHour}</text>
+        <text x="50" y="112" className="side" data-is="one">0°</text><text x="50" y="130" className="name" data-is="one-name">{say.instruments.edge}</text>
+        <text x="250" y="112" className="side" data-is="two">1.0</text><text x="250" y="130" className="name" data-is="two-name">{say.instruments.force}</text>
       </svg>
       {race && <div className="turns" style={{ '--n': KEPT } as CSSProperties}>
-        <span>{ride.slope < 0 ? '上坡' : '坡度'} <b>{Math.abs(ride.slope)}°</b></span>
+        <span><Rich text={ride.slope < 0 ? say.instruments.uphillNow : say.instruments.slopeNow} with={{ degrees: `${Math.abs(ride.slope)}°` }} /></span>
         <div><p data-is="verdict" /><div>{Array.from({ length: KEPT }, (_, i) => <i key={i} />)}</div></div>
-        <span>還剩 <b>{ride.drop}</b> 公尺</span>
+        <span><Rich text={say.instruments.leftNow} with={{ drop: ride.drop }} /></span>
       </div>}
     </div>
   )
@@ -99,7 +101,7 @@ export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pic
 export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine; ride: Pick<RideState, 'altitude' | 'drop'> }) {
   const down = Math.max(0, (engine.freeRide?.log.track[0]?.altitude ?? altitude) - altitude)
   return (
-    <div className="card altitude" role="img" aria-label={`海拔 ${altitude} 公尺`}>
+    <div className="card altitude" role="img" aria-label={say.instruments.altitudeOf(altitude)}>
       <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M1 21L11 4l6 9 3-4 9 12z" /><path d="M11 4l-4 7 3 1 2-2 2 2 1-1z" className="snow" /></svg>
       <b>{number(altitude)}</b>
       <i style={{ scale: `${down / Math.max(1, down + drop)} 1` }} />
@@ -108,7 +110,7 @@ export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine;
 }
 
 /** 剛才落地怎麼樣 */
-const REMARKS = { sweet: '漂亮！', plain: '', crooked: '歪了', flat: '太平了' }
+const REMARKS = { sweet: say.instruments.sweet, plain: '', crooked: say.instruments.crooked, flat: say.instruments.flat }
 
 /** 在空中轉了幾度；落地後寫落得好不好。寫在人的旁邊，不擋住動作；每一幀直接改。兩人比賽時 player 是第幾位。 */
 export function Angle({ engine, player = 0 }: { engine: Engine; player?: number }) {

@@ -4,6 +4,7 @@ import { raiseArch } from './arch'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import * as models from './models'
+import { say } from '../../text'
 
 /** 紅門、藍門輪流 */
 const COLORS = ['#e8402f', '#1f6fd6']
@@ -50,11 +51,11 @@ export class GatesView {
     const line = new THREE.Mesh(models.checkerGeometry([across(-run.width), across(run.width)], this.height), materials.ramp)
     line.receiveShadow = true
     const gateway = centreOf(track.resort, run, start.along + AHEAD), arch = (at: Line, half: number, name: string, small: string, paint: number) => raiseArch(at, half, name, small, this.paints[paint], COLORS[paint], this.height, materials)
-    const entrance = arch(gateway, 4.6, event.name, '競速　START', BLUE)
+    const entrance = arch(gateway, 4.6, event.name, say.signs.race, BLUE)
     this.sign = entrance.sign
     this.root.add(
       ...this.flags, new THREE.Mesh(this.stripes(), materials.ramp), line,
-      entrance.group, arch(finish, 9, '終點', 'FINISH', RED).group,
+      entrance.group, arch(finish, 9, say.common.finish, 'FINISH', RED).group,
     )
     scene.add(this.root)
   }

@@ -3,14 +3,15 @@ import { RESORTS, type ResortId } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import { number } from './format'
 import { portraitOf } from './portraits'
+import { say } from '../text'
 
 /** 雪場列表：選好要去哪一座，才開始載入。 */
 export function ResortList({ engine, save }: { engine: Engine; save: SaveData }) {
   return (
     <main className="resorts">
       <header>
-        <h1>選雪場</h1>
-        <button className="secondary" onClick={engine.leaveResorts}>{engine.backToMap ? '回地圖' : '回主畫面'}</button>
+        <h1>{say.resorts.pick}</h1>
+        <button className="secondary" onClick={engine.leaveResorts}>{engine.backToMap ? say.resorts.toMap : say.common.home}</button>
       </header>
       <ul>
         {RESORTS.map((r) => (
@@ -19,7 +20,7 @@ export function ResortList({ engine, save }: { engine: Engine; save: SaveData })
               <img src={portraitOf(r.id)} alt="" width="960" height="540" />
               <b>{r.name}</b>
               <span>{r.region}</span>
-              <small>最大落差 {number(r.drop)} 公尺，{r.runs} 條滑道，{r.starts} 個起點</small>
+              <small>{say.resorts.about(number(r.drop), r.runs, r.starts)}</small>
             </button>
           </li>
         ))}
@@ -30,7 +31,7 @@ export function ResortList({ engine, save }: { engine: Engine; save: SaveData })
 
 /** 下載不到雪場的資料時。 */
 export const Stranded = () => (
-  <p className="stranded" role="alert">下載不到雪場的資料，請檢查網路。<button onClick={() => location.reload()}>重新整理</button></p>
+  <p className="stranded" role="alert">{say.resorts.stranded}<button onClick={() => location.reload()}>{say.resorts.reload}</button></p>
 )
 
 /** 要去的雪場下載不到，蓋住整個視窗。 */
@@ -39,7 +40,7 @@ export function StrandedAt({ id }: { id: ResortId }) {
     <main className="loading">
       <img src={portraitOf(id)} alt="" />
       <section>
-        <h1>去不了{RESORTS.find((r) => r.id === id)!.name}</h1>
+        <h1>{say.resorts.cannotGo(RESORTS.find((r) => r.id === id)!.name)}</h1>
         <Stranded />
       </section>
     </main>
