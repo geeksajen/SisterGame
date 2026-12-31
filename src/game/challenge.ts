@@ -7,6 +7,7 @@ import { findOutfit, OUTFITS } from './outfits'
 import type { Resort } from './resort'
 import { RESORTS, type ResortId } from './resorts'
 import type { Stance } from './skater'
+import { opening } from '../text/opening'
 
 /**
  * 挑戰：把一趟的成績和路線寫成一串字，放進網址就能傳給朋友，不用架伺服器。
@@ -38,7 +39,7 @@ const VERSION = 2
 /** 名字最多幾個字 */
 export const NAME_LENGTH = 12
 /** 沒有留名字的人 */
-export const SOMEONE = '朋友'
+export const SOMEONE = opening.someone
 /** 網址裡放挑戰的地方。# 後面的字不會傳給網站，所以只有收到連結的人看得到 */
 export const LINK = '#c='
 

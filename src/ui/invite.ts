@@ -4,35 +4,36 @@ import { findEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
+import { say } from '../text'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
 /** 競速練習的一條賽道，寫出在哪一座雪場。 */
 export function courseName(id: string) {
   const event = findEvent(id)!, day = dayIn(id), { name } = RESORTS.find((r) => r.id === event.resort)!
-  return day === null ? `${name}的${event.name}` : `${dateOf(day)} 的每日賽道，${name}的${event.run}，${DISCIPLINES[event.kind]}`
+  return day === null ? say.common.of(name, event.name) : say.common.dailyCourse(dateOf(day), name, event.run, DISCIPLINES[event.kind])
 }
 /** 在哪裡滑。start 是起點的名稱，要下載好雪場才知道。 */
 export function placeOf(run: Challenge, start?: string) {
   const { name } = RESORTS.find((r) => r.id === resortOf(run))!
   if ('event' in run.course) return courseName(run.course.event)
-  return start ? `${name}，從${start}滑到山腳` : `${name}，滑到山腳`
+  return say.invite.toFoot(name, start)
 }
 
 /** 用什麼滑、滑得怎樣。 */
 export function manner({ board, stance, course, missed }: Challenge) {
-  if ('event' in course) return `${gear(board!)}，${missed ? `MISS ${missed} 門` : '每一門都過了'}`
-  return `${rig(!!stance)}，${course.crowded ? '雪場裡有其他人' : '清場'}`
+  if ('event' in course) return [gear(board!), missed ? say.common.missedGates(missed) : say.common.clean].join(say.common.comma)
+  return [rig(!!stance), course.crowded ? say.invite.crowded : say.names.crowds.empty].join(say.common.comma)
 }
 
 /** 比完以後的大標題。 */
 export const VERDICTS: Record<Outcome, (name: string) => string> = {
-  won: (name) => `你贏了${name}！`, tied: () => '平手！', close: () => '差一點！', lost: (name) => `${name}贏了！`,
+  won: say.invite.won, tied: () => say.invite.tied, close: () => say.invite.close, lost: say.invite.lost,
 }
 /** 和對方差多少。 */
 export function margin(mine: number, theirs: number, name: string) {
   const gap = Math.round((mine - theirs) * 100) / 100
-  return gap === 0 ? `和${name}一樣快` : gap < 0 ? `比${name}快 ${(-gap).toFixed(2)} 秒` : `比${name}慢 ${gap.toFixed(2)} 秒`
+  return gap === 0 ? say.invite.same(name) : gap < 0 ? say.invite.faster(name, (-gap).toFixed(2)) : say.invite.slower(name, gap.toFixed(2))
 }
 
 /** 挑戰連結要接在哪個網址後面：網頁版是現在這一頁；桌面版，或被別的網站放在框裡時，用 SITE。不知道的話是空字串。 */
@@ -71,16 +72,16 @@ export function squares(marks: string) {
 
 /** 揪朋友來滑同一條雪道的訊息。link 是接在網址後面的那一段；沒有網址就請對方在遊戲裡貼上。 */
 export const runMessage = (run: string, resort: string, link: string, site: string) =>
-  `來《雪崩快遞》滑${resort}的${run}！${site ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}\n${site}${link}`
+  `${say.invite.run(resort, run, !!site)}\n${site}${link}`
 
 /** 揪朋友來滑同一條練習賽道的訊息。 */
 export const courseMessage = (event: string, time: number, link: string, site: string) =>
-  `來《雪崩快遞》滑${courseName(event)}！我滑 ${stopwatch(time)}，換你試試。${site ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}\n${site}${link}`
+  `${say.invite.course(courseName(event), stopwatch(time), !!site)}\n${site}${link}`
 
 /** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手，marks 是每一門過得怎樣。 */
 export function messageFor(run: Challenge, { site, start, beaten, marks }: { site: string; start?: string; beaten?: Challenge | null; marks?: string }) {
-  const won = beaten && beaten.time > run.time ? `我贏你 ${(beaten.time - run.time).toFixed(2)} 秒！` : ''
-  const words = `${won}我在《雪崩快遞》滑出 ${stopwatch(run.time)}。${placeOf(run, start)}，${manner(run)}。${marks ? `\n${squares(marks)}\n` : ''}換你來挑戰！`
+  const won = beaten && beaten.time > run.time ? say.invite.beat((beaten.time - run.time).toFixed(2)) : ''
+  const words = say.invite.dare(won, stopwatch(run.time), placeOf(run, start), manner(run), marks ? `\n${squares(marks)}\n` : '')
   const code = writeChallenge(run)
-  return site ? { words, tail: site + LINK + code } : { words: `${words}打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息，就能和我的影子比賽。`, tail: code }
+  return site ? { words, tail: site + LINK + code } : { words: words + say.invite.paste, tail: code }
 }

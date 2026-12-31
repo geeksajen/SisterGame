@@ -11,6 +11,7 @@ import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import type { GatesView } from './view/gates'
 import { fitPit, roughPit, type Pit } from './view/pit'
+import { say } from '../text'
 
 /** 介面需要知道的競速狀態。 */
 export interface GateState {
@@ -161,7 +162,7 @@ export class GateRider extends Rider {
         this.passed = e
         if (e.missed) {
           audio.miss()
-          this.toast(`MISS！加 ${MISS_PENALTY} 秒`, 'bad')
+          this.toast(say.toasts.missed(MISS_PENALTY), 'bad')
         } else audio.gate()
         this.toastsChanged = true
         break
@@ -172,7 +173,7 @@ export class GateRider extends Rider {
       case 'return':
         this.settle()
         spray.burst(sim.x, sim.y, sim.z, 50, 5, 0)
-        this.toast('帶你回賽道', e.lost ? 'bad' : 'good')
+        this.toast(say.toasts.toCourse, e.lost ? 'bad' : 'good')
         break
       case 'trick':
         audio.trick()

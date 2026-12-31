@@ -4,6 +4,7 @@ import type { SaveData } from '../game/save'
 import { CROWDS, SKIES } from './format'
 import { Pick, SportPick } from './Pick'
 import { useEscape } from './ready'
+import { say } from '../text'
 
 /** 「這趟設定」：從首頁點那行設定，或直拿手機選起點時點「更改」打開。選了馬上生效，「完成」只是收起來。 */
 export function Kit({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
@@ -14,17 +15,17 @@ export function Kit({ engine, save, onClose }: { engine: Engine; save: SaveData;
   }, [engine])
   return (
     <div className="kit-veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className="kit-sheet" role="dialog" aria-modal="true" aria-label="這趟設定">
+      <section className="kit-sheet" role="dialog" aria-modal="true" aria-label={say.common.setup}>
         <header>
-          <h2>這趟設定</h2>
-          <button autoFocus onClick={onClose}>完成</button>
+          <h2>{say.common.setup}</h2>
+          <button autoFocus onClick={onClose}>{say.common.done}</button>
         </header>
-        <h3>滑什麼</h3>
+        <h3>{say.common.ride}</h3>
         <SportPick engine={engine} save={save} />
-        <h3>天色</h3>
-        <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
-        <h3>人潮</h3>
-        <Pick name="crowd" legend="人潮" options={CROWDS} value={save.crowd} onPick={engine.setCrowd} />
+        <h3>{say.common.sky}</h3>
+        <Pick name="sky" legend={say.common.sky} options={SKIES} value={save.sky} onPick={engine.setSky} />
+        <h3>{say.common.crowd}</h3>
+        <Pick name="crowd" legend={say.common.crowd} options={CROWDS} value={save.crowd} onPick={engine.setCrowd} />
       </section>
     </div>
   )

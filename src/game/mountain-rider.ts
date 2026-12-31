@@ -22,6 +22,7 @@ import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import { SPECIES } from './wildlife'
+import { say } from '../text'
 
 /** 介面需要知道的自由滑狀態。 */
 export interface RideState {
@@ -100,7 +101,7 @@ export interface Boarding { name: string; kind: Lift['kind']; rise: number; runs
 export type Onward = Boarding & { why: 'again' | 'higher' | 'other' }
 
 export const boardingOf = ({ lift, then, start }: Dock): Boarding => ({
-  name: then ? `${lift.name}，轉${then.lift.name}` : lift.name, kind: lift.kind, rise: Math.round((then ?? { lift }).lift.supports.at(-1)!.y - lift.supports[0].y),
+  name: then ? say.names.transfer(lift.name, then.lift.name) : lift.name, kind: lift.kind, rise: Math.round((then ?? { lift }).lift.supports.at(-1)!.y - lift.supports[0].y),
   runs: (start.choices.some((r) => r.name) ? start.choices.filter((r) => r.name) : [start.run]).map(({ name, level }) => ({ name, level })), drop: start.drop,
 })
 
@@ -399,7 +400,7 @@ export class MountainRider extends Rider {
     const { camera, post, resort } = this, { door } = alight.dock
     this.follow(alight)
     this.settle()
-    if (alight.timely) this.toast('下車時機剛剛好！', 'good')
+    if (alight.timely) this.toast(say.toasts.gotOff, 'good')
     this.swoop = 1
     post.copy(camera.position)
     const { side, ends: [, t] } = alight.dock.lift
@@ -511,7 +512,7 @@ export class MountainRider extends Rider {
         // 樹林區裡一直都貼著樹，改成數連續幾棵
         if (sim.grove) break
         audio.near()
-        this.toast('擦身而過', 'good')
+        this.toast(say.toasts.nearMiss, 'good')
         break
       case 'tree':
         audio.whoosh(e.side, clamp(sim.speed / 14, 0.4, 1))
@@ -527,16 +528,16 @@ export class MountainRider extends Rider {
         break
       case 'pass':
         if (e.streak) audio.polite()
-        this.toast(e.streak ? `${e.kind === 'lesson' ? '繞過滑雪教室' : '漂亮繞過'}${e.streak > 1 ? ` ×${e.streak}` : ''}` : '離別人太近了', 'good')
+        this.toast(e.streak ? (e.kind === 'lesson' ? say.toasts.school : say.toasts.passed)(e.streak) : say.toasts.tooClose, 'good')
         break
       case 'animal':
         audio.critter()
         // 同一種只在這一趟第一次遇到時說
-        if (e.first) this.toast(`遇到${SPECIES[e.kind]}了！`, 'place')
+        if (e.first) this.toast(say.toasts.met(SPECIES[e.kind]), 'place')
         break
       case 'grove':
         audio.polite()
-        this.toast(e.best > 2 ? `穿過${e.name}，連續 ${e.best} 道縫！` : e.clean ? `穿過${e.name}，一棵樹都沒撞到！` : `穿過${e.name}了！`, 'place', undefined, undefined, LEAP_TOAST)
+        this.toast(e.best > 2 ? say.toasts.groveGaps(e.name, e.best) : e.clean ? say.toasts.groveClean(e.name) : say.toasts.grove(e.name), 'place', undefined, undefined, LEAP_TOAST)
         break
       case 'found': {
         const fresh = !this.finds.includes(e.id)
@@ -545,7 +546,7 @@ export class MountainRider extends Rider {
           audio.stamp()
         }
         audio.win()
-        this.toast(`發現${e.name}！`, 'place', undefined, fresh ? '收進護照' : undefined, LEAP_TOAST)
+        this.toast(say.toasts.found(e.name), 'place', undefined, fresh ? say.toasts.inPassport : undefined, LEAP_TOAST)
         break
       }
       case 'mogul':
@@ -562,7 +563,7 @@ export class MountainRider extends Rider {
         break
       case 'park':
         audio.polite()
-        this.toast(`滑完${e.name}，玩了 ${e.count} 個道具！`, 'place', undefined, undefined, LEAP_TOAST)
+        this.toast(say.toasts.park(e.name, e.count), 'place', undefined, undefined, LEAP_TOAST)
         break
       case 'jolt':
         audio.jolt()
@@ -572,13 +573,13 @@ export class MountainRider extends Rider {
         break
       case 'moguls':
         audio.polite()
-        this.toast(e.best > 2 ? `滑完饅頭道，連續 ${e.best} 顆！` : '滑完饅頭道了！', 'place', undefined, undefined, LEAP_TOAST)
+        this.toast(e.best > 2 ? say.toasts.mogulsStreak(e.best) : say.toasts.moguls, 'place', undefined, undefined, LEAP_TOAST)
         break
       case 'leap': {
         const far = Math.round(e.leap.distance), record = far > this.farthest
         if (record) this.farthest = far
         // 平常只說做了什麼動作，才不會擋住人；破紀錄才說飛了多遠
-        if (record) this.toast(`騰空 ${e.leap.seconds.toFixed(1)} 秒，飛了 ${far} 公尺`, 'trick', undefined, '最遠紀錄', LEAP_TOAST)
+        if (record) this.toast(say.toasts.flight(e.leap.seconds.toFixed(1), far), 'trick', undefined, say.toasts.farthest, LEAP_TOAST)
         break
       }
       case 'run':
@@ -588,7 +589,7 @@ export class MountainRider extends Rider {
       case 'return':
         this.settle()
         spray.burst(sim.x, sim.y, sim.z, 50, 5, 0)
-        this.toast(sim.finished ? '帶你到纜車站' : e.lost ? '滑出雪場了，帶你回滑道' : '回到滑道', e.lost ? 'bad' : 'good')
+        this.toast(sim.finished ? say.toasts.toStation : e.lost ? say.toasts.outside : say.toasts.toRun, e.lost ? 'bad' : 'good')
         break
       case 'finish':
         audio.win()

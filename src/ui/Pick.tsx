@@ -2,6 +2,7 @@ import { sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { SaveData } from '../game/save'
 import { SPORTS } from './format'
+import { say } from '../text'
 
 /** 一排單選的小按鈕。named 會在前面寫出名稱，kind 是額外的樣式。 */
 export function Pick<T extends string>({ name, legend, options, value, onPick, named = false, kind = 'sky' }: {
@@ -19,5 +20,5 @@ export function Pick<T extends string>({ name, legend, options, value, onPick, n
 
 /** 滑雙板還是單板，每種玩法都跟著換。 */
 export const SportPick = ({ engine, save, kind }: { engine: Engine; save: SaveData; kind?: string }) => (
-  <Pick name="sport" legend="滑什麼" options={SPORTS} value={sportOf(save.board)} onPick={engine.setSport} kind={kind} />
+  <Pick name="sport" legend={say.common.ride} options={SPORTS} value={sportOf(save.board)} onPick={engine.setSport} kind={kind} />
 )

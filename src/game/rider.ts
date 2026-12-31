@@ -11,6 +11,7 @@ import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
 import type { GhostView } from './view/ghost'
 import { SkierView, type BoardPose } from './view/skier'
 import { mountOf } from './view/snowboard'
+import { say } from '../text'
 
 export interface Toast { id: number; text: string; points?: number; badge?: string; tone: 'good' | 'trick' | 'bad' | 'place' }
 
@@ -153,13 +154,13 @@ export abstract class Rider {
           this.shake = { bump: 0.25, spill: 0.6, blast: 1.3 }[blow]
           if (blow === 'bump') spray.burst(sim.x, sim.y, sim.z, 24, 3, 1, forward)
           else spray.burst(sim.x, sim.y + 0.4, sim.z, blow === 'blast' ? 150 : 70, blow === 'blast' ? 10 : 6, sim.speed * 0.6, forward)
-          this.toast({ bump: '碰到人了，不好意思！', spill: '撞到人了，對不起！', blast: '撞飛了！對不起！' }[blow], 'bad')
+          this.toast(say.toasts[blow], 'bad')
           break
         }
         audio.crash()
         this.shake = e.kind === 'slip' ? 0.6 : 1
         spray.burst(sim.x, sim.y + 0.5, sim.z, 80, 8, 4, forward)
-        this.toast(e.kind === 'landing' ? '沒站穩！' : e.kind === 'slip' ? '打滑太久，滑倒了！' : '撞到了！', 'bad')
+        this.toast(e.kind === 'landing' ? say.toasts.landing : e.kind === 'slip' ? say.toasts.slip : say.toasts.crash, 'bad')
         break
       case 'boost':
         audio.boost()

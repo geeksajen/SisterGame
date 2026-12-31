@@ -1,6 +1,7 @@
 import type { DuelState } from '../game/duel'
 import type { Engine } from '../game/engine'
 import type { Story } from '../game/report'
+import { opening } from '../text/opening'
 
 /** 傳給朋友的圖：對戰的戰報，和自己練習的成績。橫的，傳到聊天室才不會佔掉整個畫面。照片是遊戲當場拍的，字畫在旁邊，縮小了也看得清楚。 */
 
@@ -66,7 +67,7 @@ export function reportCard(engine: Engine, { title, why }: Story, { left, right,
   const write = writer(pen)
   write(why, 22, 54, 27, GOLD)
   title.forEach((line, i) => write(line, 20, 110 + i * 67, 60, '#ffffff'))
-  write('雪崩快遞', 22, 285, 24, '#ffffff')
+  write(opening.title, 22, 285, 24, '#ffffff')
 
   pen.textAlign = 'center'
   const row = 285, middle = (places.left + places.right) / 2
@@ -136,7 +137,7 @@ export function runCard(photo: HTMLCanvasElement, { title, time, course, marks, 
     pen.fillRect(22 + i * each, 203, each - 2, 15)
   })
   pen.restore()
-  write('雪崩快遞', 22, 285, 24, '#ffffff')
+  write(opening.title, 22, 285, 24, '#ffffff')
   if (!name) return sheet
   const plate = plater(pen)
   pen.font = font(24)

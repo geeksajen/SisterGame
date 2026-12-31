@@ -3,6 +3,7 @@ import App from './App'
 import { abandon } from './climb'
 import { Engine } from './game/engine'
 import { watchUpdates } from './update'
+import { say } from './text'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -25,8 +26,8 @@ try {
   abandon()
   root.render(
     <main className="fatal">
-      <h1>無法啟動 3D 畫面</h1>
-      <p>這台電腦的 WebGL 2 沒有開啟。請更新顯示卡驅動程式，或開啟硬體加速後再試一次。</p>
+      <h1>{say.crash.title}</h1>
+      <p>{say.crash.why}</p>
     </main>,
   )
 }

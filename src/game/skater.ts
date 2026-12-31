@@ -7,6 +7,7 @@ import type { Leap } from './ride-log'
 import { FLAIR, NOTCH, PAUSES, STEADY, swivel, whirl, type Flair, type Swivel, type Whirl } from './aerial'
 import { clamp, damp, lerp } from './terrain'
 import type { Species } from './wildlife'
+import { say } from '../text'
 
 /**
  * 所有模式共用的滑雪動作：轉彎的輕重、起跳、空中動作、落地。
@@ -467,12 +468,12 @@ export abstract class Skater {
     const { halves } = this, spins = halves / 2
     const flips = Math.abs(Math.round(this.flip / (Math.PI * 2)))
     const names = []
-    if (flips) names.push((flips > 1 ? '雙' : '') + (this.flip < 0 ? '前空翻' : '後空翻'))
+    if (flips) names.push(this.flip < 0 ? (flips > 1 ? say.tricks.doubleFront : say.tricks.front) : flips > 1 ? say.tricks.doubleBack : say.tricks.back)
     // 什麼角度都可以落地，說最接近的 45 度
     const slant = this.spin - Math.round(this.spin / this.unit) * this.unit
     const turned = Math.round(Math.abs(this.spin) / (Math.PI / 4)) / 8, grabbed = this.grabbed > 0.2
-    if (turned) names.push(`轉體 ${turned * 360}`)
-    if (grabbed) names.push('抓板')
+    if (turned) names.push(say.tricks.spin(turned * 360))
+    if (grabbed) names.push(say.tricks.grab)
     this.grabbing = false
     this.grabbed = this.grabLeft = 0
     // 整塊板橫著都站得住，再倒過去、或空翻到一半才算摔

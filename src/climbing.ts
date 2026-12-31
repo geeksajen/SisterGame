@@ -1,3 +1,5 @@
+import { opening } from './text/opening'
+
 /** 等雪山時走了多少。不碰畫面，所以可以測試；畫面在 climb.ts。 */
 
 /** 遊戲下載好以前最多走到哪裡，剩下的留給準備雪山 */
@@ -26,4 +28,4 @@ export class Climb {
 }
 
 /** 現在在做什麼。progress 是雪山準備到哪裡，還在下載遊戲是 null。 */
-export const wordOf = (progress: number | null) => (progress === null ? '正在下載遊戲' : progress < 0.45 ? '正在鋪雪' : progress < 0.85 ? '正在種樹' : '快到了')
+export const wordOf = (progress: number | null) => (progress === null ? opening.steps.download : progress < 0.45 ? opening.steps.snow : progress < 0.85 ? opening.steps.trees : opening.steps.soon)

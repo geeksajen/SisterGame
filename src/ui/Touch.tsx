@@ -7,6 +7,7 @@ import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
 import { sendRun } from './send-run'
 import { DrawnSign, Frost } from './ShareRun'
 import { SLOP, still, tapped } from './taps'
+import { say } from '../text'
 
 /** 坐纜車時，手指滑過一像素轉多少（弧度） */
 const GAZE = 0.006
@@ -69,7 +70,7 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
   return (
     <div className="pads" ref={layer} aria-hidden="true">
       {pad('left', 'left', '←')}{pad('right', 'left', '→')}
-      {pad('up', 'right', '↑', up)}{pad('jump', 'right', '跳')}{pad('down', 'right', '↓', down)}
+      {pad('up', 'right', '↑', up)}{pad('jump', 'right', say.common.jumpKey)}{pad('down', 'right', '↓', down)}
     </div>
   )
 }
@@ -162,7 +163,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     <div className="pads field" ref={layer} aria-hidden="true">
       {power !== undefined && <i className="fuel" style={{ '--fill': power } as CSSProperties} />}
       {idle && remind && !guide && (
-        <p className="nudge">{walking ? '按住畫面，往想走的方向滑' : <>按住畫面，往左右滑就轉彎<small>往上{up}，往下{down}，點一下跳</small></>}</p>
+        <p className="nudge">{walking ? say.touch.walk : <>{say.touch.turn}<small>{say.touch.rest(up ?? '', down ?? '')}</small></>}</p>
       )}
       {arriving?.hint && <Finger />}
       {/* 只畫出來，不自己收手指：從這裡開始滑也要能轉彎，點一下才是暫停 */}
@@ -170,7 +171,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       {sign && <DrawnSign ref={board} />}
       <div className="halo" ref={ring} hidden={!guide}>
         {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
-        <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>點一下</small><b>跳</b></span>
+        <span className={`knob ${teach === 'jump' ? 'teach' : ''}`} data-action="jump"><small>{say.touch.tap}</small><b>{say.common.jumpKey}</b></span>
       </div>
     </div>
   )
@@ -209,17 +210,17 @@ export function Touch({ engine, state: { ride, gate, players, sign, arriving } }
   // 競速第一次滑時另外有說明，不用再提醒
   if (thumb) return (
     <OneHand
-      engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"
+      engine={engine} key="ski" up={carving ? say.touch.tuck : say.touch.boost} down={say.touch.brake}
       power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving && !arriving} sign={sign} arriving={arriving}
     />
   )
   return (
     <Pads
-      engine={engine} up={carving ? '蹲低' : '加速'} down="煞車"
+      engine={engine} up={carving ? say.touch.tuck : say.touch.boost} down={say.touch.brake}
       power={gate ? gate.tuck : ride ? ride.boost : players[0]?.boost} teach={teach}
     />
   )
 }
 
 /** 暫停。單手滑時由 OneHand 畫在左下角（或右下角），坐纜車和選雪道時才用這一個。 */
-export const PauseButton = ({ engine }: { engine: Engine }) => <button className="pause-button" aria-label="暫停" tabIndex={-1} {...tapped(engine.pause)}><i /><i />{engine.dotted && <Frost />}</button>
+export const PauseButton = ({ engine }: { engine: Engine }) => <button className="pause-button" aria-label={say.touch.pause} tabIndex={-1} {...tapped(engine.pause)}><i /><i />{engine.dotted && <Frost />}</button>

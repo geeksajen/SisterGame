@@ -23,6 +23,7 @@ import { Share } from './ui/Share'
 import { SignButton, Told } from './ui/ShareRun'
 import { PauseButton, Touch } from './ui/Touch'
 import type { Updater } from './update'
+import { opening } from './text/opening'
 
 /** 手機轉向時，按鈕和單手滑要換過來 */
 const watchTurn = (tell: () => void) => {
@@ -54,7 +55,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   // 雪山還在準備：坐纜椅上山的畫面蓋住整個視窗，它在 React 外面
   const { stranded, invite, goal } = state, waiting = state.screen === 'loading' || (state.screen === 'menu' && !state.scenic)
   const { name: place } = RESORTS.find((r) => r.id === (state.screen === 'loading' ? state.bound : engine.home))!
-  const { invitation } = engine, title = invite ? `${invite.name}邀你一起滑！` : goal ? `${goal.name}邀你來滑！` : invitation && state.screen === 'menu' ? `${invitation.name}向你挑戰！` : undefined
+  const { invitation } = engine, title = invite ? opening.invited(invite.name) : goal ? opening.course(goal.name) : invitation && state.screen === 'menu' ? opening.challenged(invitation.name) : undefined
   useLayoutEffect(() => {
     if (stranded) abandon()
     else if (waiting) {

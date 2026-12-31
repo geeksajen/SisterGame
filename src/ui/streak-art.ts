@@ -1,3 +1,5 @@
+import { say } from '../text'
+
 /**
  * 連續次數的圖案，五個級距。中心在 (0, 0)，單位是像素。
  * 分成 art（底圖）、num（數字）、tag（一句話）三層，各自動。
@@ -5,11 +7,11 @@
 const INK = '#14284a'
 /** 每一級的數字多大、寫什麼、底圖和字的顏色 */
 const LOOKS = [
-  { size: 40, word: '', fill: '#ffd23f', line: 7, lean: 0, tag: ['#fff', INK, 32, 16] },
-  { size: 58, word: '順！', fill: 'url(#streak2)', line: 9, lean: -10, tag: ['#fff', INK, 40, 17] },
-  { size: 72, word: '好順！', fill: 'url(#streak3)', line: 11, lean: -10, tag: ['#e8321f', '#fff', 48, 20] },
-  { size: 86, word: '停不下來！', fill: 'url(#streak4)', line: 13, lean: -10, tag: [INK, '#ffd23f', 54, 22] },
-  { size: 98, word: '雪山之王！', fill: 'url(#streak5)', line: 14, lean: -10, tag: ['#e8321f', '#fff', 62, 24] },
+  { size: 40, word: say.instruments.streak[0], fill: '#ffd23f', line: 7, lean: 0, tag: ['#fff', INK, 32, 16] },
+  { size: 58, word: say.instruments.streak[1], fill: 'url(#streak2)', line: 9, lean: -10, tag: ['#fff', INK, 40, 17] },
+  { size: 72, word: say.instruments.streak[2], fill: 'url(#streak3)', line: 11, lean: -10, tag: ['#e8321f', '#fff', 48, 20] },
+  { size: 86, word: say.instruments.streak[3], fill: 'url(#streak4)', line: 13, lean: -10, tag: [INK, '#ffd23f', 54, 22] },
+  { size: 98, word: say.instruments.streak[4], fill: 'url(#streak5)', line: 14, lean: -10, tag: ['#e8321f', '#fff', 62, 24] },
 ] as const
 
 const gradient = (id: string, stops: [number, string][]) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join('')}</linearGradient>`

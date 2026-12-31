@@ -6,6 +6,7 @@ import { PARK_COLOR } from '../game/view/park'
 import { ARC, parksOf, RAMP, SIGN } from './park-map'
 import { tapped } from './taps'
 import { CROWN, letterOf, TRUNK, woodsOf } from './wood-map'
+import { say } from '../text'
 
 /** 小地圖的一邊是幾公尺 */
 const ACROSS = 760
@@ -210,12 +211,12 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   return (
     <button
-      className="minimap" tabIndex={-1} aria-label="打開大地圖"
+      className="minimap" tabIndex={-1} aria-label={say.map.open}
       // 不讓按鈕拿到焦點，空白鍵和 Enter 才不會又按到它
       onMouseDown={(e) => e.preventDefault()} {...tapped(engine.toggleAtlas)}
     >
       <canvas ref={canvas} />
-      <span>{engine.touch ? '地圖' : <><kbd>M</kbd> 大地圖</>}</span>
+      <span>{engine.touch ? say.map.map : <><kbd>M</kbd> {say.map.bigMap}</>}</span>
     </button>
   )
 }

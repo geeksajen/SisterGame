@@ -5,6 +5,8 @@ import type { Engine } from '../game/engine'
 import { stopwatch } from './format'
 import { address, messageFor, PHONE, sendToLine } from './invite'
 import { useEscape } from './ready'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 type Copied = 'all' | 'link' | 'failed'
 
@@ -19,27 +21,27 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
   const copy = async (what: 'all' | 'link') => setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')
   return (
     <div className="veil">
-      <form className="panel share" role="dialog" aria-label="向朋友挑戰" onSubmit={(e) => { e.preventDefault(); void copy('all') }}>
-        <h2>向朋友挑戰</h2>
-        <p>朋友{site ? '打開連結' : '在遊戲裡貼上這段訊息'}，就能和你最快的 <b>{stopwatch(run.time)}</b> 比賽，還會看到你的影子一起滑。</p>
+      <form className="panel share" role="dialog" aria-label={say.common.dare} onSubmit={(e) => { e.preventDefault(); void copy('all') }}>
+        <h2>{say.common.dare}</h2>
+        <p><Rich text={site ? say.share.pitch : say.share.pitchPaste} with={{ time: <b>{stopwatch(run.time)}</b> }} /></p>
         <label>
-          <span>你的名字</span>
+          <span>{say.common.yourName}</span>
           <input
-            value={typed} maxLength={NAME_LENGTH * 2} placeholder="朋友會看到這個名字" autoComplete="off" autoFocus={!name}
+            value={typed} maxLength={NAME_LENGTH * 2} placeholder={say.common.friendsSee} autoComplete="off" autoFocus={!name}
             onChange={(e) => { setTyped(e.target.value); setCopied(null); engine.setName(e.target.value) }}
           />
         </label>
         {copied === 'failed' ? (
           <>
-            <p className="bad" role="alert">瀏覽器不讓遊戲複製。{engine.touch ? '請長按下面的文字，全選後拷貝。' : '請在下面按 Ctrl+A 全選，再按 Ctrl+C。'}</p>
+            <p className="bad" role="alert">{say.share.blocked}{engine.touch ? say.share.holdToCopy : say.share.keysToCopy}</p>
             <textarea readOnly value={message} rows={4} autoFocus onFocus={(e) => e.target.select()} />
           </>
         ) : <p className="message">{words}<span>{tail}</span></p>}
         <div className="actions">
-          {line && <button className="primary" type="button" autoFocus={!!name} onClick={() => sendToLine(message)}>傳到 LINE</button>}
-          <button className={line ? '' : 'primary'} type="submit" autoFocus={!line && !!name}>{copied !== 'all' ? '複製訊息' : line ? '複製好了' : '複製好了，貼給朋友吧'}</button>
-          {site && <button type="button" onClick={() => void copy('link')}>{copied === 'link' ? '複製好了' : line ? '複製連結' : '只複製連結'}</button>}
-          <button type="button" onClick={engine.closeShare}>關閉</button>
+          {line && <button className="primary" type="button" autoFocus={!!name} onClick={() => sendToLine(message)}>{say.common.toLine}</button>}
+          <button className={line ? '' : 'primary'} type="submit" autoFocus={!line && !!name}>{copied !== 'all' ? say.share.copyMessage : line ? say.common.copied : say.common.copiedToFriend}</button>
+          {site && <button type="button" onClick={() => void copy('link')}>{copied === 'link' ? say.common.copied : line ? say.share.copyLink : say.share.copyLinkOnly}</button>}
+          <button type="button" onClick={engine.closeShare}>{say.common.close}</button>
         </div>
       </form>
     </div>

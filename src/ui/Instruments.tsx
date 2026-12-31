@@ -6,15 +6,17 @@ import { AHEAD_STEP } from '../game/resort'
 import { NAMES, placeNames } from './ahead-names'
 import { number } from './format'
 import { GUIDE } from './guide'
+import { say } from '../text'
+import { Rich } from './Rich'
 
 /** 滑行畫面上的儀表。外圈是固定的圖形，數字一更新就由 CSS 補間，看起來才順。 */
 
 const MAX_SPEED = 180
 /** 坡度分三級：初級滑道大多在 15 度以下，超過 25 度的多半是高級 */
 const STEEP = [
-  { name: '緩', from: -90, color: '#ffe9b0' },
-  { name: '中', from: 15, color: '#ffb93b' },
-  { name: '陡', from: 25, color: '#ff6a2b' },
+  { name: say.instruments.gentle, from: -90, color: '#ffe9b0' },
+  { name: say.instruments.middle, from: 15, color: '#ffb93b' },
+  { name: say.instruments.steep, from: 25, color: '#ff6a2b' },
 ]
 const steepness = (degrees: number) => STEEP.findLast((s) => degrees >= s.from)!
 
@@ -29,10 +31,10 @@ const TICKS = [0, 30, 60, 90, 120, 150, 180]
 const fill = (part: number): CSSProperties => ({ strokeDasharray: `${part} 2` })
 
 /** 時速表。下面缺口的黃色是加速能量（競速時是蹲多低），白色刻度是這一趟的最高時速。 */
-export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideState, 'speed' | 'topSpeed' | 'boost' | 'boosting'>; pro: boolean; label?: string }) {
+export function Gauge({ ride, pro, label = say.instruments.boost }: { ride: Pick<RideState, 'speed' | 'topSpeed' | 'boost' | 'boosting'>; pro: boolean; label?: string }) {
   const { speed, topSpeed } = ride
   return (
-    <svg className={`gauge ${pro ? 'dark' : ''} ${ride.boosting ? 'boosting' : ''}`} viewBox="-125 -125 250 250" role="img" aria-label={`時速 ${speed} 公里`}>
+    <svg className={`gauge ${pro ? 'dark' : ''} ${ride.boosting ? 'boosting' : ''}`} viewBox="-125 -125 250 250" role="img" aria-label={say.instruments.speed(speed)}>
       <circle r="122" className="face" />
       <path d={SPEED_ARC} className="ring back" />
       <path d={SPEED_ARC} className="ring now" pathLength="1" style={fill(Math.min(1, speed / MAX_SPEED))} />
@@ -43,7 +45,7 @@ export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideStat
         return <text key={v} x={x} y={Number(y) + 5} className="scale">{v}</text>
       })}
       <text y="16" className="big">{speed}</text>
-      <text y="42" className="unit">公里／時</text>
+      <text y="42" className="unit">{say.instruments.perHour}</text>
       <path d={BOOST_ARC} className="ring back" />
       <path d={BOOST_ARC} className="ring energy" pathLength="1" style={fill(ride.boost)} />
       <text y="88" className="unit">{label}</text>
@@ -52,7 +54,7 @@ export function Gauge({ ride, pro, label = '加速 ↑' }: { ride: Pick<RideStat
 }
 
 /** 用手指玩時的時速，和暫停、時間排成一列。 */
-export const Speed = ({ speed }: { speed: number }) => <div className="card speed"><b>{speed}</b>公里／時</div>
+export const Speed = ({ speed }: { speed: number }) => <div className="card speed"><b>{speed}</b>{say.instruments.perHour}</div>
 
 /** 抓地力表的兩端代表用掉幾成；紅線在 1 */
 const FULL = 1.2
@@ -70,7 +72,7 @@ export function Grip({ engine }: { engine: Engine }) {
         el.classList.toggle('slipping', !free && Math.abs(ride.slip) > SKID)
         const alarm = !free && ride.wobble > ALARM
         el.classList.toggle('falling', alarm)
-        if (word.current) word.current.textContent = alarm ? '快放開！' : '打滑！'
+        if (word.current) word.current.textContent = alarm ? say.instruments.letGo : say.instruments.skidding
       }
       id = requestAnimationFrame(follow)
     }
@@ -80,9 +82,9 @@ export function Grip({ engine }: { engine: Engine }) {
   return (
     <div className={`panel-dark grip ${toe ? 'solo' : ''}`} ref={card} style={{ '--limit': 1 / FULL } as CSSProperties} aria-hidden="true">
       <p>
-        {toe !== 0 && <em>{toe > 0 ? '後刃' : '前刃'}</em>}
-        <span>抓地力</span><b ref={word}>打滑！</b>
-        {toe !== 0 && <em>{toe > 0 ? '前刃' : '後刃'}</em>}
+        {toe !== 0 && <em>{toe > 0 ? say.instruments.heel : say.instruments.toe}</em>}
+        <span>{say.common.grip}</span><b ref={word}>{say.instruments.skidding}</b>
+        {toe !== 0 && <em>{toe > 0 ? say.instruments.toe : say.instruments.heel}</em>}
       </p>
       <div><i /></div>
     </div>
@@ -92,11 +94,11 @@ export function Grip({ engine }: { engine: Engine }) {
 /** 第一次用這塊雪板時，提醒怎麼按、怎麼滑。thumb 是單手滑。 */
 export const Coach = ({ ride: { board, toe }, thumb }: { ride: CarveRide; thumb: boolean }) => (
   <div className="card coach">
-    <span>{thumb ? '按住往左右滑，壓刃轉彎' : <>按住 <kbd>←</kbd> <kbd>→</kbd> 壓刃轉彎</>}</span>
-    <span>快到紅線就放開，打滑太久會摔倒</span>
-    {toe !== 0 && <span>往{toe > 0 ? '左' : '右'}是後刃，抓得比較少</span>}
-    <span>{thumb ? '直線往上滑，蹲低更快' : <>直線按 <kbd>↑</kbd> 蹲低更快</>}</span>
-    <small>{board.name}：{GUIDE[board.id].skill}</small>
+    <span>{thumb ? say.instruments.thumbTurn : <Rich text={say.instruments.keysTurn} />}</span>
+    <span>{say.instruments.redLine}</span>
+    {toe !== 0 && <span>{toe > 0 ? say.instruments.heelLeft : say.instruments.heelRight}</span>}
+    <span>{thumb ? say.instruments.thumbTuck : <Rich text={say.instruments.keysTuck} />}</span>
+    <small>{say.instruments.advice(board.name, GUIDE[board.id].skill)}</small>
   </div>
 )
 
@@ -111,7 +113,7 @@ export function Slope({ degrees }: { degrees: number }) {
         <path d={`M0 ${left}L${W} ${right}V0H0Z`} fill={color} />
         <path d={`M0 ${left}L${W} ${right}`} className="line" />
       </svg>
-      <p><b>{Math.abs(degrees)}°</b>{degrees < 0 ? '上坡' : `坡度・${name}`}</p>
+      <p><b>{Math.abs(degrees)}°</b>{degrees < 0 ? say.instruments.uphill : say.instruments.slopeOf(name)}</p>
     </div>
   )
 }
@@ -120,9 +122,9 @@ export function Slope({ degrees }: { degrees: number }) {
 export function Tape({ altitude, drop }: { altitude: number; drop: number }) {
   const first = Math.ceil((altitude - 100) / 10) * 10
   return (
-    <svg className="tape" viewBox="0 -252 150 504" role="img" aria-label={`海拔 ${altitude} 公尺，還要下降 ${drop} 公尺`}>
+    <svg className="tape" viewBox="0 -252 150 504" role="img" aria-label={say.instruments.altitudeLeft(altitude, drop)}>
       <rect y="-250" width="124" height="500" rx="18" />
-      <text x="62" y="-224" className="cap">海拔</text>
+      <text x="62" y="-224" className="cap">{say.instruments.altitude}</text>
       {Array.from({ length: 21 }, (_, i) => first + i * 10).filter((a) => a <= altitude + 100).map((a) => {
         const y = (altitude - a) * 2, major = a % 50 === 0
         return (
@@ -134,7 +136,7 @@ export function Tape({ altitude, drop }: { altitude: number; drop: number }) {
       })}
       <path d="M8 0l16 -26h118q8 0 8 8v36q0 8 -8 8h-118z" className="flag" />
       <text x="86" y="10" className="now">{number(altitude)}</text>
-      <text x="62" y="236" className="cap">↓ 還剩 {drop}</text>
+      <text x="62" y="236" className="cap">{say.instruments.left(drop)}</text>
     </svg>
   )
 }
@@ -159,15 +161,15 @@ export function Ahead({ ahead }: { ahead: RideState['ahead'] }) {
     if (last?.color === color) last.to = i + 1
     else pieces.push({ color, from: i, to: i + 1 })
   })
-  const posts = junctions.filter((j) => j.far < 500).map((j) => ({ at: (j.far / 500) * W, name: j.run?.name ?? '終點' }))
+  const posts = junctions.filter((j) => j.far < 500).map((j) => ({ at: (j.far / 500) * W, name: j.run?.name ?? say.common.finish }))
   const places = placeNames(posts, W)
   const top = Math.max(...smooth), where = smooth.indexOf(top) * AHEAD_STEP
   return (
     <div className="panel-dark ahead">
       <p>
-        <span>前方 {(heights.length - 1) * AHEAD_STEP} 公尺</span>
+        <span>{say.instruments.ahead((heights.length - 1) * AHEAD_STEP)}</span>
         <span className="scale">{STEEP.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</span>
-        <span>最陡 {Math.max(0, Math.round(top))}°，{where ? `在 ${where} 公尺處` : '就在腳下'}</span>
+        <span>{say.instruments.steepest(Math.max(0, Math.round(top)), where)}</span>
       </p>
       <svg viewBox={`0 ${-22 - NAMES.row} ${W} ${H + 24 + NAMES.row}`} aria-hidden="true">
         {pieces.map((p) => (

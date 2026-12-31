@@ -1,6 +1,7 @@
 import type { Face } from './banter'
 import type { End } from './duel'
 import { MISS_PENALTY } from './gates'
+import { say } from '../text'
 
 /**
  * 對戰的戰報：看兩個人過每一門的時間，決定標題怎麼下，以及輸的人出什麼糗。
@@ -30,7 +31,7 @@ const LATE = 4
 const SEESAW = 3
 
 const SULKS: Sulk[] = ['dive', 'flat', 'sit']
-const GRUMBLES: [string, Face][] = [['給我記住！', 'mad'], ['再來一場！', 'mad'], ['怎麼會這樣！', 'shock'], ['剛剛不算！', 'mad'], ['雪跑進去了…', 'shock']]
+const GRUMBLES: Face[] = ['mad', 'mad', 'shock', 'mad', 'shock']
 
 /** 領先換人是在第幾段（從 0 開始），由前到後。一樣快的地方不算。 */
 function turns(winner: readonly number[], loser: readonly number[]) {
@@ -47,23 +48,23 @@ function turns(winner: readonly number[], loser: readonly number[]) {
 /** 這一場怎麼贏的。a、b 是兩個人的成績，誰先誰後都一樣；heat 是第幾場。 */
 export function storyOf(a: End, b: End, heat: number): Story {
   const [winner, loser] = a.time <= b.time ? [a, b] : [b, a], gap = Math.round((loser.time - winner.time) * 100) / 100
-  const [words, face] = GRUMBLES[heat % GRUMBLES.length], tell = (first: string, second: string, why: string): Story => ({ title: [first, second], why, sulk: SULKS[heat % SULKS.length], words, face })
-  if (!gap) return { ...tell('誰也', '不讓誰', '一樣快'), sulk: null }
+  const grumble = heat % GRUMBLES.length, words = say.banter.grumbles[grumble], face = GRUMBLES[grumble], tell = (title: Story['title'], why: string): Story => ({ title, why, sulk: SULKS[heat % SULKS.length], words, face })
+  if (!gap) return { ...tell(say.story.tied, say.story.tiedWhy), sulk: null }
   const skied = ({ time, missed }: End) => time - missed * MISS_PENALTY
-  if (skied(loser) < skied(winner)) return tell('親手送出', '的勝利', `MISS ${loser.missed} 門`)
-  if (gap <= HAIR) return tell('一根頭髮', '的距離', `只差 ${gap.toFixed(2)} 秒`)
+  if (skied(loser) < skied(winner)) return tell(say.story.gifted, say.common.missedGates(loser.missed))
+  if (gap <= HAIR) return tell(say.story.hair, say.story.hairWhy(gap.toFixed(2)))
   const changes = turns(winner.splits, loser.splits), last = changes.at(-1), left = winner.splits.length - (last ?? 0)
-  if (last !== undefined && left <= LATE) return tell('終點前', '大逆轉', left === 1 ? '最後一段超車' : `最後 ${left - 1} 門超車`)
-  if (changes.length >= SEESAW) return tell('你追我趕', '到終點', `超車 ${changes.length} 次`)
-  if (gap >= CRUSH) return tell('早就在', '終點等了', `快了 ${gap.toFixed(2)} 秒`)
-  if (last === undefined) return tell('只看得到', '背影', '從頭領先到尾')
-  return tell('後來居上', '不回頭', `第 ${last + 1} 門超車`)
+  if (last !== undefined && left <= LATE) return tell(say.story.comeback, left === 1 ? say.story.comebackLast : say.story.comebackWhy(left - 1))
+  if (changes.length >= SEESAW) return tell(say.story.seesaw, say.story.seesawWhy(changes.length))
+  if (gap >= CRUSH) return tell(say.story.crush, say.story.crushWhy(gap.toFixed(2)))
+  if (last === undefined) return tell(say.story.leading, say.story.leadingWhy)
+  return tell(say.story.overtaken, say.story.overtakenWhy(last + 1))
 }
 
 /** 自己練習滑完一趟的標題：發生了什麼最值得說的事。before 是有沒有以前的成績。 */
 export function feat({ marks, missed, falls, before, isBest }: { marks: string; missed: number; falls: number; before: boolean; isBest: boolean }) {
-  if (before && isBest) return '新紀錄！'
-  if (falls) return `摔了 ${falls} 次還是到了`
-  if (missed) return `MISS ${missed} 門`
-  return marks.includes('s') ? '一門都沒漏' : '每一門都乾淨'
+  if (before && isBest) return say.story.newRecord
+  if (falls) return say.story.fell(falls)
+  if (missed) return say.common.missedGates(missed)
+  return marks.includes('s') ? say.story.allPassed : say.story.allClean
 }

@@ -15,31 +15,32 @@ import { DISCIPLINES, gear } from './format'
 import { Icon } from './icons'
 import { address, PHONE, sendToLine } from './invite'
 import { tapped } from './taps'
+import { say } from '../text'
 
 /** 雙人即時對戰的畫面：收到邀請、房間、比賽中。結果在 Podium.tsx。 */
 
 type InRoom = Extract<DuelScene, { phase: 'room' }>
 
 const TROUBLES: Record<DuelTrouble, string> = {
-  offline: '連不上對戰的房間。請檢查網路，再試一次。',
-  gone: '這個房間已經關掉了。要再比的話，重新開一間。',
-  full: '房間裡已經有兩個人了。',
-  version: '你和朋友的遊戲版本不一樣。兩個人都重新整理網頁，再開一間新的房間。',
+  offline: say.duel.offline,
+  gone: say.duel.gone,
+  full: say.duel.full,
+  version: say.duel.version,
 }
 
 function courseOf(event: RaceEvent) {
   const { name } = RESORTS.find((r) => r.id === event.resort)!, day = dayIn(event.id)
-  return `${day === null ? '' : `${dateOf(day)} 的每日賽道，`}${name}的${event.run}，${DISCIPLINES[event.kind]}`
+  return day === null ? say.common.courseIn(name, event.run, DISCIPLINES[event.kind]) : say.common.dailyCourse(dateOf(day), name, event.run, DISCIPLINES[event.kind])
 }
 
 /** 首頁：打開了朋友的房間連結。 */
 export function DuelInvitation({ duel }: { duel: DuelScene }) {
   if (duel.phase === 'trouble') return <p role="alert">{TROUBLES[duel.trouble]}</p>
-  if (duel.phase !== 'invited') return <p role="status">正在找朋友的房間</p>
+  if (duel.phase !== 'invited') return <p role="status">{say.duel.looking}</p>
   return (
     <>
-      <h2>{duel.from.name}找你對戰！</h2>
-      <p>{courseOf(duel.event)}<small>兩個人同時出發，看誰先到。雪板可以自己選。</small></p>
+      <h2>{say.duel.invited(duel.from.name)}</h2>
+      <p>{courseOf(duel.event)}<small>{say.duel.how}</small></p>
     </>
   )
 }
@@ -49,9 +50,9 @@ export function NameField({ engine, name }: { engine: Engine; name: string }) {
   const [typed, setTyped] = useState(name)
   return (
     <label className="name">
-      <span>你的名字</span>
+      <span>{say.common.yourName}</span>
       <input
-        value={typed} maxLength={NAME_LENGTH * 2} placeholder="朋友會看到這個名字" autoComplete="off"
+        value={typed} maxLength={NAME_LENGTH * 2} placeholder={say.common.friendsSee} autoComplete="off"
         onChange={(e) => { setTyped(e.target.value); engine.setName(e.target.value) }} onBlur={engine.tellName}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
       />
@@ -63,17 +64,17 @@ export function NameField({ engine, name }: { engine: Engine; name: string }) {
 function Invite({ code }: { code: string }) {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
   const site = address(), link = `${site}${ROOM_LINK}${code}`
-  const message = site ? `來《雪崩快遞》和我對戰！兩個人同時出發，看誰先到。\n${link}` : `來《雪崩快遞》和我對戰！打開遊戲，在主畫面按 Ctrl+V 貼上這段訊息。${link}`
+  const message = (site ? say.invite.duel : say.invite.duelPaste) + link
   const line = PHONE && site, copy = async () => setCopied(await copyText(message) ? 'yes' : 'failed')
   return (
     <>
       {line ? (
         <>
-          <button className="primary" onClick={() => sendToLine(message)}>傳到 LINE</button>
-          <button className="small" aria-label="複製邀請連結" onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} size={26} />{copied === 'yes' ? '好了' : '複製'}</button>
+          <button className="primary" onClick={() => sendToLine(message)}>{say.common.toLine}</button>
+          <button className="small" aria-label={say.duel.copyInvite} onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} size={26} />{copied === 'yes' ? say.duel.ok : say.duel.copy}</button>
         </>
-      ) : <button className="primary" onClick={copy}>{copied === 'yes' ? '複製好了，貼給朋友吧' : '複製邀請連結'}</button>}
-      {copied === 'failed' && <input readOnly value={link} aria-label="邀請連結" autoFocus onFocus={(e) => e.target.select()} />}
+      ) : <button className="primary" onClick={copy}>{copied === 'yes' ? say.common.copiedToFriend : say.duel.copyInvite}</button>}
+      {copied === 'failed' && <input readOnly value={link} aria-label={say.duel.link} autoFocus onFocus={(e) => e.target.select()} />}
     </>
   )
 }
@@ -83,16 +84,16 @@ const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(sec
 /** 房間裡的兩個人面對面，以及現在在等什麼。 */
 export function Room({ engine, save, duel }: { engine: Engine; save: SaveData; duel: DuelScene }) {
   if (duel.phase === 'trouble') return <p className="room" role="alert">{TROUBLES[duel.trouble]}</p>
-  if (duel.phase !== 'room') return <p className="room" role="status">正在連線</p>
+  if (duel.phase !== 'room') return <p className="room" role="status">{say.duel.connecting}</p>
   const { room } = duel, { friend, ready } = room
-  if (room.closed) return <p className="room" role="alert">房間關掉了。要再比的話，請重新開一間。</p>
+  if (room.closed) return <p className="room" role="alert">{say.duel.closed}</p>
   return (
     <div className="room">
-      <Side ready={ready} board={save.board} state={ready ? '準備好了' : '還沒準備'}><NameField engine={engine} name={save.name} /></Side>
+      <Side ready={ready} board={save.board} state={ready ? say.duel.ready : say.duel.notReady}><NameField engine={engine} name={save.name} /></Side>
       <strong aria-hidden="true">VS</strong>
-      {friend ? <Side ready={friend.ready && !friend.gone} board={friend.board} state={room.holding !== null ? `等房主回來 ${countdown(room.holding)}` : friend.gone ? '暫時斷線' : friend.ready ? '準備好了' : '還沒準備'}><b>{friend.name}</b></Side>
-        : <div className="side empty" role="status"><i>?</i><div><b>等朋友加入</b><small>離開後留 {HOLD / 60} 分鐘</small></div></div>}
-      {!room.online && <p role="status">網路斷了，正在重新連線</p>}
+      {friend ? <Side ready={friend.ready && !friend.gone} board={friend.board} state={room.holding !== null ? say.duel.hostBack(countdown(room.holding)) : friend.gone ? say.duel.dropped : friend.ready ? say.duel.ready : say.duel.notReady}><b>{friend.name}</b></Side>
+        : <div className="side empty" role="status"><i>?</i><div><b>{say.duel.waiting}</b><small>{say.duel.kept(HOLD / 60)}</small></div></div>}
+      {!room.online && <p role="status">{say.common.offline}</p>}
     </div>
   )
 }
@@ -111,7 +112,7 @@ export function DuelStart({ engine, duel }: { engine: Engine; duel: DuelScene })
   if (duel.phase !== 'room' || duel.room.closed) return null
   const { code, friend, ready } = duel.room
   if (!friend) return <Invite code={code} />
-  return <button className={ready ? '' : 'primary'} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? `等${friend.name}準備，按這裡取消` : '準備好了'}</button>
+  return <button className={ready ? '' : 'primary'} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? say.duel.waitReady(friend.name) : say.duel.ready}</button>
 }
 
 /** 滑行中：對方滑到第幾門；自己先到時等對方。 */
@@ -119,12 +120,12 @@ export function DuelLine({ engine, room: { room, banter }, passed, total, finish
   const { match, online } = room
   if (!match) return null
   const { friend: { name }, out } = match, theirs = Math.min(match.passed, total)
-  const news = out === 'me' ? '你離開太久，這一場算棄權' : out === 'friend' ? `${name}離開了，你可以滑完` : !online ? '網路斷了，正在重新連線' : null
-  if (banter && !news && !finished) return <div className={`card duel-line ${banter.mine ? 'passing' : 'passed'}`} role="status">{banter.mine ? `你超過${name}了！` : `${name}超過你了！`}</div>
+  const news = out === 'me' ? say.duel.forfeited : out === 'friend' ? say.duel.friendLeft(name) : !online ? say.common.offline : null
+  if (banter && !news && !finished) return <div className={`card duel-line ${banter.mine ? 'passing' : 'passed'}`} role="status">{banter.mine ? say.duel.youPassed(name) : say.duel.passedYou(name)}</div>
   return (
     <div className="card duel-line">
-      {news ?? (match.theirs ? `${name}抵達終點了！` : `${name}過了 ${theirs}／${total} 門${!finished && theirs !== passed ? (theirs > passed ? '，領先' : '，落後') : ''}`)}
-      {finished && !match.settled && <button {...tapped(engine.stopWaiting)}>先看我的成績</button>}
+      {news ?? (match.theirs ? say.duel.friendArrived(name) : say.duel.friendAt(name, theirs, total, !finished && theirs !== passed ? theirs > passed : null))}
+      {finished && !match.settled && <button {...tapped(engine.stopWaiting)}>{say.duel.myResult}</button>}
     </div>
   )
 }
@@ -146,11 +147,11 @@ export function BanterBubbles({ engine, banter }: { engine: Engine; banter: Bant
     place()
     return () => cancelAnimationFrame(id)
   }, [engine])
-  const say = ({ face, words }: Line) => <span><FaceArt face={face} />{words}</span>
+  const speech = ({ face, words }: Line) => <span><FaceArt face={face} />{words}</span>
   return (
     <>
-      <div className="bubble theirs" ref={theirs}>{say(banter.friend)}</div>
-      <div className="bubble mine" ref={mine}>{say(banter.me)}</div>
+      <div className="bubble theirs" ref={theirs}>{speech(banter.friend)}</div>
+      <div className="bubble mine" ref={mine}>{speech(banter.me)}</div>
     </>
   )
 }
@@ -159,12 +160,12 @@ export function BanterBubbles({ engine, banter }: { engine: Engine; banter: Bant
 export function DuelPause({ engine, room: { match } }: { engine: Engine; room: DuelState }) {
   return (
     <div className={engine.grip === 'thumb' ? 'veil low' : 'veil'}>
-      <div className={engine.grip === 'thumb' ? 'panel pause sheet' : 'panel pause'} role="dialog" aria-label="比賽中">
-        <h2>比賽還在進行</h2>
-        <p>時間不會停。離開或斷線超過 {AWAY} 秒，也算棄權。</p>
+      <div className={engine.grip === 'thumb' ? 'panel pause sheet' : 'panel pause'} role="dialog" aria-label={say.duel.racing}>
+        <h2>{say.duel.stillOn}</h2>
+        <p>{say.duel.noPause(AWAY)}</p>
         <div className="actions">
-          {!match?.mine && <button className={engine.grip === 'thumb' ? 'wide' : ''} onClick={engine.giveUp}>放棄這一場</button>}
-          <button className="primary" onClick={engine.resume}>繼續滑</button>
+          {!match?.mine && <button className={engine.grip === 'thumb' ? 'wide' : ''} onClick={engine.giveUp}>{say.duel.forfeit}</button>}
+          <button className="primary" onClick={engine.resume}>{say.common.keepRiding}</button>
         </div>
       </div>
     </div>

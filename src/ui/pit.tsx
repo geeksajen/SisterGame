@@ -4,6 +4,7 @@ import type { Engine } from '../game/engine'
 import { SPORTS } from './format'
 import { Icon } from './icons'
 import { useEscape } from './ready'
+import { say } from '../text'
 
 /** 出發前的畫面（競速練習、雪崩山路、更衣室、我的）共用的東西。排法見 docs/design.md，樣式是 index.css 的 .pit。 */
 
@@ -13,14 +14,14 @@ export function Card({ name, label, onClose, children }: { name: string; label: 
   return (
     <section className={`pit-card ${name}`} role="dialog" aria-label={label}>
       {children}
-      <button className="shut" aria-label="關閉" autoFocus onClick={onClose}><Icon name="close" /></button>
+      <button className="shut" aria-label={say.common.close} autoFocus onClick={onClose}><Icon name="close" /></button>
     </section>
   )
 }
 
 /** leave 有值就不是回主畫面，而是回到前一個畫面。 */
 export const Back = ({ engine, leave }: { engine: Engine; leave?: () => void }) => (
-  <button className="round pit-top" aria-label={leave ? '返回' : '回主畫面'} title={leave ? '返回' : '回主畫面'} onClick={leave ?? engine.toMenu}><Icon name="back" /></button>
+  <button className="round pit-top" aria-label={leave ? say.common.back : say.common.home} title={leave ? say.common.back : say.common.home} onClick={leave ?? engine.toMenu}><Icon name="back" /></button>
 )
 
 /** 最下面的雪堆，放最重要的按鈕。 */
@@ -40,7 +41,7 @@ export const SportMark = ({ sport }: { sport: Sport }) => (
 /** 滑雙板還是單板，每種玩法都跟著換。 */
 export const SportSwitch = ({ engine, sport, onPick }: { engine: Engine; sport: Sport; onPick?: () => void }) => (
   <fieldset className="sports">
-    <legend>滑什麼</legend>
+    <legend>{say.common.ride}</legend>
     {SPORTS.map(([id, name]) => (
       <label key={id} title={name}>
         <input type="radio" name="sport" aria-label={name} checked={sport === id} onChange={() => { onPick?.(); engine.setSport(id) }} />
