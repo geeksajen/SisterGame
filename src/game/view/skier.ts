@@ -5,7 +5,7 @@ import { clamp, damp, lerp } from '../terrain'
 import { merged, placed, type Place } from './models'
 import { deckParts, mountOf, SOLE } from './snowboard'
 
-type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark'
+type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark' | 'blush'
 type Vec3 = [number, number, number]
 
 /** 競速的姿勢：立起雪板、把身體倒向彎內來轉彎。角度是弧度，往右為正。 */
@@ -62,11 +62,13 @@ export interface Pose {
 }
 
 const FIXED: Partial<Record<Slot, string>> = {
-  skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d',
+  skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d', blush: '#f08a78',
 }
 /** 雪板照這個長度（公分）畫，其他長度再縮放 */
 export const USUAL_LENGTH = 193
 const BONE = 0.36
+/** 大腿、小腿（褲管比較寬）多粗 */
+const THIGH = 0.155, SHIN = 0.165
 const PIVOT = 1.05
 /** 趴在雪上時，身體往前倒多少（弧度） */
 const FLAT = 1.42
@@ -88,12 +90,15 @@ function limb(a: Vec3, b: Vec3, r: number) {
   return placed(new THREE.CapsuleGeometry(r, length, 3, 9), place)
 }
 
-/** 背著包裹的快遞員。零件依「顏色槽」合併，換裝時只需要改材質顏色。 */
+/** 快遞員：穿羽絨外套，雪場裡背小背包，在雪崩山路送貨時背大紙箱。零件依「顏色槽」合併，換裝時只需要改材質顏色。 */
 export class SkierView {
   readonly root = new THREE.Group()
   private readonly pivot = new THREE.Group()
   private readonly upper = new THREE.Group()
   private readonly pack = new THREE.Group()
+  /** 背上的兩種東西：平常的小背包，以及送貨的大紙箱 */
+  private readonly rucksack = new THREE.Group()
+  private readonly parcel = new THREE.Group()
   private readonly arms: THREE.Group[] = []
   private readonly head = new THREE.Group()
   private readonly legs: { side: number; thigh: THREE.Mesh; shin: THREE.Mesh; boot: THREE.Mesh; ski: THREE.Mesh }[] = []
@@ -109,6 +114,7 @@ export class SkierView {
   private readonly eyes: THREE.Object3D
   private readonly scarf: THREE.Mesh[] = []
   private readonly collar: THREE.Mesh
+  private readonly jacket: THREE.Mesh
   /** 泡湯時的頭髮、毛巾和浴衣下襬；第一次泡湯才做 */
   private spa: THREE.Object3D[] | null = null
   /** 圍巾掛在這裡，側著身體滑時才會往後飄 */
@@ -137,7 +143,7 @@ export class SkierView {
   private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ')
 
   constructor() {
-    const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark']
+    const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark', 'blush']
     this.materials = Object.fromEntries(slots.map((s) => [s, new THREE.MeshStandardMaterial({
       flatShading: true, roughness: s === 'lens' ? 0.15 : 0.9, color: FIXED[s] ?? '#ffffff',
     })])) as Record<Slot, THREE.MeshStandardMaterial>
@@ -153,19 +159,23 @@ export class SkierView {
     this.upper.add(this.wake)
 
     // 上半身；原點在髖部，蹲下時整組移動
-    this.add(this.upper, 'jacket', [limb([0, 0.05, 0], [0, 0.42, -0.2], 0.27)])
-    this.add(this.upper, 'trim', [placed(new THREE.CylinderGeometry(0.29, 0.31, 0.12, 10), { at: [0, -0.04, 0.02] })])
-    this.collar = this.add(this.upper, 'accent', [placed(new THREE.TorusGeometry(0.2, 0.085, 7, 14), { at: [0, 0.66, -0.25], turn: [Math.PI / 2, 0, 0] })])
+    this.jacket = this.add(this.upper, 'jacket', ([[0.02, 0.02, 0.36], [0.17, -0.04, 0.365], [0.32, -0.11, 0.35], [0.46, -0.18, 0.31]] as Vec3[])
+      .map(([y, z, r]) => placed(new THREE.SphereGeometry(r, 12, 7), { at: [0, y, z], size: [1, 0.36, 0.9] })))
+    this.add(this.upper, 'trim', [placed(new THREE.CylinderGeometry(0.365, 0.345, 0.09, 12, 1, true), { at: [0, -0.045, 0.02], size: [1, 1, 0.92] })])
+    this.collar = this.add(this.upper, 'accent', [placed(new THREE.TorusGeometry(0.21, 0.1, 7, 14), { at: [0, 0.66, -0.25], turn: [Math.PI / 2, 0, 0] })])
 
     const { head } = this
-    head.position.set(0, 0.92, -0.3)
+    head.position.set(0, 0.97, -0.3)
     this.upper.add(head)
     this.add(head, 'skin', [placed(new THREE.SphereGeometry(0.27, 14, 10)), ball(0.05, [0, -0.1, -0.27], 0)])
+    // 笑臉露在雪鏡和圍巾中間
+    this.add(head, 'dark', [placed(new THREE.TorusGeometry(0.05, 0.012, 5, 10, Math.PI * 0.8), { at: [0, -0.125, -0.246], turn: [0.45, 0, Math.PI * 1.1] })])
+    this.add(head, 'blush', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.05, 8, 6), { at: [s * 0.14, -0.13, -0.2], size: [1, 0.75, 0.5] })))
     head.add(this.goggles)
     this.add(this.goggles, 'accent', [box(0.42, 0.17, 0.12, [0, -0.01, -0.23]), ringAt(0.275, 0.03, [0, 0, 0])])
-    this.add(this.goggles, 'lens', [box(0.35, 0.115, 0.13, [0, -0.01, -0.24])])
+    this.add(this.goggles, 'lens', [box(0.35, 0.125, 0.13, [0, -0.01, -0.24])])
     this.eyes = this.add(head, 'dark', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.036, 8, 6), { at: [s * 0.095, 0, -0.25], size: [1, 1.35, 0.6] })))
-    this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.085, [s * 0.25, -0.17, 0.05]), ball(0.07, [s * 0.27, -0.29, 0.05]), ball(0.05, [s * 0.27, -0.39, 0.05])]))
+    this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.1, [s * 0.255, -0.15, 0.05]), ball(0.088, [s * 0.285, -0.28, 0.04]), ball(0.07, [s * 0.3, -0.39, 0.03])]))
     this.hats = { beanie: new THREE.Group(), bear: new THREE.Group(), bunny: new THREE.Group() }
     for (const [shape, g] of Object.entries(this.hats) as [Outfit['hatShape'], THREE.Group][]) {
       head.add(g)
@@ -173,7 +183,7 @@ export class SkierView {
       const band = ringAt(0.285, 0.055, [0, 0.1, 0])
       if (shape === 'beanie') {
         this.add(g, 'hat', [cap])
-        this.add(g, 'trim', [band, ball(0.12, [0, 0.41, 0.02])])
+        this.add(g, 'trim', [band, ball(0.14, [0, 0.42, 0.02])])
       } else if (shape === 'bear') {
         this.add(g, 'hat', [cap, ...[-1, 1].map((s) => placed(new THREE.SphereGeometry(0.115, 10, 8), { at: [s * 0.21, 0.3, 0], size: [1, 1, 0.6] }))])
         this.add(g, 'trim', [band, ...[-1, 1].flatMap((s) => [-0.05, 0.05].map((z) => placed(new THREE.SphereGeometry(0.065, 8, 6), { at: [s * 0.21, 0.3, z], size: [1, 1, 0.5] })))])
@@ -187,8 +197,8 @@ export class SkierView {
     for (const s of [-1, 1]) {
       const arm = new THREE.Group()
       arm.position.set(s * 0.27, 0.46, -0.18)
-      this.add(arm, 'jacket', [limb([0, 0, 0], [s * 0.25, -0.22, 0.03], 0.105), limb([s * 0.25, -0.22, 0.03], [s * 0.23, -0.28, -0.32], 0.095)])
-      this.add(arm, 'trim', [ball(0.13, [s * 0.23, -0.28, -0.39])])
+      this.add(arm, 'jacket', [limb([0, 0, 0], [s * 0.25, -0.22, 0.03], 0.135), limb([s * 0.25, -0.22, 0.03], [s * 0.23, -0.28, -0.32], 0.125)])
+      this.add(arm, 'trim', [ball(0.15, [s * 0.23, -0.28, -0.4]), ball(0.06, [s * 0.11, -0.23, -0.41])])
       const pole = this.add(arm, 'dark', [limb([s * 0.23, -0.2, -0.42], [s * 0.43, -0.84, 0.73], 0.022)])
       this.flying.push(pole)
       this.gear.push(
@@ -197,8 +207,8 @@ export class SkierView {
       )
       this.upper.add(arm)
       this.arms.push(arm)
-      const leg = () => {
-        const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, BONE, 3, 9), this.materials.pants)
+      const leg = (r: number) => {
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, BONE * 0.94, 3, 9), this.materials.pants)
         m.castShadow = m.receiveShadow = true
         body.add(m)
         return m
@@ -208,19 +218,26 @@ export class SkierView {
       ski.position.x = s * 0.22
       this.gear.push(ski)
       this.flying.push(ski)
-      const boot = this.add(body, 'trim', [box(0.21, 0.27, 0.38, [0, -0.12, -0.02])])
+      const boot = this.add(body, 'trim', [placed(new THREE.CylinderGeometry(0.155, 0.165, 0.2, 10), { at: [0, -0.07, 0.05] }), placed(new THREE.SphereGeometry(0.17, 10, 8), { at: [0, -0.15, -0.09], size: [0.98, 0.6, 1.2] })])
       boot.rotation.order = 'ZYX'
-      this.legs.push({ side: s, thigh: leg(), shin: leg(), boot, ski })
+      this.legs.push({ side: s, thigh: leg(THIGH), shin: leg(SHIN), boot, ski })
     }
 
-    // 包裹
-    this.pack.position.set(0, 0.36, 0.28)
+    // 背上的東西：小背包上面露出一個小包裹，不會擋住身體怎麼傾斜
+    this.pack.position.set(0, 0.32, 0.3)
     this.pack.rotation.x = -0.36
     this.upper.add(this.pack)
-    this.add(this.pack, 'box', [box(0.72, 0.62, 0.46, [0, 0, 0])])
-    this.add(this.pack, 'trim', [box(0.13, 0.635, 0.475, [0, 0, 0])])
-    this.add(this.pack, 'tape', [box(0.735, 0.07, 0.485, [0, -0.05, 0])])
-    this.add(this.pack, 'paper', [box(0.2, 0.15, 0.02, [0.2, 0.18, 0.235])])
+    this.pack.add(this.rucksack, this.parcel)
+    this.add(this.rucksack, 'accent', [box(0.38, 0.54, 0.2, [0, 0, 0]), box(0.28, 0.24, 0.08, [0, -0.1, 0.13])])
+    this.add(this.rucksack, 'dark', [box(0.39, 0.05, 0.21, [0, 0.13, 0])])
+    this.add(this.rucksack, 'box', [box(0.34, 0.17, 0.19, [0, 0.355, 0])])
+    this.add(this.rucksack, 'tape', [box(0.05, 0.175, 0.195, [0, 0.355, 0])])
+    this.parcel.position.z = 0.09
+    this.delivering = false
+    this.add(this.parcel, 'box', [box(0.72, 0.62, 0.46, [0, 0, 0])])
+    this.add(this.parcel, 'trim', [box(0.13, 0.635, 0.475, [0, 0, 0])])
+    this.add(this.parcel, 'tape', [box(0.735, 0.07, 0.485, [0, -0.05, 0])])
+    this.add(this.parcel, 'paper', [box(0.2, 0.15, 0.02, [0.2, 0.18, 0.235])])
 
     for (let i = 0; i < 7; i++) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.24), this.materials[i % 2 ? 'trim' : 'accent'])
@@ -228,6 +245,12 @@ export class SkierView {
       this.wake.add(m)
       this.scarf.push(m)
     }
+  }
+
+  /** 正在送貨：背上換成大紙箱。 */
+  set delivering(yes: boolean) {
+    this.parcel.visible = yes
+    this.rucksack.visible = !yes
   }
 
   private add(parent: THREE.Object3D, slot: Slot, parts: THREE.BufferGeometry[]) {
@@ -270,7 +293,7 @@ export class SkierView {
     this.spa ??= [
       this.add(this.head, 'hair', [placed(new THREE.SphereGeometry(0.295, 14, 8, 0, Math.PI * 2, 0, 1.75), { at: [0, 0.03, 0.035] }), ball(0.13, [0, 0.13, 0.31])]),
       this.add(this.head, 'paper', [box(0.36, 0.07, 0.27, [0, 0.335, 0], [0.05, 0.1, 0]), box(0.3, 0.06, 0.25, [0.01, 0.39, 0.01], [0.05, 0.2, 0])]),
-      this.add(this.upper, 'jacket', [placed(new THREE.CylinderGeometry(0.29, 0.37, 0.46, 12), { at: [0, -0.26, 0.02] })]),
+      this.add(this.upper, 'jacket', [limb([0, 0.05, 0], [0, 0.42, -0.2], 0.27), placed(new THREE.CylinderGeometry(0.29, 0.37, 0.46, 12), { at: [0, -0.26, 0.02] })]),
       this.add(this.upper, 'accent', [placed(new THREE.CylinderGeometry(0.31, 0.32, 0.13, 12), { at: [0, -0.03, 0.02] })]),
     ]
     for (const [slot, color] of [['jacket', '#4f7fc4'], ['pants', FIXED.skin!], ['trim', FIXED.skin!], ['accent', '#ffc531']] as const) {
@@ -282,7 +305,7 @@ export class SkierView {
   }
   private undress(bathing: boolean) {
     for (const o of this.spa ?? []) o.visible = bathing
-    this.goggles.visible = this.collar.visible = this.wake.visible = !bathing
+    this.goggles.visible = this.jacket.visible = this.collar.visible = this.wake.visible = !bathing
   }
 
   /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
@@ -337,7 +360,7 @@ export class SkierView {
     this.shoulder(carry)
     this.eyes.visible = !!walk
     this.eyes.scale.y = p.rest?.asleep ? 0.16 : 1
-    this.goggles.position.set(0, walk ? 0.2 : 0, walk ? -0.03 : 0)
+    this.goggles.position.set(0, walk ? 0.2 : 0.045, walk ? -0.03 : 0)
 
     const t = p.tumble
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0

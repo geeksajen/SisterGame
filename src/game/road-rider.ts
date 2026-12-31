@@ -79,6 +79,7 @@ export class RoadRider extends Rider {
     super(stage, groundHeight, 0.1, 1000)
     this.world = new WorldView(stage.scene, stage.materials)
     this.parcels = new FlyingParcels(stage.scene)
+    this.skier.delivering = true
   }
 
   /** 站上新賽道的起點。 */

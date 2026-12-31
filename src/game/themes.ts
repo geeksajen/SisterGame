@@ -31,25 +31,25 @@ export const THEMES: Theme[] = [
   {
     id: 'dawn', name: '清晨松林',
     top: '#4f8fdc', horizon: '#ffdcc4', snow: '#f6f7ff', sun: '#ffe2bd', ambient: '#b9d2ff', bounce: '#d9def5',
-    sunPower: 2.35, ambientPower: 1.75, tree: '#2c7565', rock: '#7385a3', disc: '#fff3d6', discOpacity: 1,
+    sunPower: 2.35, ambientPower: 1.75, tree: '#2f6263', rock: '#7385a3', disc: '#fff3d6', discOpacity: 1,
     lamps: 0.12, aurora: 0, sideTrees: 20, sideIce: 0, sideCabins: 0,
   },
   {
     id: 'ice', name: '午後冰河',
     top: '#1f7fdb', horizon: '#d3f1ff', snow: '#ffffff', sun: '#fffaf0', ambient: '#a9dcff', bounce: '#bfe6fa',
-    sunPower: 2.3, ambientPower: 1.6, tree: '#2f7f8a', rock: '#5f8fb5', disc: '#ffffff', discOpacity: 1,
+    sunPower: 2.3, ambientPower: 1.6, tree: '#326d78', rock: '#5f8fb5', disc: '#ffffff', discOpacity: 1,
     lamps: 0, aurora: 0, sideTrees: 6, sideIce: 11, sideCabins: 0,
   },
   {
     id: 'dusk', name: '黃昏村莊',
     top: '#5a4a9c', horizon: '#ffab78', snow: '#fbe9ee', sun: '#ffb27c', ambient: '#a99be6', bounce: '#d6a9c4',
-    sunPower: 2.3, ambientPower: 1.55, tree: '#3b5f74', rock: '#7d6a94', disc: '#ffe0a0', discOpacity: 1,
+    sunPower: 2.3, ambientPower: 1.55, tree: '#3a566b', rock: '#7d6a94', disc: '#ffe0a0', discOpacity: 1,
     lamps: 0.85, aurora: 0, sideTrees: 10, sideIce: 0, sideCabins: 2,
   },
   {
     id: 'night', name: '極光夜滑',
     top: '#0a1238', horizon: '#2b6a86', snow: '#cfe0ff', sun: '#a9c8ff', ambient: '#5a83d2', bounce: '#3b5a9a',
-    sunPower: 1.4, ambientPower: 1.5, tree: '#1f5560', rock: '#3e5682', disc: '#dfeaff', discOpacity: 0,
+    sunPower: 1.4, ambientPower: 1.5, tree: '#204b58', rock: '#3e5682', disc: '#dfeaff', discOpacity: 0,
     lamps: 1, aurora: 1, sideTrees: 16, sideIce: 1, sideCabins: 1,
   },
 ]
