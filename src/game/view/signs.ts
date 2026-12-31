@@ -28,6 +28,8 @@ export function signTexture(name: string, ja: string, color: string) {
     c.fillStyle = '#14284a'
     c.textBaseline = 'middle'
     fit(c, name, 900, 72, 416)
+    // 日文版的名字就是下面那行日文，寫一次就好
+    if (name === ja) return c.fillText(name, 76, 100)
     c.fillText(name, 76, 78)
     fit(c, ja, 500, 32, 416)
     c.fillText(ja, 78, 148)

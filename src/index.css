@@ -1795,6 +1795,12 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 :root:not(:lang(zh)) .pair .named { flex: 2; }
 :root:not(:lang(zh)) .pair :is(label, .named::before) { font-size: 14px; }
 :root:not(:lang(zh)) .ahead p { white-space: nowrap; }
+:root:not(:lang(zh)) .first-sport .ask span { display: block; }
+:root:not(:lang(zh)) .first-sport .ask h2 { font-size: min(42px, 9.4vw); }
+:root:not(:lang(zh)) .first-sport .start .primary { gap: 6px; padding-inline: 6px; font-size: min(26px, 5.4vw); }
+:root:not(:lang(zh)) .first-sport .start svg { flex: none; width: 28px; height: 28px; }
+@media (orientation: landscape) { :root:not(:lang(zh)) .first-sport .ask h2 { font-size: min(42px, 3.6vw); } }
+:root:lang(en) .side.empty b { font-size: 15px; }
 :root:not(:lang(zh)) .duo :is(td, th):last-child { white-space: normal; }
 :root:not(:lang(zh)) .pad.jump b { font-size: calc(25 * var(--p)); }
 :root:not(:lang(zh)) .resting .corner { font-size: 13px; }
@@ -1805,6 +1811,10 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 }
 @media (max-height: 520px) {
   :root:not(:lang(zh)) :is(.intro, #climb) h1 { font-size: 34px; }
+}
+@media (max-height: 430px) {
+  :root:not(:lang(zh)) .home .credits { font-size: 9px; }
+  :root:not(:lang(zh)) .home .credits button { margin: 0 4px; }
 }
 :root:not(:lang(zh)) .stamped b { font-size: 14px; }
 :root:not(:lang(zh)) .resting .snow-sign { font-size: 15px; }
