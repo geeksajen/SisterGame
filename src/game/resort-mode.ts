@@ -254,10 +254,10 @@ export class ResortMode {
     this.view.greet(name, run, along)
     this.cut = 0
   }
-  /** 第一次從朋友分享的連結來：滑雙板和滑單板的兩個人站在入口，等玩家選。要先 begin。 */
-  line(name: string) {
+  /** 還沒選過板子的人從朋友分享的連結來：滑雙板和滑單板的兩個人站在入口，等玩家選。要先 begin。 */
+  line(name: string, stance: Stance) {
     this.slideIn(name)
-    this.rider.line()
+    this.rider.line(stance)
   }
   setOff() {
     this.rider.setOff()

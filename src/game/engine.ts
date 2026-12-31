@@ -32,7 +32,7 @@ import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { earn, hasCarved, isNewcomer, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
+import { earn, hasCarved, isUndecided, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode, Skater, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -488,24 +488,25 @@ export class Engine {
     const entry = ready.resort.entryTo(run), { save } = this.state
     // 第一次玩的人先不要遇到人潮
     this.depart(entry.start, true, Object.keys(save.times).length ? this.usualTerms : { ...this.usualTerms, crowd: 'empty' }, entry)
-    if (!isNewcomer(save)) {
+    if (!isUndecided(save)) {
       ready.slideIn(invite.name)
       this.glideOff(invite, entry)
       return
     }
-    // 第一次來：先站在入口，選了雙板或單板才滑出去
-    ready.line(invite.name)
+    // 還沒選過：先站在入口，選了雙板或單板才滑出去
+    ready.line(invite.name, save.stance)
     this.measure()
     this.advance(0)
     this.draw()
     this.set({ screen: 'sport', scenic: true })
   }
-  /** 第一次從分享的連結來，選好滑雙板還是單板，馬上滑出去。 */
+  /** 從分享的連結來，選好滑雙板還是單板，馬上滑出去；以前存的「簡潔」也換成現在預設的「專業」。 */
   startWith = (sport: Sport) => {
     const { screen, invite } = this.state, { resort } = this
     if (screen !== 'sport' || !invite || !resort) return
     this.stage.audio.unlock()
     this.setSport(sport)
+    this.saveWith({ picked: true, hud: 'pro' })
     resort.rider.pick(this.stance)
     this.glideOff(invite, resort.resort.entryTo(runOf(invite, resort.resort)!))
   }
@@ -1427,7 +1428,9 @@ export class Engine {
   /** 在雙板和單板之間切換，換成那一種上次用的板。 */
   setSport = (sport: Sport) => {
     const { board, spare } = this.state.save
-    if (sportOf(board) !== sport) this.chooseBoard(spare)
+    if (sportOf(board) === sport) return
+    this.chooseBoard(spare)
+    this.saveWith({ picked: true })
   }
   /** 滑單板時哪隻腳在前。 */
   setStance = (stance: Stance) => {

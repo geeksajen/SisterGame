@@ -4,7 +4,7 @@ import { SPORTS } from './format'
 import { Bank, SportMark } from './pit'
 import { say } from '../text'
 
-/** 第一次從朋友分享的雪道進來：兩個人站在入口，按雙板或單板就直接滑出去。玩過的人不會看到。name 是誰分享的。 */
+/** 還沒選過板子的人從朋友分享的雪道進來：兩個人站在入口，按雙板或單板就直接滑出去。選過的人不會看到。name 是誰分享的。 */
 export const FirstSport = ({ engine, name }: { engine: Engine; name: string }) => (
   <main className="map pit first-sport">
     <h1>{say.sport.invited(name)}</h1>

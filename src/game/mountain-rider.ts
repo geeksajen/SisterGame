@@ -224,7 +224,7 @@ export class MountainRider extends Rider {
   /** 鏡頭有多像首頁的構圖 0..1 */
   private posing = 0
   /** 選雙板或單板時站在旁邊的另一個人，選好以後留在原地；沒有的話是 null */
-  private mate: { view: SkierView; x: number; z: number; side: number; board: boolean } | null = null
+  private mate: { view: SkierView; x: number; z: number; side: number; board: boolean; toe: number } | null = null
   /** 選板子時的構圖；選好以後鏡頭慢慢離開它 */
   private lined = false
   /** 自己站在中線右邊幾公尺，滑出去就回到中線 */
@@ -332,7 +332,7 @@ export class MountainRider extends Rider {
     this.mate?.view.wear(outfit)
   }
   /** 兩個人一起站在起點：左邊滑雙板、右邊滑單板，等玩家選。 */
-  line() {
+  line(stance: Stance) {
     const { sim } = this, view = new SkierView()
     sim.stance = null
     this.wait()
@@ -340,7 +340,7 @@ export class MountainRider extends Rider {
     this.lined = true
     if (this.outfit) view.wear(this.outfit)
     this.stage.scene.add(view.root)
-    this.mate = { view, x: 0, z: 0, side: 0, board: true }
+    this.mate = { view, x: 0, z: 0, side: 0, board: true, toe: stance === 'goofy' ? -1 : 1 }
     this.spread(-1)
   }
   /** 選好了：stance 有值是單板。被選到的那個人滑出去，另一個留在原地。 */
@@ -366,17 +366,17 @@ export class MountainRider extends Rider {
   private accompany(time: number, dt: number, night: number) {
     const { mate, resort, sim: { heading }, camera } = this
     if (!mate) return
-    const { x, z, view, side, board } = mate, y = resort.heightAt(x, z)
+    const { x, z, view, side, board, toe } = mate, y = resort.heightAt(x, z)
     if (!this.waiting && Math.hypot(camera.position.x - x, camera.position.z - z) < PASSED) {
       this.dismiss()
       return
     }
-    const turned = this.turnBy(Math.PI * towards(side), 1, this.deck, board ? 1 : 0)
+    const turned = this.turnBy(Math.PI * towards(side), 1, this.deck, board ? toe : 0)
     const pitch = -Math.atan(resort.tiltAt(x, z, heading)), roll = -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1))
     view.update({
       position: this.at.set(x, y + 0.06, z), yaw: -heading + turned + Math.sin(time * 0.6 + 2) * 0.1,
       pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
-      lean: 0, crouch: 0, air: 0, spin: 0, flip: 0, tumble: 0, speed: 3, visible: true, board: board ? this.stand(0, 1, this.deck, 1) : undefined,
+      lean: 0, crouch: 0, air: 0, spin: 0, flip: 0, tumble: 0, speed: 3, visible: true, board: board ? this.stand(0, 1, this.deck, toe) : undefined,
     }, time + 1.3, dt, night)
   }
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { BOARDS, boardsOf, findBoard } from './carve'
-import { earn, hasCarved, isNewcomer, parseSave, pay, recordKey, stanceOn, takeBoard } from './save'
+import { earn, hasCarved, isUndecided, parseSave, pay, recordKey, stanceOn, takeBoard } from './save'
 
 describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
-      board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
+      board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
       purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
     })
   })
@@ -17,7 +17,7 @@ describe('存檔', () => {
       best: 500, bestDistance: 300, coins: 42, owned: ['courier', 'mint'], outfit: 'mint', muted: true, jumpMode: 'charge',
       taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, finds: ['nekoma-x'], hud: 'simple', crowd: 'busy',
-      board: 'hh', spare: 'dh', stance: 'goofy', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
+      board: 'hh', spare: 'dh', picked: true, stance: 'goofy', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
       shadow: false, oneHand: false, hand: 'right', ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a', shelved: true,
       purses: { a1: [150, 150], b2: [42, 0] }, purse: 'a1', owner: 'winter', lookAt: 1798000000000, nudged: true, glances: 1,
     }
@@ -38,7 +38,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [] })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [] })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
@@ -52,13 +52,9 @@ describe('存檔', () => {
     expect(parseSave('{"best":500,"taught":"no"}').taught).toBe(true)
   })
 
-  it('只有第一次來的人要先選雙板或單板', () => {
-    for (const fresh of [null, '{}', '{"muted":true}']) expect(isNewcomer(parseSave(fresh))).toBe(true)
-    const race = { time: 5, missed: 0, splits: [1, 5] }
-    // 看過教學、換過雪板、滑過任何一種玩法，或玩過以後按「重新看教學」
-    for (const played of [{ taught: true }, { taught: false, lookAt: 9 }, { taught: false, best: 500 }, { taught: false, times: { 'naeba-x': 83.25 } }, { taught: false, races: { 'naeba-gs+sl': race } }]) {
-      expect(isNewcomer(parseSave(JSON.stringify(played))), JSON.stringify(played)).toBe(false)
-    }
+  it('還沒選過雙板或單板的人問一次，以前玩過的也是；選過或在滑單板的不問', () => {
+    for (const asked of [null, '{}', '{"taught":true,"hud":"simple","times":{"naeba-x":83.25}}', '{"board":"sl","spare":"all"}', '{"picked":"yes"}']) expect(isUndecided(parseSave(asked)), String(asked)).toBe(true)
+    for (const settled of ['{"picked":true}', '{"taught":true,"board":"all","spare":"gs"}']) expect(isUndecided(parseSave(settled)), settled).toBe(false)
   })
 
   it('面板預設是專業；自己選了簡潔的不變', () => {

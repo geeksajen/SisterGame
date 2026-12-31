@@ -57,6 +57,8 @@ export interface SaveData {
   board: BoardId
   /** 另一種運動上次用的板，在雙板和單板之間切換時換回來 */
   spare: BoardId
+  /** 自己選過雙板或單板了，從分享的雪道進來就不再問。每台裝置各自記 */
+  picked: boolean
   /** 滑單板時習慣哪隻腳在前 */
   stance: Stance
   /** 競速練習的最佳成績，用 raceKey 取得 */
@@ -104,8 +106,8 @@ export const hasCarved = ({ times, races }: SaveData, boards: Board[] = BOARDS) 
 /** 換成這塊板。換到另一種運動時，把原本那塊留著，下次換回來還是它。 */
 export const takeBoard = ({ board, spare }: Pick<SaveData, 'board' | 'spare'>, next: BoardId) => ({ board: next, spare: sportOf(next) === sportOf(board) ? spare : board })
 /** 用這塊板時哪隻腳在前；雙板是 null。 */
-/** 第一次來：還沒滑過，也還沒換過雪板或造型。從朋友分享的雪道進來時，先問要滑雙板還是單板。 */
-export const isNewcomer = ({ taught, lookAt, best, coins, times, races }: SaveData) => !taught && !lookAt && !best && !coins && !Object.keys(times).length && !Object.keys(races).length
+/** 還沒說過要滑雙板還是單板：從朋友分享的雪道進來時問一次，以前玩過的人也是。已經在滑單板的，一定是自己換過。 */
+export const isUndecided = ({ picked, board }: Pick<SaveData, 'picked' | 'board'>) => !picked && sportOf(board) === 'ski'
 
 export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (sportOf(board) === 'board' ? stance : null)
 
@@ -113,7 +115,7 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
-  board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
+  board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
 
@@ -193,6 +195,7 @@ export function parseSave(raw: string | null): SaveData {
     board,
     // 一定是另一種運動的板
     spare: BOARDS.find((b) => b.id === data.spare && b.sport !== sportOf(board))?.id ?? (sportOf(board) === 'ski' ? DEFAULTS.spare : DEFAULTS.board),
+    picked: data.picked === true,
     stance: data.stance === 'goofy' ? 'goofy' : DEFAULTS.stance,
     races: Object.fromEntries(races),
     streak: { day: count(data.streak?.day), count: count(data.streak?.count) },
