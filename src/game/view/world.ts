@@ -5,6 +5,7 @@ import { raiseArch } from './arch'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import * as models from './models'
+import { PINE_KINDS, pineTree } from './pine'
 
 const AHEAD = 8
 const BEHIND = 2
@@ -34,7 +35,7 @@ export class WorldView {
   private readonly root = new THREE.Group()
   private readonly mat: Materials
   private readonly geo = {
-    tree: models.treeGeometry(),
+    pines: Array.from({ length: PINE_KINDS }, (_, kind) => pineTree(kind, 'near')),
     rock: models.rockGeometry(),
     ice: models.iceGeometry(),
     log: models.logGeometry(),
@@ -156,11 +157,14 @@ export class WorldView {
       view.owned.push(mesh)
       group.add(mesh)
     }
-    const { tree, rock, ice, log, cabin } = this.geo
+    const { pines, rock, ice, log, cabin } = this.geo
     const trees = of('tree'), rocks = of('rock'), logs = of('log'), cabins = of('cabin')
-    scatter(tree.trunk, this.mat.trunk, trees, 0.15)
-    scatter(tree.leaves, this.mat.leaves, trees, 0.15)
-    scatter(tree.snow, this.mat.snow, trees, 0.15)
+    pines.forEach((pine, kind) => {
+      const kin = trees.filter((t) => Math.floor(t.rot * 7) % PINE_KINDS === kind)
+      scatter(pine.trunk, this.mat.trunk, kin, 0.15)
+      scatter(pine.leaves, this.mat.leaves, kin, 0.15)
+      scatter(pine.snow, this.mat.snow, kin, 0.15)
+    })
     scatter(rock.stone, this.mat.rock, rocks, 0)
     scatter(rock.snow, this.mat.snow, rocks, 0)
     scatter(ice, this.mat.ice, of('ice'), 0.1)

@@ -21,6 +21,7 @@ const Hanger = ({ o }: { o: Outfit }) => (
     <rect className="edge" x="13" y="27" width="34" height="7" rx="3.5" fill={o.trim} />
     <path className="edge" d="M18 78h24l2 36H32.5l-2.5-24l-2.5 24H16z" fill={o.pants} />
     <path className="edge" d="M21 41L9 47L3 74l9 3l4-14v21h28V63l4 14l9-3L51 47L39 41z" fill={o.jacket} />
+    <path d="M20 56h20M20 65h20M20 74h20" stroke="var(--ink)" strokeOpacity="0.22" strokeWidth="1.8" />
     <path d="M30 46v37" stroke={o.trim} strokeWidth="2.4" />
     <rect className="edge" x="19" y="37" width="22" height="9" rx="4.5" fill={o.accent} />
   </svg>

@@ -11,6 +11,7 @@ import { AnimalsView } from './animals'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
+import { PINE_KINDS, pineTree } from './pine'
 import * as models from './models'
 import { PeopleView } from './people'
 import { BAY, PRINCE, WINGS } from './prince'
@@ -107,8 +108,7 @@ export class MountainView {
   /** 一般的房子和苗場王子的牆面，晚上窗戶會亮 */
   private readonly walls: THREE.MeshStandardMaterial[] = []
   private readonly geo = {
-    tree: models.treeGeometry(),
-    farTree: models.farTreeGeometry(),
+    pine: { fine: Array.from({ length: PINE_KINDS }, (_, kind) => pineTree(kind, 'near')), mid: [pineTree(1, 'mid')], far: [pineTree(1, 'far')] },
     cabin: models.cabinGeometry(),
     frost: { fine: frosts('fine'), mid: frosts('mid'), far: frosts('far') },
   }
@@ -292,13 +292,13 @@ export class MountainView {
         if (t && t.x >= x && t.x < x + size && t.z >= z && t.z < z + size) (detail === 'fine' || lone || hash2(i, j + 6007) < SPARSE ? trees : spare).push(t)
       }
     }
-    const { tree, farTree, frost } = this.geo, fine = detail === 'fine', shape = fine ? tree : farTree
+    const { pine, frost } = this.geo
     const plant = (kept: (t: Tree) => boolean, looks: Look[]) => {
       const first = trees.filter(kept), all = [...first, ...spare.filter(kept)]
       if (all.length) this.plant(tile, all, first.length, x + size / 2, z + size / 2, size, looks)
     }
-    plant((t) => !t.frosted, [...(fine ? [[tree.trunk, this.mat.trunk] as Look] : []), [shape.leaves, this.mat.leaves], [shape.snow, this.mat.snow]])
-    // 霧冰樹有幾種長相，同一棵永遠是同一種
+    // 樹有幾種長相，同一棵永遠是同一種
+    pine[detail].forEach(({ trunk, leaves, snow }, kind) => plant((t) => !t.frosted && Math.floor(t.rot * 7) % pine[detail].length === kind, [...(detail === 'fine' ? [[trunk, this.mat.trunk] as Look] : []), [leaves, this.mat.leaves], [snow, this.mat.snow]]))
     if (this.resort.groves.length) frost[detail].forEach((look, kind) => plant((t) => t.frosted && Math.floor(t.rot * 7) % frost[detail].length === kind, [[look, this.mat.ramp]]))
     this.root.add(group)
     return tile

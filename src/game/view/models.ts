@@ -32,23 +32,6 @@ export function painted(geometry: THREE.BufferGeometry, color: string, place?: P
 export const merged = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d)
-const cone = (r: number, h: number, at: Vec3, turn = 0) => placed(new THREE.ConeGeometry(r, h, 7), { at, turn: [0, turn, 0] })
-
-/** 三層松樹：樹葉與積雪分開，才能各自隨場景換色。 */
-export function treeGeometry() {
-  const layers = [[1.5, 1.7, 1.7], [1.18, 1.6, 2.75], [0.82, 1.5, 3.75]]
-  return {
-    trunk: placed(new THREE.CylinderGeometry(0.2, 0.28, 1.8, 6), { at: [0, 0.45, 0] }),
-    leaves: merged(layers.map(([r, h, y], i) => cone(r, h, [0, y, 0], i))),
-    snow: merged(layers.map(([r, h, y], i) => cone(r * 0.66, h * 0.62, [0, y + h * 0.22, 0], i))),
-  }
-}
-
-/** 遠處的樹：只有五個側面的樹葉與雪帽，一次畫上萬棵也不吃力。 */
-export function farTreeGeometry() {
-  const cap = (r: number, h: number, y: number) => placed(new THREE.ConeGeometry(r, h, 5, 1, true), { at: [0, y, 0] })
-  return { leaves: cap(1.55, 4.4, 2.6), snow: cap(0.8, 2.1, 3.9) }
-}
 
 export function rockGeometry() {
   return {
