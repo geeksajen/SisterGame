@@ -20,6 +20,7 @@
     "portraits": "electron tools/portraits.mjs"
   },
   "dependencies": {
+    "@fontsource/noto-sans-jp": "^6.0.2",
     "@fontsource/noto-sans-tc": "^6.0.0",
     "firebase": "^13.5.1",
     "react": "^19.2.6",

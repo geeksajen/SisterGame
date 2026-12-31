@@ -635,7 +635,7 @@ tools/
 firebase/             雙人對戰的資料庫權限，以及檢查它的程式
 public/               網頁的圖示，以及連結貼到聊天軟體時的預覽圖
 src/
-├── text/             遊戲裡全部的文字，一種語言一個檔案；opening.ts 是下載遊戲時就要用到的幾句
+├── text/             遊戲裡全部的文字，一種語言一個檔案（zh、ja、en），雪道的名稱在 places-ja、places-en；language.ts 是現在用哪一種；opening.ts 是下載遊戲時就要用到的幾句
 ├── main.ts           最先執行：放上雪場照片，同時下載文字、遊戲和雪場資料
 ├── play.tsx          建立引擎和介面
 ├── site.ts           網頁版放在哪個網址，預覽圖和挑戰連結要用
@@ -818,7 +818,7 @@ src/
 | 對戰比完的標題、差多少算「一根頭髮」、輸的人說什麼 | `report.ts` 開頭的常數和 `storyOf` |
 | 練習成績圖的標題、照片的鏡頭 | `report.ts` 的 `feat`、`gate-rider.ts` 的 `PRESS` |
 | 頒獎台上的姿勢、跳多高、彩紙和鏡頭 | `view/podium.ts` 開頭的常數；戰報圖的字和排法是 `ui/report-card.ts` |
-| 畫面上的任何文字 | `text/zh.ts`；等雪山時的幾句在 `text/opening.ts` |
+| 畫面上的任何文字 | `text/zh.ts`，日文和英文是 `ja.ts`、`en.ts`；等雪山時的幾句在 `text/opening.ts` |
 | 超車時說什麼、差多少才算、隔幾門才再喊 | 說的話是 `text/zh.ts` 的 `banter`，表情和其他是 `banter.ts` 開頭的常數；留幾秒是 `engine.ts` 的 `SHOUT` |
 | 影子多濃、離多近變淡 | `view/ghost.ts` 開頭的常數；多久記一點是 `ghost.ts` 的 `GAP` |
 | 人在大雪坡上散開多寬 | `resort.ts` 的 `SHOULDER` 開頭的常數 |

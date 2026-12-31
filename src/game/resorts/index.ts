@@ -1,5 +1,5 @@
 import { Resort, type ResortData } from '../resort'
-import { say } from '../../text'
+import { loadWords, say } from '../../text'
 import { opening } from '../../text/opening'
 
 export type ResortId = 'naeba' | 'nekoma' | 'rusutsu' | 'kiroro'
@@ -39,6 +39,7 @@ const fetched = new Map<ResortId, Promise<Resort>>()
 /** 下載並展開一座雪場，之後都用同一份。 */
 export function fetchResort(id: ResortId) {
   let resort = fetched.get(id)
-  if (!resort) fetched.set(id, resort = readResort(id).then((data) => new Resort(data)))
+  // 雪道的名稱要換成玩家的語言，所以文字也要先下載好
+  if (!resort) fetched.set(id, resort = Promise.all([readResort(id), loadWords()]).then(([data]) => new Resort(data)))
   return resort
 }

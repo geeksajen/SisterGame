@@ -4,14 +4,14 @@ import { findEvent } from '../game/gates'
 import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
-import { say } from '../text'
+import { placeName, say } from '../text'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
 /** 競速練習的一條賽道，寫出在哪一座雪場。 */
 export function courseName(id: string) {
   const event = findEvent(id)!, day = dayIn(id), { name } = RESORTS.find((r) => r.id === event.resort)!
-  return day === null ? say.common.of(name, event.name) : say.common.dailyCourse(dateOf(day), name, event.run, DISCIPLINES[event.kind])
+  return day === null ? say.common.of(name, event.name) : say.common.dailyCourse(dateOf(day), name, placeName(event.run), DISCIPLINES[event.kind])
 }
 /** 在哪裡滑。start 是起點的名稱，要下載好雪場才知道。 */
 export function placeOf(run: Challenge, start?: string) {

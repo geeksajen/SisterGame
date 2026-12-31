@@ -1,6 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
+import { VENUES } from '../game/daily'
+import { readResort, RESORTS } from '../game/resorts'
+import { FINDS } from '../game/resorts/finds'
+import { STARTS } from '../game/resorts/starts'
+import { en } from './en'
+import { ja } from './ja'
+import { zh } from './zh'
 import { describe, expect, it, vi } from 'vitest'
 
 const SRC = path.join(import.meta.dirname, '..')
@@ -41,5 +48,35 @@ describe('遊戲裡的文字', () => {
     const save = parseSave(null)
     expect([homeOf(save, pending('', '')), courseOf(save, 9000).resort, findEvent('daily-9000')!.resort, findInvite(''), findCourse('')]).toEqual(['naeba', 'naeba', dailyEvent(9000).resort, null, null])
     expect(RESORTS.map((r) => r.name)).toEqual(Object.values(opening.resorts))
+  })
+
+  /** 一份文字裡的每一句；函式寫成一種名字，數字和名字的語序本來就會不同 */
+  const flat = (value: unknown, at = ''): [string, string][] => typeof value === 'object' && value
+    ? Object.entries(value).flatMap(([key, v]) => (at || key !== 'places' ? flat(v, at ? `${at}.${key}` : key) : []))
+    : [[at, typeof value === 'string' ? value : typeof value]]
+  /** 句子裡要由畫面放進來的東西：{名字} 和 [按鍵] */
+  const slots = (text: string) => [...text.matchAll(/\{\w+\}|\[[^\]]+\]/g)].map(([m]) => m).sort()
+
+  it.each([['日文', ja], ['英文', en]] as const)('%s和中文一句對一句，該放進來的東西一樣多', (_, words) => {
+    const mine = new Map(flat(words)), ours = flat(zh)
+    expect([...mine.keys()]).toEqual(expect.arrayContaining(ours.map(([at]) => at)))
+    expect(mine.size).toBe(ours.length)
+    expect(ours.filter(([at, text]) => slots(text).join() !== slots(mine.get(at)!).join()).map(([at]) => at)).toEqual([])
+  })
+
+  it.each([['日文', ja], ['英文', en]] as const)('每條雪道、纜車和起點都有%s名稱', async (_, words) => {
+    const names = [...Object.values(STARTS).flat().map(([, name]) => name), ...Object.values(FINDS).flat().flatMap(([, name, grove]) => [name, grove]), ...Object.values(VENUES).flat().map(([, run]) => run)]
+    for (const { id } of RESORTS) {
+      const { runs, groves = [], lifts, starts, hotel } = await readResort(id)
+      names.push(...[...runs, ...groves, ...lifts, ...starts].map((x) => x.name), ...(hotel ? [hotel.name] : []))
+    }
+    expect([...new Set(names)].filter((name) => name && !words.places[name])).toEqual([])
+  })
+
+  it('英文裡沒有漏掉的中文', () => {
+    // 牌子上本來就寫著日文
+    const { signs, ...rest } = en
+    expect(Object.keys(signs).length).toBeGreaterThan(5)
+    expect([...flat(rest), ...Object.entries(en.places).map(([, v]) => ['places', v])].filter(([, text]) => /[\u3000-\u9fff\uff00-\uffef]/.test(text))).toEqual([])
   })
 })

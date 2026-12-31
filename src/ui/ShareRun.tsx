@@ -34,7 +34,7 @@ export function ShareStart({ engine, runs }: { engine: Engine; runs: Run[] }) {
   if (!runs.length) return null
   return (
     <>
-      <button className="secondary" aria-haspopup={runs.length > 1 ? 'dialog' : undefined} onClick={() => (runs.length > 1 ? setOpen(true) : sendRun(engine, runs[0]))}>{WORDS}</button>
+      <button className="secondary" aria-haspopup={runs.length > 1 ? 'dialog' : undefined} onClick={() => (runs.length > 1 ? setOpen(true) : sendRun(engine, runs[0]))}>{say.share.here}</button>
       {open && <Which engine={engine} runs={runs} onClose={() => setOpen(false)} />}
     </>
   )

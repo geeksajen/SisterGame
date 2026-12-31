@@ -3,6 +3,7 @@ import { RESORTS } from '../game/resorts'
 import { currentVersion, versionLabel, type Updater } from '../update'
 import { useEscape } from './ready'
 import { say } from '../text'
+import { opening } from '../text/opening'
 import { Rich } from './Rich'
 
 /** 外面的網頁：網頁版開新分頁，桌面版用平常的瀏覽器打開。 */
@@ -23,7 +24,7 @@ function Version({ updater }: { updater: Updater }) {
 /** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
 export const Credits = ({ onOpen, updater }: { onOpen?: () => void; updater?: Updater | null }) => (
   <p className="credits">
-    <Rich text={say.about.credits} with={{ gsi: <Out to={GSI}>国土地理院 標高タイル</Out>, osm: <Out to={OSM}>© OpenStreetMap contributors</Out> }} />
+    <Rich text={opening.credits} with={{ gsi: <Out to={GSI}>国土地理院 標高タイル</Out>, osm: <Out to={OSM}>© OpenStreetMap contributors</Out> }} />
     {onOpen && <button onClick={onOpen}>{say.about.title}</button>}
     {updater && <Version updater={updater} />}
   </p>

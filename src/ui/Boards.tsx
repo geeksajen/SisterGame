@@ -100,7 +100,7 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
         <fieldset className="courses">
           <legend>{say.boards.course}</legend>
           {engine.courses.map((c) => {
-            const day = dayIn(c.id), name = day === null ? c.name : day === today ? say.boards.today : dateOf(day)
+            const day = dayIn(c.id), name = day === null ? say.names.shortEvents[c.id as 'naeba-gs'] : day === today ? say.boards.today : dateOf(day)
             return (
               <label key={c.id}>
                 <input type="radio" name="course" aria-label={day === null ? c.name : say.boards.courseOn(name)} checked={c.id === event.id} onChange={() => { setCard(null); engine.chooseCourse(c.id) }} />

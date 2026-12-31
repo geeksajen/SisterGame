@@ -1,6 +1,7 @@
 import type { DuelState } from '../game/duel'
 import type { Engine } from '../game/engine'
 import type { Story } from '../game/report'
+import { FONT } from '../text/language'
 import { opening } from '../text/opening'
 
 /** 傳給朋友的圖：對戰的戰報，和自己練習的成績。橫的，傳到聊天室才不會佔掉整個畫面。照片是遊戲當場拍的，字畫在旁邊，縮小了也看得清楚。 */
@@ -13,7 +14,7 @@ const SHARP = 2
 const SLANT = [298, 244]
 const INK = '#14284a'
 const GOLD = '#ffc531'
-const font = (size: number) => `900 ${size}px 'Noto Sans TC', 'Microsoft JhengHei', sans-serif`
+const font = (size: number) => `900 ${size}px ${FONT}`
 
 /** 名字太長就縮短。 */
 function fitted(pen: CanvasRenderingContext2D, text: string, room: number) {

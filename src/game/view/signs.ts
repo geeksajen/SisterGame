@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FONT } from '../../text/language'
 
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -11,8 +12,6 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   texture.anisotropy = 4
   return { texture, redraw: () => { draw(c); texture.needsUpdate = true } }
 }
-
-const FONT = '"Noto Sans TC", "Microsoft JhengHei", "Yu Gothic", sans-serif'
 
 /** 滑道名牌：左側色塊是難度，大字中文、小字是現場看得到的日文名稱。 */
 export function signTexture(name: string, ja: string, color: string) {

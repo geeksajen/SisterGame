@@ -110,7 +110,7 @@ function SendOff({ engine, photo, result: { record }, title, name, onPicture, on
       <div className="panel sheet send-off" role="dialog" aria-modal="true" aria-label={say.practice.toFriend}>
         <h2>{say.practice.toFriend}</h2>
         <button className="shut" aria-label={say.common.close} onClick={onClose}><Icon name="close" /></button>
-        <img src={sheet.url} alt={`${title}，${stopwatch(record.time)}，${event.name}`} />
+        <img src={sheet.url} alt={[title, stopwatch(record.time), event.name].join(say.common.comma)} />
         <div className="ways">
           {asking && <NameField engine={engine} name={name} />}
           <button className="primary" onClick={() => void sendPicture(sheet, onPicture)}><Icon name="send" size={26} />{say.practice.sendPicture}</button>
