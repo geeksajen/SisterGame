@@ -2,9 +2,10 @@
  * 幫每座雪場拍一張縮圖，給雪場列表用；再拍載入畫面的雪山和坐纜椅的人，以及分享預覽圖，連結貼到聊天軟體時會看到。
  * 畫面都是遊戲裡的樣子，沒有外部圖片。
  * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- climb、npm run portraits -- share
+ * 日文和英文的分享預覽圖是 share-ja、share-en，上面的字在 pages.json 和 src/text/opening.ts。
  */
 import { app, BrowserWindow } from 'electron'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +14,9 @@ import { createServer } from 'vite'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 分享預覽圖的名字，以及聊天軟體和社群網站建議的大小 */
 const SHARE = 'share'
+/** 每種語言一張 */
+const CARDS = { [SHARE]: 'zh', [`${SHARE}-ja`]: 'ja', [`${SHARE}-en`]: 'en' }
+const PAGES = JSON.parse(readFileSync(path.join(ROOT, 'tools/pages.json'), 'utf8'))
 /** 載入畫面（src/climb.ts）用的圖 */
 const CLIMB = 'climb'
 const CARD = [1200, 630]
@@ -24,7 +28,7 @@ app.on('window-all-closed', () => {})
 setTimeout(() => {
   console.error('拍太久了，先停下來')
   app.exit(1)
-}, 60_000)
+}, 120_000)
 
 /** 在遊戲頁面裡執行：等到某件事成立。隱藏的視窗很少重畫，所以自己推動每一幀，準備雪場才不會很慢。 */
 const until = async (ok) => {
@@ -129,7 +133,7 @@ const ascend = async () => {
 
 /** 在遊戲頁面裡執行：讓滑單板的假人過旗門，停在貼著旗子轉彎的那一刻，滑雙板的影子追在旁邊，再寫上標題。
  * 聊天軟體有時只留中間的正方形（左右各切掉約四分之一），所以標題、說明和玩家都放在中間 630 像素裡。 */
-const pose = async (width) => {
+const pose = async (width, call) => {
   /** 停在第幾門；影子慢幾秒、往旁邊移開幾公尺，才不會被擋住 */
   const GATE = 4, LATE = 0.3, ASIDE = 3.1
   /** 鏡頭在玩家前方、右邊、離雪面幾公尺，以及看向玩家左邊幾公尺、多高的地方 */
@@ -163,8 +167,10 @@ const pose = async (width) => {
   camera.fov = 42
   camera.updateProjectionMatrix()
 
-  const title = '雪崩快遞', call = '點開就能滑！', big = '900 128px "Noto Sans TC"', small = '900 46px "Noto Sans TC"'
-  await Promise.all([document.fonts.load(big, title), document.fonts.load(small, call)])
+  const { opening: { mark } } = await import('/src/text/opening.ts'), { FONT } = await import('/src/text/language.ts')
+  // 日文和英文的名字比較長，分兩行寫小一點，兩行加起來和中文一行差不多高
+  const size = mark.length > 1 ? 84 : 128, big = `900 ${size}px ${FONT}`, small = `900 46px ${FONT}`
+  await Promise.all([document.fonts.load(big, mark.join('')), document.fonts.load(small, call)])
   const sheet = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight }), pen = sheet.getContext('2d'), middle = innerWidth / 2
   // 先畫大一倍再縮小，邊緣比較平滑
   renderer.setPixelRatio(2)
@@ -177,29 +183,37 @@ const pose = async (width) => {
   pen.font = big
   pen.fillStyle = '#fff'
   Object.assign(pen, { shadowColor: '#14284a', shadowOffsetY: 8 })
-  pen.fillText(title, middle, 26)
+  mark.forEach((line, i) => pen.fillText(line.trim(), middle, (mark.length > 1 ? 14 : 26) + i * 84))
   pen.font = small
-  const wide = pen.measureText(call).width + 52
+  const wide = pen.measureText(call).width + 52, top = mark.length > 1 ? 196 : 186
   pen.fillStyle = '#d93424'
   Object.assign(pen, { shadowColor: '#8f1d11', shadowOffsetY: 7 })
   pen.beginPath()
-  pen.roundRect(middle - wide / 2, 186, wide, 74, 18)
+  pen.roundRect(middle - wide / 2, top, wide, 74, 18)
   pen.fill()
   pen.shadowColor = 'transparent'
   pen.fillStyle = '#fff'
-  pen.fillText(call, middle, 198)
+  pen.fillText(call, middle, top + 12)
   return sheet.toDataURL('image/jpeg', 0.88)
 }
 
 app.whenReady().then(async () => {
+  // 要拍日文和英文的，所以能換語言
+  process.env.LANGUAGES = '1'
   const server = await createServer({ root: ROOT, mode: 'web', server: { port: 5198 }, logLevel: 'error' })
   await server.listen()
   const win = new BrowserWindow({ width: 960, height: 540, useContentSize: true, show: false, webPreferences: { backgroundThrottling: false } })
   await win.loadURL(server.resolvedUrls.local[0])
   const run = (code) => win.webContents.executeJavaScript(code)
-  while (!await run('!!window.engine')) await new Promise((r) => setTimeout(r, 50))
-  await run(`window.until = ${until}; 0`)
-  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, SHARE]
+  /** 用那種語言重新打開遊戲 */
+  const open = async (language) => {
+    await run(`localStorage.setItem('avalanche-express/language', '${language}'); location.reload()`)
+    await new Promise((r) => win.webContents.once('did-finish-load', r))
+    while (!await run('!!window.engine')) await new Promise((r) => setTimeout(r, 50))
+    await run(`window.until = ${until}; 0`)
+  }
+  await open('zh')
+  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, ...Object.keys(CARDS)]
   const wanted = process.argv.slice(2).filter((a) => all.includes(a))
   win.webContents.on('console-message', ({ message }) => { if (message.startsWith('吊桿')) console.log(message) })
   const save = (file, data) => {
@@ -211,15 +225,16 @@ app.whenReady().then(async () => {
     if (id === CLIMB) {
       for (const [name, data] of Object.entries(await run(`(${ascend})()`))) save(`src/ui/climb/${name}.webp`, data)
       // 拍的時候收起了很多東西，重新載入再拍下一張
-      await win.webContents.executeJavaScript('location.reload()')
-      await new Promise((r) => win.webContents.once('did-finish-load', r))
-      while (!await run('!!window.engine')) await new Promise((r) => setTimeout(r, 50))
-      await run(`window.until = ${until}; 0`)
+      await open('zh')
       continue
     }
-    if (id === SHARE) win.setContentSize(...CARD)
-    const code = id === SHARE ? `(${pose})(${CARD[0]})` : `(${shoot})(${JSON.stringify(id)})`
-    const file = id === SHARE ? 'public/share.jpg' : `src/game/resorts/${id}.jpg`
+    const language = CARDS[id]
+    if (language) {
+      win.setContentSize(...CARD)
+      await open(language)
+    }
+    const code = language ? `(${pose})(${CARD[0]}, ${JSON.stringify(PAGES[language].call)})` : `(${shoot})(${JSON.stringify(id)})`
+    const file = language ? `public/${id}.jpg` : `src/game/resorts/${id}.jpg`
     save(file, await run(code))
   }
   await server.close()

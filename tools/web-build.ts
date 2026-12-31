@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import fonteditor, { type FontEditor } from 'fonteditor-core'
 import type { Plugin } from 'vite'
 import { tightResort } from '../src/game/resorts/tight'
+import PAGES from './pages.json'
 
 /** 打包時用的 Vite 外掛：讓第一次打開要下載的東西愈少愈好。 */
 
@@ -157,10 +158,56 @@ export const stampVersion = (): Plugin => ({
 /** 圖的內容換了，網址就跟著換，聊天軟體才不會一直拿以前記住的那張。 */
 const stamp = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8)
 
+const pictureOf = (site: string, file: string) => `${site}${file}?v=${stamp(path.join(import.meta.dirname, '../public', file))}`
+
 /** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。標題和說明寫在 index.html。 */
 export const shareCard = (site: string): Plugin => ({
   name: 'share-card',
-  transformIndexHtml: () => (site ? [['og:url', site], ['og:image', `${site}share.jpg?v=${stamp(path.join(import.meta.dirname, '../public/share.jpg'))}`], ['og:image:alt', '雪崩快遞：滑單板的人正在過旗門'], ['og:image:width', '1200'], ['og:image:height', '630']] : [])
+  transformIndexHtml: () => (site ? [['og:url', site], ['og:image', pictureOf(site, 'share.jpg')], ['og:image:alt', '雪崩快遞：滑單板的人正在過旗門'], ['og:image:width', '1200'], ['og:image:height', '630']] : [])
     .map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const }))
     .concat(site ? [{ tag: 'meta', attrs: { property: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' as const }] : []),
 })
+
+/**
+ * 日文和英文各有一個網址：ja/ 和 en/，內容和 index.html 一樣，只換標題、說明和預覽圖（文字在 pages.json）。
+ * 聊天軟體不會執行遊戲，只讀網頁裡寫好的字，所以要分開。<base> 讓其他檔案都還是從上一層拿，不用放好幾份。
+ */
+export function languagePages(site: string): Plugin {
+  let out = ''
+  return {
+    name: 'language-pages',
+    apply: 'build',
+    configResolved(config) { out = path.resolve(config.root, config.build.outDir) },
+    transformIndexHtml: () => (MANY && site ? [['zh-Hant', ''], ['ja', 'ja/'], ['en', 'en/'], ['x-default', 'en/']] : [])
+      .map(([hreflang, page]) => ({ tag: 'link', attrs: { rel: 'alternate', hreflang, href: site + page }, injectTo: 'head' as const })),
+    closeBundle() {
+      const root = path.join(out, 'index.html')
+      if (!MANY || !existsSync(root)) return
+      for (const id of ['ja', 'en'] as const) {
+        mkdirSync(path.join(out, id), { recursive: true })
+        writeFileSync(path.join(out, id, 'index.html'), pageOf(readFileSync(root, 'utf8'), id, site))
+      }
+    },
+  }
+}
+/** 把打包好的 index.html 換成那一種語言。 */
+export function pageOf(html: string, id: 'ja' | 'en', site: string) {
+  const page = PAGES[id]
+  const swap = (from: RegExp, to: string) => {
+    if (!from.test(html)) throw new Error(`index.html 裡找不到 ${from}`)
+    html = html.replace(from, () => to)
+  }
+  const meta = (name: string, content: string) => swap(new RegExp(`<meta (name|property)="${name}" content="[^"]*"`), `<meta ${name.includes(':') ? 'property' : 'name'}="${name}" content="${content}"`)
+  swap(/<html lang="zh-Hant">\s*<head>/, `<html lang="${id}">\n  <head>\n    <base href="../" />`)
+  swap(/<title>[^<]*<\/title>/, `<title>${page.title}</title>`)
+  meta('description', page.description)
+  meta('og:locale', page.locale)
+  meta('og:title', page.headline)
+  meta('og:description', page.pitch)
+  if (site) {
+    meta('og:url', `${site}${id}/`)
+    meta('og:image', pictureOf(site, `share-${id}.jpg`))
+    meta('og:image:alt', page.picture)
+  }
+  return html
+}

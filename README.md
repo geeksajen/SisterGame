@@ -528,7 +528,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 | `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma`，留壽都是 `rusutsu`，Kiroro 是 `kiroro` |
-| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）、載入畫面的雪山和坐纜椅的人（`src/ui/climb/`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一種就加 `-- nekoma`、`-- climb` 或 `-- share` |
+| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）、載入畫面的雪山和坐纜椅的人（`src/ui/climb/`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一種就加 `-- nekoma`、`-- climb` 或 `-- share`；日文和英文的分享預覽圖是 `share-ja`、`share-en` |
 
 ### 一邊玩一邊開發
 
@@ -608,6 +608,8 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 
 貼到聊天軟體時看到的標題和說明寫在 `index.html` 的 `og:title`、`og:description`，圖是 `npm run portraits -- share` 拍的 `public/share.jpg`。LINE 會記住貼過的網址；改了以後還是舊的，就到 [Page Poker](https://poker.line.naver.jp/) 貼上網址清掉，再重新貼一次。
 
+日文和英文公開以後（打包時加 `LANGUAGES=1`），另外有 `ja/` 和 `en/` 兩個網址，標題和說明寫在 `tools/pages.json`，圖是 `public/share-ja.jpg` 和 `share-en.jpg`。直接打開是那種語言；朋友傳來的連結不管是哪一個網址，打開都是自己手機的語言。
+
 1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
 3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
@@ -629,7 +631,9 @@ electron/main.ts      桌面視窗
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍載入畫面的圖和分享預覽圖
-├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽和版本
+├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽和版本，做出日文和英文的網頁
+├── pages.json        日文和英文網頁的標題、說明，以及每種語言預覽圖上的字
+├── language.js       網頁一打開時選語言
 ├── overture.mjs     連不上 OpenStreetMap 時，改從 Overture Maps 下載同樣的滑道、纜車和建築
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存進 resorts/source/
 └── resorts/          每座雪場的範圍、中文名稱與修正；source/ 是下載時的原始圖資

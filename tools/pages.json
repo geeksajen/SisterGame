@@ -1,0 +1,23 @@
+{
+  "zh": {
+    "call": "點開就能滑！"
+  },
+  "ja": {
+    "title": "雪崩エクスプレス",
+    "description": "ブラウザで遊べる 3D スキーゲーム。スキーでもスノーボードでも滑れます。苗場、猫魔、ルスツ、キロロの本物の地形を滑り、旗門でタイムを競い、記録を友だちに送って挑戦できます。",
+    "locale": "ja_JP",
+    "headline": "雪崩エクスプレス｜3D スキーゲーム",
+    "pitch": "苗場、猫魔、ルスツ、キロロの本物の地形へ！スキーでもスノーボードでも、スマホやパソコンですぐに遊べます。インストール不要。",
+    "picture": "雪崩エクスプレス：旗門を通過するスノーボーダー",
+    "call": "開けばすぐ滑れる！"
+  },
+  "en": {
+    "title": "Avalanche Express",
+    "description": "A 3D skiing game you play right in your browser, on skis or a snowboard. Ride the real terrain of Naeba, Nekoma, Rusutsu and Kiroro in Japan, race through the gates, and send your best run to a friend.",
+    "locale": "en_US",
+    "headline": "Avalanche Express | 3D skiing game",
+    "pitch": "Ride the real terrain of Naeba, Nekoma, Rusutsu and Kiroro in Japan! On skis or a snowboard, on your phone or computer. Nothing to install.",
+    "picture": "Avalanche Express: a snowboarder racing through the gates",
+    "call": "Tap and ride!"
+  }
+}
