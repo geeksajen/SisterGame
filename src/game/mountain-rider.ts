@@ -123,6 +123,10 @@ const STEADY = 0.45
 /** 在饅頭道上，鏡頭有多少看著坡下；以及雪包的起伏，鏡頭只跟著幾成 */
 const CALM = 0.8
 const BOB = 0.2
+/** 大起伏上看前後幾公尺的彎度，以及鏡頭跟著沉下去和浮起來多少（公尺）、視角張開多少（度） */
+const HEFT_SPAN = 5
+const HEFT_DIP = 0.55
+const HEFT_FOV = 7
 /** 以及抬高幾公尺 */
 const OVERLOOK = 1.5
 /** 下車時鏡頭離人至少多遠（公尺） */
@@ -186,6 +190,8 @@ export class MountainRider extends Rider {
   private high = 0
   /** 膝蓋彎多少：雪包頂上縮起來，溝裡伸直 */
   private knees = 0
+  /** 樹林的大起伏：谷底被壓下去是正的，過頂變輕是負的 */
+  private heft = 0
   /** 鏡頭看到的平均坡度，濾掉小起伏 */
   private slope = 0
   private pitch = 0
@@ -526,7 +532,8 @@ export class MountainRider extends Rider {
     this.pitch = damp(this.pitch, Math.atan(resort.tiltAt(sim.x, sim.z, ski)), 16, dt)
     this.roll = damp(this.roll, -Math.atan(resort.tiltAt(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
     const bump = sim.rhythm && !sim.airborne ? (sim.y - resort.slopeHeight(sim.x, sim.z)) / MOGUL : 0
-    this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : 0, 18, dt)
+    this.heft = damp(this.heft, this.heave(), 9, dt)
+    this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : clamp(this.heft * 1.5, -0.42, 0.55), 18, dt)
     const grip = sim.airborne ? 0.35 : 1, steer = carver ? 0 : sim.steer
     const flat = afoot ? 0 : grip, pitch = -this.pitch * flat, roll = this.roll * flat
     const loose = sim.airborne ? 0 : sim.powder?.depth ?? (sim.grove ? resort.wildAt(sim.x, sim.z) * GROVE_SOFT : 0)
@@ -689,6 +696,15 @@ export class MountainRider extends Rider {
     return best
   }
 
+  /** 滑過大起伏時，雪面的彎度把人壓下去（正）或讓人變輕（負）幾個重力。 */
+  private heave() {
+    const { sim, resort } = this
+    if (!sim.grove?.grove.relief || sim.airborne || sim.crash > 0) return 0
+    const dx = Math.sin(sim.heading) * HEFT_SPAN, dz = -Math.cos(sim.heading) * HEFT_SPAN
+    const curve = (resort.slopeHeight(sim.x + dx, sim.z + dz) + resort.slopeHeight(sim.x - dx, sim.z - dz) - resort.slopeHeight(sim.x, sim.z) * 2) / HEFT_SPAN ** 2
+    return clamp((curve * sim.speed ** 2) / 9.8, -0.6, 0.8)
+  }
+
   private moveCamera(dt: number, time: number) {
     const { sim, camera, resort, carver } = this
     this.low = damp(this.low, carver ? 1 : 0, 5, dt)
@@ -698,7 +714,7 @@ export class MountainRider extends Rider {
     if (sim.crash <= 0) this.aim += wrap(this.facing() - this.aim) * (1 - Math.exp(-(carver ? 4.5 : 3.6) * dt))
     this.slope = damp(this.slope, this.slopeAhead(), 3.2, dt)
     const ground = resort.heightAt(sim.x, sim.z), bump = ground - resort.slopeHeight(sim.x, sim.z)
-    this.focusY = damp(this.focusY, lerp(ground, sim.y, 0.6) - bump * (1 - BOB), 16, dt)
+    this.focusY = damp(this.focusY, lerp(ground, sim.y, 0.6) - bump * (1 - BOB) - this.heft * HEFT_DIP, 16, dt)
     this.shake = damp(this.shake, 0, 5, dt)
     this.chase = damp(this.chase, sim.tumble?.blow === 'blast' ? 1 : 0, 3.5, dt)
 
@@ -743,6 +759,6 @@ export class MountainRider extends Rider {
       position.y = Math.max(position.y, resort.heightAt(position.x, position.z) + 1.4)
       camera.lookAt(this.look.lerp(this.at.set(sim.x, sim.y + 1.6, sim.z), Math.min(1, keep * 2.5)))
     }
-    this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, frame?.fov ?? (wide ? 52 : 74), pose) + rush * 10 + (sim.boosting ? 7 : 0) + this.chase * 6 + (carver ? carver.tuck * 4 : 0), 5, dt))
+    this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, frame?.fov ?? (wide ? 52 : 74), pose) + rush * 10 + (sim.boosting ? 7 : 0) + this.chase * 6 + (carver ? carver.tuck * 4 : 0) + (sim.grove?.grove.relief ? clamp((sim.speed - 8) / 4.5, 0, 1) * HEFT_FOV : 0), 5, dt))
   }
 }

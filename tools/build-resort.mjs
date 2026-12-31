@@ -473,10 +473,10 @@ function doorOf({ name, near }) {
 
 const whole = (path) => path.map((p) => p.map(Math.round))
 /** 樹林區照設定檔描的路線拉順；沒有整地，所以不影響地形。 */
-const groves = (config.groves ?? []).map(({ name, ja, level, path: points, find }) => {
+const groves = (config.groves ?? []).map(({ name, ja, level, path: points, find, relief }) => {
   const path = resample(smooth(points.map(([lat, lon]) => toLocal({ lat, lon })), 20), 8)
   const [x, z] = find ? toLocal({ lat: find.at[0], lon: find.at[1] }) : []
-  return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), ...(find && { find: { name: find.name, x: Math.round(x), z: Math.round(z) } }) }
+  return { name, ja, level, width: points[0][2], widths: widthsOf(path, points, points[0][2]), path: path.map((p) => p.map((v) => +v.toFixed(1))), ...(find && { find: { name: find.name, x: Math.round(x), z: Math.round(z) } }), ...(relief && { relief }) }
 })
 /** 鋪雪包的路段：flat 是哪一邊留一條平的，1 是往下看的右邊。 */
 const moguls = (config.moguls ?? []).map(({ run, from, to, flat }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1 }))

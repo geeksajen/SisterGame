@@ -75,6 +75,11 @@ const FIND_RANGE = 11
 const GROVE_PACE = 8.6
 const GROVE_RUSH = 3.4
 const GROVE_SOAK = 1.5
+/** 有大起伏的樹林：滑下去衝多快、滑上來慢多少（重力的幾倍），坡多陡可以比平常快多少，以及最快多快、最慢多慢 */
+const SWOOP = 1.7
+const SWOOP_SPARE = 14
+const SWOOP_FASTEST = 12.5
+const SWOOP_SLOWEST = 5.5
 /** 樹林裡轉得比較靈活 */
 const GROVE_NIMBLE = 1.3
 /** 樹林裡快要正面撞上樹時，雪板自己往比較空的一邊偏多少（弧度／秒），以及看多遠（公尺）、多寬 */
@@ -639,15 +644,23 @@ export class FreeRide extends Skater {
     if (goal && !steering) target = Math.min(target, Math.max(0, Math.hypot(goal.x - this.x, goal.z - this.z) - 2) * 0.9)
     if (this.boosting) target = target * 1.25 + 6
     target = Math.min(target, cap)
-    const rushing = this.grove ? this.pace + (this.boosting ? GROVE_RUSH : 0) : Infinity
+    const surge = this.surge
+    const rushing = this.grove ? Math.min(this.pace + (this.boosting ? GROVE_RUSH : 0) + Math.max(0, surge) * SWOOP_SPARE, Math.max(SWOOP_FASTEST, this.pace + GROVE_RUSH)) : Infinity
     target = Math.min(target, rushing)
     if (this.braking) target *= 0.32
     const losing = this.braking ? 1.8 : cap < Infinity ? SOAK : this.speed > rushing ? GROVE_SOAK : goal && !steering ? 2 : 0.42 + easing * 1.6 + (this.finished ? 0.7 : 0) + deep * 2.2 + Math.max(0, -grade) * 4
     this.speed = damp(this.speed, target, target > this.speed ? (this.boosting ? 2.4 : 0.85) : losing, dt)
+    // 煞車時不加速，才停得下來
+    if (surge && !(this.braking && surge > 0) && (surge > 0 || this.speed > SWOOP_SLOWEST)) this.speed = surge > 0 ? Math.max(this.speed, Math.min(this.speed + surge * GRAVITY * SWOOP * dt, SWOOP_FASTEST + (this.boosting ? 1.5 : 0))) : this.speed + surge * GRAVITY * SWOOP * dt
   }
 
   /** 在樹林裡最快多快；浮得起來的雪板快一點。 */
   protected get pace() { return GROVE_PACE }
+  /** 在樹林的大起伏上，比整段坡度更陡（正）或更平（負）多少；沒有大起伏的地方是 0。 */
+  get surge() {
+    if (!this.grove?.grove.relief || this.airborne) return 0
+    return this.resort.gradeAlong(this.x, this.z, this.heading) - this.resort.gradeAlong(this.x, this.z, this.heading, 16)
+  }
 
   private move(dt: number) {
     this.x += Math.sin(this.heading) * this.speed * dt

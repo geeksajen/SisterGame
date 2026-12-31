@@ -1,6 +1,7 @@
 import { driftHeight, wildness } from './drift'
 import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
 import { powderDepth, type PowderData, type PowderSpot } from './powder'
+import { reliefHeight, type ReliefData } from './relief'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
 
@@ -29,7 +30,7 @@ interface RunData {
   path: Point[]
 }
 /** 樹林區：不整地，樹比較疏，可以穿過去；find 是林間空地上的小發現，不一定有 */
-interface GroveData extends RunData { find?: { name: string; x: number; z: number } }
+interface GroveData extends RunData { find?: { name: string; x: number; z: number }; relief?: ReliefData }
 /** 整片壓過的大雪坡：path 是邊界，trees 是中間留著的樹叢，都頭尾相接 */
 /** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
 /** flow 是太平的雪坡才有的幾條線：光看地形會停在中間，所以放開方向鍵時順著最近的一條滑 */
@@ -71,7 +72,7 @@ export interface Run extends RunData {
   through: number
 }
 /** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
-export interface Grove extends Run { find?: GroveData['find'] }
+export interface Grove extends Run { find?: GroveData['find']; relief?: ReliefData }
 /** 順著雪坡上的線滑時，至少看前面幾公尺 */
 const LEAD = 30
 export interface Slope extends Required<Omit<SlopeData, 'flow'>> { flow: Run[]; edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
@@ -214,6 +215,8 @@ const FROST_FADE = 37
 const WIND = 4
 const WIND_LENGTH = 95
 const WIND_EASE = 30
+/** 樹林區的大起伏離壓過的滑道至少這麼遠；高度是用旁邊幾格一起拉順的，再近就會動到滑道 */
+const RELIEF_ROOM = 24
 /** 小發現四周多遠不長樹 */
 const FIND_ROOM = 9
 const HASH_CELL = 40
@@ -267,6 +270,9 @@ function toEdge(x: number, z: number, edges: Float64Array) {
   }
   return within ? -Math.sqrt(near) : Math.sqrt(near)
 }
+
+/** 樹林區的小路在中線右邊幾公尺。 */
+const windOf = ({ length }: Run, s: number) => Math.sin((s / WIND_LENGTH) * Math.PI * 2) * WIND * clamp(Math.min(s, length - s) / WIND_EASE, 0, 1)
 
 /** 滑道第 i 段上某個比例位置的半寬。 */
 const widthIn = ({ width, widths }: Run, i: number, t: number) => (widths ? lerp(widths[i - 1], widths[i], t) : width)
@@ -404,6 +410,7 @@ export class Resort {
     for (const run of this.runs) this.index(run)
 
     this.finishes = data.finishes
+    for (const grove of this.groves) if (grove.relief) this.raise(grove, grove.relief)
 
     this.findThrough()
     for (const run of [...this.runs, ...this.groves]) this.junctions.set(run, this.findJunctions(run))
@@ -478,6 +485,23 @@ export class Resort {
     if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
     this.ready = true
+  }
+
+  /** 把樹林區的大起伏加進地形。壓過的滑道附近一點都不動，那裡的紀錄才比得下去。 */
+  private raise(grove: Grove, relief: ReliefData) {
+    const reach = Math.max(grove.width, ...(grove.widths ?? [])), { cell, cols, rows } = this
+    const cells = (k: 0 | 1, half: number, last: number) => {
+      const at = grove.path.map((p) => p[k])
+      return [Math.max(0, Math.floor((Math.min(...at) - reach + half) / cell)), Math.min(last, Math.ceil((Math.max(...at) + reach + half) / cell))]
+    }
+    const [i0, i1] = cells(0, this.halfX, cols - 1), [j0, j1] = cells(1, this.halfZ, rows - 1)
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * cell - this.halfX, z = j * cell - this.halfZ, at = this.groveAt(x, z)
+      if (at?.grove !== grove) continue
+      const p = this.pointOn(grove, at.along), side = (x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading)
+      const room = clamp((this.clearance(x, z) - RELIEF_ROOM) / 12, 0, 1)
+      this.heights[j * cols + i] += room * reliefHeight(relief, at.along, side, at.width, grove.length, windOf(grove, at.along))
+    }
   }
 
   /** 找出大雪坡上放開方向鍵時要繞過去的東西。 */
@@ -788,7 +812,7 @@ export class Resort {
   laneAt(grove: Grove, along: number) {
     const spot = (s: number) => {
       const p = this.pointOn(grove, s), [a, b] = [this.pointOn(grove, s - 8).heading, this.pointOn(grove, s + 8).heading], heading = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2
-      const out = Math.sin((s / WIND_LENGTH) * Math.PI * 2) * WIND * clamp(Math.min(s, grove.length - s) / WIND_EASE, 0, 1)
+      const out = windOf(grove, s)
       return { x: p.x + Math.cos(heading) * out, z: p.z + Math.sin(heading) * out }
     }
     const { x, z } = spot(along), [a, b] = [spot(along - 2), spot(along + 2)]
