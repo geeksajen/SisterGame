@@ -98,6 +98,13 @@ const BESIDE = 1.9
 const ABREAST = 5.2
 /** 比這慢就不算貼著樹滑過，樹上的雪也不會被帶下來 */
 const BRISK = 5
+/** 要去的樹林區剩這麼遠（公尺）就開始轉進去，看著前面幾公尺的小路；快到入口時慢到多快，每公尺可以多快多少 */
+const TURN_IN = 50
+const TURN_LOOK = 12
+const TURN_PACE = 7
+const TURN_EASE = 0.25
+/** 離入口比最近的時候又遠了這麼多，就是滑過頭了，不再帶過去 */
+const MISSED = 50
 /** 至少滑過樹林區的這個比例，出來時才算穿過 */
 const CROSSED = 0.6
 
@@ -157,6 +164,11 @@ export class FreeRide extends Skater {
   midway: Run | null = null
   /** 正在哪個樹林區裡，滑到哪裡 */
   grove: { grove: Grove; along: number } | null = null
+  /** 選起點時挑好要滑的樹林區；放開左右會自己轉進去，滑進去或滑過頭以後是 null */
+  bound: Grove | null = null
+  /** 離要去的入口最近到多近，以及正看著小路的哪裡 */
+  private closest = Infinity
+  private carrot = 0
   /** 這次從樹林區的哪裡進來，有沒有摔過 */
   private entered = { along: 0, clean: true }
   /** 這次摔倒一共躺多久 */
@@ -270,6 +282,7 @@ export class FreeRide extends Skater {
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
     this.tossed = false
+    this.carrot = 0
     this.coming.clear()
   }
 
@@ -340,7 +353,26 @@ export class FreeRide extends Skater {
     const was = this.grove
     if (was && !at && was.along - this.entered.along > was.grove.length * CROSSED) this.events.push({ type: 'grove', name: was.grove.name, clean: this.entered.clean, best: this.weave.best })
     this.grove = at
+    this.seek()
   }
+
+  /** 要去的樹林區還有多遠；滑進去或滑過頭了就不用再帶。 */
+  private seek() {
+    const { bound } = this
+    if (!bound) return
+    const { x, z } = this.resort.pointOn(bound, 0), gap = Math.hypot(x - this.x, z - this.z)
+    this.closest = Math.min(this.closest, gap)
+    if (this.grove?.grove === bound || this.finished || gap > this.closest + MISSED) {
+      this.bound = null
+      return
+    }
+    for (; this.carrot < TURN_IN; this.carrot += 2) {
+      const p = this.resort.laneAt(bound, this.carrot)
+      if (Math.hypot(p.x - this.x, p.z - this.z) > TURN_LOOK) break
+    }
+  }
+  /** 要去的樹林區入口就在前面，正在轉進去。 */
+  protected get turningIn() { return !!this.bound && !this.grove && this.closest < TURN_IN }
 
   /** 樹林裡的小發現，一趟只算一次。 */
   private search() {
@@ -464,6 +496,10 @@ export class FreeRide extends Skater {
   private course(here: Nearby | null) {
     const { goal } = this
     if (goal) return { heading: Math.atan2(goal.x - this.x, -(goal.z - this.z)), pull: Math.hypot(goal.x - this.x, goal.z - this.z) < 3 ? 0 : 3 }
+    if (this.turningIn) {
+      const p = this.resort.laneAt(this.bound!, this.carrot)
+      return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 4 }
+    }
     const strip = here && (this.strip() ?? this.lane(here))
     if (strip) return strip
     if (here) {
@@ -553,7 +589,7 @@ export class FreeRide extends Skater {
       if (lead && lead.heading !== null) this.heading += clamp(wrap(lead.heading - this.heading) * HOP, -HOP_RATE, HOP_RATE) * dt
       else this.heading += this.steer * nimble * lerp(1, this.braking ? 0.5 : 0.14, across) * dt
       if (!steering && !lead) this.heading += clamp(off * pull, -1.5 - this.tight, 1.5 + this.tight) * (1 - Math.min(1, Math.abs(this.steer))) * dt
-      this.accelerate(dt, steering, lead ? lead.cap : steering ? Infinity : this.brace())
+      this.accelerate(dt, steering, lead ? lead.cap : steering ? Infinity : Math.min(this.brace(), this.turningIn ? TURN_PACE + this.closest * TURN_EASE : Infinity))
       if (lead) this.beat(lead.beat, input)
     }
 

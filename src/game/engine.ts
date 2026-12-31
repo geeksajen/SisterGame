@@ -77,6 +77,8 @@ export interface GameState {
   gateResult: GateResult | null
   /** 第一次來競速練習：選雪板的畫面只留推薦的雪板和出發 */
   brief: boolean
+  /** 選起點時挑的樹林區（官網的名字）；挑的是起點時是 null */
+  wood: string | null
   /** 正在前往哪一座雪場、準備到哪裡（0 到 1） */
   bound: ResortId
   loading: number
@@ -252,7 +254,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -971,7 +973,7 @@ export class Engine {
     const { promised } = this.state
     this.announce('menu')
     this.hangUp()
-    this.set({ promised: null, sign: false })
+    this.set({ promised: null, sign: false, wood: null })
     this.dropGoal()
     this.endGlide()
     if (!this.state.invite) this.clearInvite()
@@ -1129,6 +1131,7 @@ export class Engine {
     // 還在滑的話 ride 不會重新出發
     if (screen === 'playing') this.set({ screen: 'paused' })
     this.saveWith({ mode: 'resort', resort, start })
+    this.set({ wood: null })
     this.travel(resort, () => {
       this.enter(this.shelf.take(resort)!)
       this.ride()
@@ -1175,13 +1178,23 @@ export class Engine {
     this.enter(ready)
     ready.showMap()
     this.saveWith({ mode: 'resort', start: this.usual(ready.resort).id })
+    if (!ready.resort.groves.some((g) => g.ja === this.state.wood)) this.set({ wood: null })
     this.set({ screen: 'map', ride: null, rival: null })
     // 第一次畫會久一點，趁列表或載入畫面還在時先畫好，才不會露出前一個場景
     this.draw()
   }
   /** 上次選的起點；在這座雪場還沒選過，就從有初級道的地方出發。 */
   private usual({ starts, gentlest }: Resort) { return starts.find((s) => s.id === this.state.save.start) ?? starts.find((s) => s.id === LESSON.start) ?? gentlest }
-  chooseStart = (start: string) => this.saveWith({ start })
+  chooseStart = (start: string) => {
+    this.saveWith({ start })
+    this.set({ wood: null })
+  }
+  /** 選起點時改挑一片樹林區，起點換成過去最近的那一站；null 是回去挑起點。 */
+  chooseWood = (ja: string | null) => {
+    const grove = this.place?.groves.find((g) => g.ja === ja), way = grove && this.place!.wayInto(grove)
+    if (way) this.saveWith({ start: way.start.id })
+    this.set({ wood: way ? grove.ja : null })
+  }
   /** 自由滑的操控，下次出發時生效；在首頁馬上換好。 */
   setHandling = (handling: Handling) => {
     this.saveWith({ handling })
@@ -1194,7 +1207,9 @@ export class Engine {
     if (!this.resort || !start || this.state.screen === 'playing') return
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
-    this.launchRide(start)
+    const { wood } = this.state, into = this.place!.groves.find((g) => g.ja === wood), way = into && this.place!.wayInto(into)
+    if (way) this.launchRide(way.start, this.usualTerms, { ...way, midway: false, into })
+    else this.launchRide(start)
   }
   /** 平常照玩家的設定。 */
   private get usualTerms(): Terms {
@@ -1218,7 +1233,7 @@ export class Engine {
     // 輕鬆操控不放自己的影子，風景留給想慢慢滑的人
     this.resort!.lead = rival?.route ?? null
     this.endGlide()
-    if (!entry) this.clearInvite()
+    if (!entry || entry.into) this.clearInvite()
     this.resort!.entry = entry
     this.resort!.begin(start, board, stance, jumpMode, crowd, fresh, other, rival ?? (board && shadow && own ? this.recall(key) : null))
     this.resort!.rider.farthest = farthest

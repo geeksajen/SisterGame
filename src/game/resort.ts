@@ -92,8 +92,10 @@ export interface Start {
 }
 /** 從一個起點可以選的一條雪道：站在 along 的位置，朝 heading 滑出去。 */
 export interface Way { run: Run; along: number; heading: number }
-/** 直接去滑一條雪道時站在哪裡。 */
-export interface Entry { start: Start; way: Way; midway: boolean }
+/** 直接去滑一條雪道時站在哪裡。into 是從纜車站出發、路上要轉進去的樹林區。 */
+export interface Entry { start: Start; way: Way; midway: boolean; into?: Grove }
+/** 從纜車站到一片樹林區的入口最近怎麼走：從哪個起點的哪條雪道，中間多遠，以及經過的路。 */
+export interface Approach { start: Start; way: Way; far: number; path: Point[] }
 /** 地圖上的路線每隔幾公尺一點 */
 const LEG_STEP = 30
 /** 地圖上畫出來的一段路線。 */
@@ -919,6 +921,22 @@ export class Resort {
       const { x, z } = this.pointOn(g, 0)
       return legs.some(({ path }) => path.some((p) => Math.hypot(p[0] - x, p[1] - z) < DOORWAY))
     })
+  }
+  /** 要滑一片樹林區，從哪裡過去最近；沒有起點到得了就是 null。 */
+  wayInto(grove: Grove): Approach | null {
+    const mouth = this.pointOn(grove, 0)
+    let best: Approach | null = null
+    for (const start of this.starts) for (const way of this.waysFrom(start)) {
+      const path = this.wayDown(way.run, way.along).flatMap((l) => l.path)
+      let gone = 0, near = { gap: DOORWAY, far: 0, upTo: 0, spot: mouth as { x: number; z: number } }
+      for (let i = 1; i < path.length; i++) {
+        const [a, b] = [path[i - 1], path[i]], long = Math.hypot(b[0] - a[0], b[1] - a[1]), { gap, t } = toSegment(mouth.x, mouth.z, a, b)
+        if (gap < near.gap) near = { gap, far: gone + long * t, upTo: i, spot: { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) } }
+        gone += long
+      }
+      if (near.gap < DOORWAY && (!best || near.far < best.far)) best = { start, way, far: near.far, path: [...path.slice(0, near.upTo), [near.spot.x, near.spot.z]] }
+    }
+    return best
   }
   /** 選起點時可以分享哪些：從這裡出發的雪道，以及路上的樹林區。 */
   sharedFrom(start: Start): Run[] { return [...this.waysFrom(start).map((w) => w.run), ...this.grovesFrom(start)].filter((r) => this.shareable(r)) }

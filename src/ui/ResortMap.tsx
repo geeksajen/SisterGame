@@ -3,7 +3,7 @@ import { findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { Level, Start } from '../game/resort'
 import { recordKey, type SaveData } from '../game/save'
-import { GROVE_COLOR, LIFT_COLORS } from '../game/view/mountain'
+import { LIFT_COLORS } from '../game/view/mountain'
 import { Credits } from './About'
 import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES, summary } from './format'
 import { GUIDE } from './guide'
@@ -11,6 +11,8 @@ import { BoardPick, Kit } from './Kit'
 import { Pick, SportPick } from './Pick'
 import { ShareStart } from './ShareRun'
 import { still } from './taps'
+import { TreeMark, WoodLayer } from './Woods'
+import { boxOf, followWoods, letterOf, placeMarks, woodsOf, type Box } from './wood-map'
 
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
 
@@ -28,8 +30,11 @@ const LABEL_EDGE = 10
 /** 直拿時，「看整座山」離下面的面板多遠 */
 const ZOOM_GAP = 10
 
-/** 立體地圖：在山上或清單裡選一個纜車站當起點。 */
-export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) {
+/** 選好的樹林裡面那條小路，每隔幾公尺一點 */
+const LANE_STEP = 8
+
+/** 立體地圖：在山上或清單裡選一個纜車站當起點，或直接挑一片樹林。 */
+export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: SaveData; wood: string | null }) {
   const place = engine.place!
   const panel = useRef<HTMLElement>(null)
   const pins = useRef(new Map<string, HTMLLabelElement>())
@@ -37,9 +42,16 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   const svg = useRef<SVGSVGElement>(null)
   const zoom = useRef<HTMLButtonElement>(null)
   const lines = useRef<(SVGPolylineElement | null)[]>([])
+  const layer = useRef<SVGGElement>(null)
+  const marks = useRef<(HTMLButtonElement | null)[]>([])
   const { touch } = engine
   const [whole, setWhole] = useState(false)
   const chosen = place.starts.find((s) => s.id === save.start) ?? place.starts[0]
+  // 挑的是樹林：怎麼走過去，以及裡面的小路
+  const woods = useMemo(() => woodsOf(place), [place])
+  const ways = useMemo(() => new Map(place.groves.map((g) => [g, place.wayInto(g)])), [place])
+  const grove = place.groves.find((g) => g.ja === ja) ?? null, way = grove && ways.get(grove)!
+  const passing = useMemo(() => new Map(place.starts.map((s) => [s, place.grovesFrom(s)])), [place])
   const slim = useSyncExternalStore(watchSlim, () => SLIM.matches)
   const [level, setLevel] = useState<Level | 'all'>('all')
   const [kit, setKit] = useState(false)
@@ -53,6 +65,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
   // 只有直拿手機有篩選，轉成橫的就全部列出來
   const shown = place.starts.filter((s) => !slim || suits(s, level))
   const filter = (l: Level | 'all') => {
+    engine.chooseWood(null)
     setLevel(l)
     // 選好的起點一定要看得到，不然會從沒列出來的地方出發
     if (!suits(chosen, l)) engine.chooseStart(place.starts.find((s) => suits(s, l))!.id)
@@ -62,12 +75,22 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
 
   // 用手指玩時畫面小：地圖飛到選好的起點前面，畫出從那裡能滑的雪道
   const close = touch && !whole ? chosen.id : null
-  const routes = useMemo(() => (touch ? place.routesFrom(chosen) : []), [touch, place, chosen])
+  const routes = useMemo(() => {
+    if (!grove || !way) return touch ? place.routesFrom(chosen) : []
+    const lane = Array.from({ length: Math.floor(grove.length / LANE_STEP) + 1 }, (_, i): [number, number] => { const p = place.laneAt(grove, i * LANE_STEP); return [p.x, p.z] })
+    return [{ level: place.levelAt(way.way.run, way.way.along), path: way.path }, { level: 'lane' as const, path: [way.path.at(-1)!, ...lane] }]
+  }, [touch, place, chosen, grove, way])
   useEffect(() => {
+    // 挑樹林時，每種裝置都靠近看從纜車站到樹林出口的這一段
+    if (grove && way && !whole) {
+      const { start } = way, end = place.pointOn(grove, grove.length)
+      engine.aimPath([start, ...[...way.path, ...woods.find((w) => w.grove === grove)!.edge].map(([x, z]) => ({ x, z })), end], false, true)
+      return () => engine.aimMap(null)
+    }
     if (!touch) return
     engine.aimMap(close)
     return () => engine.aimMap(null)
-  }, [engine, touch, close])
+  }, [engine, touch, close, whole, place, grove, way, woods])
 
   // 標籤每一幀跟著山移動，直接改樣式，不經過 React
   useEffect(() => {
@@ -85,20 +108,30 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
       if (box && zoom.current) zoom.current.style.top = below ? `${box.top - zoom.current.offsetHeight - ZOOM_GAP}px` : ''
       const button = zoom.current?.getBoundingClientRect()
       // 選好的先排，再來照順序：旁邊已經有編號的就縮成小點，才不會疊在一起
-      const kept: { x: number; y: number }[] = []
+      const kept: { x: number; y: number }[] = [], busy: Box[] = []
       for (const [start, el] of [...pins.current].sort(([a], [b]) => Number(b === chosen.id) - Number(a === chosen.id))) {
         const p = engine.projectStart(start)
         if (!p) continue
         el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`
-        if (!touch) continue
+        if (!touch) {
+          busy.push({ left: p.x - 16, right: p.x + 16, top: p.y - 16, bottom: p.y + 16 })
+          continue
+        }
         const crowded = kept.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < CROWDED)
         el.classList.toggle('dot', crowded)
-        if (!crowded) kept.push(p)
+        if (!crowded) {
+          kept.push(p)
+          busy.push({ left: p.x - 16, right: p.x + 16, top: p.y - 16, bottom: p.y + 16 })
+        }
         if (start === chosen.id) {
           const beside = button && p.y > button.top - 20 && p.y < button.bottom + 20
           el.classList.toggle('flip', p.x + 28 + el.querySelector('span')!.offsetWidth > (beside ? button.left : innerWidth) - LABEL_EDGE)
         }
       }
+      // 樹的標記讓開編號、選好的名字和右邊的按鈕
+      for (const taken of [boxOf(pins.current.get(chosen.id)?.querySelector('span')), boxOf(zoom.current)]) if (taken) busy.push(taken)
+      if (layer.current) followWoods(layer.current, woods, engine)
+      placeMarks(marks.current, woods, engine, (g) => g === grove, busy)
       routes.forEach(({ path }, i) => {
         const points = path.map(([x, z]) => engine.projectSpot({ x, z })).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
         for (const el of [lines.current[i * 2], lines.current[i * 2 + 1]]) el?.setAttribute('points', points)
@@ -107,10 +140,10 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
     }
     follow()
     return () => cancelAnimationFrame(id)
-  }, [engine, chosen, routes, touch])
+  }, [engine, chosen, routes, touch, woods, grove])
 
   // 在山上點編號，或清單的高度跟著操控和雪板的數目改變時，捲到選好的那一項
-  useEffect(() => { document.getElementById(chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, race, board.sport, slim, level])
+  useEffect(() => { document.getElementById(grove ? grove.ja : chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, grove, race, board.sport, slim, level])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -126,16 +159,22 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
         onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
-      {touch && (
-        <svg className="lines routes" ref={svg} aria-hidden="true">
+      {(touch || woods.length > 0) && (
+        <svg className={grove ? 'lines routes to-wood' : 'lines routes'} ref={svg} aria-hidden="true">
+          {woods.length > 0 && <WoodLayer woods={woods} lit={(g) => g === grove} ref={layer} />}
           {/* 先畫全部的白邊，再畫顏色，相接的地方才不會斷開 */}
           {routes.map((_, i) => <polyline key={`under${i}`} ref={(el) => { lines.current[i * 2] = el }} />)}
           {routes.map((r, i) => <polyline key={`over${i}`} className={`over ${r.level}`} ref={(el) => { lines.current[i * 2 + 1] = el }} />)}
         </svg>
       )}
-      {shown.map((s) => (
+      {woods.map(({ grove: g }, i) => (
+        <button key={g.id} className={g === grove ? 'wood-mark chosen' : 'wood-mark'} aria-label={g.name} title={g.name} ref={(el) => { marks.current[i] = el }} onClick={() => engine.chooseWood(g.ja)}>
+          <TreeMark>{letterOf(g)}</TreeMark>{g === grove && <span>{g.name}</span>}
+        </button>
+      ))}
+      {(grove ? [chosen] : shown).map((s) => (
         <label
-          key={s.id} htmlFor={s.id} className={`pin ${s === chosen ? 'chosen' : ''}`}
+          key={s.id} htmlFor={s.id} className={`pin ${s !== chosen ? '' : grove ? 'from' : 'chosen'}`}
           ref={(el) => { if (el) pins.current.set(s.id, el); else pins.current.delete(s.id) }}
         >
           <b>{place.starts.indexOf(s) + 1}</b><span>{s.name}</span>
@@ -153,31 +192,64 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
             <legend>難度</legend>
             {(['all', ...LEVELS] as const).map((l) => (
               <label key={l} className={l}>
-                <input type="radio" name="level" checked={level === l} disabled={!place.starts.some((s) => suits(s, l))} onChange={() => filter(l)} />
+                <input type="radio" name="level" checked={!grove && level === l} disabled={!place.starts.some((s) => suits(s, l))} onChange={() => filter(l)} />
                 {l === 'all' ? '全部' : LEVEL_NAMES[l]}
               </label>
             ))}
+            {woods.length > 0 && (
+              <label className="all">
+                <input type="radio" name="level" checked={!!grove} onChange={() => engine.chooseWood(place.groves[0].ja)} />
+                <TreeMark />樹林
+              </label>
+            )}
           </fieldset>
         ) : (
           <>
-            <p>{race ? GUIDE[board.id].good : '從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。'}</p>
-            <ul className="key">
-              {LEVELS.map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
-              <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
-              <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
-              {place.groves.length > 0 && <li><i className="lift" style={{ color: GROVE_COLOR }} />樹林區</li>}
-            </ul>
+            {woods.length > 0 && (
+              <fieldset className="players sky filter kind">
+                <legend>滑哪裡</legend>
+                <label className="all"><input type="radio" name="kind" checked={!grove} onChange={() => engine.chooseWood(null)} />滑道</label>
+                <label className="all"><input type="radio" name="kind" checked={!!grove} onChange={() => engine.chooseWood(place.groves[0].ja)} /><TreeMark />樹林</label>
+              </fieldset>
+            )}
+            {!grove && (
+              <>
+                <p>{race ? GUIDE[board.id].good : '從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。'}</p>
+                <ul className="key">
+                  {LEVELS.map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
+                  <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
+                  <li><i className="lift" style={{ color: LIFT_COLORS.chair }} />纜椅</li>
+                  {woods.length > 0 && <li><TreeMark />樹林區</li>}
+                </ul>
+              </>
+            )}
           </>
         )}
         <fieldset className="starts">
-          <legend>起點</legend>
-          {shown.map((s) => (
+          <legend>{grove ? '樹林' : '起點'}</legend>
+          {grove && place.groves.map((g) => {
+            const to = ways.get(g)
+            return (
+              <label key={g.id} className="wood">
+                <input type="radio" id={g.ja} name="wood" checked={g === grove} onChange={() => engine.chooseWood(g.ja)} />
+                <TreeMark>{letterOf(g)}</TreeMark>
+                <b>{g.name}</b>
+                <span className="levels"><em className={g.level} title={LEVEL_NAMES[g.level]} /></span>
+                <small>長 {Math.round(g.length / 10) * 10} 公尺</small>
+                {g === grove && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run.name}<em>›</em>樹林</span>}
+              </label>
+            )
+          })}
+          {!grove && shown.map((s) => (
             <label key={s.id}>
               <input type="radio" id={s.id} name="start" checked={s === chosen} autoFocus={s === chosen} onChange={() => engine.chooseStart(s.id)} />
               <i>{place.starts.indexOf(s) + 1}</i>
               <b>{s.name}</b>
-              <span className="levels">{[...new Set(s.choices.map((r) => r.level))].map((l) => <em key={l} className={l} title={LEVEL_NAMES[l]} />)}</span>
+              <span className="levels">{passing.get(s)!.length > 0 && <TreeMark />}{[...new Set(s.choices.map((r) => r.level))].map((l) => <em key={l} className={l} title={LEVEL_NAMES[l]} />)}</span>
               <small>落差 {s.drop} 公尺</small>
+              {s === chosen && passing.get(s)!.length > 0 && (
+                <span className="nearby">路上的樹林{passing.get(s)!.map((g) => <button key={g.id} type="button" aria-label={g.name} title={g.name} onClick={() => engine.chooseWood(g.ja!)}><TreeMark>{letterOf(g)}</TreeMark></button>)}</span>
+              )}
               {slim && s === chosen && (
                 <span className="more">{s.choices.filter((r) => r.name).map((r) => r.name).join('、')}<span>最佳 {best ? clock(best) : '還沒有'}</span></span>
               )}
@@ -193,7 +265,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
             <div className="about">
               <p>{!race && <span className="height">海拔 {number(chosen.height)} 公尺，</span>}{save.crowd === 'empty' ? '清場' : '有人'}{race && `、${board.name}`}的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
               <ul>
-                {chosen.choices.filter((r) => r.name).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
+                {(grove ? [grove] : chosen.choices.filter((r) => r.name)).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
               </ul>
             </div>
             <div className="pair">
@@ -210,7 +282,7 @@ export function ResortMap({ engine, save }: { engine: Engine; save: SaveData }) 
         )}
         <div className="start">
           <button className="primary" onClick={engine.ride}>出發</button>
-          <ShareStart engine={engine} start={chosen} />
+          <ShareStart engine={engine} runs={grove ? [grove] : place.sharedFrom(chosen)} />
           <button className="secondary" onClick={engine.toMenu}>回主畫面</button>
         </div>
       </section>

@@ -3,6 +3,7 @@
   --paper: #fffffff0;
   --red: #d93424;
   --gold: #ffc531;
+  --wood: #0c7f78;
   --edge: 0 4px 0 #14284a33;
   /* 手機的瀏海、圓角和下方橫條占掉的地方；電腦上都是 0 */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -322,6 +323,8 @@ kbd {
 .run-name { padding: calc(9 * var(--u)) calc(24 * var(--u)); border-radius: calc(14 * var(--u)); background: var(--level); box-shadow: var(--edge); color: #fff; font-size: calc(26 * var(--u)); font-weight: 900; white-space: nowrap; animation: pop .3s; }
 .run-name small, .next small { margin-left: .6em; }
 .next { display: flex; align-items: center; padding: calc(7 * var(--u)) calc(20 * var(--u)) calc(7 * var(--u)) calc(14 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--level); color: #fff; font-size: calc(22 * var(--u)); font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 路牌上的樹林用樹林的顏色，才不會看成另一條滑道；顏色和 GROVE_COLOR 一樣 */
+.next.wild { background: var(--wood); }
 .next.goal { background: var(--gold); color: var(--ink); }
 .next b { margin-right: .5em; font-size: 1.36em; line-height: 1; }
 .next span { margin-left: .7em; padding-left: .7em; border-left: 2px solid #ffffff80; }
@@ -817,6 +820,49 @@ kbd {
 .chosen-kit small { display: block; font-size: 12px; font-weight: 500; }
 .chosen-kit b { display: inline-block; }
 .chosen-kit em { flex: none; padding: 5px 14px; border-radius: 9px; background: var(--ink); color: #fff; font-style: normal; }
+/* 樹林：地圖上淡綠的一整片，標記是一棵寫著代號的樹 */
+.tree-mark { flex: none; width: 17px; height: 20px; overflow: visible; }
+.tree-mark .crown { fill: var(--wood); stroke: #fff; stroke-width: 2.5; }
+.tree-mark .trunk { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.tree-mark text { fill: #fff; font-size: 16px; font-weight: 900; text-anchor: middle; }
+.woods { fill: #7cc4bd; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
+.woods polygon { fill: #d8f3f0; fill-opacity: .72; stroke: var(--wood); stroke-width: 2; }
+.woods .on { fill: #4aaaa2; }
+.woods .on polygon { fill-opacity: .92; stroke-width: 4; }
+.wood-mark { position: absolute; top: 0; left: 0; min-height: 0; padding: 0; background: none; box-shadow: none; pointer-events: none; }
+button.wood-mark { z-index: 1; pointer-events: auto; }
+button.wood-mark:is(:hover, :active):not(:disabled) { background: none; box-shadow: none; }
+.wood-mark .tree-mark { position: absolute; left: -16px; top: -30px; display: block; width: 32px; height: 38px; }
+/* 按得到的地方比畫出來的大 */
+button.wood-mark::after { content: ''; position: absolute; left: -22px; top: -34px; width: 44px; height: 44px; }
+.wood-mark:is(.chosen, .named) .tree-mark { left: -23px; top: -42px; width: 46px; height: 54px; }
+.wood-mark.chosen { z-index: 2; }
+.wood-mark.chosen .crown { fill: var(--red); }
+.wood-mark span { position: absolute; left: 29px; top: -36px; padding: 2px 10px; border-radius: 9px; background: #fff; color: var(--ink); box-shadow: var(--edge); font-size: 15px; font-weight: 900; line-height: 1.5; white-space: nowrap; }
+.wood-mark.named span { background: var(--wood); color: #fff; box-shadow: 0 0 0 2px #fff; }
+.wood-mark.flip span { left: auto; right: 29px; }
+.wood-mark.hid { display: none; }
+/* 挑樹林時，從纜車站過去的路畫得比別的滑道粗，樹林裡面是點線 */
+.to-wood > polyline { stroke-width: 17; }
+.to-wood > .over { stroke-width: 11; }
+.to-wood > .lane { stroke: var(--wood); stroke-width: 8; stroke-dasharray: 1 13; }
+.pin.from { z-index: 2; }
+.pin.from span { display: block; }
+.filter .tree-mark { margin-block: -2px; }
+.filter:has(> :nth-child(6)) { gap: 4px; }
+.filter:has(> :nth-child(6)) label { padding-inline: 2px; gap: 4px; }
+label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearby) .trunk { stroke: #fff; }
+.key .tree-mark { width: 14px; height: 17px; }
+.levels .tree-mark { margin: -4px 1px -3px; }
+.starts .wood { grid-template-columns: 28px 1fr auto auto; }
+.wood > .tree-mark { width: 28px; height: 33px; margin-block: -3px; }
+.nearby, .way { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.nearby button { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; margin: -5px -4px; padding: 0; background: none; box-shadow: none; }
+.nearby button:is(:hover, :active):not(:disabled) { background: none; box-shadow: none; }
+.nearby .tree-mark { width: 26px; height: 31px; }
+.way { flex-wrap: wrap; gap: 0 6px; font-weight: 900; }
+.starts .way i { width: 20px; height: 20px; font-size: 12px; }
+.way em { font-style: normal; opacity: .7; }
 /* 從下面拉出來的「這趟設定」；上面露出山，換天色時馬上看得到 */
 .kit-veil { position: fixed; inset: 0; z-index: 3; display: flex; align-items: flex-end; background: #14284a59; }
 .kit-sheet { width: 100%; max-height: 88dvh; padding: 16px max(18px, var(--safe-right)) max(20px, var(--safe-bottom)) max(18px, var(--safe-left)); border-radius: 22px 22px 0 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; animation: slide .2s ease-out; }

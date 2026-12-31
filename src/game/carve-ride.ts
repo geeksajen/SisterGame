@@ -79,8 +79,8 @@ export class CarveRide extends FreeRide implements Glide {
 
   protected stepRiding(dt: number, input: Input) {
     // 山腳和等車的地方很擠，過了終點線或放手滑向車站時，用輕鬆的滑法慢慢停好
-    // 髮夾彎也一樣：放開左右有一陣子了，就慢慢帶過去
-    const eased = this.tight > 0 && !input.steer && this.loose > LET_GO
+    // 髮夾彎和轉進樹林的入口也一樣：放開左右有一陣子了，就慢慢帶過去
+    const eased = (this.tight > 0 || this.turningIn) && !input.steer && this.loose > LET_GO
     // 饅頭道和樹林裡要一直換邊，刻滑轉不了這麼急
     if (this.finished || (this.goal && !input.steer) || eased || this.rhythm || this.grove) {
       const loose = this.loose + dt

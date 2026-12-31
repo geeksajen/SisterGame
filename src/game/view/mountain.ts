@@ -23,7 +23,7 @@ export const LEVEL_COLORS: Record<Level, string> = { easy: '#1c9c56', intermedia
 /** 立體地圖上纜車線的顏色，避開滑道難度用的綠、紅、黑。 */
 export const LIFT_COLORS: Record<Lift['kind'], string> = { gondola: '#8a3fd1', chair: '#1f78e0' }
 
-/** 樹林區的名牌、邊界桿和地圖上的虛線。 */
+/** 樹林區的名牌、邊界桿和地圖上的樹。 */
 export const GROVE_COLOR = '#0c7f78'
 
 /** 飯店的門、箭頭和地圖上的標示。 */
@@ -618,7 +618,7 @@ export class MountainView {
     this.root.add(this.greeting = board)
   }
 
-  /** 樹林區：入口的牌子、裡面的小發現，以及地圖上的虛線。 */
+  /** 樹林區：入口的牌子和裡面的小發現；地圖上的一整片樹由介面畫（ui/wood-map.ts）。 */
   private addGrove(grove: Grove) {
     const { resort } = this, { find } = grove
     // 牌子立在入口深處的一側，從滑道上就看得到，也不擋路
@@ -628,22 +628,6 @@ export class MountainView {
     this.root.add(this.arrow(mouth.x, mouth.z, GROVE_COLOR))
 
     if (find) this.addShrine(grove, find)
-
-    for (const [width, color, order] of [[8.5, '#ffffff', 5], [5, GROVE_COLOR, 6]] as const) {
-      const position: number[] = [], index: number[] = []
-      for (let s = 0; s < grove.length; s += 26) {
-        const n = position.length / 3
-        for (const at of [s, Math.min(grove.length, s + 16)]) {
-          const p = resort.pointOn(grove, at)
-          for (const side of [-1, 1]) {
-            const x = p.x + Math.cos(p.heading) * side * width, z = p.z + Math.sin(p.heading) * side * width
-            position.push(x, resort.heightAt(x, z) + 3, z)
-          }
-        }
-        index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2)
-      }
-      this.addRoute(position, index, color, order)
-    }
   }
 
   /** 小神社面向樹林中間，滑過來的人看得到鳥居。 */

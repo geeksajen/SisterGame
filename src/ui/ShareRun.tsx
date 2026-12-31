@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import type { Engine, Notice } from '../game/engine'
-import type { Start } from '../game/resort'
+import type { Run } from '../game/resort'
 import { LEVEL_NAMES } from './format'
 import { Icon } from './icons'
 import { useEscape } from './ready'
@@ -27,10 +27,9 @@ export const SignButton = ({ engine, where }: { engine: Engine; where: 'under' |
 /** 包著雪霧、忽大忽小的紅點 */
 export const Frost = () => <em className="frost" aria-hidden="true" />
 
-/** 起點有好幾條雪道時，先選要分享哪一條；只有一條就直接分享。 */
-export function ShareStart({ engine, start }: { engine: Engine; start: Start }) {
-  const [open, setOpen] = useState(false), place = engine.place!
-  const runs = place.sharedFrom(start)
+/** 有好幾條雪道時，先選要分享哪一條；只有一條就直接分享。 */
+export function ShareStart({ engine, runs }: { engine: Engine; runs: Run[] }) {
+  const [open, setOpen] = useState(false)
   if (!runs.length) return null
   return (
     <>
@@ -39,7 +38,7 @@ export function ShareStart({ engine, start }: { engine: Engine; start: Start }) 
     </>
   )
 }
-function Which({ engine, runs, onClose }: { engine: Engine; runs: Start['choices']; onClose: () => void }) {
+function Which({ engine, runs, onClose }: { engine: Engine; runs: Run[]; onClose: () => void }) {
   useEscape(onClose)
   // 按鈕在會捲動的面板裡，視窗要放到最外面才不會被擋住
   return createPortal(

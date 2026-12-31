@@ -19,12 +19,12 @@ import { tapped } from './taps'
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
 
 /** 路牌：正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
-function Sign({ ride, next }: { ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
+function Sign({ engine, ride, next }: { engine: Engine; ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
   return (
     <div className="sign">
       {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
       {next && (
-        <div className={`next ${next.run ? next.level : 'goal'}`}>
+        <div className={`next ${!next.run ? 'goal' : engine.place!.groves.includes(next.run) ? 'wild' : next.level}`}>
           <b>{ARROWS[next.side]}</b>{next.run?.name ?? '終點'}{next.run && <small>{LEVEL_NAMES[next.level]}</small>}
           <span>{Math.max(10, Math.round(next.far / 10) * 10)} 公尺</span>
         </div>
@@ -198,7 +198,7 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
   return (
     <>
       <GhostTag engine={engine} />
-      <Sign ride={ride} next={ride.ahead.junctions[0]} />
+      <Sign engine={engine} ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro} />
       {touch ? <Speed speed={ride.speed} /> : <Gauge ride={ride} pro={pro} label={board ? '蹲低 ↑' : undefined} />}
       {full && <Tape altitude={ride.altitude} drop={ride.drop} />}
