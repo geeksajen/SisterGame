@@ -14,7 +14,7 @@ import { Face, Frost } from './ShareRun'
 
 /**
  * 暫停：沒有面板，人和雪山都看得到。雪堆上是「繼續」和兩個常用的；不常用的首頁和設定放在上面，不會誤按。
- * aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟，一律是輕鬆操控；rival 是正在比的朋友，操控照對方的。
+ * aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟；rival 是正在比的朋友。
  */
 export function PausePanel({ engine, save, account, aside, beginner, rival }: { engine: Engine; save: SaveData; account: AccountState; aside: 'lift' | 'lobby' | null; beginner: boolean; rival: Challenge | null }) {
   const [settings, setSettings] = useState(false)
@@ -49,7 +49,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
       {settings && (
         <Settings
           engine={engine} save={save} account={account} onClose={() => { setSettings(false); gear.current?.focus({ preventScroll: true }) }}
-          help={<Controls jumpMode={save.jumpMode} mode={save.mode} handling={beginner ? 'easy' : rival ? (rival.board ? 'race' : 'easy') : save.handling} board={(resort && rival?.board) || save.board} grip={engine.grip} />}
+          help={<Controls jumpMode={save.jumpMode} mode={save.mode} board={save.board} grip={engine.grip} />}
         />
       )}
     </>

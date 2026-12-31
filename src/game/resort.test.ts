@@ -54,7 +54,8 @@ describe('自由滑', () => {
     for (let t = 0; t < 2; t += DT) f.update(DT, idle)
     const before = f.heading
     for (let t = 0; t < 0.35; t += DT) f.update(DT, { ...idle, steer: 1 })
-    expect(f.heading - before).toBeGreaterThan(0.3)
+    // 剛按下去轉得淺，按愈久壓得愈深
+    expect(f.heading - before).toBeGreaterThan(0.2)
     for (let t = 0; t < 0.9; t += DT) f.update(DT, { ...idle, steer: 1 })
     expect(f.heading - before).toBeLessThan(2)
     for (let t = 0; t < 2.5; t += DT) f.update(DT, idle)

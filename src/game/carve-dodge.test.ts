@@ -5,7 +5,7 @@ import { loadResort } from './resorts/local'
 
 const naeba = loadResort('naeba')
 
-describe('用競速操控閃人', () => {
+describe('用競速閃人', () => {
   it('雪板轉得沒那麼急，有在看路還是閃得過', () => {
     let bumps = 0, passed = 0
     for (const [i, start] of naeba.starts.entries()) {

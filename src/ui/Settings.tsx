@@ -10,8 +10,8 @@ import { useSheet } from './ready'
 interface Option<T> { id: T; name: string; icon: IconName; detail: string }
 
 const JUMPS: Option<JumpMode>[] = [
-  { id: 'instant', name: '立即跳', icon: 'tap', detail: '按下去馬上跳，按住跳更高。空中輕按左右可調整落點，按住才轉體。' },
-  { id: 'charge', name: '蓄力跳', icon: 'hold', detail: '按住蓄力，放開才跳，蓄越久跳越高。空中按左右就會轉體。' },
+  { id: 'instant', name: '立即跳', icon: 'tap', detail: '按下去馬上跳，按住跳更高。在雪崩山路，空中輕按左右可調整落點，按住才轉體。' },
+  { id: 'charge', name: '蓄力跳', icon: 'hold', detail: '按住蓄力，放開才跳，蓄越久跳越高。' },
 ]
 /** 直拿手機時的操作 */
 const GRIPS: Option<'thumb' | 'pads'>[] = [
@@ -29,7 +29,7 @@ const HUDS: Option<HudStyle>[] = [
 /** 用手指玩時畫面小，儀表比較少 */
 const SMALL_HUDS: Option<HudStyle>[] = [
   { ...HUDS[0], detail: '在雪場只看時速、路牌、時間和小地圖。' },
-  { ...HUDS[1], detail: '再加上和最佳時間的差距。' },
+  { ...HUDS[1], detail: '直拿時下面有儀表：放鬆看加速、坡度，競速看抓地力、立刃和每一彎。再加上和最佳時間的差距。' },
 ]
 
 /** 一行二選一。explain 是打開 i 的時候，寫出選的這個是什麼。不用 fieldset：Safari 的 legend 一定自己占一行，排不到左邊。 */
@@ -75,7 +75,7 @@ export function Settings({ engine, save, account, aside, help, onClose, onAccoun
           <div className="switches">
             <Switch on={save.shadow} onFlip={engine.setShadow}>自己的影子</Switch>
             <Switch on={!save.muted} onFlip={engine.toggleMute}>音效</Switch>
-            {explain && <small>用競速操控時，最快的那一趟會變成影子和你一起滑。</small>}
+            {explain && <small>競速練習時，最快的那一趟會變成影子和你一起滑。</small>}
           </div>
           {engine.accounts && onAccount && (account.email ? (
             <div className="holder">

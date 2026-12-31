@@ -22,7 +22,7 @@ export function placeOf(run: Challenge, start?: string) {
 /** 用什麼滑、滑得怎樣。 */
 export function manner({ board, stance, course, missed }: Challenge) {
   if ('event' in course) return `${gear(board!)}，${missed ? `MISS ${missed} 門` : '每一門都過了'}`
-  return `${rig(board, !!stance)}，${course.crowded ? '雪場裡有其他人' : '清場'}`
+  return `${rig(!!stance)}，${course.crowded ? '雪場裡有其他人' : '清場'}`
 }
 
 /** 比完以後的大標題。 */

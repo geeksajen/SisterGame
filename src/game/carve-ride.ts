@@ -30,8 +30,8 @@ const CLIMB = -0.3
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /**
- * 雪場自由滑的競速操控：雪場的規則和 FreeRide 一樣，滑行換成 carve.ts 的物理。
- * 沒有加速條，除了公園板也沒有特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
+ * 雪場自由滑的競速：雪場的規則和 FreeRide 一樣，滑行換成 carve.ts 的物理。
+ * 沒有加速條，自己跳起來才做特技；按著左右就完全自己控制，放開一陣子才會順著滑道。
  * 競速練習也是以它為基礎（GateRide）。
  */
 export class CarveRide extends FreeRide implements Glide {
@@ -71,14 +71,16 @@ export class CarveRide extends FreeRide implements Glide {
   /** 雪板現在朝哪個方向。 */
   get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
   protected get pop() { return this.board.pop }
-  /** 這一跳可以做特技。 */
-  protected get playful() { return this.board.tricks && this.leapt }
+  /** 刃自己有深淺，不用再加輕重。 */
+  protected get weighted() { return false }
+  /** 自己按跳躍跳起來才做特技，被地形彈起來時方向鍵只是先把刃擺好。 */
+  protected get flair() { return this.leapt ? super.flair : null }
 
   /** 轉彎時有多少是乾淨的刻滑 0..1。 */
   get clean() { return this.carved / Math.max(0.1, this.carved + this.skidded) }
 
   protected stepRiding(dt: number, input: Input) {
-    // 山腳和等車的地方很擠，過了終點線或放手滑向車站時，用輕鬆的滑法慢慢停好
+    // 山腳和等車的地方很擠，過了終點線或放手滑向車站時，用放鬆的滑法慢慢停好
     // 髮夾彎和轉進樹林的入口也一樣：放開左右有一陣子了，就慢慢帶過去
     const eased = (this.tight > 0 || this.turningIn) && !input.steer && this.loose > LET_GO
     // 饅頭道和樹林裡要一直換邊，刻滑轉不了這麼急
@@ -97,7 +99,7 @@ export class CarveRide extends FreeRide implements Glide {
     this.clearance = resort.clearance(x, z)
     this.run = this.choose(input)
     const before = resort.slopeHeight(x, z)
-    if (this.airborne) soar(this, this.board, dt, this.playful ? 0 : input.steer)
+    if (this.airborne) soar(this, this.board, dt, this.spinning ? 0 : input.steer)
     else this.slide(dt, input)
     this.travelled += Math.hypot(this.x - x, this.z - z)
     this.contour(dt, input, before)
@@ -159,7 +161,7 @@ export class CarveRide extends FreeRide implements Glide {
   }
   /** 雪板放平，重新開始。 */
   protected flatten() { this.slip = this.edge = this.tuck = this.load = this.bite = this.scrub = this.sweep = this.loose = this.wobble = 0 }
-  /** 雪板慢慢放平，換成輕鬆的滑法。 */
+  /** 雪板慢慢放平，換成放鬆的滑法。 */
   private relax(dt: number) {
     for (const k of ['slip', 'edge', 'tuck', 'load', 'bite', 'scrub', 'sweep'] as const) this[k] = damp(this[k], 0, 7, dt)
     this.loose = 0
@@ -176,6 +178,4 @@ export class CarveRide extends FreeRide implements Glide {
     super.tryJump(dt, input, groundVy)
     this.leapt = this.airborne
   }
-  /** 壓刃和低姿的按鍵在空中不該變成特技，不然過一個起伏就會摔。 */
-  protected fly(dt: number, input: Input) { super.fly(dt, this.playful ? input : { ...input, steer: 0, up: false, down: false }) }
 }

@@ -25,12 +25,16 @@ const STEADY = 11
 const SHAKY = 15.3
 /** 不再打滑以後，幾秒內完全站穩 */
 const REGAIN = 0.5
+/** 斜著落地時，最多偏離賽道多少（弧度） */
+const SIDEWAYS = 1.1
 /** 過終點後就不再聽按鍵 */
 const HANDS_OFF: Input = { steer: 0, up: false, down: false, jump: false }
 
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
 /**
  * 競速練習的一趟：在起點倒數，照順序穿過旗門，滑過終點線。
- * 滑行和雪場的競速操控一樣（CarveRide），只是不會自動順著滑道，也不會自動停好。
+ * 滑行和雪場的競速一樣（CarveRide），只是不會自動順著滑道，也不會自動停好。
  */
 export class GateRide extends CarveRide {
   readonly track: Track
@@ -160,8 +164,14 @@ export class GateRide extends CarveRide {
   }
   /** 比賽不踏步，慢下來就是慢了。 */
   protected push() {}
-  /** 也不做特技。 */
-  protected get playful() { return false }
+
+  /** 斜著落地會往旁邊滑出去，但不會轉到往山上，不然比賽時很難再回來。過終點時人照原本的方向滑，只把板子轉正。 */
+  protected straighten(dt: number) {
+    if (!this.slant) return
+    const { heading } = this, off = (h: number) => Math.abs(wrap(h - course)), course = this.finished ? 0 : this.homeward().heading
+    super.straighten(dt)
+    if (this.finished || (off(this.heading) > SIDEWAYS && off(this.heading) > off(heading))) this.heading = heading
+  }
 
   /** 雪板橫過來刮雪，人照原本的方向滑到停。 */
   private pullUp(dt: number) {

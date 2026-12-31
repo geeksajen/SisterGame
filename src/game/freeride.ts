@@ -152,6 +152,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export type Hint = 'stuck' | 'far' | null
 
+/** 往旁邊落地後，讓人自己滑多久才慢慢帶回滑道（秒） */
+const SWERVE = 1.1
+
 export class FreeRide extends Skater {
   readonly resort: Resort
   readonly start: Start
@@ -300,6 +303,7 @@ export class FreeRide extends Skater {
     this.steer = this.spin = this.flip = this.vy = this.slideVy = 0
     this.tumble = this.struck = null
     this.crash = this.charge = this.slow = this.away = this.clearance = 0
+    this.slant = this.swerve = 0
     this.faceForward()
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
@@ -511,7 +515,7 @@ export class FreeRide extends Skater {
   protected guide(here: Nearby | null) {
     const { heading, pull } = this.course(here)
     const around = this.resort.skirt(this.x, this.z, heading, SKIRT_FROM + this.speed * SKIRT_SECONDS, !this.goal && (!here || here.gap > here.width))
-    return around === heading ? { heading, pull } : { heading: around, pull: Math.max(pull, 2.4) }
+    return around === heading ? { heading, pull: pull * (1 - clamp(this.swerve / 0.5, 0, 1)) } : { heading: around, pull: Math.max(pull, 2.4) }
   }
 
   /** 沒有東西擋著時該往哪裡滑。 */
@@ -584,6 +588,20 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'jolt' })
   }
 
+  /** 雪包、樹林和山腳照原本的，左右才換得快。 */
+  protected get weighted() { return !this.spot && !this.grove && !this.finished }
+  /** 斜著落地後還有多久不幫忙轉回滑道（秒），才真的會往那個方向滑出去；前面有東西擋著時照樣繞開 */
+  private swerve = 0
+  protected straighten(dt: number) {
+    this.swerve = Math.max(0, this.swerve - dt)
+    super.straighten(dt)
+  }
+  /** 照現在的速度飛下去，還有幾秒碰到雪面 */
+  protected get airLeft() {
+    const sin = Math.sin(this.heading) * this.speed, cos = Math.cos(this.heading) * this.speed
+    for (let t = 0.05; t < 3; t += 0.05) if (this.y + this.vy * t - (GRAVITY * t * t) / 2 <= this.resort.heightAt(this.x + sin * t, this.z - cos * t)) return t
+    return 3
+  }
   protected stepRiding(dt: number, input: Input) {
     const { resort } = this
     this.readControls(dt, input)
@@ -632,7 +650,10 @@ export class FreeRide extends Skater {
       this.fly(dt, input)
     } else {
       this.y = ground
+      this.straighten(dt)
       this.slideVy = damp(this.slideVy, groundVy, 18, dt)
+      this.turning = damp(this.turning, wrap(this.heading - this.faced) / dt, 10, dt)
+      this.faced = this.heading
       this.tryJump(dt, input, groundVy)
     }
     this.jumpHeld = input.jump
@@ -685,6 +706,12 @@ export class FreeRide extends Skater {
     this.travelled += Math.abs(this.speed) * dt
   }
 
+  protected takeOff(vy: number, input: Input) {
+    super.takeOff(vy, input)
+    this.swerve = 0
+  }
+
+  private faced = 0
   /** 前方雪面突然變陡，照原本的方向會離開雪面一段高度，就順勢飛出去。 */
   private crestAhead() {
     if (this.speed < 14) return false
@@ -696,13 +723,15 @@ export class FreeRide extends Skater {
   private land(ground: number) {
     this.y = ground
     this.tossed = false
-    const { clumsy, impact, spins, flips, name } = this.touchDown()
+    const { slant, clumsy, impact, spins, flips, name } = this.touchDown()
     const leap = this.log.land(this.airTime, !clumsy)
     this.slideVy = -this.resort.gradeAlong(this.x, this.z, this.heading) * this.speed
     if (clumsy) {
       this.doCrash('landing')
       return
     }
+    this.slant = slant
+    this.swerve = SWERVE * Math.min(1, Math.abs(slant) / 0.6)
     this.events.push({ type: 'land', impact })
     if (leap && leap.seconds > LEAP_TIME) this.events.push({ type: 'leap', leap })
     if (!name) return
@@ -870,6 +899,7 @@ export class FreeRide extends Skater {
 
   protected doCrash(kind: CrashKind) {
     this.entered.clean = this.tossed = false
+    this.slant = this.swerve = 0
     this.crash = this.down = CRASH_TIME
     this.fell = kind
     this.tumble = this.struck = null

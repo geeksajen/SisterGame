@@ -15,7 +15,7 @@ const riderOf = (rig: string, along = 0, run = nekoma.runs[0]) => {
   const start = { ...nekoma.starts[0], run, along }, board = BOARDS.find((b) => b.id === rig)
   return board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant')
 }
-const RIGS = ['輕鬆操控', ...BOARDS.map((b) => b.id)]
+const RIGS = ['放鬆', ...BOARDS.map((b) => b.id)]
 
 /** 站在樹林區裡某個長度位置，往右偏 aside 公尺，面向前方。 */
 function placeIn(f: FreeRide, grove: Grove, along: number, aside = 0) {
@@ -95,7 +95,7 @@ describe.each([
     expect(f.visited.map((r) => r.name)).toEqual([name, to])
   })
 
-  it.each(['輕鬆操控', 'gs', 'all'])('%s：反應慢的人看著縫滑，很少撞樹', (rig) => {
+  it.each(['放鬆', 'gs', 'all'])('%s：反應慢的人看著縫滑，很少撞樹', (rig) => {
     let falls = 0
     for (let k = -2; k <= 2; k++) {
       const f = placeIn(riderOf(rig), grove, 24, k * 3)
@@ -106,7 +106,7 @@ describe.each([
 })
 
 it('沒有要進去的人，順著滑道不會被帶進樹林', () => {
-  for (const name of ['霧冰 1', '霧冰 2', '霧冰 3', '山頂 4', '黑谷 2', '黑谷 3', '黑谷 4', '白谷 1']) for (const rig of ['輕鬆操控', 'gs']) {
+  for (const name of ['霧冰 1', '霧冰 2', '霧冰 3', '山頂 4', '黑谷 2', '黑谷 3', '黑谷 4', '白谷 1']) for (const rig of ['放鬆', 'gs']) {
     const f = riderOf(rig, 0, runNamed(name)), p = nekoma.pointOn(f.start.run, 0)
     Object.assign(f, { x: p.x, z: p.z, y: nekoma.heightAt(p.x, p.z), heading: p.heading, speed: 6 })
     for (; f.time < 45 && f.finishTime === null;) {

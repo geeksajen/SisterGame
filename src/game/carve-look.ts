@@ -17,7 +17,7 @@ const SIT_BACK = 0.36
 const SWAY = 0.34
 const SWAY_SPEED = 17
 
-/** 刻滑時的樣子：立刃、身體倒向彎內、雪痕、雪屑和刮雪的程度。競速練習和雪場的競速操控共用。 */
+/** 刻滑時的樣子：立刃、身體倒向彎內、雪痕、雪屑和刮雪的程度。競速練習和雪場的競速共用。 */
 export class CarveLook {
   /** 給聲音用：壓著刃刻滑，以及打滑刮雪的程度 0..1 */
   carving = 0
@@ -32,6 +32,9 @@ export class CarveLook {
 
   reset() { this.carving = this.skidding = this.lean = this.buzz = this.sway = this.tilt = 0 }
 
+  /** 和現在彎的力道剛好平衡時，身體該倒多少；還沒有慢半拍 */
+  aim = 0
+
   update(dt: number, time: number, sim: CarveRide) {
     const gliding = !sim.airborne && sim.crash <= 0
     this.carving = gliding ? clamp(sim.load, 0, 1) * clamp(sim.speed / 9, 0, 1) : 0
@@ -39,7 +42,8 @@ export class CarveLook {
     const across = sim.toe * sim.sweep
     this.tilt = damp(this.tilt, gliding ? sim.edge * TILT - across * DIG : 0, 18, dt)
     // 身體倒多少，剛好和彎的力道平衡
-    this.lean = damp(this.lean, gliding ? Math.atan(sim.bite / GRAVITY) - across * SIT_BACK : 0, 13, dt)
+    this.aim = gliding ? Math.atan(sim.bite / GRAVITY) - across * SIT_BACK : 0
+    this.lean = damp(this.lean, this.aim, 13, dt)
     this.buzz = this.skidding * Math.sin(time * 70) * 0.05
     this.sway = sim.wobble * Math.sin(time * SWAY_SPEED) * SWAY
   }

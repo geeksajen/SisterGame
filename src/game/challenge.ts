@@ -20,7 +20,7 @@ export interface Challenge {
   /** 誰滑的 */
   name: string
   outfit: string
-  /** 用哪塊雪板；雪場的輕鬆操控是 null */
+  /** 用哪塊雪板；雪場的放鬆是 null */
   board: BoardId | null
   /** 滑單板時哪隻腳在前；雙板是 null */
   stance: Stance | null

@@ -1,7 +1,7 @@
 import { clamp, lerp } from './terrain'
 
 /**
- * 競速的滑行物理，和自由滑的輕鬆手感分開。只有兩條規則：
+ * 競速的滑行物理，和自由滑的放鬆手感分開。只有兩條規則：
  * 1. 雪板有抓地極限。左右按愈久，刃壓得愈深、彎愈小；壓過頭就往外滑，又慢又轉不動。
  * 2. 速度要自己留住。只有坡度會加速，摩擦、風阻和側滑都會減速，不會自動回到某個速度。
  * 雙板和單板用同一套。單板不同的地方：後刃抓得比前刃少一點、沒有雪杖可以撐、煞車是把整塊板橫過來。
@@ -34,12 +34,10 @@ export interface Board {
   heel: number
   /** 跳多高的倍率 */
   pop: number
-  /** 自己跳起來以後，按方向鍵會做特技；其他的板在空中按方向鍵，只是先把刃擺好 */
-  tricks: boolean
 }
 
-const SKI = { sport: 'ski', heel: 1, pop: 1, tricks: false } as const
-const SNOWBOARD = { sport: 'board', tricks: false } as const
+const SKI = { sport: 'ski', heel: 1, pop: 1 } as const
+const SNOWBOARD = { sport: 'board' } as const
 export const BOARDS: Board[] = [
   { ...SKI, id: 'sl', name: '迴轉板', length: 165, radius: 13, quick: 3.3, hold: 1.06, friction: 0.041, pivot: 3.6, float: 0, forgive: 1 },
   { ...SKI, id: 'gs', name: '大迴轉板', length: 193, radius: 30, quick: 2.6, hold: 1.08, friction: 0.037, pivot: 1.7, float: 0.1, forgive: 1 },
@@ -48,7 +46,7 @@ export const BOARDS: Board[] = [
   { ...SNOWBOARD, id: 'pgs', name: '平行大迴轉板', length: 185, radius: 26, quick: 2.1, hold: 1.09, friction: 0.036, pivot: 1.6, float: 0.05, forgive: 0.85, heel: 0.97, pop: 0.85 },
   { ...SNOWBOARD, id: 'hh', name: '錘頭板', length: 162, radius: 14, quick: 2, hold: 1.04, friction: 0.042, pivot: 2, float: 0.15, forgive: 1, heel: 0.9, pop: 0.95 },
   { ...SNOWBOARD, id: 'all', name: '全能板', length: 157, radius: 8.5, quick: 2.6, hold: 0.94, friction: 0.042, pivot: 3.4, float: 0.5, forgive: 1.3, heel: 0.92, pop: 1.05 },
-  { ...SNOWBOARD, id: 'park', name: '公園板', length: 151, radius: 7.5, quick: 3, hold: 0.88, friction: 0.044, pivot: 4.2, float: 0.2, forgive: 1.15, heel: 0.92, pop: 1.2, tricks: true },
+  { ...SNOWBOARD, id: 'park', name: '公園板', length: 151, radius: 7.5, quick: 3, hold: 0.88, friction: 0.044, pivot: 4.2, float: 0.2, forgive: 1.15, heel: 0.92, pop: 1.2 },
   { ...SNOWBOARD, id: 'pow', name: '粉雪板', length: 158, radius: 9.5, quick: 2, hold: 0.9, friction: 0.042, pivot: 2.8, float: 1, forgive: 1.2, heel: 0.92, pop: 1 },
 ]
 export const findBoard = (id: BoardId) => BOARDS.find((b) => b.id === id)!

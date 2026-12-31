@@ -96,14 +96,16 @@ const side = (offset: number, need: number, now: number) => (Math.abs(offset) > 
  * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
  */
 /** 手指按在哪裡：平常的地方、暫停鍵上、分享的路牌上、停住時放上來準備繼續滑，或有視窗開著時的空白處。只有平常的地方點一下會跳。 */
-export type Spot = 'open' | 'pause' | 'share' | 'aside'
+export type Spot = 'open' | 'pause' | 'map' | 'share' | 'aside'
 /** 點一下就有用的地方 */
-type Target = 'pause' | 'share' | 'aside'
-const isTarget = (on: Spot): on is Target => on === 'pause' || on === 'share' || on === 'aside'
+type Target = 'pause' | 'map' | 'share' | 'aside'
+const isTarget = (on: Spot): on is Target => on === 'pause' || on === 'map' || on === 'share' || on === 'aside'
 
 export class Thumb {
   /** 正在控制方向的手指：中心和手指的位置；沒有就是 null */
   spot: { cx: number; cy: number; x: number; y: number } | null = null
+  /** 控制方向的手指在哪裡，每次重新按下 id 都不同；空中轉幾度看這個 */
+  get slide() { return this.lead && this.spot ? { x: this.spot.x, id: this.lead.since } : null }
   private lead: { id: number; x: number; y: number; since: number; slid: boolean; on: Spot } | null = null
   private steer = 0
   private push = 0
@@ -148,7 +150,7 @@ export class Thumb {
     const dx = x - spot.cx, dy = y - spot.cy
     this.aim(side(dx, this.even ? TURN : TURN + Math.abs(dy) * SLANT, this.steer), side(dy, this.even ? TURN : PUSH, this.push))
   }
-  /** 回傳點了暫停鍵（pause）、路牌（share）還是視窗旁邊的空白處（aside），其他都是 null。從那裡開始滑的不算，照樣是轉彎。 */
+  /** 回傳點了暫停鍵（pause）、小地圖（map）、路牌（share）還是視窗旁邊的空白處（aside），其他都是 null。從那裡開始滑的不算，照樣是轉彎。 */
   up(id: number, now: number): Target | null {
     if (this.other?.id === id) {
       const { on } = this.other

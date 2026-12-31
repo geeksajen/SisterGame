@@ -15,6 +15,8 @@ const BURIED_TIME = 2.2
 /** 比賽中落後很多時，滑行最多快多少 */
 const CATCH_UP_SPEED = 0.12
 const MAX_COMBO = 9
+/** 斜著落地時，最多偏離正下方多少（弧度） */
+const SIDEWAYS = 1.1
 /** 衝出跳台後多久內按下仍有加成 */
 const COYOTE_TIME = 0.1
 
@@ -65,6 +67,8 @@ export class Sim extends Skater {
   }
 
   get distance() { return -this.z }
+  /** 滑出壓過的賽道多遠（公尺）；在賽道上是 0 */
+  get deep() { return Math.max(0, Math.abs(this.x - trackCenter(this.z)) - TRACK_HALF_WIDTH) }
   get gap() { return this.distance - this.avalanche }
   get score() { return Math.floor(this.distance) + this.bonus }
 
@@ -144,7 +148,7 @@ export class Sim extends Skater {
 
   private halt() {
     this.boosting = this.braking = false
-    this.crash = this.charge = this.jumpBuffer = 0
+    this.crash = this.charge = this.jumpBuffer = this.slant = 0
     this.ramp = null
   }
 
@@ -173,7 +177,7 @@ export class Sim extends Skater {
       this.crash = 0
       this.y = ground
       this.airborne = false
-      this.spin = this.flip = this.heading = this.steer = this.charge = 0
+      this.spin = this.flip = this.heading = this.steer = this.charge = this.slant = 0
       this.faceForward()
       this.speed = 9
       this.invulnerable = 1.8
@@ -183,19 +187,23 @@ export class Sim extends Skater {
 
   private stepRiding(dt: number, input: Input) {
     this.readControls(dt, input)
-    const offset = this.x - trackCenter(this.z)
-    const deep = Math.max(0, Math.abs(offset) - TRACK_HALF_WIDTH)
+    const { deep } = this
 
     if (this.airborne) {
-      // instant 跳法在空中也能明顯橫移，轉體時則維持原方向
-      if (this.jumpMode === 'charge') this.heading = damp(this.heading, this.steer * 0.45, 2, dt)
-      else if (!this.spinning) this.heading = damp(this.heading, this.steer * 0.75, 6, dt)
+      // 空中也能橫移，instant 跳法更明顯；轉體時則維持原方向
+      const [drift, quick] = this.jumpMode === 'charge' ? [0.45, 2] : [0.75, 6]
+      if (!this.spinning) this.heading = damp(this.heading, this.steer * drift, quick, dt)
     } else {
-      this.heading = damp(this.heading, this.steer * (this.braking ? 1 : 0.82), 5.5, dt)
+      const before = this.heading
+      this.heading = damp(before, this.steer * (this.braking ? 1.1 : 0.92), 7, dt)
+      this.straighten(dt)
+      // 斜著落地會往旁邊滑出去，但不會倒回山上
+      this.heading = clamp(this.heading, -SIDEWAYS, SIDEWAYS)
+      this.turning = damp(this.turning, (this.heading - before) / dt, 10, dt)
       const target =
         cruiseSpeed(this.distance) *
         (1 + CATCH_UP_SPEED * this.catchUp) *
-        (1 - 0.13 * (this.heading / 0.82) ** 2) *
+        (1 - 0.13 * Math.min(1, (this.heading / 0.92) ** 2)) *
         (this.braking ? 0.5 : 1) *
         (this.boosting ? 1.45 : 1) *
         (1 - 0.5 * clamp(deep / 6, 0, 1))
@@ -260,27 +268,44 @@ export class Sim extends Skater {
   }
 
   private land() {
-    const { clumsy, impact, spins, flips, name } = this.touchDown()
+    const { slant, clumsy, impact, spins, turned, grabbed, flips, name } = this.touchDown()
     if (clumsy) {
       this.doCrash('landing')
       return
     }
+    this.slant = slant
     this.events.push({ type: 'land', impact })
     if (!name) return
-    const points = (spins * 150 + flips * 200) * (spins && flips ? 2 : 1) * this.combo
+    // 不到半圈也有分數，以 5 分為單位
+    const points = Math.round(((turned * 150 + (grabbed ? 50 : 0) + flips * 200) * (turned && flips ? 2 : 1)) / 5) * 5 * this.combo
     this.tricks += spins + flips
     this.bonus += points
-    this.addBoost(0.28 * (spins + flips))
+    this.addBoost(0.28 * (turned + flips) + (grabbed ? 0.05 : 0))
     this.events.push({ type: 'trick', name, points })
   }
 
+  /** 照現在的速度飛下去，還有幾秒碰到雪面或跳台。 */
+  protected get airLeft() {
+    const sin = Math.sin(this.heading) * this.speed, cos = Math.cos(this.heading) * this.speed
+    for (let t = 0.05; t < 3; t += 0.05) {
+      const x = this.x + sin * t, z = this.z - cos * t, y = this.y + this.vy * t - (GRAVITY * t * t) / 2
+      if (y <= groundHeight(x, z) + this.rampRise(x, y, z)) return t
+    }
+    return 3
+  }
+  /** 這個位置的跳台比雪面高多少；沒有跳台，或已經比台面低太多，就是 0。 */
+  private rampRise(x: number, y: number, z: number) {
+    const r = this.rampBelow(x, y, z)
+    return r ? ((r.z - z) / r.length) * r.height : 0
+  }
+
   /** 空中時正下方的跳台；已經低於台面太多代表是從側面經過，不算。 */
-  private rampBelow(): Ramp | null {
+  private rampBelow(x = this.x, y = this.y, z = this.z): Ramp | null {
     for (const c of this.nearby()) {
       for (const r of c.ramps) {
-        const t = (r.z - this.z) / r.length
-        if (t < 0 || t >= 1 || Math.abs(this.x - r.x) > r.width / 2) continue
-        if (this.y > groundHeight(this.x, this.z) + t * r.height - 0.8) return r
+        const t = (r.z - z) / r.length
+        if (t < 0 || t >= 1 || Math.abs(x - r.x) > r.width / 2) continue
+        if (y > groundHeight(x, z) + t * r.height - 0.8) return r
       }
     }
     return null

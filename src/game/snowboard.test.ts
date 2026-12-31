@@ -21,7 +21,9 @@ function run<T extends Skater>(f: T, seconds: number, drive: (f: T) => Partial<I
   }
   return events
 }
-/** 跳起來以後往 steer 轉，轉到 enough 弧度就放開，一直到落地後一下子。 */
+/** 半圈：雪崩山路按住方向鍵，雪場是手指滑過去壓著 */
+const HALF = 2.4
+/** 跳起來以後往 steer 轉，轉到 enough 弧度就放開，一直到落地後一下子。半圈是手指滑 130 像素，整圈是滑兩次。 */
 function spin(f: Skater, steer: number, enough: number) {
   let up = false, landed = false
   return run(f, 4, () => {
@@ -29,12 +31,15 @@ function spin(f: Skater, steer: number, enough: number) {
     else if (up) landed = true
     if (landed) return idle
     if (!up) return { jump: f.jumpMode === 'instant' || f.charge < 0.95 }
-    return { jump: f.jumpMode === 'instant' && f.airTime < 0.3, steer: Math.abs(f.spin) < enough ? steer : 0 }
+    const jump = f.jumpMode === 'instant' && f.airTime < 0.3
+    // 整圈是連續滑兩次
+    const again = enough > HALF && f.airTime > 0.3
+    return { jump, slide: { id: again ? 2 : 1, x: f.airTime < (again ? 0.35 : 0.05) ? 0 : steer * 130 } }
   }, () => landed)
 }
 const names = (events: SimEvent[]) => events.flatMap((e) => (e.type === 'trick' ? [e.name] : e.type === 'crash' ? ['摔'] : []))
 
-/** 在輕鬆操控滑到有速度，前面也沒有東西擋著。 */
+/** 在放鬆滑到有速度，前面也沒有東西擋著。 */
 function easy(stance: Stance | null, jumpMode: JumpMode = 'instant') {
   const f = new FreeRide(naeba, start, jumpMode)
   f.stance = stance
@@ -45,50 +50,56 @@ function easy(stance: Stance | null, jumpMode: JumpMode = 'instant') {
 describe.each(JUMPS)('單板的站法，跳法 %s', (jumpMode) => {
   it('空中轉半圈也站得穩，落地後換另一隻腳在前；再轉半圈就換回來', () => {
     const f = easy('regular', jumpMode)
-    expect(names(spin(f, 1, 2.4))).toEqual(['轉體 180'])
+    expect(names(spin(f, 1, HALF))).toEqual(['轉體 180'])
     expect([f.stance, f.switched, f.natural, f.tricks]).toEqual(['goofy', true, 'regular', 0.5])
     run(f, 1)
-    expect(names(spin(f, -1, 2.4))).toEqual(['轉體 180'])
+    expect(names(spin(f, -1, HALF))).toEqual(['轉體 180'])
     expect([f.stance, f.switched, f.tricks]).toEqual(['regular', false, 1])
   })
 
-  it('雙板轉半圈會摔，不然就是收回來；轉滿一圈兩種都站得穩，也都不用換腳', () => {
+  it('雙板不會倒著落地：轉半圈會轉完一圈；轉滿一圈兩種都站得穩，也都不用換腳', () => {
     const ski = easy(null, jumpMode)
-    expect(names(spin(ski, 1, 2.4))).not.toContain('轉體 180')
+    expect(names(spin(ski, 1, HALF))).toEqual(['轉體 360'])
     expect([ski.stance, ski.switched]).toEqual([null, false])
-    for (const stance of [null, 'goofy'] as const) {
-      const f = easy(stance, jumpMode)
-      expect(names(spin(f, 1, 5.3)), `${stance}`).toEqual(['轉體 360'])
-      expect([f.stance, f.switched, f.tricks]).toEqual([stance, false, 1])
-    }
+    const f = easy('goofy', jumpMode)
+    expect(names(spin(f, 1, 5.3))).toEqual(['轉體 360'])
+    expect([f.stance, f.switched, f.tricks]).toEqual(['goofy', false, 1])
   })
 })
 
 describe('單板的站法', () => {
-  it('整塊板橫著落地會摔；爬起來以後，習慣的那隻腳在前', () => {
+  it('整塊板橫著落地會側滑著慢下來，不會摔', () => {
     const f = easy('regular')
-    spin(f, 1, 2.4)
+    spin(f, 1, HALF)
     expect(f.switched).toBe(true)
     run(f, 1)
-    // 快落地時還差四分之一圈
-    f.airborne = true
-    f.vy = -20
-    f.y = naeba.heightAt(f.x, f.z) + 0.05
-    f.spin = Math.PI / 2
-    expect(names(run(f, 0.1, () => ({ steer: 0 })))).toEqual(['摔'])
-    run(f, 2)
+    const { speed } = f
+    let up = false
+    // 轉到側面就放開
+    expect(names(run(f, 4, () => { up ||= f.airborne; return { jump: !up, slide: { id: 2, x: f.airTime < 0.05 ? 0 : 93 } } }, () => up && !f.airborne))).toEqual(['轉體 90'])
+    run(f, 0.5)
+    expect(f.crash).toBe(0)
+    expect(f.speed).toBeLessThan(speed)
+  })
+
+  it('摔倒爬起來以後，習慣的那隻腳在前', () => {
+    const f = easy('regular')
+    spin(f, 1, HALF)
+    expect(f.switched).toBe(true)
+    f['doCrash']('tower')
+    run(f, 3)
     expect([f.crash, f.stance, f.switched]).toEqual([0, 'regular', false])
   })
 
   it('回到滑道時重新站好', () => {
     const f = easy('goofy')
-    spin(f, -1, 2.4)
+    spin(f, -1, HALF)
     expect([f.stance, f.natural]).toEqual(['regular', 'goofy'])
     f.returnToRun()
     expect([f.stance, f.switched]).toEqual(['goofy', false])
   })
 
-  it('輕鬆操控的速度和轉向，單板和雙板完全一樣，成績才能一起比', () => {
+  it('放鬆的速度和轉向，單板和雙板完全一樣，成績才能一起比', () => {
     const [board, ski] = (['regular', null] as const).map((stance) => {
       const f = new FreeRide(naeba, start, 'instant')
       f.stance = stance
@@ -102,13 +113,13 @@ describe('單板的站法', () => {
     const f = new Sim(1, 'instant')
     f.stance = 'regular'
     run(f, 0.5)
-    const events = spin(f, 1, 2.4)
+    const events = spin(f, 1, HALF)
     expect(events).toContainEqual({ type: 'trick', name: '轉體 180', points: 75 })
     expect([f.stance, f.tricks]).toEqual(['goofy', 0.5])
   })
 })
 
-describe('競速操控的單板', () => {
+describe('競速的單板', () => {
   /** 滑到有速度、離開滑道邊緣。 */
   function rolling(board: CarveRide['board']['id'], stance: Stance = 'regular') {
     const f = open(naeba, start, board)
@@ -137,15 +148,12 @@ describe('競速操控的單板', () => {
     }
   })
 
-  it('只有公園板自己跳起來可以轉體，落地倒著滑，前後刃跟著對調', () => {
-    const park = rolling('park')
-    expect(names(spin(park, 1, 2.4))).toEqual(['轉體 180'])
+  it.each(['park', 'all'] as const)('%s 自己跳起來可以轉體，落地倒著滑，前後刃跟著對調', (id) => {
+    const park = rolling(id)
+    expect(names(spin(park, 1, HALF))).toEqual(['轉體 180'])
     expect([park.stance, park.toe, park.tricks]).toEqual(['goofy', -1, 0.5])
     // 倒著滑還是一樣順著滑道
     expect(names(run(park, 6))).toEqual([])
-    const all = rolling('all')
-    expect(names(spin(all, 1, 2.4))).toEqual([])
-    expect([all.stance, all.tricks]).toEqual(['regular', 0])
   })
 
   it('公園板被地形彈起來時，按著方向鍵不會變成特技', () => {
@@ -174,7 +182,7 @@ describe('競速操控的單板', () => {
       ride.equip('park', stance)
       ride.go()
       run(ride, 2.5)
-      const events = spin(ride, 1, 2.4)
+      const events = spin(ride, 1, HALF)
       expect(events.some((e) => e.type === 'trick' || e.type === 'crash')).toBe(false)
       run(ride, 90, () => idle, () => ride.finished)
       run(ride, 3)

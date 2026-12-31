@@ -69,7 +69,7 @@ describe('樹林區：霧冰樹林 A', () => {
     }
   })
 
-  it.each(['輕鬆操控', ...BOARDS.map((b) => b.id)])('%s：放開方向鍵會順著中間滑出來，不會撞樹', (rig) => {
+  it.each(['放鬆', ...BOARDS.map((b) => b.id)])('%s：放開方向鍵會順著中間滑出來，不會撞樹', (rig) => {
     const board = BOARDS.find((b) => b.id === rig)
     const f = placeIn(board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant'), 16)
     const events = ride(f, () => f.finishTime !== null)
@@ -99,7 +99,7 @@ describe('樹林區：霧冰樹林 A', () => {
     }
   }
 
-  it.each(['輕鬆操控', ...BOARDS.map((b) => b.id)])('%s：反應慢的人看著縫滑，很少撞樹，一路數得到縫', (rig) => {
+  it.each(['放鬆', ...BOARDS.map((b) => b.id)])('%s：反應慢的人看著縫滑，很少撞樹，一路數得到縫', (rig) => {
     const board = BOARDS.find((b) => b.id === rig), trees = treesIn()
     let falls = 0, gaps = 0
     for (let k = -4; k <= 4; k++) {
@@ -176,7 +176,7 @@ describe('樹林區：霧冰樹林 A', () => {
     }
   })
 
-  it.each([false, true])('雪的起伏不會把人彈起來，也不影響成績（競速操控：%s）', (carving) => {
+  it.each([false, true])('雪的起伏不會把人彈起來，也不影響成績（競速：%s）', (carving) => {
     const flat = loadResort('nekoma')
     const go = (resort: typeof nekoma) => {
       const f = placeIn(carving ? new CarveRide(resort, start, 'gs', 'instant') : new FreeRide(resort, start, 'instant'), 16)

@@ -9,7 +9,7 @@ import { loadResort } from './resorts/local'
 const nekoma = loadResort('nekoma')
 const idle = { steer: 0, up: false, down: false, jump: false }
 const DT = 1 / 60
-const RIGS = ['輕鬆操控', ...BOARDS.map((b) => b.id)]
+const RIGS = ['放鬆', ...BOARDS.map((b) => b.id)]
 
 function setOff(rig: string, name: string) {
   const grove = nekoma.groves.find((g) => g.name === name)!, { start, way } = nekoma.wayInto(grove)!, board = BOARDS.find((b) => b.id === rig)
@@ -49,7 +49,7 @@ describe.each([
 
 it('有人潮時一樣轉得進去', () => {
   for (const { name } of nekoma.groves) {
-    const { f, grove } = setOff('輕鬆操控', name)
+    const { f, grove } = setOff('放鬆', name)
     f.crowd = new Crowd(nekoma, 'busy', 5)
     f.crowd.clear(f.x, f.z, 45)
     while (f.time < 60 && f.finishTime === null && f.grove?.grove !== grove) f.update(DT, idle)
@@ -58,7 +58,7 @@ it('有人潮時一樣轉得進去', () => {
 })
 
 it('自己滑過頭就不再帶過去，照平常順著滑道', () => {
-  const { f, grove } = setOff('輕鬆操控', '霧冰樹林 B'), mouth = nekoma.pointOn(grove, 0)
+  const { f, grove } = setOff('放鬆', '霧冰樹林 B'), mouth = nekoma.pointOn(grove, 0)
   // 從入口下面一點的滑道上接著滑
   Object.assign(f, nekoma.pointOn(f.safe.run, 60))
   for (const end = f.time + 1; f.time < end;) f.update(DT, { ...idle, steer: 1 })

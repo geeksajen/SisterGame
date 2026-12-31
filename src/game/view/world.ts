@@ -58,6 +58,8 @@ export class WorldView {
   }
 
   /** 兩人比賽時每位玩家各有一份世界，畫誰的畫面就只顯示誰的。 */
+  /** 只在畫這位玩家的畫面時才看得到的東西，和賽道一起收起來。 */
+  get stage() { return this.root }
   get visible() { return this.root.visible }
   set visible(v: boolean) { this.root.visible = v }
 

@@ -1,7 +1,7 @@
 import { findBoard, type BoardId, type Sport } from '../game/carve'
 import type { CrowdLevel } from '../game/crowd'
 import type { Discipline } from '../game/gates'
-import type { Handling, SaveData } from '../game/save'
+import type { SaveData } from '../game/save'
 import type { AccountState } from '../game/keeper'
 import type { Level } from '../game/resort'
 import type { Stance } from '../game/skater'
@@ -32,20 +32,15 @@ export const gear = (id: BoardId) => {
   const { name, sport } = findBoard(id)
   return sport === 'board' ? `單板（${name}）` : name
 }
-/** 在雪場怎麼滑：board 是競速操控用的雪板，輕鬆操控是 null，這時只分是不是單板。 */
-export const rig = (board: BoardId | null, solo: boolean) => (board ? `競速操控、${gear(board)}` : `輕鬆操控${solo ? '、單板' : ''}`)
-/** 雪場自由滑的兩種操控 */
-export const HANDLINGS: [Handling, string][] = [['easy', '輕鬆'], ['race', '競速']]
-/** 兩種操控差在哪裡 */
-export const MANNERS: Record<Handling, string> = { easy: '一按就轉，好上手，還能加速和做特技', race: '像真的刻滑，要挑雪板、顧抓地力' }
+/** 在雪場用什麼滑，只分是不是單板。 */
+export const rig = (solo: boolean) => (solo ? '單板' : '雙板')
 /** 雪場人潮的三種選擇 */
 export const CROWDS: [CrowdLevel, string][] = [['empty', '清場'], ['normal', '普通'], ['busy', '熱鬧']]
 /** 選項的名稱 */
 export const named = <T extends string>(options: [T, string][], id: T) => options.find(([o]) => o === id)![1]
 /** 出發前看得到自己選了什麼 */
-export const summary = ({ board, handling, sky, crowd }: SaveData) => [
-  handling === 'race' ? gear(board) : findBoard(board).sport === 'board' ? '單板' : '雙板',
-  named(HANDLINGS, handling), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
+export const summary = ({ board, sky, crowd }: SaveData) => [
+  rig(findBoard(board).sport === 'board'), named(SKIES, sky), `${crowd === 'empty' ? '' : '人潮'}${named(CROWDS, crowd)}`,
 ]
 /** 帳號的進度現在存得怎樣，一句話。 */
 export const progressOf = ({ busy, safe }: AccountState) => (busy === 'leaving' ? '正在登出' : busy === 'erasing' ? '正在刪除' : busy ? '正在存' : safe ? '都存好了' : '有新的進度，等一下會存')

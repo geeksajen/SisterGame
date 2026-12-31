@@ -22,6 +22,6 @@ describe('雪板的說明', () => {
 
   it('單板要寫出是單板，雙板只寫名稱', () => {
     expect([gear('gs'), gear('hh')]).toEqual(['大迴轉板', '單板（錘頭板）'])
-    expect([rig(null, false), rig(null, true), rig('sl', false), rig('pow', true)]).toEqual(['輕鬆操控', '輕鬆操控、單板', '競速操控、迴轉板', '競速操控、單板（粉雪板）'])
+    expect([rig(false), rig(true), gear('sl'), gear('pow')]).toEqual(['雙板', '單板', '迴轉板', '單板（粉雪板）'])
   })
 })

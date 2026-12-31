@@ -104,6 +104,9 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       // 暫停鍵還沒出現，那裡只能轉彎
       if (engine.getState().arriving?.shown === 0) return 'open'
       if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
+      // 有專業儀表時，小地圖在另一個角落，和暫停鍵一樣只在點一下時才算
+      const map = (engine.getState().arriving?.shown ?? 5) > 3 && document.querySelector('.ride:has(.dial) > .minimap')?.getBoundingClientRect()
+      if (map && Math.hypot(x - map.left - map.width / 2, y - map.top - map.height / 2) < map.width / 2 + SLOP / 2) return 'map'
       return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
@@ -117,6 +120,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     on('pointerup', (e) => {
       const tap = thumb.up(e.pointerId, e.timeStamp)
       if (tap === 'pause') engine.pause()
+      else if (tap === 'map') engine.toggleAtlas()
       else if (tap === 'share') sending = true
       else if (tap) engine.fold(true)
     })
@@ -133,6 +137,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     const show = () => {
       id = requestAnimationFrame(show)
       thumb.tick(performance.now())
+      engine.slide(walking ? null : thumb.slide)
       const { spot } = thumb
       circle.toggleAttribute('data-live', !!spot)
       circle.style.left = spot ? `${spot.cx}px` : ''
@@ -146,6 +151,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       clearTimeout(wait)
       free()
       thumb.clear()
+      engine.slide(null)
     }
   }, [engine, walking, place])
 
@@ -199,8 +205,8 @@ export function Touch({ engine, state: { ride, gate, players, sign, arriving } }
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
   if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />
-  const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
-  // 競速操控第一次滑時另外有說明，不用再提醒
+  const { lesson } = ride ?? {}, carving = !!gate, teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
+  // 競速第一次滑時另外有說明，不用再提醒
   if (thumb) return (
     <OneHand
       engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"

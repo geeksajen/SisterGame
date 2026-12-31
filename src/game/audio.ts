@@ -15,6 +15,12 @@ export class GameAudio {
   private rumble!: { gain: GainNode; filter: BiquadFilterNode }
   private scrape!: { gain: GainNode; filter: BiquadFilterNode }
   private noise!: AudioBuffer
+  /** 壓雪的脆聲、鬆雪的悶聲 */
+  private grain!: AudioBuffer
+  private crisp!: { gain: GainNode; filter: BiquadFilterNode }
+  private hush!: { gain: GainNode; filter: BiquadFilterNode }
+  /** 腳下的雪多鬆；雪崩山路和競速練習不分，是 null */
+  private soft: number | null = null
   private muted: boolean
   private coinStreak = 0
   private lastCoin = 0
@@ -43,12 +49,21 @@ export class GameAudio {
     this.carve = this.noiseLoop('highpass', 2600, 0.5)
     this.rumble = this.noiseLoop('lowpass', 95, 1.2)
     this.scrape = this.noiseLoop('bandpass', 850, 0.9)
+    // 一粒一粒的雜音，聽起來像刃刮過壓實的雪
+    this.grain = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
+    const bits = this.grain.getChannelData(0)
+    for (let i = 0, left = 0, loud = 0; i < bits.length; i++) {
+      if (left-- <= 0) { left = ctx.sampleRate * (0.002 + Math.random() * 0.012); loud = Math.random() < 0.35 ? 1 : 0.25 + Math.random() * 0.3 }
+      bits[i] = (Math.random() * 2 - 1) * loud
+    }
+    this.crisp = this.noiseLoop('bandpass', 3000, 0.55, this.grain)
+    this.hush = this.noiseLoop('lowpass', 480, 0.5)
   }
 
-  private noiseLoop(type: BiquadFilterType, frequency: number, q: number) {
+  private noiseLoop(type: BiquadFilterType, frequency: number, q: number, buffer = this.noise) {
     const ctx = this.ctx!
     const source = ctx.createBufferSource()
-    source.buffer = this.noise
+    source.buffer = buffer
     source.loop = true
     const filter = ctx.createBiquadFilter()
     filter.type = type
@@ -66,9 +81,14 @@ export class GameAudio {
     if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.6, this.ctx.currentTime, 0.03)
   }
 
-  /** 持續音：風聲、刻滑聲、雪崩低鳴，以及競速時雪板打滑刮雪的聲音。 */
-  ambience(speed: number, carving: number, danger: number, skidding = 0) {
+  /** 持續音：風聲、刻滑聲、雪崩低鳴，以及競速時雪板打滑刮雪的聲音。snow 是雪場裡腳下的雪：edge 壓得多深 0..1、soft 多鬆 0..1。 */
+  ambience(speed: number, carving: number, danger: number, skidding = 0, snow: { edge: number; soft: number; touching: boolean } | null = null) {
     if (!this.ctx) return
+    this.underfoot(speed, snow)
+    if (snow) {
+      carving = 0
+      skidding *= 1 - snow.soft
+    }
     const t = this.ctx.currentTime
     const s = clamp(speed / 40, 0, 1)
     this.wind.gain.gain.setTargetAtTime(s * s * 0.3, t, 0.12)
@@ -78,6 +98,20 @@ export class GameAudio {
     this.scrape.gain.gain.setTargetAtTime(clamp(skidding, 0, 1) * 0.5, t, 0.04)
     this.scrape.filter.frequency.setTargetAtTime(600 + s * 700, t, 0.1)
   }
+
+  private underfoot(speed: number, snow: { edge: number; soft: number; touching: boolean } | null) {
+    const t = this.ctx!.currentTime, s = clamp(speed / 28, 0, 1), { edge = 0, soft = 0 } = snow ?? {}
+    this.soft = snow && soft
+    const moving = snow?.touching ? clamp(speed / 7, 0, 1) : 0, deep = clamp(edge, 0, 1) ** 1.4
+    // 壓雪：直滑只有細細的沙沙聲，壓得愈深愈響、愈脆
+    this.crisp.gain.gain.setTargetAtTime(moving * (1 - soft) * (0.018 + deep * (0.16 + s * 0.2)), t, 0.045)
+    this.crisp.filter.frequency.setTargetAtTime(2300 + s * 1100 + deep * 900, t, 0.06)
+    // 鬆雪：一直有低低的沙聲，壓下去更厚，開關都比較慢
+    this.hush.gain.gain.setTargetAtTime(moving * soft * (0.13 + s * 0.12 + deep * 0.55), t, 0.11)
+    this.hush.filter.frequency.setTargetAtTime(330 + s * 170 + deep * 260, t, 0.12)
+  }
+  /** 板子壓進鬆雪的「噗」。 */
+  poof(strength: number) { this.thud(820, 0.32, 1.4 * strength) }
 
   private tone(frequency: number, at: number, length: number, volume: number, type: OscillatorType = 'triangle', slideTo?: number) {
     if (!this.ctx) return
@@ -185,7 +219,15 @@ export class GameAudio {
   miss() { this.tone(300, 0, 0.3, 0.12, 'sine', 180) }
   jump() { this.tone(260, 0, 0.2, 0.12, 'sine', 560) }
   ramp() { this.tone(300, 0, 0.38, 0.16, 'sine', 950) }
-  land(impact: number) { this.thud(900, 0.25, 0.3 + impact * 0.4) }
+  land(impact: number) {
+    if (this.soft === null) this.thud(900, 0.25, 0.3 + impact * 0.4)
+    // 鬆雪接住人，悶悶的一聲；壓雪是短而脆的一下
+    else if (this.soft > 0.3) this.thud(560, 0.45, 1 + impact * 0.9)
+    else {
+      this.thud(1000, 0.2, 0.35 + impact * 0.45)
+      this.swish(1800, 3600, 1500, 0.14, 0.2 + impact * 0.25)
+    }
+  }
   trick() { [784, 988, 1175].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 0.14)) }
   near() { this.tone(1400, 0, 0.09, 0.06, 'sine') }
   crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }

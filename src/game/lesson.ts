@@ -10,7 +10,7 @@ export const LESSON: { resort: ResortId; start: string } = { resort: 'naeba', st
 /** 首頁是哪一座雪場：有人挑戰時是比賽的那座，還沒教過的從教學那座開始，之後是上次去的。 */
 export const homeOf = (save: SaveData, challenge: Challenge | null) => (challenge ? resortOf(challenge) : save.taught ? save.resort : LESSON.resort)
 
-/** 進「即時對戰」先站在哪條賽道：用競速操控滑過的人是今天的每日賽道，第一次來的是固定的那條。 */
+/** 進「即時對戰」先站在哪條賽道：用競速滑過的人是今天的每日賽道，第一次來的是固定的那條。 */
 export const courseOf = (save: SaveData, today: Day): RaceEvent => (hasCarved(save) ? dailyEvent(today) : EVENTS[0])
 /** 「即時對戰」的專用網址，貼在宣傳的訊息裡：打開就直接站上起點，不用先在首頁按按鈕。 */
 export const DUEL_PAGE = '#duel'

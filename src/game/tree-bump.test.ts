@@ -8,7 +8,7 @@ import type { Input } from './skater'
 /** 撞到樹：順著樹幹滑開，不翻、不停、不會跳到別的地方。 */
 const nekoma = loadResort('nekoma'), DT = 1 / 60, idle: Input = { steer: 0, up: false, down: false, jump: false }
 const start = { ...nekoma.starts[0], run: nekoma.runs[0], along: 0 }
-const RIGS = ['輕鬆操控', 'gs', 'all'] as const
+const RIGS = ['放鬆', 'gs', 'all'] as const
 
 /** 樹林區裡的樹，和滑道旁邊密林裡的樹。 */
 const inGrove: Tree[] = [], beside: Tree[] = []
@@ -22,7 +22,7 @@ for (const run of nekoma.runs) for (let s = 80; s < run.length - 60; s += 900) {
 }
 
 function hit(tree: Tree, speed: number, aside: number, rig: (typeof RIGS)[number]) {
-  const f = rig === '輕鬆操控' ? new FreeRide(nekoma, start, 'instant') : new CarveRide(nekoma, start, rig, 'instant')
+  const f = rig === '放鬆' ? new FreeRide(nekoma, start, 'instant') : new CarveRide(nekoma, start, rig, 'instant')
   const near = nekoma.near(tree.x, tree.z)[0], g = nekoma.groveAt(tree.x, tree.z), heading = g ? nekoma.laneAt(g.grove, g.along).heading : near ? nekoma.pointOn(near.run, near.along).heading : 0
   const sin = Math.sin(heading), cos = Math.cos(heading)
   Object.assign(f, { x: tree.x - sin * 1.7 + cos * aside, z: tree.z + cos * 1.7 + sin * aside, heading, speed })
@@ -67,7 +67,7 @@ describe('撞到樹', () => {
 
   it('慢的只頓一下，很快又正面才坐進雪裡；撞得愈重停愈久，撞到一定比沒撞慢', () => {
     for (const [t, aside] of sample(inGrove)) {
-      const soft = hit(t, 6, aside, '輕鬆操控'), hard = hit(t, 22, aside, '輕鬆操控')
+      const soft = hit(t, 6, aside, '放鬆'), hard = hit(t, 22, aside, '放鬆')
       if (soft.crashes === 1) {
         expect(soft.hard).toBe(false)
         expect(soft.down).toBeLessThan(0.4)

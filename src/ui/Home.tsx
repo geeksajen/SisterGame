@@ -38,7 +38,7 @@ function Place({ engine, save, start, stranded, onKit, kitRef }: { engine: Engin
             <span>{start ? `從${start.name}出發` : '正在準備雪山'}{start && <span className="grades">{(['easy', 'intermediate', 'advanced'] as const).filter((l) => start.choices.some((r) => r.level === l)).map((l) => <i key={l} className={l}>{LEVEL_NAMES[l]}</i>)}</span>}</span><em>看地圖選</em>
           </button>
           <button className="tweak" ref={kitRef} aria-haspopup="dialog" onClick={onKit}>
-            <span>{rig(save.handling === 'race' ? save.board : null, sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
+            <span>{rig(sportOf(save.board) === 'board')}，{named(SKIES, save.sky)}，{save.crowd === 'empty' ? '清場' : `人潮${named(CROWDS, save.crowd)}`}</span><em>更改</em>
           </button>
         </>
       ) : <p>照真實地形做的滑雪場。第一趟滑向山腳的苗場飯店，邊滑邊學，大約半分鐘。</p>}

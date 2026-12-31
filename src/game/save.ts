@@ -10,9 +10,6 @@ import { THEMES, type ThemeId } from './themes'
 /** solo：雪崩山路一人玩；duo：兩人比賽；resort：真實雪場自由滑；gates：競速練習。 */
 export type Mode = 'solo' | 'duo' | 'resort' | 'gates'
 
-/** 雪場自由滑的操控：easy 是輕鬆，race 是競速練習的刻滑，要選雪板。 */
-export type Handling = 'easy' | 'race'
-
 /** 雪場滑行畫面的儀表：simple 只有時速、路牌和地圖；pro 再加上坡度、海拔和前方路況。 */
 export type HudStyle = 'simple' | 'pro'
 
@@ -56,8 +53,7 @@ export interface SaveData {
   hud: HudStyle
   /** 雪場裡有多少其他人 */
   crowd: CrowdLevel
-  handling: Handling
-  /** 上次用的雪板，競速練習和雪場的競速操控共用。滑雙板還是單板也看它，輕鬆操控也一樣 */
+  /** 上次用的雪板，競速練習和雪場的競速共用。滑雙板還是單板也看它，放鬆也一樣 */
   board: BoardId
   /** 另一種運動上次用的板，在雙板和單板之間切換時換回來 */
   spare: BoardId
@@ -96,12 +92,12 @@ export interface SaveData {
 }
 export type Purse = readonly [earned: number, spent: number]
 
-/** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。競速操控再依雪板分，輕鬆操控的 board 是 null。 */
-export const recordKey = (start: string, crowded: boolean, board: BoardId | null = null) => `${start}${crowded ? '+people' : ''}${board ? `+${board}` : ''}`
+/** 有人和清場的難度不同，所以最佳時間分開記；清場沿用原本的紀錄。舊存檔裡還有加上雪板的（以前雪場可以選競速），留著但不再顯示。 */
+export const recordKey = (start: string, crowded: boolean) => `${start}${crowded ? '+people' : ''}`
 /** 每塊雪板的最佳成績分開記，才看得出哪一塊適合這條賽道。 */
 export const raceKey = (event: string, board: BoardId) => `${event}+${board}`
 
-/** 在雪場或競速練習，用這幾塊雪板的競速操控滑完過至少一趟。 */
+/** 在雪場或競速練習，用這幾塊雪板的競速滑完過至少一趟。 */
 export const hasCarved = ({ times, races }: SaveData, boards: Board[] = BOARDS) =>
   [...Object.keys(races), ...Object.keys(times)].some((key) => boards.some((b) => key.endsWith(`+${b.id}`)))
 
@@ -114,7 +110,7 @@ const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'simple', crowd: 'normal',
-  handling: 'easy', board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
+  board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
 
@@ -192,7 +188,6 @@ export function parseSave(raw: string | null): SaveData {
     // 簡潔變成預設以前就玩過的人，畫面不變
     hud: data.hud === 'simple' || data.hud === 'pro' ? data.hud : played ? 'pro' : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
-    handling: data.handling === 'race' ? 'race' : DEFAULTS.handling,
     board,
     // 一定是另一種運動的板
     spare: BOARDS.find((b) => b.id === data.spare && b.sport !== sportOf(board))?.id ?? (sportOf(board) === 'ski' ? DEFAULTS.spare : DEFAULTS.board),

@@ -33,12 +33,12 @@ export abstract class Rider {
   jumpTapped = false
   /** 提示有變動，介面需要立刻更新 */
   toastsChanged = false
-  /** 給聲音用的刻滑程度，以及競速操控時雪板打滑刮雪的程度 */
+  /** 給聲音用的刻滑程度，以及競速時雪板打滑刮雪的程度 */
   carving = 0
   skidding = 0
-  /** 滑單板時，沒有指定雪板的玩法（輕鬆操控、雪崩山路）畫哪一塊 */
+  /** 滑單板時，放鬆的玩法沒有選是哪一塊，畫這一塊 */
   deck: BoardId = 'all'
-  /** 輕鬆操控的單板煞車時，板子橫過來幾成 */
+  /** 放鬆的單板煞車時，板子橫過來幾成 */
   private broad = 0
 
   protected readonly stage: Stage
@@ -84,15 +84,19 @@ export abstract class Rider {
     this.skier.wear(outfit)
   }
   release() {
+    this.slide = null
     this.held.clear()
     this.jumpTapped = false
   }
+
+  /** 單手滑的手指滑了多遠，介面每次碰到都會更新；沒按著是 null。 */
+  slide: Input['slide'] = null
 
   readInput(): Input {
     const h = this.held
     return {
       steer: (h.has('right') ? 1 : 0) - (h.has('left') ? 1 : 0),
-      up: h.has('up'), down: h.has('down'), jump: h.has('jump') || this.jumpTapped,
+      up: h.has('up'), down: h.has('down'), jump: h.has('jump') || this.jumpTapped, slide: this.slide,
     }
   }
 
@@ -167,7 +171,7 @@ export abstract class Rider {
     return { sit: struck.hard && crash > 0.22 ? 1 : 0, crouch: 0.6 + k * 0.25, lean: -struck.side * k * (struck.hard ? 0.12 : 0.24), fall: { turn: struck.hard ? 0 : k * 0.14, flat: 0, bare: false } }
   }
 
-  /** 輕鬆操控的單板煞車時，把板子橫過來。回傳板頭比前進方向往右偏多少。 */
+  /** 放鬆的單板煞車時，把板子橫過來。回傳板頭比前進方向往右偏多少。 */
   protected swing(dt: number) {
     const { toe, braking } = this.sim
     this.broad = damp(this.broad, toe && braking ? 1 : 0, 14, dt)

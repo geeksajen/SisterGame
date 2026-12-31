@@ -116,7 +116,7 @@ describe('「即時對戰」的專用網址', () => {
     for (const hash of [DUEL_PAGE, '#Duel']) expect(isDuelPage(hash)).toBe(true)
     for (const hash of ['', '#', '#duel2', '#d=ABCDEFGHIJ', '#c=AAAAAAAAAAAA']) expect(isDuelPage(hash)).toBe(false)
   })
-  it('第一次來的人站在固定的賽道，用競速操控滑過的人站在今天的賽道', () => {
+  it('第一次來的人站在固定的賽道，用競速滑過的人站在今天的賽道', () => {
     const race = { time: 2, missed: 0, splits: [1, 2] }
     expect(courseOf(parseSave(null), 9000)).toBe(EVENTS[0])
     expect(courseOf(parseSave(JSON.stringify({ races: { 'naeba-gs+gs': race } })), 9000)).toEqual(dailyEvent(9000))

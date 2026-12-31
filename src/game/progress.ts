@@ -84,8 +84,8 @@ export function exchange(mine: SaveData, raw: string | null, today: Day): { save
 
 /** 登出以後的存檔：進度都在雲端，這台裝置從頭開始，只留下操作方式和聲音這些設定。 */
 export function cleared(save: SaveData): SaveData {
-  const { muted, jumpMode, sky, resort, hud, crowd, handling, shadow, oneHand, hand, challenge, shelved, glances } = save
-  return { ...parseSave(null), muted, jumpMode, sky, resort, hud, crowd, handling, shadow, oneHand, hand, challenge, shelved, glances, taught: true, nudged: true }
+  const { muted, jumpMode, sky, resort, hud, crowd, shadow, oneHand, hand, challenge, shelved, glances } = save
+  return { ...parseSave(null), muted, jumpMode, sky, resort, hud, crowd, shadow, oneHand, hand, challenge, shelved, glances, taught: true, nudged: true }
 }
 
 /** 把這台裝置的進度記在帳號下。id 是給這台裝置的新記號。原本是別人的進度就不帶過去。 */

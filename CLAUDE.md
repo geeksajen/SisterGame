@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -44,7 +44,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 | | 雪崩山路（solo、duo） | 雪場（resort） |
 | :-- | :-- | :-- |
-| 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife`；競速操控是 `CarveRide extends FreeRide` |
+| 規則 | `Sim extends Skater`；比賽由 `Race` 包住兩個 `Sim` | `FreeRide extends Skater`，掛上 `Crowd`、`Wildlife`；競速借用雪場，見下面 |
 | 玩家畫面 | `RoadRider extends Rider` | `MountainRider extends Rider` |
 | 世界畫面 | `WorldView`，隨距離產生與回收區塊 | `MountainView`，依距離切換細節 |
 | 流程 | `Engine` 直接控制 | `ResortMode`（地圖、滑行、搭纜車、飯店） |
@@ -53,25 +53,39 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 兩個場地共用同一個 `Scene`、材質、`Atmosphere` 和 `SnowSpray`。`Engine.away` 代表人在雪場；切換時要 `bench()`／`hide()` 另一邊、呼叫 `atmosphere.enter()`，並換掉 `spray.ground`。兩人比賽時每位玩家各有一份 `WorldView`，畫誰的畫面前才切換 `visible`。
 
-### 兩種操控
+### 滑行只有兩套：放鬆和競速
 
-雪場有兩套滑行手感：輕鬆（`FreeRide` 自己的加速和轉向）和競速（刻滑）。競速練習只有競速。**輕鬆的手感要留給想輕鬆滑的人**，調競速時不要動它；改到 `FreeRide` 或 `Skater` 就要確認兩種手感都沒有跑掉。
+使用者定的大原則，之後改滑行都照這個：
 
-- `carve.ts` 是滑行物理（`glide`、`soar`）和九塊雪板 `BOARDS`：雙板三塊、單板六塊，`sportOf(id)` 知道是哪一種。
-- `CarveRide extends FreeRide` 沿用起跳、落地、碰撞和雪場的地形，把 `stepRiding` 換成 `carve.ts`；沒有加速條和特技。過了終點線或放手滑向車站時，改回 `super.stepRiding` 才停得好。`homing` 是放開左右時順著滑道的部分。
-- `GateRide extends CarveRide` 是競速練習，再加上倒數、過門、漏門和打滑太久摔倒（`wobble` 到 1，`CrashKind` 是 `slip`；其他玩法的 `wobble` 一直是 0）；它的 `homing` 只在快滑出滑道時幫忙。
-- `CarveLook` 是立刃、傾斜、雪痕和雪屑，`MountainRider` 和 `GateRider` 共用。
-- 選了哪種存在 `save.handling`；雪板 `save.board` 兩種玩法共用。`save.spare` 是另一種運動上次用的板，換板一律用 `takeBoard`，兩個才不會變成同一種運動。`ResortMode.begin` 的 `board` 是 `null` 就是輕鬆。
-- 介面要讀刻滑的狀態用 `engine.carver`（競速練習和雪場都適用，沒有在刻滑時是 `null`）；`RideState.board` 有值代表雪場正在用競速操控。
+| | 哪些玩法 | 規則 |
+| :-- | :-- | :-- |
+| **放鬆** | 雪場自由滑、雪崩山路（1 人、2 人） | `FreeRide`、`Sim`，共用的在 `Skater` |
+| **競速** | 競速練習、即時對戰（過旗門） | `GateRide`，物理在 `carve.ts` |
+
+- **要改就一起改**：同一套裡的每個玩法滑起來要一樣，不能只改雪場。兩套都有的東西（身體的重量感、速度感、雪的聲音、空中動作、專業儀表）要兩套一起改。加新的手感時，三個 `Rider`（`MountainRider`、`RoadRider`、`GateRider`）都要看過。
+- **玩家不能選操控**：玩哪一種就決定是哪一套，雪場自由滑沒有競速，不要加回選項。
+- 遊戲還在開發，改手感時不用顧慮舊紀錄、分數和對戰公不公平；好滑優先。
+- 只有放鬆或競速才有的：轉彎的輕重（`Skater.weighted`）和加速條是放鬆的；立刃、抓地力和蹲低是競速的。
+
+程式怎麼分：
+
+- `body.ts` 的 `Body` 是三個 `Rider` 共用的樣子：身體慢一拍、落地下沉、愈快鏡頭愈低愈近、雪粒、鬆雪浮沉，以及腳下是什麼聲音（`underfoot`）。只有畫面，不影響規則。放鬆和競速差在 `BODY` 的 `easy`、`race`；雪崩山路比較快，多快才算快另外寫在 `ROAD`。新的樣子加在這裡，不要寫進某一個 `Rider`。
+- 轉彎的輕重（剛按下去淺，按愈久愈深）、空中動作和斜著落地都在 `Skater`。`weighted` 是 `false` 的地方（雪包、樹林、過了終點線、競速）照原本的轉法。
+- 空中動作（使用者選的手感）在 `aerial.ts`：手指滑多遠就轉幾度然後停住，按鈕和鍵盤一次 45 度，什麼角度都落得了地（`Skater.slant` 側滑著慢下來，`straighten` 把方向帶過去）。每種玩法都用 `Skater.flair` 這一套；競速只有自己跳起來（`leapt`）才有值，被地形彈起來時方向鍵是先擺刃。山路和旗門都是往下滑的，所以斜著落地最多偏 `SIDEWAYS`，不會轉到往回滑。手指的位置由 `Touch` 經過 `engine.slide` 放進 `Input.slide`。`air.test.ts`、`sim.test.ts` 和 `gate-ride.test.ts` 會檢查。
+- `carve.ts` 是競速的物理（`glide`、`soar`）和九塊雪板 `BOARDS`：雙板三塊、單板六塊，`sportOf(id)` 知道是哪一種。
+- `CarveRide extends FreeRide` 是競速的底：起跳、落地、碰撞和地形沿用雪場的，把 `stepRiding` 換成 `carve.ts`。它可以在整座雪場滑，但現在只有測試這樣用，玩家玩到的是 `GateRide`。
+- `GateRide extends CarveRide` 再加上倒數、過門、漏門和打滑太久摔倒（`wobble` 到 1，`CrashKind` 是 `slip`；其他玩法的 `wobble` 一直是 0）；它的 `homing` 只在快滑出滑道時幫忙。
+- `CarveLook` 是立刃、傾斜、雪痕和雪屑。
+- 雪板 `save.board` 決定滑雙板還是單板，每種玩法都看它；哪一塊只有競速有差別。`save.spare` 是另一種運動上次用的板，換板一律用 `takeBoard`，兩個才不會變成同一種運動。
+- 介面要讀刻滑的狀態用 `engine.carver`（沒有在競速時是 `null`）。
 
 ### 單板
 
-- 每種玩法都能滑單板。輕鬆操控和雪崩山路的單板只有樣子不同，以及空中轉半圈也站得穩；速度和轉向和雙板完全一樣，成績才能一起比。
+- 每種玩法都能滑單板。放鬆的單板只有樣子不同，以及空中轉半圈也站得穩；速度和轉向和雙板完全一樣。
 - `Skater.stance` 是現在哪隻腳在前，`null` 就是雙板；習慣的那隻存在 `save.stance`。空中轉半圈落地會換腳，`switched` 變成 `true`（倒著滑），`natural` 是習慣的那隻。重新站好用 `faceForward()`。
-- 競速操控的單板和雙板用同一套 `glide`，不同的地方只有：後刃抓得少一點（`heel`）、平路推得慢（`SPORTS`）、鬆雪裡看 `float`，以及煞車是整塊板橫過來（`sweep`，和 `slip` 分開算，才不會影響接下來的刻滑）。**改單板時，雙板的算式要一個數字都不變。**
-- `Skater.toe` 是前刃在哪一邊（1 右、-1 左、雙板 0）。畫競速操控的雪板方向用 `pointing`，不要自己加 `heading + slip`。
-- 畫面：`view/snowboard.ts` 的 `DECKS` 是六塊板的樣子和兩隻腳站的位置。`SkierView` 看 `Pose.board`：有值是側身站（`sideways`），沒有就是雙板和走路（`forwards`）。`Rider.stand()` 做出站姿；轉身面對鏡頭要多轉的角度用 `turnBy()`。輕鬆操控和雪崩山路沒有選板，畫 `Rider.deck` 那一塊；煞車時板子橫過來（`swing`）只是樣子，規則裡沒有變。
-- 只有公園板（`tricks`）自己跳起來時會做特技，被地形彈起來不會；競速練習一律不做。
+- 競速的單板和雙板用同一套 `glide`，不同的地方只有：後刃抓得少一點（`heel`）、平路推得慢（`SPORTS`）、鬆雪裡看 `float`，以及煞車是整塊板橫過來（`sweep`，和 `slip` 分開算，才不會影響接下來的刻滑）。**改單板時，雙板的算式要一個數字都不變。**
+- `Skater.toe` 是前刃在哪一邊（1 右、-1 左、雙板 0）。畫競速的雪板方向用 `pointing`，不要自己加 `heading + slip`。
+- 畫面：`view/snowboard.ts` 的 `DECKS` 是六塊板的樣子和兩隻腳站的位置。`SkierView` 看 `Pose.board`：有值是側身站（`sideways`），沒有就是雙板和走路（`forwards`）。`Rider.stand()` 做出站姿；轉身面對鏡頭要多轉的角度用 `turnBy()`。放鬆沒有選是哪一塊，畫 `Rider.deck` 那一塊；煞車時板子橫過來（`swing`）只是樣子，規則裡沒有變。
 - 介面：換板一律呼叫 `engine.setSport`、`setStance`、`chooseBoard`，畫面上的角色由 `Engine.equip` 換好；在首頁換的時候留著同一批人和動物（`stageHome(false)`）。每塊板的說明寫在 `ui/guide.ts`，每一項要一行放得下。要把「用什麼滑」寫成文字時用 `format.ts` 的 `gear` 和 `rig`，光寫板名看不出是單板。
 
 ### 競速練習
@@ -85,7 +99,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 選雪板的畫面（`Boards.tsx`，樣式是 `index.css` 的 `.pit`；雪崩山路入口 `Road.tsx` 和更衣室 `Closet.tsx`、「我的」`Profile.tsx` 用同一套，共用的元件在 `ui/pit.tsx`、`ui/use-pit.ts`）沒有大面板，雪山和角色是主角，**字要少**：說明一律收在 i 裡（`CourseCard`、`BoardCard`），不要加回畫面上。`usePit` 量好按鈕和雪板架佔掉的地方，用 `engine.framePit` 交給 `GateRider` 或 `RoadRider`，由 `view/pit.ts` 的 `fitPit` 移動和放大鏡頭，讓拱門貼著上緣、人站在剩下的地方；上面不要留白。直拿、橫拿、720×480 和對戰房間都要看過。
 - 雪板架的單板用 `deckArt` 照角色腳下那塊畫；賽道小地圖是 `course-line.ts`，沒去過的雪場沒有資料，先用 `sketch` 畫成直的。
 - 首頁的按鈕是「即時對戰」，進去後主要的按鈕是「找朋友對戰」（`openDuel`），「練習」（`launch`）是旁邊的小按鈕；`engine.duels` 是 `false` 時沒有對戰，才變回「競速練習」和「出發」。連不上或房間關了時，`Boards` 的 `stuck` 會換成重試和「練習」，不會沒有按鈕。
-- 還沒用競速操控滑完過的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板、「找朋友對戰」和「練習」，其他選項按「更多」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
+- 還沒滑完過競速的人，`practise` 會讓 `GameState.brief` 是 `true`：`Boards` 只留怎麼玩、推薦的雪板、「找朋友對戰」和「練習」，其他選項按「更多」（`showChoices`）才出現；加新選項時放在 `brief` 以外。
 - 流程：`openBoards`（站在起點選雪板）→ `launch`（倒數 3 秒；滑到一半或滑完再呼叫就是重來，只數 1.5 秒）→ 過終點線由 `settle` 結算 → 停下來歡呼後才進 `over`。
 - 漏門只加時間（`MISS_PENALTY`），所以要罰得比認真過門花的時間多，不然直直滑到底反而划算；`gate-ride.test.ts` 會檢查。
 
@@ -151,6 +165,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 單手滑的手勢由 `touch.ts` 的 `Thumb` 決定，畫面是 `Touch.tsx` 的 `OneHand`。拇指繞著手掌的一角轉，左右滑時指尖會跟著上下跑，所以斜著滑只算轉彎，比 45 度陡才算加速或煞車（`ignoreSwing`）；在飯店走路不套用。圓圈只在教學時出現（`guide`），之後要靠手感，不要加回來；平常只留加速能量，這次打開遊戲還沒碰過螢幕才提醒一次。要點的按鈕放在最下面，那時這些都先收起來。
 - 單手滑的暫停鍵在拇指旁邊（`save.hand` 決定左下或右下，右邊時 `<html>` 有 `righty`）。它只是畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb.up` 回傳 `pause` 才暫停，從那裡開始滑要照樣能轉彎。下面放東西時用 `--beside-left`／`--beside-right` 讓開它。`OneHand` 不在時（坐纜車、選雪道）才放真的 `PauseButton`。
 - 暫停畫面（`PausePanel`，樣式是 `.resting`）每種裝置共用，沒有面板，**按鈕要少**，是使用者要的：雪堆上只有「繼續滑」「從頭滑」「換起點」，不常用的放進「設定」，不要加回來。「回到滑道」只在 `Engine.strayed` 時出現，這時不提分享。按鈕操作時「首頁」不能放左上角，暫停鍵在那裡，連點兩下會誤按。按「繼續滑」或「從頭滑」就直接滑，不要再停下來等拇指或多一個提示。
+- 直拿單手滑、選「專業」時，雪場和競速都有儀表（`ui/Dial.tsx`，每一幀直接改，不經過 React）：小地圖移到暫停鍵的對面，左上換成海拔，大小和間距是使用者看過才定的。小地圖這時也自己不收手指，由 `Thumb` 回傳 `map`。分享的路牌和選雪道的牌子出現時儀表先藏起來。
 - 按鈕：手指在哪個按鈕上由 `touch.ts` 的 `Fingers` 決定，`Touch.tsx` 只負責量位置和畫。按鈕亮不亮看 `engine.holding`，不看手指，因為暫停、上車時按著的都不算了。
 - 滑行中要點的按鈕用 `taps.ts` 的 `tapped`，不要用 `onClick`：另一隻手指按著時，手機不會送出 `click`。整片拿來拖曳的地方加 `ref={still}`，不然 iPhone 長按會跳出放大鏡。
 - 用手指玩時，畫面上不能出現 `Enter`、`R` 這類按鍵名稱，要做的事都要有按鈕；沒有按鈕的提示對手機的人沒有用。
@@ -200,7 +215,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 第一趟的教學
 
-`save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，清場而且用輕鬆操控，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 讓第一趟用簡潔畫面，纜車上顯示 `Welcome` 而不是成績單。
+`save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，而且清場，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 讓第一趟用簡潔畫面，纜車上顯示 `Welcome` 而不是成績單。
 
 ### 存檔
 
@@ -219,7 +234,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `claim` 時 `owner` 不同就不帶原本的進度，同一台手機換人登入才不會混在一起。
 - 登入的人可以改自己的進度，所以金幣不能當真的錢；要收費的東西得由 server 記。
 
-雪場成績以起點 id 為鍵，有人潮時加上 `+people`，競速操控再加上雪板，例如 `+people+gs`（`recordKey`）；輕鬆操控的鍵不能變，不然舊紀錄會不見。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
+雪場成績以起點 id 為鍵，有人潮時加上 `+people`（`recordKey`），這個鍵不能變，不然舊紀錄會不見。以前雪場可以選競速，舊存檔裡有再加上雪板的（例如 `+people+gs`），留著但不再顯示。`traces` 是每下降 `MARK_DROP` 公尺記一次的時間，改這個常數或起點 id，舊紀錄就對不上。
 
 `ghosts` 的鍵和 `times`、`races` 一樣，留的是最快那一趟的路線；加入影子以前的紀錄沒有路線，所以可能比最佳成績慢。
 
@@ -235,9 +250,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `stages` 是官方地圖分段上色的雪道（貓魔的祖奈 1、黑谷 2、山頂 3、深雪貓 2），寫從幾公尺開始是什麼難度。`run.level` 還是官網雪道表的整條難度，人潮、起點、分享和推薦纜車看它；地圖的線、路邊桿子、滑行中的名牌和成績單看 `Resort.levelAt`，要分段畫就用 `stagesOf`。改雪道的 `ja` 時把舊的寫進 `was`，舊的分享連結才認得。`--keep-map` 會套用名稱和難度，也會把設定檔新描的聯絡道接在最後面。聯絡道的 `bench` 是沿著山腰挖平的窄路（黑谷 2 繞道），別的滑道附近不動；髮夾彎要描得夠急，放開方向鍵才會先慢下來（`detour.test.ts`）。
 
-`groves` 是樹林區（貓魔的霧冰樹林 A 到 E，A 一定排第一）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著彎彎的小路滑（`Resort.laneAt`，兩側 `GROVE_LANE` 不長樹）。這裡的樹又瘦又高（`Tree.tall`），算高度要乘上它；競速操控在裡面和饅頭道一樣用輕鬆的滑法，`MountainRider.carver` 是 `null`。**設計是鑽兩棵樹中間的縫，不要獎勵貼著樹**：太靠近容易撞、不靠近沒感覺，使用者試過不好玩。所以碰到樹枝只慢一點，正面撞上樹幹才頓一下（`FreeRide.thread`）。鏡頭由 `MountainRider.peek` 找看得到人的位置，樹變密或變大時要重看。`find` 是裡面的小發現，不一定有（只有 A 有）。`grove.test.ts` 和 `grove-rides.test.ts`（B 到 E）會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。測試裡反應慢 0.25 秒的假人平均一趟撞不到一次。這裡和外圍 `FROST_REACH` 公尺內的樹是霧冰樹（`Tree.frosted`，形狀在 `view/frost.ts`，近中遠三種細緻度），頭尾混著松樹。雪沒有壓過：`Resort.driftAt` 是起伏（`drift.ts`），和雪包一樣 `heightAt` 包含、`slopeHeight` 不包含，所以不影響速度和舊紀錄；畫面另外用細格子畫（`MountainView.drifts`），底下的地形往下沉，兩邊要一起改。`relief`（目前只有 B，`relief.ts`）是真的高低差：`Resort` 建立時加進高度格子，`slopeHeight` 也包含，所以坡度、速度、身體和鏡頭都跟著變；靠近滑道的格子不加，滑道和舊紀錄才不會變。速度的變化由 `FreeRide.surge` 決定，`relief.test.ts` 會檢查。`Resort.wildAt` 是有多像沒壓過的 0..1，起伏、深溝和薄霧（`Rider.mist` 交給 `Atmosphere.mist`）都照它慢慢變，壓過的滑道上一定是 0，不要做成突然切換。連續穿過幾道縫由 `weave.ts` 的 `Weave` 數，是 `gap` 事件，不給加速也不影響成績。貼著樹滑過是 `tree` 事件，落雪和風聲都只是畫面。選起點時可以直接挑一片樹林：`GameState.wood` 是它的 `ja`（不存檔，`chooseWood`），從哪一站的哪條雪道過去由 `Resort.wayInto` 算，出發時是有 `into` 的 `Entry`（`midway` 是 `false`，照常記成績），`FreeRide.bound` 有值時放開左右會自己轉進去；沒有挑的人還是不能被帶進樹林。`grove-bound.test.ts` 會檢查每片樹林、每塊雪板。地圖上的樹林由介面畫，選起點、大地圖和小地圖共用 `ui/wood-map.ts`（外框、標記放哪裡）和 `ui/Woods.tsx`，要長得一樣；標記讓開編號，放不下就先收起來。加新的雪場樹林時，名字最後一個字就是標記上的代號。加新的小發現時，也要寫進 `resorts/finds.ts`（護照用，id 定了不能改），找到過的存在 `save.finds`。
+`groves` 是樹林區（貓魔的霧冰樹林 A 到 E，A 一定排第一）：形狀和滑道一樣是有寬度的路線（`Grove extends Run`），但放在 `resort.groves`，不在 `resort.runs`，所以沒有整地、沒有人潮，`near`、`clearance` 也不管它；要用 `resort.groveAt`。樹的疏密在 `treeAt` 裡決定，規則和畫面自然一致。`FreeRide.grove` 有值代表人在裡面，放開方向鍵順著彎彎的小路滑（`Resort.laneAt`，兩側 `GROVE_LANE` 不長樹）。這裡的樹又瘦又高（`Tree.tall`），算高度要乘上它；**設計是鑽兩棵樹中間的縫，不要獎勵貼著樹**：太靠近容易撞、不靠近沒感覺，使用者試過不好玩。所以碰到樹枝只慢一點，正面撞上樹幹才頓一下（`FreeRide.thread`）。鏡頭由 `MountainRider.peek` 找看得到人的位置，樹變密或變大時要重看。`find` 是裡面的小發現，不一定有（只有 A 有）。`grove.test.ts` 和 `grove-rides.test.ts`（B 到 E）會檢查每塊雪板都滑得出來、順著滑道的人不會被帶進去。測試裡反應慢 0.25 秒的假人平均一趟撞不到一次。這裡和外圍 `FROST_REACH` 公尺內的樹是霧冰樹（`Tree.frosted`，形狀在 `view/frost.ts`，近中遠三種細緻度），頭尾混著松樹。雪沒有壓過：`Resort.driftAt` 是起伏（`drift.ts`），和雪包一樣 `heightAt` 包含、`slopeHeight` 不包含，所以不影響速度和舊紀錄；畫面另外用細格子畫（`MountainView.drifts`），底下的地形往下沉，兩邊要一起改。`relief`（目前只有 B，`relief.ts`）是真的高低差：`Resort` 建立時加進高度格子，`slopeHeight` 也包含，所以坡度、速度、身體和鏡頭都跟著變；靠近滑道的格子不加，滑道和舊紀錄才不會變。速度的變化由 `FreeRide.surge` 決定，`relief.test.ts` 會檢查。`Resort.wildAt` 是有多像沒壓過的 0..1，起伏、深溝和薄霧（`Rider.mist` 交給 `Atmosphere.mist`）都照它慢慢變，壓過的滑道上一定是 0，不要做成突然切換。連續穿過幾道縫由 `weave.ts` 的 `Weave` 數，是 `gap` 事件，不給加速也不影響成績。貼著樹滑過是 `tree` 事件，落雪和風聲都只是畫面。選起點時可以直接挑一片樹林：`GameState.wood` 是它的 `ja`（不存檔，`chooseWood`），從哪一站的哪條雪道過去由 `Resort.wayInto` 算，出發時是有 `into` 的 `Entry`（`midway` 是 `false`，照常記成績），`FreeRide.bound` 有值時放開左右會自己轉進去；沒有挑的人還是不能被帶進樹林。`grove-bound.test.ts` 會檢查每片樹林、每塊雪板。地圖上的樹林由介面畫，選起點、大地圖和小地圖共用 `ui/wood-map.ts`（外框、標記放哪裡）和 `ui/Woods.tsx`，要長得一樣；標記讓開編號，放不下就先收起來。加新的雪場樹林時，名字最後一個字就是標記上的代號。加新的小發現時，也要寫進 `resorts/finds.ts`（護照用，id 定了不能改），找到過的存在 `save.finds`。
 
-`moguls` 是鋪雪包的路段（苗場的世界盃饅頭道，Kiroro 的朝里 2-B、2-C）：`moguls.ts` 沿著一條直線排雪包，`Resort.heightAt` 包含雪包，`slopeHeight` 不包含。算坡度、速度和起跳都用不含雪包的（`gradeAlong`、`slopeAt`、`fallLine`），貼著雪面的樣子用 `tiltAt`。`FreeRide.rhythm` 有值代表人在雪包上，怎麼滑由 `rhythm.ts` 決定，競速操控在這裡也用同一套，所以 `MountainRider.carver` 是 `null`。畫面上雪包另外用細格子畫（`MountainView.addMoguls`），底下的地形往下沉，兩邊要一起改。鋪了雪包的滑道不放人。`moguls.test.ts` 會檢查：放開方向鍵不會彈起來、跟上節奏最快、直直衝不會摔。
+`moguls` 是鋪雪包的路段（苗場的世界盃饅頭道，Kiroro 的朝里 2-B、2-C）：`moguls.ts` 沿著一條直線排雪包，`Resort.heightAt` 包含雪包，`slopeHeight` 不包含。算坡度、速度和起跳都用不含雪包的（`gradeAlong`、`slopeAt`、`fallLine`），貼著雪面的樣子用 `tiltAt`。`FreeRide.rhythm` 有值代表人在雪包上，怎麼滑由 `rhythm.ts` 決定。畫面上雪包另外用細格子畫（`MountainView.addMoguls`），底下的地形往下沉，兩邊要一起改。鋪了雪包的滑道不放人。`moguls.test.ts` 會檢查：放開方向鍵不會彈起來、跟上節奏最快、直直衝不會摔。
 
 `powder` 是沒壓過的鬆雪路段（留壽都的天堂峽谷）：`Resort.powderAt` 的 `depth` 是雪多鬆，`flat` 那一側留一條壓平的（`PACKED`），滑道和高度都不變，只影響速度和抓地。`FreeRide.powder` 有值代表在這段路上；壓平的那條上放開方向鍵由 `lane` 留在上面。人陷進雪裡、深溝（`PowderTrail`）和雪霧（`SnowSpray.mist`）都只是畫面。壓平的那條要和以前一樣快，舊紀錄才比得下去；粉雪板要最快。鋪了鬆雪的滑道不放人；太平的路段不要鋪，會慢到快停住。`powder.test.ts` 會檢查每一段。
 
@@ -264,19 +279,19 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 動物永遠撞不到，也不影響滑行成績。
 - 從每個起點放開方向鍵，都會順著滑道到山腳。
 - 人和動物不會在玩家眼前憑空出現。
-- 之字滑道、雀躍滑道的上段、筍山天際線和挑戰滑道的林間（`zigzag.test.ts`）又窄又彎；兩種操控、每塊雪板放開方向鍵都滑得完，不會衝出去。`FreeRide.hairpin` 只對窄路有作用，寬的滑道手感不變。半寬不到 7 公尺的路段不放人（`Crowd.topOf`）。
+- 之字滑道、雀躍滑道的上段、筍山天際線和挑戰滑道的林間（`zigzag.test.ts`）又窄又彎；放鬆和每塊競速的雪板，放開方向鍵都滑得完，不會衝出去。`FreeRide.hairpin` 只對窄路有作用，寬的滑道手感不變。半寬不到 7 公尺的路段不放人（`Crowd.topOf`）。
 
-雪場的競速操控（`carve-ride`、`carve-hands`、`board-hands`、`carve-dodge`）守住這些：
+`CarveRide` 在整座雪場滑（`carve-ride`、`carve-hands`、`board-hands`、`carve-dodge`；玩家滑不到，留著是因為 `GateRide` 靠它）守住這些：
 
 - 每個起點、每塊雪板，放開方向鍵都會到山腳，而且不撞到東西。
 - 剛放開左右時不會被拉走，連續換邊才不會被干涉。
-- 人潮和輕鬆操控用同一套；知道雪板轉不急的假人（`carve-bot.ts` 的 `careful`）幾乎不會撞到人。
+- 人潮和放鬆用同一套；知道雪板轉不急的假人（`carve-bot.ts` 的 `careful`）幾乎不會撞到人。
 - 過了終點線放著不管，會停在搭車的地方。
 
 單板（`snowboard`、`carve`、`board-rides`）守住這些：
 
-- 輕鬆操控的單板和雙板，同樣的按法滑到同樣的地方。
-- 空中轉半圈站得穩、換腳在前；整塊板橫著落地會摔。爬起來、回到滑道時重新站好。
+- 放鬆的單板和雙板，同樣的按法滑到同樣的地方。
+- 空中轉半圈站得穩、換腳在前；整塊板橫著落地會側滑著慢下來，不會摔。爬起來、回到滑道時重新站好。
 - 六塊單板各有擅長；每一種項目的競速板都比全能板快，但差不到兩成。
 
 第一趟的教學（`lesson.test.ts`）守住這些：
@@ -291,7 +306,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 雪板各有擅長：短的小彎轉得急，長的高速時抓得牢、直線快。每種項目最拿手的板寫在 `gates.ts` 的 `NATURAL`，選雪板時有星星的也是它。
 - 假人（`gate-bot.ts`，只能按左右、上、下）用任何一塊雪板都滑得完，新手的按法也過得了門。
 - 往後兩年的每日賽道，每一天的旗門都插在滑道上、沿路沒有東西擋著；三種項目各有拿手的雪板（雙板在 `daily-rides.test.ts`，單板在 `board-rides.test.ts`）。
-- 沒按跳躍就不會一直飛起來；空中按方向鍵不會變成特技（公園板在雪場自己跳起來時除外）。
+- 沒按跳躍就不會一直飛起來；被地形彈起來時按方向鍵不會變成特技，自己跳起來才會。
 - 摔倒是「撐太久」，不是「按錯一下」：摔之前一定先晃，看到再放開都來得及；慢速、煞車、放著不按都不會摔。假人的正常滑法也不會摔，調 `forgive` 時照這個標準。
 - 過終點後會自己停下來，不再聽按鍵。
 

@@ -57,6 +57,10 @@ export interface Pose {
   /** 在室內休息：坐下或躺好的程度 0..1，睡著時閉上眼睛。躺著時整個人的旋轉由 pitch 決定 */
   rest?: { lie: boolean; ease: number; asleep: boolean }
   race?: RacePose
+  /** 空中動作：shift 是下半身往右扭多少（弧度），上半身留在原來的方向；glance 是頭往右轉多少（弧度），看著要去的地方；grab 是正在抓板，side 是用哪隻手（1 右） */
+  style?: { shift: number; glance: number; grab: boolean; side: number }
+  /** 貼著雪滑：腿不能拉得比平常長 */
+  firm?: boolean
   /** 滑單板時才有 */
   board?: BoardPose
 }
@@ -73,6 +77,8 @@ const PIVOT = 1.05
 /** 趴在雪上時，身體往前倒多少（弧度） */
 const FLAT = 1.42
 const UP = new THREE.Vector3(0, 1, 0)
+/** 貼著雪滑時，髖部到腳踝最長多少；再長就讓身體跟過去，不讓腿拉長 */
+const REACH = 0.56
 /** 腳踝比靴底高多少 */
 const ANKLE = 0.255
 
@@ -362,6 +368,10 @@ export class SkierView {
     this.eyes.scale.y = p.rest?.asleep ? 0.16 : 1
     this.goggles.position.set(0, walk ? 0.2 : 0.045, walk ? -0.03 : 0)
 
+    this.shift = damp(this.shift, p.style?.shift ?? 0, 11, dt)
+    this.glance = damp(this.glance, p.style?.glance ?? 0, 14, dt)
+    this.reach = damp(this.reach, p.style?.grab ? 1 : 0, 15, dt)
+    if (p.style?.grab) this.hand = p.style.side
     const t = p.tumble
     const tumble = t > 0 ? (1 - (1 - t) ** 2) * Math.PI * 4 : 0
     // 跌坐時整個人往後倒、腰放低，雪板前端翹起來；滑單板是往背後倒，腳尖那邊翹起來
@@ -371,11 +381,12 @@ export class SkierView {
       for (const o of this.gear) o.visible = false
       this.base.visible = false
     }
-    this.pivot.rotation.set(p.flip - tumble - turn - flat * FLAT + (board ? 0 : back), -p.spin, board ? board.toe * back : 0)
+    this.pivot.rotation.set(p.flip - tumble - turn - flat * FLAT + (board ? 0 : back), -p.spin - this.shift, board ? board.toe * back : 0)
     this.pivot.position.y = PIVOT - this.sit * 0.55 - flat * 0.72
 
     this.crouch = damp(this.crouch, Math.max(p.crouch, this.sit), 14, dt)
     this.air = damp(this.air, Math.max(p.air, flat, t > 0 && t < 0.9 ? 1 : 0), 9, dt)
+    this.firm = damp(this.firm, p.firm ? 1 : 0, 12, dt)
     if (board) this.sideways(p, board, time, dt)
     else this.forwards(p, time)
 
@@ -403,6 +414,12 @@ export class SkierView {
     })
   }
 
+  /** 空中扭多少、手伸向雪板多少 0..1、用哪隻手 */
+  private shift = 0
+  private glance = 0
+  private reach = 0
+  private hand = 1
+
   /** 面向前方：滑雙板，或是走路。 */
   private forwards(p: Pose, time: number) {
     const { walk } = p, c = this.crouch
@@ -412,9 +429,9 @@ export class SkierView {
     const tall = 0.92 - 0.3 * c, sideways = Math.sin(lean), upright = Math.cos(lean)
     this.upper.position.set(-p.lean * 0.12 + tall * sideways, tall * upright, 0.1 + 0.06 * c)
     this.upper.rotation.z = p.lean * 0.75 - lean * 0.5
-    this.upper.rotation.y = twist
-    this.upper.rotation.x = -0.42 * c - 0.35 * this.sit + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1) - tuck * 0.62
-    this.head.rotation.set(tuck * 0.75, 0, 0)
+    this.upper.rotation.y = twist + this.shift * 1.15
+    this.upper.rotation.x = -0.42 * c - 0.35 * this.sit + 0.12 * this.air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1) - tuck * 0.62 - this.reach * 0.5
+    this.head.rotation.set(tuck * 0.75, -this.glance, 0)
     // 走路時站直，手腳交替擺動；停下來會輕輕呼吸
     const swing = walk ? Math.sin(walk.stride * Math.PI) * walk.pace : 0, stand = walk ? 0.07 : 0
     if (walk) this.upper.position.y += stand + Math.abs(Math.cos(walk.stride * Math.PI)) * 0.035 * walk.pace + Math.sin(time * 2.2) * 0.006
@@ -423,15 +440,29 @@ export class SkierView {
       arm.rotation.z = s * (this.air * 1.05 + Math.sin(time * 11 + i) * 0.1 * this.air) - (walk ? s * 0.22 : 0)
       arm.rotation.x = 0.35 * c - (walk ? 0.5 - s * swing * 0.7 : 0) + tuck * 0.45
       arm.rotation.y = s * tuck * 0.3
+      // 一手往下抓雪板，另一手舉高保持平衡
+      const down = s === this.hand ? this.reach : 0, up = s === this.hand ? 0 : this.reach
+      arm.rotation.x = lerp(arm.rotation.x, 0.15, down)
+      arm.rotation.z = lerp(lerp(arm.rotation.z, s * 0.22, down), s * 1.9, up)
     })
 
-    for (const leg of this.legs) {
-      const s = leg.side
+    const joints = ({ side: s }: { side: number }) => {
       const hip = 0.9 - 0.3 * c + stand
       this.hip.set(s * 0.14 - p.lean * 0.12 + hip * sideways, hip * upright, 0.12 + 0.06 * c)
-      this.ankle.set(s * 0.22 + Math.sin(tilt) * 0.32, Math.cos(tilt) * 0.32, 0.02)
+      this.ankle.set(s * 0.22 + Math.sin(tilt) * 0.32, Math.cos(tilt) * 0.32 + this.reach * 0.36, 0.02)
+    }
+    this.hold(this.firm > 0.01 && !walk, joints)
+    for (const leg of this.legs) {
+      const s = leg.side
+      joints(leg)
+      this.hip.add(this.tug)
       leg.ski.scale.z = length
-      if (!walk?.carry) leg.ski.rotation.z = -tilt
+      if (!walk?.carry) {
+        leg.ski.rotation.z = -tilt
+        leg.ski.position.y += this.reach * 0.36
+        // 抓板時兩片雪板錯開
+        leg.ski.rotation.x += this.reach * s * 0.16
+      }
       leg.boot.rotation.set(0, 0, -tilt)
       if (walk) {
         // 往前跨的那隻腳離地
@@ -477,7 +508,7 @@ export class SkierView {
   /** 側著身體：滑單板。 */
   private sideways(p: Pose, { id, toe, switched, look }: BoardPose, time: number, dt: number) {
     const mount = mountOf(id), want = -toe * mount.facing
-    // 輕鬆操控只有整個人的傾斜，板子也要跟著立刃
+    // 放鬆只有整個人的傾斜，板子也要跟著立刃
     const { tilt = -p.lean * 1.25, lean = -p.lean * 0.5, tuck = 0 }: Partial<RacePose> = p.race ?? {}
     if (!this.toe) this.face = want
     // 空中轉了半圈落地，人沒有動，只是換另一頭當板頭；身體再慢慢轉到面向前方
@@ -491,7 +522,7 @@ export class SkierView {
     const c = clamp(this.crouch + heel * 0.3 - toes * 0.1 + air * 0.35, 0, 1.15)
     const fx = -Math.sin(face), fz = -Math.cos(face), sideways = Math.sin(lean), upright = Math.cos(lean)
     // 立刃時板子抬高一點，才不會插進雪裡；跳起來時收腳
-    const lift = Math.abs(Math.sin(tilt)) * mount.waist + air * 0.24
+    const lift = Math.abs(Math.sin(tilt)) * mount.waist + air * 0.24 + this.reach * 0.16
     this.base.position.y = lift
     this.base.rotation.z = -tilt
 
@@ -501,7 +532,7 @@ export class SkierView {
     this.upper.rotation.order = 'ZYX'
     this.upper.rotation.set(
       -0.34 * c - 0.3 * heel + 0.16 * toes - 0.3 * sit + 0.1 * air + Math.sin(time * 9) * 0.012 * clamp(p.speed / 20, 0, 1) - tuck * 0.5,
-      face * 0.88 + look * 0.2, p.lean * 0.6 - lean * 0.55,
+      face * 0.88 + look * 0.2 + this.shift * 1.15, p.lean * 0.6 - lean * 0.55,
     )
     // 頭一直看著要去的地方，不跟著身體歪
     const turn = this.upper.rotation.y + clamp(wrap(look - this.upper.rotation.y), -1.45, 1.45)
@@ -509,7 +540,7 @@ export class SkierView {
     this.wake.rotation.y = look - this.upper.rotation.y
 
     // 轉體或空翻時，後手往下抓住板子
-    this.grab = damp(this.grab, air > 0.4 && Math.abs(p.spin) + Math.abs(p.flip) > 0.7 ? 1 : 0, 12, dt)
+    this.grab = damp(this.grab, air > 0.4 && Math.abs(p.spin) + Math.abs(p.flip) > 0.7 || p.style?.grab ? 1 : 0, 12, dt)
     this.arms.forEach((arm, i) => {
       const s = i ? 1 : -1, front = s * toe < 0, hold = front ? 0 : this.grab
       arm.rotation.z = s * ((front ? 0.42 : 0.3) + air * 0.55 + Math.sin(time * 11 + i) * 0.1 * air) * (1 - hold) - s * hold * 0.25
@@ -517,14 +548,20 @@ export class SkierView {
       arm.rotation.x = 0.2 * c + tuck * 0.4 - hold * 0.9
     })
 
-    for (const leg of this.legs) {
-      const s = leg.side, foot = s * toe < 0 ? mount.front : mount.rear
+    const joints = ({ side: s }: { side: number }) => {
+      const foot = s * toe < 0 ? mount.front : mount.rear
       // 髖部的左右跟著身體的方向
       place(this.hip, 0.88 - 0.3 * c)
       this.hip.x += s * 0.13 * Math.cos(face)
       this.hip.z -= s * 0.13 * Math.sin(face)
       const up = SOLE + ANKLE
       this.ankle.set(Math.sin(tilt) * up, lift + Math.cos(tilt) * up, foot.z)
+    }
+    this.hold(this.firm > 0.01, joints)
+    for (const leg of this.legs) {
+      const s = leg.side, foot = s * toe < 0 ? mount.front : mount.rear
+      joints(leg)
+      this.hip.add(this.tug)
       leg.boot.position.copy(this.ankle)
       const turned = toe * (foot.turn - Math.PI / 2)
       leg.boot.rotation.set(0, turned, -tilt)
@@ -537,6 +574,23 @@ export class SkierView {
       this.stretch(leg.thigh, this.hip, this.knee)
       this.stretch(leg.shin, this.knee, this.ankle)
     }
+  }
+
+  /** 腿不夠長時，整個身體往腳那邊移一點。hipOf、ankleOf 算出每隻腳的位置。 */
+  private readonly tug = new THREE.Vector3()
+  /** 剛落地時慢慢收緊，才不會跳一下 */
+  private firm = 0
+  private hold(on: boolean, joints: (leg: { side: number }) => void) {
+    this.tug.set(0, 0, 0)
+    if (!on) return
+    const reach = lerp(0.72, REACH, this.firm)
+    // 兩隻腳都要顧到，來回修幾次
+    for (let i = 0; i < 4; i++) for (const leg of this.legs) {
+      joints(leg)
+      const far = this.dir.subVectors(this.ankle, this.hip.add(this.tug)), long = far.length()
+      if (long > reach) this.tug.addScaledVector(far, 1 - reach / long)
+    }
+    this.upper.position.add(this.tug)
   }
 
   private stretch(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {

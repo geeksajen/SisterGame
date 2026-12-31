@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Body } from './body'
 import { CarveLook } from './carve-look'
 import type { Hint } from './freeride'
 import type { GateRide } from './gate-ride'
@@ -28,6 +29,9 @@ export interface GateState {
   missed: number
   /** 過上一門時比最佳那一趟（或正在挑戰的朋友）慢幾秒，負值是比較快；沒有得比時是 null */
   behind: number | null
+  /** 腳下的坡度（度，正的是下坡）和離終點還有多少落差（公尺） */
+  slope: number
+  drop: number
   hint: Hint
   finished: boolean
   /** 每次重新出發就加一 */
@@ -64,6 +68,8 @@ export class GateRider extends Rider {
   /** 滑行時的視角 */
   private usual = 0
   private readonly style = new CarveLook()
+  /** 身體的重量、速度感和腳下的雪 */
+  readonly body: Body
   /** 站在起點選雪板時是 1，鏡頭讓名牌和人剛好放進 pit */
   private posing = 1
   pit: Pit | null = null
@@ -83,6 +89,15 @@ export class GateRider extends Rider {
     this.track = track
     this.gates = gates
     this.sim = sim
+    this.body = new Body(stage)
+  }
+  dispose() {
+    super.dispose()
+    this.body.dispose()
+  }
+  protected clear() {
+    super.clear()
+    this.body.still()
   }
 
   /** 換一趟新的。posing 代表要站在起點選雪板，否則馬上要倒數。 */
@@ -126,6 +141,8 @@ export class GateRider extends Rider {
     return {
       speed: Math.round(Math.abs(sim.speed) * 3.6), topSpeed: Math.round(sim.log.fastest.speed * 3.6), tuck: sim.tuck,
       beats: sim.beats, time: sim.total, passed: sim.next, total: track.gates.length, missed: sim.missed,
+      slope: Math.round((Math.atan(track.resort.gradeAlong(sim.x, sim.z, sim.heading, 5)) * 180) / Math.PI),
+      drop: Math.max(0, Math.round(sim.y - track.resort.heightAt(track.finish.x, track.finish.z))),
       hint: sim.hint, finished: sim.finished, toasts,
     }
   }
@@ -157,6 +174,10 @@ export class GateRider extends Rider {
         spray.burst(sim.x, sim.y, sim.z, 50, 5, 0)
         this.toast('帶你回賽道', e.lost ? 'bad' : 'good')
         break
+      case 'trick':
+        audio.trick()
+        this.toast(e.name, 'trick')
+        break
       case 'jump': case 'land': case 'crash':
         this.handleMotion(e, sim.heading)
         break
@@ -176,10 +197,11 @@ export class GateRider extends Rider {
   animate(dt: number, time: number, look: Look) {
     const { sim, track: { resort } } = this
     const slipped = sim.crash > 0 && sim.fell === 'slip'
-    const { style } = this, ski = sim.pointing, { id } = sim.board
+    const { style, body } = this, ski = sim.pointing + sim.slant, scrape = body.scrape(sim), { id } = sim.board
     style.update(dt, time, sim)
-    this.carving = style.carving
-    this.skidding = style.skidding
+    // 斜著落地時雪板橫著刮雪
+    this.carving = Math.max(style.carving, scrape * 1.6)
+    this.skidding = Math.max(style.skidding, scrape)
     this.posing = damp(this.posing, sim.waiting ? 1 : 0, 3.2, dt)
     if (sim.finished && sim.speed < 1) this.rest += dt
     const cheering = this.rest > 0
@@ -189,6 +211,10 @@ export class GateRider extends Rider {
     const turned = this.turnBy(Math.PI * 0.82, this.turnAround, id)
     this.pitch = damp(this.pitch, Math.atan(resort.gradeAlong(sim.x, sim.z, ski, 1.2)), 16, dt)
     this.roll = damp(this.roll, -Math.atan(resort.gradeAlong(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
+    const gliding = !sim.waiting && sim.beats <= 0 && !cheering && sim.crash <= 0
+    if (gliding) body.press(sim, 0, sim)
+    else body.underfoot = null
+    const w = body.weigh(dt, sim, { ride: sim, style }, !gliding)
     const grip = sim.airborne ? 0.35 : 1, { buzz } = style
     const pitch = -this.pitch * grip, roll = this.roll * grip
     this.at.set(sim.x, sim.y + 0.06, sim.z)
@@ -197,16 +223,16 @@ export class GateRider extends Rider {
       yaw: -ski + turned + buzz + (sim.waiting ? Math.sin(time * 0.6) * 0.1 : 0),
       // 轉過身時，前後左右的坡度也跟著換邊
       pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
-      lean: buzz * 0.5,
-      crouch: cheering || sim.waiting ? 0 : style.crouch(sim),
+      lean: w ? w.lean : buzz * 0.5,
+      crouch: cheering || sim.waiting ? 0 : w ? w.crouch : style.crouch(sim),
       air: cheering ? 1 : sim.airborne ? 0.5 : 0,
-      spin: 0, flip: 0,
+      spin: sim.spin, flip: sim.flip, style: gliding ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne,
       // 滑倒是坐在雪上滑出去再站起來，撞到東西才會翻滾
       tumble: sim.crash > 0 && !slipped && !sim.struck ? 1 - sim.crash / 1.1 : 0,
       sit: slipped && sim.crash > 0.25 ? 1 : 0, ...this.flinch(sim),
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
       visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0)),
-      race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
+      race: w ? w.race : style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }
     this.skier.update(pose, time, dt, nightOf(look))
     this.pose = pose
@@ -262,7 +288,7 @@ export class GateRider extends Rider {
   }
 
   private moveCamera(dt: number, time: number) {
-    const { sim, camera, track: { resort } } = this
+    const { sim, camera, body, track: { resort } } = this
     const wide = camera.aspect >= 1
     const back = sim.finished && this.rest > 0 ? Math.PI * 0.86 : this.held.has('look') ? Math.PI * 0.94 : 0
     this.orbit = damp(this.orbit, back, sim.finished ? 2.6 : 10, dt)
@@ -275,18 +301,22 @@ export class GateRider extends Rider {
     const yaw = this.aim + this.orbit
     const dx = Math.sin(yaw), dz = -Math.cos(yaw)
     const rush = clamp((sim.speed - 12) / 20, 0, 1)
-    const distance = lerp(6.6 + rush * 1.2, 6.2, front)
+    const distance = lerp(7, 6.2, front)
     const rise = lerp(this.slope * distance + 2.7, -this.slope * distance + 1.7, front)
     this.eye.set(sim.x - dx * distance, this.focusY + rise, sim.z - dz * distance)
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1)
     const reach = lerp(15, 1, front)
     this.look.set(sim.x + dx * reach, this.focusY + lerp(1.5 - this.slope * reach, 1.4, front), sim.z + dz * reach)
 
+    const behind = (1 - front) * (1 - this.posing)
+    body.follow(dt, sim, this.eye, this.look, { dx, dz }, this.slope, {
+      moving: !sim.waiting && !sim.finished, close: behind, high: behind, front, floor: (x, z) => resort.heightAt(x, z),
+    })
     const rattle = this.shake * 0.28 + this.skidding * 0.035 + rush * rush * 0.012, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
     camera.rotateZ(-this.style.lean * 0.13 * (1 - front))
-    const usual = wide ? lerp(60 + rush * 13 + sim.tuck * 4, 52, front) : 74
+    const usual = wide ? lerp(60 + body.wider + sim.tuck * 4, 52, front) : 74 + (body.wider + sim.tuck * 4) * (1 - front)
     this.usual = this.usual ? damp(this.usual, usual, 5, dt) : usual
     this.setFov(this.usual)
     this.standIn()

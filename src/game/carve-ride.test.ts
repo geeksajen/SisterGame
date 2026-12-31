@@ -33,8 +33,8 @@ function rolling(board = BOARDS[1].id, speed = 16) {
   return f
 }
 
-describe('雪場的競速操控', () => {
-  it('按住左右是壓刃刻滑，不會像輕鬆操控那樣馬上轉過去', () => {
+describe('雪場的競速', () => {
+  it('按住左右是壓刃刻滑，不會像放鬆那樣馬上轉過去', () => {
     const race = rolling(), easy = new FreeRide(naeba, start, 'instant')
     Object.assign(easy, { x: race.x, y: race.y, z: race.z, speed: race.speed, heading: race.heading })
     const from = race.heading
@@ -75,7 +75,7 @@ describe('雪場的競速操控', () => {
     expect(low.speed).toBeGreaterThan(tall.speed + 0.5)
   })
 
-  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，除了公園板，空中按方向鍵不會變成特技', (jumpMode) => {
+  it.each(['instant', 'charge'] as const)('%s 跳法都跳得起來，空中按方向鍵可以空翻和轉體，落地不會摔', (jumpMode) => {
     const f = new CarveRide(naeba, start, 'gs', jumpMode)
     while (f.speed < 16 || f.clearance > -8 || f.airborne) f.update(DT, idle)
     f.events = []
@@ -85,7 +85,7 @@ describe('雪場的競速操控', () => {
     const events = [...press(f, 0.3, { steer: 1, up: true }), ...press(f, 0.3, { down: true }), ...press(f, 2.5)]
     expect(f.airborne).toBe(false)
     expect(events.filter((e) => e.type === 'crash')).toEqual([])
-    expect(f.tricks).toBe(0)
+    expect(events.flatMap((e) => (e.type === 'trick' ? [e.name] : []))).toEqual(['前空翻＋轉體 45'])
   })
 
   it('過了終點線放著不管，會自己滑到搭車的地方停好', () => {
