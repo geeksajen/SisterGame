@@ -484,6 +484,9 @@ if (moguls.some((m) => m.run < 0)) throw new Error('設定檔的 moguls 找不�
 /** 沒有壓雪、鋪著鬆雪的路段：flat 是哪一邊留一條壓平的。 */
 const powder = (config.powder ?? []).map(({ run, from, to, flat }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1 }))
 if (powder.some((p) => p.run < 0)) throw new Error('設定檔的 powder 找不到滑道')
+/** PARK：flat 是哪一邊留一條平的；道具寫 [種類, 從幾公尺開始, 在中線右邊幾公尺]，形狀在 src/game/park.ts。 */
+const parks = (config.parks ?? []).map(({ run, from, to, flat, props }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1, props }))
+if (parks.some((p) => p.run < 0)) throw new Error('設定檔的 parks 找不到滑道')
 /** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
 const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
@@ -495,6 +498,7 @@ const data = {
   ...(groves.length && { groves }),
   ...(moguls.length && { moguls }),
   ...(powder.length && { powder }),
+  ...(parks.length && { parks }),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
   ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),

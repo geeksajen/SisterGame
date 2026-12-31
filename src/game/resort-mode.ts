@@ -227,7 +227,9 @@ export class ResortMode {
       sim.standAt(this.entry.way)
       sim.leave()
       sim.midway = this.entry.midway ? this.entry.way.run : null
-      sim.bound = this.entry.into ?? null
+      const { into } = this.entry
+      sim.bound = this.resort.groves.find((g) => g === into) ?? null
+      sim.toPark = this.resort.parks.find((p) => p.run === into)?.run ?? null
       this.crowd?.clear(sim.x, sim.z, this.berth)
       this.wildlife.clear(sim.x, sim.z)
     } else if (ways.length > 1) {
@@ -334,8 +336,8 @@ export class ResortMode {
   /** 出發了：有兩條以上的雪道，就讓牌子留幾秒，可以改滑別條。要先 begin。 */
   offer() {
     const { rider: { sim }, resort } = this, ways = resort.waysFrom(sim.start), way = ways.find(({ run }) => run === sim.safe.run)
-    // 已經說好要去哪片樹林了，就不用再選
-    if (ways.length < 2 || !way || sim.bound) return
+    // 已經說好要去哪片樹林或 PARK 了，就不用再選
+    if (ways.length < 2 || !way || sim.bound || sim.toPark) return
     this.makeRoom(sim.start)
     this.show(ways, way)
     sim.leave()

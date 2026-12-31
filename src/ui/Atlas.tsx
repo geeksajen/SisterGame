@@ -4,6 +4,8 @@ import type { RideState } from '../game/mountain-rider'
 import type { Leg, Run } from '../game/resort'
 import { LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { LEVEL_NAMES, number } from './format'
+import { followParks, parksOf } from './park-map'
+import { ParkLayer, ParkMark } from './Parks'
 import { still } from './taps'
 import { TreeMark, WoodLayer } from './Woods'
 import { boxOf, followWoods, letterOf, placeMarks, woodsOf } from './wood-map'
@@ -55,6 +57,8 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
   const lines = useRef<(SVGPolylineElement | null)[]>([])
   const layer = useRef<SVGGElement>(null)
   const marks = useRef<(HTMLDivElement | null)[]>([])
+  const bands = useRef<SVGGElement>(null)
+  const signs = useRef<(HTMLDivElement | null)[]>([])
   const labels = useRef<(HTMLDivElement | null)[]>([])
   const zoom = useRef<HTMLButtonElement>(null)
   const drag = useRef<number | null>(null)
@@ -63,6 +67,8 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
 
   const { rope, track, ahead, left, passing, names: runs } = useMemo(() => chart(engine, ride), [engine, ride])
   const woods = useMemo(() => woodsOf(engine.place!), [engine])
+  const parks = useMemo(() => parksOf(engine.place!), [engine])
+  const inside = useCallback((run: Run) => engine.freeRide?.park?.park.run === run, [engine])
   const named = useCallback((g: Run) => !whole && passing.includes(g), [whole, passing])
   const names = useMemo(() => (whole
     ? engine.place!.lifts.filter((l) => l.kind === 'gondola').map((l) => {
@@ -104,8 +110,10 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         flag.current.setAttribute('transform', `translate(${f.x.toFixed(1)} ${f.y.toFixed(1)})`)
       }
       if (layer.current) followWoods(layer.current, woods, engine)
+      if (bands.current) followParks(bands.current, parks, engine)
       const busy = [{ left: p.x - 20, right: p.x + 20, top: p.y - 20, bottom: p.y + 20 }], button = boxOf(zoom.current)
       if (button) busy.push(button)
+      placeMarks(signs.current, parks, engine, inside, busy, innerWidth - right)
       placeMarks(marks.current, woods, engine, named, busy, innerWidth - right)
       // 名字留在面板以外的地方；太近就往下讓
       const kept = marks.current.flatMap((el) => boxOf(el?.querySelector('span')) ?? []).map((b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, wide: b.right - b.left }))
@@ -121,7 +129,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
     }
     paint()
     return () => cancelAnimationFrame(id)
-  }, [engine, rope, track, ahead, names, woods, named])
+  }, [engine, rope, track, ahead, names, woods, named, parks, inside])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -139,6 +147,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
       />
       <svg className="lines trip" ref={svg} aria-hidden="true">
+        {parks.length > 0 && <ParkLayer parks={parks} lit={inside} ref={bands} />}
         {woods.length > 0 && <WoodLayer woods={woods} lit={named} ref={layer} />}
         {ahead.map((_, i) => <polyline key={`u${i}`} className="edge" ref={(el) => { lines.current[i * 2] = el }} />)}
         {ahead.map((l, i) => <polyline key={`o${i}`} className={`way ${l.level}`} ref={(el) => { lines.current[i * 2 + 1] = el }} />)}
@@ -147,6 +156,7 @@ export function Atlas({ engine, ride }: { engine: Engine; ride: RideState }) {
         {ahead.length > 0 && !rope.length && <g ref={flag} className="goal"><path className="cloth" d="M0 -30H20L15 -22.5L20 -15H0Z" /><path d="M0 0V-31" /></g>}
         <g ref={me} className="me"><circle r="17" /><path d="M0 -17L13 14L0 7L-13 14Z" /></g>
       </svg>
+      {parks.map(({ run: r }, i) => <div key={r.id} className="wood-mark park" ref={(el) => { signs.current[i] = el }}><ParkMark /></div>)}
       {woods.map(({ grove }, i) => (
         <div key={grove.id} className={named(grove) ? 'wood-mark named' : 'wood-mark'} ref={(el) => { marks.current[i] = el }}>
           <TreeMark>{letterOf(grove)}</TreeMark>{named(grove) && <span>{grove.name}</span>}

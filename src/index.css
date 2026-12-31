@@ -4,6 +4,7 @@
   --red: #d93424;
   --gold: #ffc531;
   --wood: #0c7f78;
+  --park: #f08a12;
   --edge: 0 4px 0 #14284a33;
   /* 手機的瀏海、圓角和下方橫條占掉的地方；電腦上都是 0 */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -832,7 +833,30 @@ button.wood-mark::after { content: ''; position: absolute; left: -22px; top: -34
 .to-wood > polyline { stroke-width: 17; }
 .to-wood > .over { stroke-width: 11; }
 .to-wood > .lane { stroke: var(--wood); stroke-width: 8; stroke-dasharray: 1 13; }
+.to-park > .lane { stroke: #a85500; }
 .pin.from { z-index: 2; }
+/* PARK：橘色鑲在雪道兩側，中間留著難度的顏色；--k 是地圖靠得多近 */
+.park-mark { flex: none; width: 17px; height: 20px; overflow: visible; }
+.park-mark .sign { fill: var(--park); stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }
+.park-mark .ramp { fill: #fff; }
+.park-mark .arc { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.parks polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.parks .rim { stroke: var(--park); stroke-width: calc(17px * var(--k, 1)); }
+.parks .band { stroke: #ffdcae; stroke-width: calc(12.5px * var(--k, 1)); }
+.parks .on .rim { stroke-width: calc(22px * var(--k, 1)); }
+.parks .on .band { stroke: #ffb95c; stroke-width: calc(16.5px * var(--k, 1)); }
+/* 大地圖上這一趟的路線比較粗，橘色要露得出來 */
+.trip .parks .rim { stroke-width: calc(23px * max(var(--k, 1), .85)); }
+.trip .parks .band { stroke-width: calc(17.5px * max(var(--k, 1), .85)); }
+.parks .core { stroke: var(--level); stroke-width: calc(4.5px * var(--k, 1)); }
+.wood-mark .park-mark { position: absolute; left: -16px; top: -36px; display: block; width: 32px; height: 38px; }
+.wood-mark.chosen .park-mark { left: -23px; top: -52px; width: 46px; height: 54px; }
+.wood-mark.park span { background: #a85500; color: #fff; }
+.wood > .park-mark { width: 28px; height: 33px; margin-block: -3px; }
+.key .park-mark { width: 14px; height: 17px; }
+.filter .park-mark { margin-block: -2px; }
+.slim .filter:has(> :nth-child(7)) label { flex: 1 1 auto; font-size: 14px; }
+.slim .filter:has(> :nth-child(7)) :is(.tree-mark, .park-mark) { width: 15px; height: 18px; }
 .pin.from span { display: block; }
 .filter .tree-mark { margin-block: -2px; }
 .filter:has(> :nth-child(6)) { gap: 4px; }

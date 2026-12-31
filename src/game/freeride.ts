@@ -1,8 +1,9 @@
 import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
+import { besideDeck, LANE_WIDE, onDeck, onProp, overLip, spotOf, untilLip, type Prop } from './park'
 import { onPacked, packedMiddle, type PowderSpot } from './powder'
-import { TREE_CELL, type Dock, type Grove, type Nearby, type Resort, type Run, type Start, type Tree, type Way } from './resort'
+import { TREE_CELL, type Dock, type Grove, type Nearby, type ParkSpot, type Resort, type Run, type Start, type Tree, type Way } from './resort'
 import { findId } from './resorts/finds'
 import { Rhythm, type Guidance } from './rhythm'
 import { RideLog } from './ride-log'
@@ -145,6 +146,25 @@ const THROUGH = 0.7
 /** 鬆雪滑道：慢幾成。雪還是滑道上的，比外面的深雪好滑得多 */
 const FLUFFY = 0.14
 
+/** 跳台：快到邊緣前這麼久（秒）按跳都算，留到邊緣才彈起來；多彈多快（公尺／秒），以及飛到最高點時重力剩幾成 */
+const EARLY = 0.32
+const POP = 5
+const HANG = 0.72
+/** 跳台的上坡有幾成會影響速度 */
+const CLIMB = 0.2
+/** 比這慢（公尺／秒）就只是滑過邊緣，不會飛起來 */
+const LAUNCH = 6
+/** 在箱子和鐵桿上：最慢多慢，板子最多橫過來多少（弧度），滑過這麼長（公尺）才算數，以及對準多少（弧度）才滑得上去 */
+const GLIDE = 5
+const ACROSS = Math.PI / 2
+const RODE = 3
+const AIMED = 0.7
+/** PARK 裡放開方向鍵時，對準前面這麼遠以內（公尺）的道具；差這麼多公尺以內才算同一排 */
+const LINE_UP = 70
+const SAME_ROW = 5
+/** 至少玩了幾個，滑完才說 */
+const PLAYED = 3
+
 /** 騰空超過這麼久才報告這一跳，雪面小起伏不算 */
 const LEAP_TIME = 0.5
 
@@ -213,6 +233,21 @@ export class FreeRide extends Skater {
   private tossed = false
   /** 正在鬆雪滑道的路段上；雪多鬆看 depth */
   powder: PowderSpot | null = null
+  /** 在 PARK 裡；playing 代表玩家選了有道具的那一邊，不是旁邊平的那條 */
+  park: ParkSpot | null = null
+  playing = false
+  /** 從選起點的地圖挑好要滑的 PARK 在哪條雪道；到了路口會自己轉進去 */
+  toPark: Run | null = null
+  /** 這次在 PARK 玩了哪些道具 */
+  private readonly enjoyed = new Set<Prop>()
+  /** 正在箱子或鐵桿上：滑到哪裡、離中間多遠，從哪裡滑上去的，板子最多橫過來多少 */
+  grind: { prop: Prop; s: number; u: number; from: number; across: number } | null = null
+  /** 還有幾秒滑到跳台的邊緣；不在跳台上是 null */
+  lipIn: number | null = null
+  /** 在邊緣前按了跳，還有多久有效 */
+  private primed = 0
+  /** 正從跳台飛出去 */
+  private launched = false
   /** 旁邊可以搭的纜車 */
   dock: Dock | null = null
   /** 飯店大門就在旁邊 */
@@ -247,6 +282,7 @@ export class FreeRide extends Skater {
   constructor(resort: Resort, start: Start, jumpMode: JumpMode, lead = 8) {
     super(jumpMode)
     this.resort = resort
+    resort.parkOpen = this.playground
     this.start = start
     this.run = start.run
     this.safe = { run: start.run, along: Math.min(start.along + lead, start.run.length - 20) }
@@ -263,6 +299,8 @@ export class FreeRide extends Skater {
     this.place()
     this.log = new RideLog(this.resort, this)
   }
+  /** 有沒有跳台和箱子；競速是平的。 */
+  protected get playground() { return true }
   /** 選好雪道，滑出去。 */
   leave() {
     this.speed = LEAVING
@@ -307,7 +345,9 @@ export class FreeRide extends Skater {
     this.faceForward()
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
-    this.tossed = false
+    this.tossed = this.launched = this.playing = false
+    this.park = this.grind = this.lipIn = null
+    this.primed = 0
     this.carrot = 0
     this.coming.clear()
   }
@@ -493,7 +533,7 @@ export class FreeRide extends Skater {
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
-      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? (this.travelled < this.devoted ? 400 : 40) : 0) + (deadEnd ? 60 : 0)
+      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? (this.travelled < this.devoted ? 400 : 40) : 0) - (n.run === this.toPark ? 60 : 0) + (deadEnd ? 60 : 0)
       if (score < bestScore) {
         best = n
         bestScore = score
@@ -526,7 +566,7 @@ export class FreeRide extends Skater {
       const p = this.resort.laneAt(this.bound!, this.carrot)
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 4 }
     }
-    const strip = here && (this.strip() ?? this.lane(here))
+    const strip = here && (this.strip() ?? this.lane(here) ?? this.line(here))
     if (strip) return strip
     if (here) {
       // 髮夾彎要看近一點、轉快一點，才不會切過彎內側的樹林
@@ -562,6 +602,119 @@ export class FreeRide extends Skater {
     const p = this.resort.pointOn(here.run, here.along + 10 + this.speed * 0.45), out = packedMiddle(powder.flat, powder.half)
     return { heading: Math.atan2(p.x + Math.cos(p.heading) * out - this.x, -(p.z + Math.sin(p.heading) * out - this.z)), pull: 1.9 }
   }
+
+  /** 在 PARK 裡放開方向鍵：選了道具那一邊就對準前面的道具，不然留在旁邊平的那條。 */
+  private line(here: Nearby) {
+    const { park } = this
+    if (!park || here.run !== park.park.run) return null
+    const { park: { flat, props }, along, side, half } = park, ahead = 10 + this.speed * 0.45
+    let out = flat * (half - LANE_WIDE / 2)
+    if (this.playing) {
+      out = clamp(side * -flat, LANE_WIDE / 2 - half + 5, half - 4) * -flat
+      let near = LINE_UP
+      for (const p of props) {
+        const far = Math.max(0, p.at - along) + Math.abs(p.side - side) * 5
+        if (p.at + p.whole < along + 2 || p.at - along > LINE_UP || far >= near) continue
+        near = far
+        if (Math.abs(p.side - side) < SAME_ROW) out = p.side
+      }
+    }
+    const p = this.resort.pointOn(here.run, here.along + ahead)
+    return { heading: Math.atan2(p.x + Math.cos(p.heading) * out - this.x, -(p.z + Math.sin(p.heading) * out - this.z)), pull: 2.4 }
+  }
+
+  /** 在 PARK 的哪裡，以及想不想玩：轉進有道具的那一邊就算，回到平的那條就不算。 */
+  private visit(steering: boolean) {
+    const was = this.park
+    this.park = this.finished ? null : this.resort.parkAt(this.x, this.z)
+    if (!this.park) {
+      if (was && was.along > was.park.to - 12 && this.enjoyed.size >= PLAYED) this.events.push({ type: 'park', name: `${was.park.run.name} PARK`, count: this.enjoyed.size })
+      if (was) this.enjoyed.clear()
+      this.playing = false
+      return
+    }
+    const { park: { run, flat }, side, half } = this.park, on = side * flat > half - LANE_WIDE
+    if (run === this.toPark) {
+      this.toPark = null
+      this.playing = true
+    } else if (steering) this.playing = !on
+  }
+
+  /** 滑過跳台的邊緣，順著翹起來的方向飛出去；太慢就只是滑下去。回傳往上多快。 */
+  private lip(dt: number) {
+    const near = this.resort.propsAt(this.x, this.z)
+    if (!near || this.speed < LAUNCH) return null
+    const sin = Math.sin(this.heading), cos = Math.cos(this.heading), step = this.speed * dt, from = { x: this.x - sin * step, z: this.z + cos * step }
+    const prop = near.find((p) => overLip(p, from, this))
+    if (!prop) return null
+    const at = (back: number) => this.resort.slopeHeight(from.x - sin * back, from.z + cos * back)
+    this.enjoyed.add(prop)
+    this.y = Math.max(this.resort.heightAt(this.x, this.z), at(0.05))
+    return ((at(0.05) - at(0.75)) / 0.7) * this.speed
+  }
+
+  /** 滑上或落在箱子、鐵桿上。 */
+  private mount(falling: boolean) {
+    for (const prop of this.resort.propsAt(this.x, this.z) ?? []) {
+      const at = onDeck(prop, this.x, this.z, falling)
+      if (!at || Math.abs(wrap(this.heading - prop.heading)) > AIMED) continue
+      const deck = this.resort.slopeHeight(this.x, this.z) + prop.tall
+      if (falling && (this.vy > 0 || this.y > deck || this.y < deck - 0.6)) continue
+      if (falling) this.land(deck)
+      if (this.crash > 0) return true
+      this.grind = { prop, s: at.s, u: at.u, from: at.s, across: Math.abs(this.slant) }
+      this.enjoyed.add(prop)
+      this.events.push({ type: 'grind', kind: prop.kind as 'box' | 'rail' })
+      return true
+    }
+    return false
+  }
+
+  /** 在檯面上：自己會站穩，按左右把板子橫過來，放開就轉回來；按跳可以提早下來。 */
+  private stepGrind(dt: number, input: Input, grind: NonNullable<FreeRide['grind']>) {
+    const { prop } = grind, grade = this.resort.gradeAlong(this.x, this.z, prop.heading)
+    this.clearance = this.resort.clearance(this.x, this.z)
+    this.speed = Math.max(GLIDE, this.speed + (grade * 6 - 1.2 * Math.abs(Math.sin(this.slant)) - 0.6) * dt)
+    this.slant = damp(this.slant, input.steer * ACROSS, input.steer ? 9 : 7, dt)
+    grind.across = Math.max(grind.across, Math.abs(this.slant))
+    grind.u = damp(grind.u, 0, 9, dt)
+    grind.s += this.speed * dt
+    this.travelled += this.speed * dt
+    this.heading += wrap(prop.heading - this.heading) * (1 - Math.exp(-10 * dt))
+    Object.assign(this, spotOf(prop, grind.s, grind.u))
+    this.y = this.resort.slopeHeight(this.x, this.z) + prop.tall
+    this.slideVy = -grade * this.speed
+    const { slant } = this, done = grind.s >= prop.whole
+    if (done) this.takeOff(this.slideVy + 0.8, input)
+    else this.tryJump(dt, input, this.slideVy)
+    this.jumpHeld = input.jump
+    if (!this.airborne) return
+    this.unwind(slant)
+    this.grind = null
+    if (grind.s - grind.from < RODE) return
+    this.tricks++
+    this.addBoost(0.15)
+    this.events.push({ type: 'trick', name: `${grind.across > 1 ? '橫著' : ''}滑過${prop.kind === 'box' ? '箱子' : '鐵桿'}`, points: 0 })
+  }
+
+  /** 還有幾秒到跳台的邊緣。 */
+  private seeLip() {
+    let soon: number | null = null
+    for (const p of this.resort.propsAt(this.x, this.z) ?? []) {
+      const t = untilLip(p, this.x, this.z, this.heading, this.speed)
+      if (t !== null && (soon === null || t < soon)) soon = t
+    }
+    return this.speed < LAUNCH ? null : soon
+  }
+  /** 正在跳台、波浪或小雪坡上；這時不靠地形的彎度起飛。 */
+  private get mounded() {
+    return !!this.resort.propsAt(this.x, this.z)?.some((p) => {
+      const { s, u } = onProp(p, this.x, this.z)
+      return s > -8 && s < p.long && Math.abs(u) < p.half + 2
+    })
+  }
+  protected get hang() { return this.launched ? lerp(HANG, 1, clamp((Math.abs(this.vy) - 1) / 4, 0, 1)) : 1 }
+  protected get late() { return this.launched ? POP * this.pop : super.late }
 
   /** 在雪包裡的位置；滑進去、滑出來時記下來。 */
   private feel() {
@@ -605,9 +758,14 @@ export class FreeRide extends Skater {
   protected stepRiding(dt: number, input: Input) {
     const { resort } = this
     this.readControls(dt, input)
+    if (this.grind) {
+      this.stepGrind(dt, input, this.grind)
+      return
+    }
     this.clearance = resort.clearance(this.x, this.z)
     const steering = Math.abs(input.steer) > 0.1
     this.explore()
+    this.visit(steering && !this.airborne)
     const here = this.finished || this.grove ? null : this.follow(steering)
     this.run = here?.run ?? null
     this.tight = this.hairpin(here)
@@ -642,9 +800,25 @@ export class FreeRide extends Skater {
   protected contour(dt: number, input: Input, before: number) {
     const ground = this.resort.heightAt(this.x, this.z)
     const groundVy = (this.resort.slopeHeight(this.x, this.z) - before) / dt
+    const kick = this.airborne ? null : this.lip(dt)
     if (this.airborne) {
       this.fly(dt, this.tossed ? { ...input, steer: 0, up: false, down: false } : input)
+      if (this.mount(true)) {
+        this.jumpHeld = input.jump
+        return
+      }
       if (this.y <= ground) this.land(ground)
+    } else if (kick !== null) {
+      const hop = this.primed > 0
+      this.takeOff(kick + (hop ? POP * this.pop : 0), input)
+      this.launched = true
+      this.events.push({ type: 'ramp' })
+      // 晚一點點才按也算
+      if (hop) this.events.push({ type: 'jump', power: 1 })
+      else this.coyote = 0.12
+      this.fly(dt, input)
+    } else if (this.mount(false)) {
+      this.slant = 0
     } else if (this.crestAhead()) {
       this.takeOff(this.slideVy, input)
       this.fly(dt, input)
@@ -654,7 +828,15 @@ export class FreeRide extends Skater {
       this.slideVy = damp(this.slideVy, groundVy, 18, dt)
       this.turning = damp(this.turning, wrap(this.heading - this.faced) / dt, 10, dt)
       this.faced = this.heading
-      this.tryJump(dt, input, groundVy)
+      // 快到邊緣才按跳：留到邊緣再彈起來，才不會在半路就跳掉
+      this.lipIn = this.seeLip()
+      this.primed = Math.max(0, this.primed - dt)
+      if (this.lipIn !== null && this.lipIn < EARLY && this.jumpMode === 'instant') {
+        if (this.jumpBuffer > 0) this.primed = EARLY + 0.05
+        this.jumpBuffer = 0
+      } else this.tryJump(dt, input, groundVy)
+      const out = this.airborne ? null : this.resort.propsAt(this.x, this.z)?.map((p) => besideDeck(p, this.x, this.z)).find(Boolean)
+      if (out) Object.assign(this, out)
     }
     this.jumpHeld = input.jump
     this.collide(dt)
@@ -668,7 +850,9 @@ export class FreeRide extends Skater {
 
   /** cap 是最快多快，在饅頭道上和快到的時候才有。 */
   private accelerate(dt: number, steering: boolean, cap = Infinity) {
-    const grade = this.resort.gradeAlong(this.x, this.z, this.heading)
+    const { resort } = this
+    // 跳台很短，衝上去只慢一點
+    const grade = resort.propsAt(this.x, this.z) ? lerp(resort.bareGrade(this.x, this.z, this.heading), resort.gradeAlong(this.x, this.z, this.heading), CLIMB) : resort.gradeAlong(this.x, this.z, this.heading)
     // 滑道外的雪比較深，樹林裡更深
     const deep = clamp(this.clearance / 7, 0, 1) * (this.grove ? GROVE_DRAG : lerp(0.24, 0.5, this.resort.forestAt(this.x, this.z)))
     const fluffy = FLUFFY * (this.powder?.depth ?? 0)
@@ -708,13 +892,15 @@ export class FreeRide extends Skater {
 
   protected takeOff(vy: number, input: Input) {
     super.takeOff(vy, input)
-    this.swerve = 0
+    this.swerve = this.primed = 0
+    this.launched = false
+    this.lipIn = null
   }
 
   private faced = 0
   /** 前方雪面突然變陡，照原本的方向會離開雪面一段高度，就順勢飛出去。 */
   private crestAhead() {
-    if (this.speed < 14) return false
+    if (this.speed < 14 || this.mounded) return false
     const t = 0.34, reach = this.speed * t
     const ahead = this.resort.slopeHeight(this.x + Math.sin(this.heading) * reach, this.z - Math.cos(this.heading) * reach)
     return this.resort.slopeHeight(this.x, this.z) + this.slideVy * t - (GRAVITY * t * t) / 2 - ahead > 0.7
@@ -898,7 +1084,8 @@ export class FreeRide extends Skater {
   }
 
   protected doCrash(kind: CrashKind) {
-    this.entered.clean = this.tossed = false
+    this.entered.clean = this.tossed = this.launched = false
+    this.grind = this.lipIn = null
     this.slant = this.swerve = 0
     this.crash = this.down = CRASH_TIME
     this.fell = kind

@@ -1,5 +1,5 @@
 import type { Engine } from '../game/engine'
-import type { Grove, Resort } from '../game/resort'
+import type { Grove, Resort, Run } from '../game/resort'
 
 type Point = [number, number]
 type Spot = { x: number; y: number }
@@ -17,8 +17,10 @@ const TREE_ROW = 36
 /** 標記可以放在樹林的哪裡（全長的比例）：先試中間，被擋住就往上下找 */
 const PLACES = [0.5, 0.36, 0.64, 0.22, 0.78, 0.92]
 
+/** 地圖上有標記的地方；places 是標記可以放的位置，前面的先試。 */
+export interface Marked { run: Run; places: Point[] }
 /** 地圖上的一片樹林：外框、裡面的小樹，以及標記可以放的地方。 */
-export interface Wood { grove: Grove; edge: Point[]; trees: Point[]; places: Point[] }
+export interface Wood extends Marked { grove: Grove; edge: Point[]; trees: Point[] }
 export const woodsOf = (resort: Resort): Wood[] => resort.groves.map((grove) => {
   const across = (along: number, side: number): Point => {
     const p = resort.pointOn(grove, along), d = resort.widthAt(grove, along) * side
@@ -27,7 +29,7 @@ export const woodsOf = (resort: Resort): Wood[] => resort.groves.map((grove) => 
   const stops = [...Array.from({ length: Math.ceil(grove.length / EDGE_STEP) }, (_, i) => i * EDGE_STEP), grove.length]
   const rows = Array.from({ length: Math.max(0, Math.floor(grove.length / TREE_ROW) - 1) }, (_, i) => (i + 1) * TREE_ROW)
   return {
-    grove,
+    grove, run: grove,
     edge: [...stops.map((s) => across(s, 1)), ...stops.map((s) => across(s, -1)).reverse()],
     // 一排偏左、一排偏右，看起來才不像排隊
     trees: rows.flatMap((s, i) => [across(s, i % 2 ? -0.45 : -0.7), across(s, i % 2 ? 0.7 : 0.45)]),
@@ -62,12 +64,12 @@ const HALF = 13, TALL = 26, FOOT = 5
 /** 名字離畫面的邊至少留多少 */
 const MARGIN = 10
 
-/** 把樹的標記放到樹林裡沒有被擋住的地方，都放不下就先收起來；first 是一定要看得到的，真的太擠就放在離入口最遠的那頭。busy 是已經被佔掉的地方，放好的會加進去。 */
-export function placeMarks(marks: (HTMLElement | null)[], woods: Wood[], engine: Engine, first: (grove: Grove) => boolean, busy: Box[], edge = innerWidth) {
-  const order = woods.map((wood, i) => ({ wood, el: marks[i], must: first(wood.grove) })).sort((a, b) => Number(b.must) - Number(a.must))
-  for (const { wood, el, must } of order) {
+/** 把樹或 PARK 的標記放到沒有被擋住的地方，都放不下就先收起來；first 是一定要看得到的，真的太擠就放在離入口最遠的那頭。busy 是已經被佔掉的地方，放好的會加進去。 */
+export function placeMarks(marks: (HTMLElement | null)[], places: Marked[], engine: Engine, first: (run: Run) => boolean, busy: Box[], edge = innerWidth) {
+  const order = places.map((place, i) => ({ place, el: marks[i], must: first(place.run) })).sort((a, b) => Number(b.must) - Number(a.must))
+  for (const { place, el, must } of order) {
     if (!el) continue
-    const spots = wood.places.map(([x, z]) => engine.projectSpot({ x, z }))
+    const spots = place.places.map(([x, z]) => engine.projectSpot({ x, z }))
     const around = ({ x, y }: Spot, k = must ? 1.4 : 1): Box => ({ left: x - HALF * k, right: x + HALF * k, top: y - TALL * k, bottom: y + FOOT * k })
     const spot = spots.find((s) => !busy.some((b) => overlaps(b, around(s)))) ?? (must ? spots.at(-1)! : null)
     el.classList.toggle('hid', !spot)

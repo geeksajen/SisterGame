@@ -71,6 +71,8 @@ export class CarveRide extends FreeRide implements Glide {
   /** 雪板現在朝哪個方向。 */
   get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
   protected get pop() { return this.board.pop }
+  /** 競速借用雪場時，PARK 的道具收起來，整條都是平的。 */
+  protected get playground() { return false }
   /** 刃自己有深淺，不用再加輕重。 */
   protected get weighted() { return false }
   /** 自己按跳躍跳起來才做特技，被地形彈起來時方向鍵只是先把刃擺好。 */

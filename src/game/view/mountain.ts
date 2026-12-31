@@ -13,6 +13,7 @@ import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
 import { PINE_KINDS, pineTree } from './pine'
 import * as models from './models'
+import { ParkView } from './park'
 import { PeopleView } from './people'
 import { BAY, PRINCE, WINGS } from './prince'
 import { facadeTexture, greetingTexture, signTexture, windowTexture } from './signs'
@@ -102,6 +103,7 @@ export class MountainView {
   private readonly people: PeopleView
   /** 兩頭的車站；蓋好以前沒有 */
   private terminals: StationsView | null = null
+  private readonly parks: ParkView
   private readonly animals: AnimalsView
   private lastTime = 0
   private thin = false
@@ -120,7 +122,8 @@ export class MountainView {
     this.mat = materials
     this.people = new PeopleView(this.root, resort)
     this.animals = new AnimalsView(this.root, resort)
-    this.root.add(this.routes)
+    this.parks = new ParkView(materials, resort)
+    this.root.add(this.routes, this.parks.root)
     this.root.visible = false
     scene.add(this.root)
   }
@@ -137,7 +140,7 @@ export class MountainView {
     const rest: (() => void)[] = [
       () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
-      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.flatMap((grove) => [() => this.addGrove(grove), ...this.drifts(grove)]), () => this.addLifts(), () => this.addLiftRoutes(),
+      ...this.parks.steps(), ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.flatMap((grove) => [() => this.addGrove(grove), ...this.drifts(grove)]), () => this.addLifts(), () => this.addLiftRoutes(),
     ]
     for (const [i, make] of rest.entries()) {
       make()
@@ -164,6 +167,7 @@ export class MountainView {
   /** 依玩家位置調整細節。all 為 true 時一次做完，出發前使用；平常每次只做一塊，避免卡頓。 */
   focus(at: { x: number; z: number } | null, all = false) {
     let budget = all ? Infinity : 1
+    this.parks.focus(at)
     for (const { x, z, mesh } of this.patches) mesh.visible = !!at && distanceTo(x, z, DRIFT_PATCH, at) < DRIFT_FAR
     for (const b of this.blocks) {
       const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity, distant = this.blocks.length > VAST && near > DISTANT
@@ -347,15 +351,15 @@ export class MountainView {
     return color.map((v, i) => v * lerp(grain, 1, i * 0.3))
   }
 
-  /** 地形畫多高。雪包由 addMoguls、樹林區的鬆雪由 drifts 另外畫，底下的往下沉。 */
+  /** 地形畫多高。雪包由 addMoguls、樹林區的鬆雪由 drifts 另外畫，底下的往下沉；PARK 的跳台由 ParkView 畫。 */
   private bedAt(x: number, z: number, detail: Detail) {
     const { resort } = this, spot = resort.mogulsAt(x, z)
     if (!spot) {
       const loose = resort.looseAt(x, z)
-      return resort.slopeHeight(x, z) - (loose ? (SINK[detail] + LOWEST) * clamp(loose.inside / DRIFT_EDGE, 0, 1) : 0)
+      return resort.bareHeight(x, z) - (loose ? (SINK[detail] + LOWEST) * clamp(loose.inside / DRIFT_EDGE, 0, 1) : 0)
     }
     const { field, s, u } = spot, inside = Math.min(s, field.length - s, u - field.left, field.right - u)
-    return resort.slopeHeight(x, z) - SINK[detail] * clamp(inside / 1.5, 0, 1)
+    return resort.bareHeight(x, z) - SINK[detail] * clamp(inside / 1.5, 0, 1)
   }
 
   /** 樹林區沒壓過的雪：一團一團軟軟的，凹的地方比較藍。一塊一塊分開畫，每塊只花幾毫秒。 */
