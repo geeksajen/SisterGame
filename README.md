@@ -522,6 +522,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 | `npm run build:play` | 打包試玩版到 `play/` |
 | `npm run play` | 開啟上次打包的試玩版 |
 | `npm run build:web` | 打包網頁版到 `web/` |
+| `LANGUAGES=1 npm run build:web` | 同上，但能換成日文和英文（還沒公開，先給試玩用） |
 | `npm run preview:web` | 在瀏覽器看打包好的網頁版（要先 `build:web`） |
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
