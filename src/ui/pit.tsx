@@ -31,6 +31,12 @@ export const Bank = ({ children }: { children: ReactNode }) => (
   </div>
 )
 
+export const SportMark = ({ sport }: { sport: Sport }) => (
+  <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
+    {sport === 'ski' ? <path className="stroke" d="M5 24L20 5c1-1.3 2.5-1.5 3.5-1M10 26L25 9" /> : <><rect x="9.5" y="1" width="9" height="26" rx="4.5" transform="rotate(40 14 14)" /><path className="gap" d="M8.5 15.5l4 4M15.5 8.5l4 4" /></>}
+  </svg>
+)
+
 /** 滑雙板還是單板，每種玩法都跟著換。 */
 export const SportSwitch = ({ engine, sport, onPick }: { engine: Engine; sport: Sport; onPick?: () => void }) => (
   <fieldset className="sports">
@@ -38,9 +44,7 @@ export const SportSwitch = ({ engine, sport, onPick }: { engine: Engine; sport: 
     {SPORTS.map(([id, name]) => (
       <label key={id} title={name}>
         <input type="radio" name="sport" aria-label={name} checked={sport === id} onChange={() => { onPick?.(); engine.setSport(id) }} />
-        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
-          {id === 'ski' ? <path className="stroke" d="M5 24L20 5c1-1.3 2.5-1.5 3.5-1M10 26L25 9" /> : <><rect x="9.5" y="1" width="9" height="26" rx="4.5" transform="rotate(40 14 14)" /><path className="gap" d="M8.5 15.5l4 4M15.5 8.5l4 4" /></>}
-        </svg>
+        <SportMark sport={id} />
       </label>
     ))}
   </fieldset>

@@ -118,6 +118,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 連結是 `#r=` 加一小串碼（`run-link.ts`），寫的是雪場 id 和雪道 `ja` 的記號，所以雪道的 `ja` 不能隨便改名，改了舊連結會變成 `lost`；改寫法時把版本加一，舊的要照樣讀得出來。內容可能來自別人，名字只能當文字顯示。`main.ts` 會 import 它，不要讓它 import 滑行規則。
 - 能分享哪些看 `Resort.shareable`（有 `ja` 的滑道和樹林區，兩種一起找用 `Resort.trails`），選起點時列出哪些看 `sharedFrom`，站在哪裡看 `Resort.entryTo`。不是從起點出發的，`FreeRide.midway` 有值，不記成績、影子和護照。`shared-runs.test.ts` 會檢查每一條放著不管都滑得到山腳或車站。
 - 朋友打開不經過首頁：`GameState.invite` 是收到、雪山還在準備的邀請（`Home` 這時和下載中長得一樣，不放按鈕），準備好由 `stageHome` 呼叫 `slideIn` 直接滑出去。網址的 `#r=` 留著，重新載入才回得來，去別的地方（`depart` 沒有 `entry`、`toMenu`）才清掉。
+- 第一次來的人（`save.ts` 的 `isNewcomer`）先選雙板或單板，是使用者要的：`slideIn` 停在 `screen` 為 `sport` 的畫面（`ui/FirstSport.tsx`），兩個人由 `MountainRider.line` 排好，按下去 `startWith` → `pick` 直接從原地滑出去，沒有跳接，沒被選到的留在原地。玩過的人不問，直接滑。
 - 滑進來的那一段是 `glide-in.ts` 的 `GlideIn`：只把時間放慢，滑行的規則和成績不變。`GameState.arriving` 有值代表還在進來，`shown` 是畫面出現了幾樣，`App` 寫成 `<html>` 的 `data-shown`，藏哪些在 `index.css`；滑行畫面加了新東西要一起加。`hint` 是手指影子（電腦是左右鍵），**這一段不用文字教怎麼玩**，是使用者要的，不要加回說明或「出發」按鈕。
 - 這時聲音還被瀏覽器擋著，第一次碰到才由 `nudge` 打開；`slideIn` 裡不要呼叫 `unlock`。
 - 路邊的牌子是 `MountainView.greet`，下一趟 `begin` 就收掉。
@@ -193,7 +194,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `Engine`（`engine.ts`）在 React 之外，只有一個，負責主迴圈、輸入、存檔與畫面切換。React 用 `useSyncExternalStore` 訂閱 `getState()`，按鈕呼叫 `engine` 的方法，不自己保存遊戲狀態。
 
-- `Screen` 狀態：`menu`（首頁）、`road`（雪崩山路入口，選 1 人或 2 人）、`closet`（更衣室）、`profile`（「我的」）、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
+- `Screen` 狀態：`menu`（首頁）、`road`（雪崩山路入口，選 1 人或 2 人）、`closet`（更衣室）、`profile`（「我的」）、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`sport`（第一次從分享的雪道進來，選雙板或單板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 換場的聲音由 `set` 看到 `screen` 變了自動播（`announce` → `audio.visit`、`push`），按鈕不用自己播；進新畫面前要花時間準備的地方（`toRoad`、`openBoards` 等）先呼叫 `announce` 再準備，不然聲音會慢半拍；加新的畫面時，要有聲音就寫進 `audio.ts` 的 `PLACES`。面板用 `engine.sheet`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
 - 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用坐纜椅的畫面蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
@@ -218,7 +219,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 第一趟的教學
 
-`save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，而且清場，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 讓第一趟用簡潔畫面，纜車上顯示 `Welcome` 而不是成績單。
+`save.taught` 是 `false` 時，首頁固定是 `LESSON` 的雪場和起點，而且清場，不改玩家的設定。`ResortMode.lesson` 只看按鍵和有沒有跳起來，不停下遊戲。滑到山腳、自己從地圖選起點，或按「跳過教學」都會設成 `true`；`RideState.beginner` 是正在上教學，纜車上顯示 `Welcome` 而不是成績單。
 
 ### 存檔
 

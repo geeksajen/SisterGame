@@ -20,10 +20,11 @@ import { tapped } from './taps'
 
 const ARROWS = { [-1]: '←', 0: '↑', 1: '→' }
 
-/** 路牌：正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
+/** 路牌：這是哪座雪場、正在滑的滑道，以及下一個岔路在哪邊、還有多遠。 */
 function Sign({ engine, ride, next }: { engine: Engine; ride: RideState; next?: RideState['ahead']['junctions'][number] }) {
   return (
     <div className="sign">
+      <div className="resort-tag">{engine.place!.name}</div>
       {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
       {next && (
         <div className={`next ${!next.run ? 'goal' : engine.place!.groves.some((g) => g === next.run) ? 'wild' : next.level}`}>
@@ -242,8 +243,7 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, pro
       {ride.cut > 0 && <div className="flash" key={ride.cut} />}
       {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} sign={sign} />
         : ride.alighting ? <AlightHud engine={engine} ride={ride} />
-        // 第一趟先用簡潔的畫面，不要一次給太多數字
-        : <SkiHud engine={engine} ride={ride} pro={style === 'pro' && !ride.beginner} jumpMode={jumpMode} stamped={stamped} promised={promised} />}
+        : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} jumpMode={jumpMode} stamped={stamped} promised={promised} />}
       {arriving?.hint && !engine.touch && <div className="keys-hint" role="img" aria-label="左右鍵轉彎"><kbd>←</kbd><kbd>→</kbd></div>}
       {arriving?.shown === 0 && <Credits />}
       {!lobby && ride.fork && <Fork engine={engine} fork={ride.fork} />}

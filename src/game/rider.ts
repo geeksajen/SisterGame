@@ -188,13 +188,13 @@ export abstract class Rider {
     return -toe * this.broad * BROADSIDE
   }
   /** 滑單板的站姿；滑雙板時沒有。away 是板頭比前進方向往右偏多少，posing 是轉過身面對鏡頭的程度 0..1。 */
-  protected stand(away: number, posing: number, id = this.deck): BoardPose | undefined {
-    const { toe, switched } = this.sim
+  protected stand(away: number, posing: number, id = this.deck, toe = this.sim.toe): BoardPose | undefined {
+    const { switched } = this.sim
     return toe ? { id, toe, switched, look: lerp(away, -toe * Math.max(SHOW_BOARD, mountOf(id).facing), posing) } : undefined
   }
   /** 轉身面對鏡頭 angle 這麼多，轉到 posing 這個程度；單板要再多轉一點，面對鏡頭的才會是身體，不是板頭。 */
-  protected turnBy(angle: number, posing: number, id = this.deck) {
-    const { toe } = this.sim, all = toe ? angle + toe * Math.max(SHOW_BOARD, mountOf(id).facing) : angle
+  protected turnBy(angle: number, posing: number, id = this.deck, toe = this.sim.toe) {
+    const all = toe ? angle + toe * Math.max(SHOW_BOARD, mountOf(id).facing) : angle
     // 走比較近的那一邊轉回來
     return (all > Math.PI ? all - Math.PI * 2 : all) * posing
   }

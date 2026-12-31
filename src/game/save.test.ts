@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { BOARDS, boardsOf, findBoard } from './carve'
-import { earn, hasCarved, parseSave, pay, recordKey, stanceOn, takeBoard } from './save'
+import { earn, hasCarved, isNewcomer, parseSave, pay, recordKey, stanceOn, takeBoard } from './save'
 
 describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'simple', crowd: 'normal',
+      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
       board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
       purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
     })
@@ -52,8 +52,17 @@ describe('存檔', () => {
     expect(parseSave('{"best":500,"taught":"no"}').taught).toBe(true)
   })
 
-  it('第一次玩是簡潔畫面；以前就玩過或自己選了專業的不變', () => {
-    expect(parseSave('{}').hud).toBe('simple')
+  it('只有第一次來的人要先選雙板或單板', () => {
+    for (const fresh of [null, '{}', '{"muted":true}']) expect(isNewcomer(parseSave(fresh))).toBe(true)
+    const race = { time: 5, missed: 0, splits: [1, 5] }
+    // 看過教學、換過雪板、滑過任何一種玩法，或玩過以後按「重新看教學」
+    for (const played of [{ taught: true }, { taught: false, lookAt: 9 }, { taught: false, best: 500 }, { taught: false, times: { 'naeba-x': 83.25 } }, { taught: false, races: { 'naeba-gs+sl': race } }]) {
+      expect(isNewcomer(parseSave(JSON.stringify(played))), JSON.stringify(played)).toBe(false)
+    }
+  })
+
+  it('面板預設是專業；自己選了簡潔的不變', () => {
+    expect(parseSave('{}').hud).toBe('pro')
     expect(parseSave('{"coins":3}').hud).toBe('pro')
     expect(parseSave('{"hud":"pro"}').hud).toBe('pro')
     expect(parseSave('{"coins":3,"hud":"simple"}').hud).toBe('simple')

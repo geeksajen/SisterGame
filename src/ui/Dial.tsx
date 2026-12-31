@@ -101,7 +101,7 @@ export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine;
   return (
     <div className="card altitude" role="img" aria-label={`海拔 ${altitude} 公尺`}>
       <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M1 21L11 4l6 9 3-4 9 12z" /><path d="M11 4l-4 7 3 1 2-2 2 2 1-1z" className="snow" /></svg>
-      <b>{number(altitude)}</b>公尺
+      <b>{number(altitude)}</b>
       <i style={{ scale: `${down / Math.max(1, down + drop)} 1` }} />
     </div>
   )

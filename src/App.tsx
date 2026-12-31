@@ -18,6 +18,7 @@ import { DuelResultPanel } from './ui/Podium'
 import { GateResultPanel } from './ui/Practice'
 import { Profile } from './ui/Profile'
 import { Road } from './ui/Road'
+import { FirstSport } from './ui/FirstSport'
 import { Share } from './ui/Share'
 import { SignButton, Told } from './ui/ShareRun'
 import { PauseButton, Touch } from './ui/Touch'
@@ -71,6 +72,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'loading' && stranded && <StrandedAt id={state.bound} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} wood={state.wood} />}
       {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
+      {state.screen === 'sport' && invite && <FirstSport engine={engine} name={invite.name} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} pro={state.save.hud === 'pro'} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} />
