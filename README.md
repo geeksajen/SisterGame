@@ -522,7 +522,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 | `npm run build:play` | 打包試玩版到 `play/` |
 | `npm run play` | 開啟上次打包的試玩版 |
 | `npm run build:web` | 打包網頁版到 `web/` |
-| `LANGUAGES=1 npm run build:web` | 同上，但能換成日文和英文（還沒公開，先給試玩用） |
+| `LANGUAGES=1 npm run build:web` | 同上，但能換成日文和英文；公開的網頁版就是這樣打包的 |
 | `npm run preview:web` | 在瀏覽器看打包好的網頁版（要先 `build:web`） |
 | `npm test` | 測試遊戲規則與存檔 |
 | `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
@@ -608,7 +608,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 
 貼到聊天軟體時看到的標題和說明寫在 `index.html` 的 `og:title`、`og:description`，圖是 `npm run portraits -- share` 拍的 `public/share.jpg`。LINE 會記住貼過的網址；改了以後還是舊的，就到 [Page Poker](https://poker.line.naver.jp/) 貼上網址清掉，再重新貼一次。
 
-日文和英文公開以後（打包時加 `LANGUAGES=1`），另外有 `ja/` 和 `en/` 兩個網址，標題和說明寫在 `tools/pages.json`，圖是 `public/share-ja.jpg` 和 `share-en.jpg`。直接打開是那種語言；朋友傳來的連結不管是哪一個網址，打開都是自己手機的語言。
+公開的網頁版（打包時加 `LANGUAGES=1`）另外有 `ja/` 和 `en/` 兩個網址，標題和說明寫在 `tools/pages.json`，圖是 `public/share-ja.jpg` 和 `share-en.jpg`。直接打開是那種語言；朋友傳來的連結不管是哪一個網址，打開都是自己手機的語言。
 
 1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。

@@ -55,7 +55,7 @@ function slim(dir: string, weight: string, letters: number[]) {
   return font!.write({ type: 'woff2', toBuffer: true })
 }
 
-/** 日文和英文還沒公開；加上 LANGUAGES=1 打包或開發，才能換語言 */
+/** 加上 LANGUAGES=1 打包或開發，才能換成日文和英文；公開的網頁版有加（pages.yml） */
 const MANY = process.env.LANGUAGES === '1'
 /** 選語言的程式，直接寫進 index.html，比什麼都先跑 */
 const languageScript = (fonts: string[]) => readFileSync(path.join(import.meta.dirname, 'language.js'), 'utf8').replace(/^\/\/.*\n/gm, '').replace('FONTS', JSON.stringify(fonts))

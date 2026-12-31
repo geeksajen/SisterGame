@@ -14,7 +14,7 @@ const found = html?.lang.slice(0, 2)
 /** 現在用哪一種語言。整個遊戲打開以後就不會變。 */
 export const language: Language = found === 'ja' || found === 'en' ? found : 'zh'
 
-/** 能不能換語言。還沒公開日文和英文以前，只有打包時加上 LANGUAGES=1 才能。 */
+/** 能不能換語言。打包時加上 LANGUAGES=1 才能，公開的網頁版有加。 */
 export const manyLanguages = html?.dataset.languages !== undefined
 
 /** 換語言。文字在打開網頁時就定了，所以要重新載入。 */
