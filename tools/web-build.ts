@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import fonteditor, { type FontEditor } from 'fonteditor-core'
 import type { Plugin } from 'vite'
+import { tightResort } from '../src/game/resorts/tight'
 
 /** 打包時用的 Vite 外掛：讓第一次打開要下載的東西愈少愈好。 */
 
@@ -63,6 +64,19 @@ export function slimFonts(preload: boolean): Plugin {
       order: 'post',
       handler: (_, { bundle }) => Object.keys(preload && bundle ? bundle : {}).filter((file) => file.endsWith('.woff2'))
         .map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `./${file}` }, injectTo: 'head' })),
+    },
+  }
+}
+
+/** 遊戲要下載的雪場檔換成比較小的寫法，山的樣子完全一樣。給人下載的原檔（openFiles）不變。 */
+export function tightResorts(): Plugin {
+  return {
+    name: 'tight-resorts',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\/src\/game\/resorts\/\w+\.json$/.test(id.replaceAll('\\', '/'))) return
+      return { code: JSON.stringify(tightResort(JSON.parse(code))), map: null }
     },
   }
 }

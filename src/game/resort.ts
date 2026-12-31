@@ -3,6 +3,7 @@ import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './m
 import { onProp, reachOf, riseOf, setProp, type ParkData, type Prop } from './park'
 import { powderDepth, type PowderData, type PowderSpot } from './powder'
 import { reliefHeight, type ReliefData } from './relief'
+import { loosen, readPlain, toBytes } from './resorts/tight'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
 
@@ -36,7 +37,7 @@ interface GroveData extends RunData { find?: { name: string; x: number; z: numbe
 /** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
 /** flow 是太平的雪坡才有的幾條線：光看地形會停在中間，所以放開方向鍵時順著最近的一條滑 */
 interface SlopeData { path: Point[]; trees?: Point[][]; lone?: Point[]; flow?: Point[][] }
-interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
+interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string; /** 打包網頁版時換成比較小的寫法 */ tight?: true }
 export interface ResortData extends Grid {
   id: string
   name: string
@@ -253,14 +254,12 @@ const PORCH = 5
 /** 搭車處之間至少隔這麼遠，才分得出要搭哪一條 */
 const DOCK_GAP = 28
 
-const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
 /** 解出以公寸為單位的高度。 */
 function readHeights(g: Grid) {
-  const view = new DataView(bytes(g.heights).buffer)
-  return Float32Array.from({ length: g.cols * g.rows }, (_, i) => view.getUint16(i * 2, true) / 10)
+  return Float32Array.from(g.tight ? loosen(g.heights, g.cols) : readPlain(g.heights), (h) => h / 10)
 }
 function readBits(g: Grid) {
-  const data = bytes(g.forest)
+  const data = toBytes(g.forest)
   return Uint8Array.from({ length: g.cols * g.rows }, (_, i) => (data[i >> 3] >> (i & 7)) & 1)
 }
 /** 點到線段的距離，以及最近點在線段上的比例。 */
@@ -588,16 +587,15 @@ export class Resort {
     return at && inside > 0 ? { deep: Math.min(at.along, at.grove.length - at.along), inside } : null
   }
 
-  /** 樹林區的雪有多像沒壓過的 0..1：頭尾和兩側慢慢變，壓過的滑道上是 0。 */
-  wildAt(x: number, z: number) {
-    const at = this.looseAt(x, z)
+  /** 樹林區的雪有多像沒壓過的 0..1：頭尾和兩側慢慢變，壓過的滑道上是 0。at 是已經查好的 looseAt，不用再查一次。 */
+  wildAt(x: number, z: number, at = this.looseAt(x, z)) {
     return at ? wildness(at.deep, at.inside) : 0
   }
 
-  /** 樹林區裡鬆雪的起伏，比平的雪面高多少。 */
-  driftAt(x: number, z: number) {
+  /** 樹林區裡鬆雪的起伏，比平的雪面高多少。at 是已經查好的 looseAt。 */
+  driftAt(x: number, z: number, at?: ReturnType<Resort['looseAt']>) {
     if (!this.ready || !this.groves.length) return 0
-    const wild = this.wildAt(x, z)
+    const wild = this.wildAt(x, z, at)
     if (!wild) return 0
     const near: Tree[] = [], i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {

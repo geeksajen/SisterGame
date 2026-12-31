@@ -51,6 +51,10 @@ const BRIM = 3
 const DRIFT_CELL = 0.8, DRIFT_PATCH = 32, DRIFT_EDGE = 4
 /** 鬆雪離玩家這麼遠就不畫，起伏已經看不出來（公尺） */
 const DRIFT_FAR = 240
+/** 鬆雪快滑到才做：這麼近的要馬上有，這麼遠以內的趁空檔先做好（公尺） */
+const DRIFT_NOW = 90, DRIFT_AHEAD = 400
+/** 滑行時每一幀最多花幾毫秒做鬆雪：已經看得到的，和先準備的 */
+const DRIFT_RUSH = 4, DRIFT_SPARE = 1.5
 /** 鬆雪凹下去的地方 */
 const DIP = [0.76, 0.81, 0.93]
 
@@ -71,8 +75,8 @@ type Look = [THREE.BufferGeometry, THREE.Material]
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
 interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
-/** 蓋一大塊山、一塊鬆雪，大約是蓋其他東西的幾倍時間，算進度用 */
-const BLOCK_COST = 3, DRIFT_COST = 2
+/** 蓋一大塊山大約是蓋其他東西的幾倍時間，算進度用 */
+const BLOCK_COST = 3
 /** 纜車平常多快；玩家在車站旁邊時慢下來，門才來得及開 */
 const SPEED = { chair: 4, gondola: 6 }, CRAWL = 1.7
 /** 車廂的門在離車站這麼近的地方打開（公尺） */
@@ -98,6 +102,8 @@ export class MountainView {
   private readonly lines: Line[] = []
   /** 樹林區的鬆雪，一塊一塊的左上角 */
   private readonly patches: { x: number; z: number; mesh: THREE.Mesh }[] = []
+  /** 還沒做的鬆雪；work 有值代表做到一半 */
+  private readonly undone: { x: number; z: number; work: Generator<void, void> | null }[] = []
   /** 立體地圖上的滑道線與纜車線，滑行時不顯示 */
   private readonly routes = new THREE.Group()
   /** 搭車處和樹林區入口上方的箭頭，會上下飄動 */
@@ -140,7 +146,7 @@ export class MountainView {
     add(1, () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
       ...this.parks.steps(), ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)))
-    add(DRIFT_COST, ...resort.groves.flatMap((grove) => this.drifts(grove)))
+    for (const grove of resort.groves) this.drifts(grove)
     add(1, () => this.addLifts(), () => this.addLiftRoutes())
     const total = corners.length * BLOCK_COST + rest.reduce((sum, { cost }) => sum + cost, 0)
     let spent = 0
@@ -174,6 +180,7 @@ export class MountainView {
   focus(at: { x: number; z: number } | null, all = false) {
     let budget = all ? Infinity : 1
     this.parks.focus(at)
+    if (at && this.undone.length) this.fill(at, all)
     for (const { x, z, mesh } of this.patches) mesh.visible = !!at && distanceTo(x, z, DRIFT_PATCH, at) < DRIFT_FAR
     for (const b of this.blocks) {
       const near = at ? distanceTo(b.x, b.z, BIG, at) : Infinity, distant = this.blocks.length > VAST && near > DISTANT
@@ -368,29 +375,50 @@ export class MountainView {
     return resort.bareHeight(x, z) - SINK[detail] * clamp(inside / 1.5, 0, 1)
   }
 
-  /** 樹林區沒壓過的雪：一團一團軟軟的，凹的地方比較藍。一塊一塊分開畫，每塊只花幾毫秒。 */
+  /** 記下樹林區哪些地方要鋪沒壓過的雪。一片樹林要算很久，又只有近的才畫，所以快滑到才由 fill 做。 */
   private drifts(grove: Grove) {
-    const { resort } = this, xs = grove.path.map((p) => p[0]), zs = grove.path.map((p) => p[1]), room = Math.max(grove.width, ...(grove.widths ?? [])) + BRIM
-    const patches: (() => void)[] = []
-    for (let x0 = Math.min(...xs) - room; x0 < Math.max(...xs) + room; x0 += DRIFT_PATCH) {
-      for (let z0 = Math.min(...zs) - room; z0 < Math.max(...zs) + room; z0 += DRIFT_PATCH) patches.push(() => this.addDrift(resort, x0, z0))
+    const xs = grove.path.map((p) => p[0]), zs = grove.path.map((p) => p[1]), room = Math.max(grove.width, ...(grove.widths ?? [])) + BRIM
+    for (let x = Math.min(...xs) - room; x < Math.max(...xs) + room; x += DRIFT_PATCH) {
+      for (let z = Math.min(...zs) - room; z < Math.max(...zs) + room; z += DRIFT_PATCH) this.undone.push({ x, z, work: null })
     }
-    return patches
   }
-  private addDrift(resort: Resort, x0: number, z0: number) {
-    const n = Math.round(DRIFT_PATCH / DRIFT_CELL), side = n + 1, position: number[] = [], color: number[] = [], index: number[] = []
+  /** 從最近的開始鋪雪。all 是鏡頭剛跳過來，近的一次做完；平常每一幀只做一點點，滑行才不會頓。 */
+  private fill(at: { x: number; z: number }, all: boolean) {
+    const began = performance.now()
+    for (;;) {
+      let next = -1, near = all ? DRIFT_NOW : DRIFT_AHEAD
+      for (const [i, { x, z }] of this.undone.entries()) {
+        const far = distanceTo(x, z, DRIFT_PATCH, at)
+        if (far < near) [next, near] = [i, far]
+      }
+      if (next < 0) return
+      const patch = this.undone[next], limit = all ? Infinity : near < DRIFT_FAR ? DRIFT_RUSH : DRIFT_SPARE
+      patch.work ??= this.addDrift(patch.x, patch.z)
+      while (!patch.work.next().done) if (performance.now() - began > limit) return
+      this.undone.splice(next, 1)
+      if (performance.now() - began > limit) return
+    }
+  }
+  /** 一塊沒壓過的雪：一團一團軟軟的，凹的地方比較藍。每做一排停一下，可以分好幾幀做完。 */
+  private *addDrift(x0: number, z0: number): Generator<void, void> {
+    const { resort } = this, n = Math.round(DRIFT_PATCH / DRIFT_CELL), side = n + 1, position: number[] = [], color: number[] = [], index: number[] = []
     // 範圍是整片的長方形，很多塊其實碰不到樹林；先看過，才不用算顏色
-    const spots = Array.from({ length: side * side }, (_, i) => resort.looseAt(x0 + (i % side) * DRIFT_CELL, z0 + Math.floor(i / side) * DRIFT_CELL))
+    const spots: ReturnType<Resort['looseAt']>[] = []
+    for (let r = 0; r <= n; r++) {
+      for (let c = 0; c <= n; c++) spots.push(resort.looseAt(x0 + c * DRIFT_CELL, z0 + r * DRIFT_CELL))
+      if (r % 8 === 7) yield
+    }
     if (spots.every((at) => !at)) return
     const shown = spots.map((at) => !!at)
     for (let r = 0; r <= n; r++) {
       for (let c = 0; c <= n; c++) {
-        const x = x0 + c * DRIFT_CELL, z = z0 + r * DRIFT_CELL, at = spots[r * side + c], wild = at ? resort.wildAt(x, z) : 0, drift = at ? resort.driftAt(x, z) : 0
+        const x = x0 + c * DRIFT_CELL, z = z0 + r * DRIFT_CELL, at = spots[r * side + c], wild = at ? resort.wildAt(x, z, at) : 0, drift = at ? resort.driftAt(x, z, at) : 0
         // 邊界外的一圈只用來把邊緣收到地形底下
         position.push(x, resort.slopeHeight(x, z) + drift + (at ? lerp(-0.12, 0.02, clamp(at.inside / 1.5, 0, 1)) : -0.3), z)
         const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.05
-        color.push(...blend(this.colorAt(x, z, 'fine'), blend(SNOW, DIP, clamp(0.45 - drift * 1.35, 0, 1)).map((v) => v * grain), wild))
+        color.push(...blend(wild < 1 ? this.colorAt(x, z, 'fine') : SNOW, blend(SNOW, DIP, clamp(0.45 - drift * 1.35, 0, 1)).map((v) => v * grain), wild))
       }
+      yield
     }
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
