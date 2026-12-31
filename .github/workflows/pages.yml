@@ -35,6 +35,9 @@ jobs:
       # 測試沒過就停在這裡，網站維持原本的版本
       - run: npm test
       - run: npm run build:web
+        env:
+          # 能換成日文和英文，並做出 ja/ 和 en/ 兩頁
+          LANGUAGES: 1
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

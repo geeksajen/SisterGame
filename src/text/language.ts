@@ -14,7 +14,7 @@ const found = html?.lang.slice(0, 2)
 /** 現在用哪一種語言。整個遊戲打開以後就不會變。 */
 export const language: Language = found === 'ja' || found === 'en' ? found : 'zh'
 
-/** 能不能換語言。還沒公開日文和英文以前，只有打包時加上 LANGUAGES=1 才能。 */
+/** 能不能換語言。打包時加上 LANGUAGES=1 才能，公開的網頁版有加。 */
 export const manyLanguages = html?.dataset.languages !== undefined
 
 /** 換語言。文字在打開網頁時就定了，所以要重新載入。 */
@@ -22,6 +22,12 @@ export function chooseLanguage(id: Language) {
   try { localStorage.setItem(KEPT, id) } catch { return }
   location.reload()
 }
+
+/**
+ * 傳給朋友的網址：日文和英文放在 ja/ 和 en/，聊天軟體不會執行遊戲，靠網址才知道預覽圖和標題用哪種語言。
+ * 這幾頁是打包時做的（tools/web-build.ts 的 languagePages）。site 是現在這一頁或 SITE。
+ */
+export const pageIn = (site: string, id: Language) => site && site.replace(/\/(ja|en)\/(index\.html)?$/, '/') + (id === 'zh' ? '' : `${id}/`)
 
 /** 給 canvas 用的字型，和 index.css 的 --font 一樣。英文版也用日文字型，路牌上有現場的日文名稱。 */
 export const FONT = language === 'zh' ? '"Noto Sans TC", "Microsoft JhengHei", "Yu Gothic", sans-serif' : '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif'

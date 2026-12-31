@@ -5,6 +5,7 @@ import { RESORTS } from '../game/resorts'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
 import { placeName, say } from '../text'
+import { language, manyLanguages, pageIn } from '../text/language'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
@@ -39,7 +40,8 @@ export function margin(mine: number, theirs: number, name: string) {
 /** 挑戰連結要接在哪個網址後面：網頁版是現在這一頁；桌面版，或被別的網站放在框裡時，用 SITE。不知道的話是空字串。 */
 export function address() {
   const { protocol, hostname, origin, pathname } = location
-  return protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
+  const site = protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
+  return manyLanguages ? pageIn(site, language) : site
 }
 
 const agent = typeof navigator !== 'undefined' ? navigator.userAgent : ''
