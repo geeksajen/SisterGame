@@ -104,6 +104,7 @@ const BUMPED = { keep: 0.33, least: 2.8, most: 4.5 }
 const SEATED = { keep: 0.5, least: 3.2, most: 7 }
 /** 撞到樹以後轉開多少（弧度）、多快轉過去；貼著樹幹時，每秒再往外轉多少 */
 const VEER = 0.75
+const VEER_LEAST = 0.35
 const VEER_RATE = 3.2
 const VEER_OFF = 3
 /** 這麼慢碰到樹只會被擋著滑開，不算撞到 */
@@ -808,11 +809,15 @@ export class FreeRide extends Skater {
     // 幾乎正中間時，看哪一邊沒有別的東西
     const room = (side: number) => [2.4, 4].filter((far) => !this.resort.solidAt(this.x + cos * side * 2.2 + sin * far, this.z + sin * side * 2.2 - cos * far)).length
     let side = across > 0 ? -1 : 1
+    const off = wrap(this.guide(this.follow(false)).heading - heading)
     if (Math.abs(across) < thick * 0.5 && room(-side) > room(side)) side = -side
+    // 滑進滑道外面的樹林時，盡量往滑道那一邊滑開，不會愈滑愈裡面
+    else if (!this.grove && Math.abs(across) < thick * 0.8 && Math.abs(off) > VEER_LEAST && room(Math.sign(off))) side = Math.sign(off)
     const hard = speed > HARDEST || this.airborne || (speed > HARD && Math.abs(across) < thick * SQUARE)
     this.doCrash('tree')
     const { keep, least, most } = hard ? SEATED : BUMPED
-    this.struck = { side, hard, heading: heading + side * VEER }
+    // 轉到對著路就好，不要橫過去，也不要背對著路
+    this.struck = { side, hard, heading: heading + side * (this.grove && off * side <= 0 ? VEER : clamp(off * side, VEER_LEAST, VEER)) }
     this.crash = this.down = hard ? SIT_TIME : BUMP_TIME
     this.speed = clamp(speed * keep, least, most)
     this.vy = 0
@@ -835,6 +840,9 @@ export class FreeRide extends Skater {
       this.heading += side * VEER_OFF * dt
       if (this.struck) this.struck.heading += side * VEER_OFF * dt
     }
+    // 推開以後腳下的雪面不一樣高
+    const ground = this.resort.heightAt(this.x, this.z)
+    this.y = this.airborne ? Math.max(this.y, ground) : this.crash > 0 ? this.y : ground
   }
 
   /** 撞到人：帶著剩下的速度往前滑，撞得愈快愈久才爬起來。 */
