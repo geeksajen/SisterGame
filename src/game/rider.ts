@@ -3,7 +3,7 @@ import type { GameAudio } from './audio'
 import { BROADSIDE, type BoardId } from './carve'
 import type { Outfit } from './outfits'
 import type { Input, SimEvent, Skater } from './skater'
-import { damp, lerp } from './terrain'
+import { clamp, damp, lerp } from './terrain'
 import type { Materials } from './view/atmosphere'
 import { discard } from './view/discard'
 import { SkiTrail, type Ground, type SnowSpray } from './view/effects'
@@ -133,6 +133,13 @@ export abstract class Rider {
         spray.burst(sim.x, sim.y, sim.z, 16 + e.impact * 40, 3 + e.impact * 4, sim.speed * 0.6, forward)
         break
       case 'crash':
+        if (e.tree) {
+          // 撞到樹只是頓一下，不說話；雪從樹上掉下來由雪場畫
+          audio.trunk(e.tree.hard)
+          this.shake = Math.max(this.shake, e.tree.hard ? 0.55 : 0.32)
+          spray.burst(sim.x, sim.y + 0.3, sim.z, e.tree.hard ? 60 : 26, e.tree.hard ? 5 : 3, sim.speed * 0.6, forward)
+          break
+        }
         if (e.kind === 'person') {
           const blow = e.blow ?? 'bump'
           audio.bump(blow)
@@ -151,6 +158,13 @@ export abstract class Rider {
         audio.boost()
         break
     }
+  }
+
+  /** 剛撞到樹時身體的樣子：頓一下是往前縮起來、偏向滑開的那一邊；撞得重是坐進雪裡，最後才站起來。 */
+  protected flinch({ struck, crash, down }: { struck: { side: number; hard: boolean } | null; crash: number; down: number }) {
+    if (!struck || crash <= 0) return null
+    const k = Math.sin(clamp(1 - crash / down, 0, 1) * Math.PI)
+    return { sit: struck.hard && crash > 0.22 ? 1 : 0, crouch: 0.6 + k * 0.25, lean: -struck.side * k * (struck.hard ? 0.12 : 0.24), fall: { turn: struck.hard ? 0 : k * 0.14, flat: 0, bare: false } }
   }
 
   /** 輕鬆操控的單板煞車時，把板子橫過來。回傳板頭比前進方向往右偏多少。 */

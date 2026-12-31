@@ -115,7 +115,7 @@ describe('樹林區：霧冰樹林 A', () => {
     expect(gaps / 9).toBeGreaterThan(5)
   })
 
-  it('擦到樹枝不會摔，只慢一點；正面撞上樹幹才摔，很快就爬起來', () => {
+  it('擦到樹枝只慢一點；正面撞上樹幹才頓一下，很快就接著滑', () => {
     const tree = treesIn().find((t) => nekoma.groveAt(t.x, t.z)!.along > 80)!
     const at = (aside: number) => {
       const f = placeIn(new FreeRide(nekoma, start, 'instant'), 60), { heading } = nekoma.pointOn(grove, nekoma.groveAt(tree.x, tree.z)!.along)

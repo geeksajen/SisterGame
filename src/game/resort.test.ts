@@ -78,7 +78,7 @@ describe('自由滑', () => {
     expect(f.finishTime).not.toBeNull()
   })
 
-  it('滑進樹林會變慢，撞到樹會摔倒再爬起來', () => {
+  it('滑進樹林會變慢，撞到樹會頓一下再滑開', () => {
     const f = new FreeRide(naeba, startNamed('筍山雙人纜椅'), 'instant')
     const events: SimEvent[] = []
     for (let t = 0; t < 25; t += DT) {

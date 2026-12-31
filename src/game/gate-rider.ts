@@ -202,10 +202,10 @@ export class GateRider extends Rider {
       air: cheering ? 1 : sim.airborne ? 0.5 : 0,
       spin: 0, flip: 0,
       // 滑倒是坐在雪上滑出去再站起來，撞到東西才會翻滾
-      tumble: sim.crash > 0 && !slipped ? 1 - sim.crash / 1.1 : 0,
-      sit: slipped && sim.crash > 0.25 ? 1 : 0,
+      tumble: sim.crash > 0 && !slipped && !sim.struck ? 1 - sim.crash / 1.1 : 0,
+      sit: slipped && sim.crash > 0.25 ? 1 : 0, ...this.flinch(sim),
       speed: sim.waiting ? 3 : Math.abs(sim.speed),
-      visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && Math.floor(time * 12) % 2 === 0)),
+      visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0)),
       race: style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }
     this.skier.update(pose, time, dt, nightOf(look))
