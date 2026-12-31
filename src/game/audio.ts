@@ -228,6 +228,12 @@ export class GameAudio {
       this.swish(1800, 3600, 1500, 0.14, 0.2 + impact * 0.25)
     }
   }
+  /** 滑上箱子或鐵桿：鐵桿比較亮、比較長 */
+  grind(kind: 'box' | 'rail') {
+    this.thud(kind === 'box' ? 700 : 2400, 0.1, 0.5)
+    if (kind === 'rail') [1720, 2580].forEach((f, i) => this.tone(f, i * 0.01, 0.5, 0.035, 'sine', f * 0.97))
+    else this.tone(210, 0, 0.16, 0.12, 'sine', 140)
+  }
   trick() { [784, 988, 1175].forEach((f, i) => this.tone(f, i * 0.07, 0.3, 0.14)) }
   near() { this.tone(1400, 0, 0.09, 0.06, 'sine') }
   crash() { this.thud(1800, 0.5, 1); this.tone(190, 0, 0.35, 0.2, 'square', 60) }

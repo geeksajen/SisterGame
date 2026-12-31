@@ -1,7 +1,9 @@
 import { driftHeight, wildness } from './drift'
 import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
+import { onProp, reachOf, riseOf, setProp, type ParkData, type Prop } from './park'
 import { powderDepth, type PowderData, type PowderSpot } from './powder'
 import { reliefHeight, type ReliefData } from './relief'
+import { loosen, readPlain, toBytes } from './resorts/tight'
 import { around, bend, GET_OFF, LOW, ROPE_SIDE, setBack, SHED, solidsOf, TURN, type Terminal, type Trail } from './terminal'
 import { clamp, hash2, lerp } from './terrain'
 
@@ -35,7 +37,7 @@ interface GroveData extends RunData { find?: { name: string; x: number; z: numbe
 /** trees 是中間留著的樹叢，lone 是單獨站在雪坡上的樹 */
 /** flow 是太平的雪坡才有的幾條線：光看地形會停在中間，所以放開方向鍵時順著最近的一條滑 */
 interface SlopeData { path: Point[]; trees?: Point[][]; lone?: Point[]; flow?: Point[][] }
-interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string }
+interface Grid { cell: number; cols: number; rows: number; heights: string; forest: string; /** 打包網頁版時換成比較小的寫法 */ tight?: true }
 export interface ResortData extends Grid {
   id: string
   name: string
@@ -50,6 +52,8 @@ export interface ResortData extends Grid {
   moguls?: MogulData[]
   /** 沒有壓過、鋪著鬆雪的路段 */
   powder?: PowderData[]
+  /** 擺了跳台、箱子和鐵桿的路段 */
+  parks?: ParkData[]
   /** both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
   /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
@@ -84,6 +88,10 @@ export interface Grove extends Run {
 }
 /** 順著雪坡上的線滑時，至少看前面幾公尺 */
 const LEAD = 30
+/** 一條雪道上的 PARK；flat 是哪一邊留一條平的 */
+export interface Park { run: Run; from: number; to: number; flat: 1 | -1; props: Prop[] }
+/** 在 PARK 的哪裡：side 是中線右邊幾公尺，half 是滑道這裡的半寬 */
+export interface ParkSpot { park: Park; along: number; side: number; half: number }
 export interface Slope extends Required<Omit<SlopeData, 'flow'>> { flow: Run[]; edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
 export interface Start {
   id: string
@@ -102,8 +110,8 @@ export interface Start {
 }
 /** 從一個起點可以選的一條雪道：站在 along 的位置，朝 heading 滑出去。 */
 export interface Way { run: Run; along: number; heading: number }
-/** 直接去滑一條雪道時站在哪裡。into 是從纜車站出發、路上要轉進去的樹林區。 */
-export interface Entry { start: Start; way: Way; midway: boolean; into?: Grove }
+/** 直接去滑一條雪道時站在哪裡。into 是從纜車站出發、路上要轉進去的樹林區或 PARK 的雪道。 */
+export interface Entry { start: Start; way: Way; midway: boolean; into?: Run }
 /** 從纜車站到一片樹林區的入口最近怎麼走：從哪個起點的哪條雪道，中間多遠，以及經過的路。 */
 export interface Approach { start: Start; way: Way; far: number; path: Point[] }
 /** 地圖上的路線每隔幾公尺一點 */
@@ -203,6 +211,9 @@ interface Keepout { a: Point; b: Point; reach: number }
 
 /** 樹木格點的間距 */
 export const TREE_CELL = 6.6
+/** 找附近的道具時，一格多大（公尺） */
+const PROP_CELL = 16
+const propKey = (x: number, z: number) => Math.floor(x / PROP_CELL) * 8192 + Math.floor(z / PROP_CELL)
 /** 樹林最密的地方，每一格有樹的機率 */
 const DENSE = 0.93
 /** 滑過樹林區的入口這麼近（公尺），就算路上會經過 */
@@ -243,14 +254,12 @@ const PORCH = 5
 /** 搭車處之間至少隔這麼遠，才分得出要搭哪一條 */
 const DOCK_GAP = 28
 
-const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
 /** 解出以公寸為單位的高度。 */
 function readHeights(g: Grid) {
-  const view = new DataView(bytes(g.heights).buffer)
-  return Float32Array.from({ length: g.cols * g.rows }, (_, i) => view.getUint16(i * 2, true) / 10)
+  return Float32Array.from(g.tight ? loosen(g.heights, g.cols) : readPlain(g.heights), (h) => h / 10)
 }
 function readBits(g: Grid) {
-  const data = bytes(g.forest)
+  const data = toBytes(g.forest)
   return Uint8Array.from({ length: g.cols * g.rows }, (_, i) => (data[i >> 3] >> (i & 7)) & 1)
 }
 /** 點到線段的距離，以及最近點在線段上的比例。 */
@@ -345,6 +354,11 @@ export class Resort {
   readonly moguls: (MogulField & { run: Run })[]
   /** 鬆雪路段，以及它的範圍 */
   readonly powder: (Omit<PowderData, 'run'> & { run: Run; minX: number; maxX: number; minZ: number; maxZ: number })[]
+  readonly parks: Park[]
+  /** 道具擺出來了沒有；競速借用雪場時整條都是平的 */
+  parkOpen = true
+  /** 每一格附近的道具 */
+  private readonly propped = new Map<number, Prop[]>()
   readonly lifts: Lift[]
   readonly starts: Start[]
   readonly stations: Station[]
@@ -417,6 +431,11 @@ export class Resort {
       return { ...p, run, minX: Math.min(...xs) - reach, maxX: Math.max(...xs) + reach, minZ: Math.min(...zs) - reach, maxZ: Math.max(...zs) + reach }
     })
     for (const run of this.runs) this.index(run)
+    this.parks = (data.parks ?? []).map(({ run: i, props, ...rest }) => {
+      const run = this.runs[i]
+      return { ...rest, run, props: props.map(([kind, at, side]) => setProp(kind, at, side, this.pointOn(run, at))) }
+    })
+    for (const { props } of this.parks) for (const p of props) this.setDown(p)
 
     this.finishes = data.finishes
     for (const grove of this.groves) if (grove.relief) this.raise(grove, grove.relief)
@@ -513,6 +532,13 @@ export class Resort {
     }
   }
 
+  /** 把道具記到它碰得到的每一格。 */
+  private setDown(p: Prop) {
+    const far = reachOf(p) + 2, keys = new Set<number>()
+    for (let s = -2; s <= p.whole + 2; s += 2) for (let u = -far; u <= far; u += 2) keys.add(propKey(p.x + p.sin * s + p.cos * u, p.z - p.cos * s + p.sin * u))
+    for (const k of keys) this.propped.set(k, [...(this.propped.get(k) ?? []), p])
+  }
+
   /** 找出大雪坡上放開方向鍵時要繞過去的東西。 */
   private findBulky() {
     const add = (ring: Point[], radius = 0, lone = false) => {
@@ -561,16 +587,15 @@ export class Resort {
     return at && inside > 0 ? { deep: Math.min(at.along, at.grove.length - at.along), inside } : null
   }
 
-  /** 樹林區的雪有多像沒壓過的 0..1：頭尾和兩側慢慢變，壓過的滑道上是 0。 */
-  wildAt(x: number, z: number) {
-    const at = this.looseAt(x, z)
+  /** 樹林區的雪有多像沒壓過的 0..1：頭尾和兩側慢慢變，壓過的滑道上是 0。at 是已經查好的 looseAt，不用再查一次。 */
+  wildAt(x: number, z: number, at = this.looseAt(x, z)) {
     return at ? wildness(at.deep, at.inside) : 0
   }
 
-  /** 樹林區裡鬆雪的起伏，比平的雪面高多少。 */
-  driftAt(x: number, z: number) {
+  /** 樹林區裡鬆雪的起伏，比平的雪面高多少。at 是已經查好的 looseAt。 */
+  driftAt(x: number, z: number, at?: ReturnType<Resort['looseAt']>) {
     if (!this.ready || !this.groves.length) return 0
-    const wild = this.wildAt(x, z)
+    const wild = this.wildAt(x, z, at)
     if (!wild) return 0
     const near: Tree[] = [], i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL)
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
@@ -603,8 +628,33 @@ export class Resort {
     return null
   }
 
-  /** 不算雪包和鬆雪起伏的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  /** 這附近的道具；沒有就是 undefined。 */
+  propsAt(x: number, z: number) { return this.parkOpen && this.propped.size ? this.propped.get(propKey(x, z)) : undefined }
+
+  /** 在哪個 PARK 的哪裡；不在 PARK 裡是 null。 */
+  parkAt(x: number, z: number): ParkSpot | null {
+    if (!this.parkOpen || !this.parks.length) return null
+    for (const n of this.near(x, z)) {
+      const park = this.parks.find((k) => k.run === n.run)
+      if (!park || n.along < park.from || n.along > park.to || n.gap > n.width + 4) continue
+      const p = this.pointOn(n.run, n.along), side = n.gap * Math.sign((x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading))
+      return { park, along: n.along, side, half: n.width }
+    }
+    return null
+  }
+
+  /** 不算雪包和鬆雪起伏的雪面高度，包含 PARK 的跳台。 */
   slopeHeight(x: number, z: number) {
+    let high = 0
+    for (const p of this.propsAt(x, z) ?? []) {
+      const { s, u } = onProp(p, x, z)
+      high = Math.max(high, riseOf(p, s, u))
+    }
+    return this.bareHeight(x, z) + high
+  }
+
+  /** 沒有跳台的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  bareHeight(x: number, z: number) {
     const { cols, rows, heights } = this
     const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
@@ -622,6 +672,12 @@ export class Resort {
   gradeAlong(x: number, z: number, heading: number, span = 3) {
     const dx = Math.sin(heading) * span, dz = -Math.cos(heading) * span
     return (this.slopeHeight(x - dx, z - dz) - this.slopeHeight(x + dx, z + dz)) / (span * 2)
+  }
+
+  /** 和 gradeAlong 一樣，但不算 PARK 的跳台。 */
+  bareGrade(x: number, z: number, heading: number, span = 3) {
+    const dx = Math.sin(heading) * span, dz = -Math.cos(heading) * span
+    return (this.bareHeight(x - dx, z - dz) - this.bareHeight(x + dx, z + dz)) / (span * 2)
   }
 
   /** 雪面往東、往南，每公尺升高多少。 */
@@ -956,8 +1012,10 @@ export class Resort {
       return legs.some(({ path }) => path.some((p) => Math.hypot(p[0] - x, p[1] - z) < DOORWAY))
     })
   }
-  /** 要滑一片樹林區，從哪裡過去最近；沒有起點到得了就是 null。 */
-  wayInto(grove: Grove): Approach | null {
+  /** 選起點時可以直接挑的：樹林區，或有 PARK 的雪道；用 ja 找。 */
+  special(ja: string | null): Run | null { return this.groves.find((g) => g.ja === ja) ?? this.parks.find((p) => p.run.ja === ja)?.run ?? null }
+  /** 要滑一片樹林區或一條 PARK，從哪裡過去最近；沒有起點到得了就是 null。 */
+  wayInto(grove: Run): Approach | null {
     const mouth = this.pointOn(grove, 0)
     let best: Approach | null = null
     for (const start of this.starts) for (const way of this.waysFrom(start)) {

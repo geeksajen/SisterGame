@@ -43,6 +43,10 @@ export type SimEvent =
   | { type: 'miss' }
   | { type: 'jump'; power: number }
   | { type: 'ramp' }
+  /** PARK 裡滑上箱子或鐵桿 */
+  | { type: 'grind'; kind: 'box' | 'rail' }
+  /** 玩完一整條 PARK；count 是玩了幾個道具 */
+  | { type: 'park'; name: string; count: number }
   | { type: 'land'; impact: number }
   | { type: 'trick'; name: string; points: number }
   | { type: 'near'; points: number }
@@ -290,6 +294,16 @@ export abstract class Skater {
     this.grabbed = this.grabLeft = 0
   }
 
+  /** 從箱子或鐵桿上下來時，板子是斜的，接著轉回來。 */
+  protected unwind(angle: number) {
+    this.spinner = { at: angle, rate: 0, aim: 0, bound: null }
+    this.spin = angle
+  }
+  /** 剛過邊緣才按跳，還能多彈多快。 */
+  protected get late() { return 3 }
+  /** 重力剩幾成：從跳台飛起來時，最高點會飄一下。 */
+  protected get hang() { return 1 }
+
   /** 在空中前進一步：重力與特技。落地由各模式自己判斷。 */
   protected fly(dt: number, input: Input) {
     this.airTime += dt
@@ -299,12 +313,12 @@ export abstract class Skater {
       if (this.jumpHold > 0) gravity *= JUMP_HOLD_GRAVITY
       this.coyote = Math.max(0, this.coyote - dt)
       if (this.coyote > 0 && this.jumpBuffer > 0) {
-        this.vy += 3
+        this.vy += this.late
         this.coyote = this.jumpBuffer = 0
         this.events.push({ type: 'jump', power: 1 })
       }
     }
-    this.vy -= gravity * dt
+    this.vy -= gravity * this.hang * dt
     this.y += this.vy * dt
 
     if (this.flair) this.perform(dt, input, this.flair)

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { Engine } from '../game/engine'
 import type { Outlook, Level, Resort } from '../game/resort'
 import { GROVE_COLOR, HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
+import { PARK_COLOR } from '../game/view/park'
+import { ARC, parksOf, RAMP, SIGN } from './park-map'
 import { tapped } from './taps'
 import { CROWN, letterOf, TRUNK, woodsOf } from './wood-map'
 
@@ -19,6 +21,8 @@ const INSIDE = '#7fd3c9'
 const WANTED = '#dc3a2c'
 /** 樹的標記放大幾倍；手機的小地圖小，相對要大一點才看得清楚 */
 const MARK = 1, MARK_SMALL = 1.5
+/** PARK 的橘色：外框裡面那圈，以及人在裡面時 */
+const PARK = '#ffdcae', IN_PARK = '#ffb95c'
 /** 標記離小地圖的邊、離自己和別的標記至少多遠 */
 const RIM = 30, APART = 28
 const LEVELS: Level[] = ['easy', 'intermediate', 'advanced']
@@ -47,13 +51,14 @@ function drawMap(resort: Resort) {
     area.closePath()
     return { grove, area, places }
   })
+  const parks = parksOf(resort).map((p) => ({ ...p, band: line(p.path) }))
   // 中間的樹叢挖空
   const slopes = new Path2D()
   for (const s of resort.slopes) for (const ring of [s.path, ...s.trees]) {
     slopes.addPath(line(ring))
     slopes.closePath()
   }
-  return { runs, lifts, finish, woods, slopes, crown, trunk }
+  return { runs, lifts, finish, woods, parks, slopes, crown, trunk, sign: new Path2D(SIGN), ramp: new Path2D(RAMP), arc: new Path2D(ARC) }
 }
 
 /** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。 */
@@ -64,7 +69,7 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   useEffect(() => {
     const el = canvas.current!, c = el.getContext('2d')!
-    const { runs, lifts, finish, woods, slopes, crown, trunk } = drawMap(engine.place!), { hotel } = engine.place!, { fontFamily } = getComputedStyle(el)
+    const { runs, lifts, finish, woods, parks, slopes, crown, trunk, sign, ramp, arc } = drawMap(engine.place!), { hotel } = engine.place!, { fontFamily } = getComputedStyle(el)
     let id = 0
     const paint = () => {
       id = requestAnimationFrame(paint)
@@ -94,6 +99,16 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
         c.lineWidth = inside ? 15 : 9
         c.fill(area)
         c.stroke(area)
+      }
+      // PARK 在滑道兩側鑲橘色，中間還是難度的顏色；人在裡面時深一點
+      for (const { run, band } of parks) {
+        const inside = sim?.park?.park.run === run
+        c.strokeStyle = PARK_COLOR
+        c.lineWidth = inside ? 82 : 74
+        c.stroke(band)
+        c.strokeStyle = inside ? IN_PARK : PARK
+        c.lineWidth = 61
+        c.stroke(band)
       }
       c.strokeStyle = '#ffffff'
       c.lineWidth = 34
@@ -131,20 +146,37 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
       const ghost = engine.ghostSpot
       if (ghost) dot(ghost.x, ghost.z, 21, GHOST, '#ffffff')
       c.restore()
-      // 樹的標記永遠直立；放在樹林裡看得到、又不擠的地方
+      // 標記永遠直立；放在看得到、又不擠的地方
       const big = el.clientWidth < 100 ? MARK_SMALL : MARK, cos = Math.cos(me.heading), sin = Math.sin(me.heading), taken: [number, number][] = [[0, 0]]
-      for (const { grove, places } of woods) {
+      const settle = (places: [number, number][], apart: number) => {
         const spot = places.map(([x, z]): [number, number] => {
           const dx = (x - me.x) * SCALE, dz = (z - me.z) * SCALE
           return [dx * cos + dz * sin, dz * cos - dx * sin]
-        }).find(([x, y]) => Math.hypot(x, y + SIZE * 0.12) < SIZE / 2 - RIM && taken.every(([a, b]) => Math.hypot(a - x, b - y) > APART * big))
-        if (!spot) continue
+        }).find(([x, y]) => Math.hypot(x, y + SIZE * 0.12) < SIZE / 2 - RIM && taken.every(([a, b]) => Math.hypot(a - x, b - y) > apart * big))
+        if (!spot) return false
         taken.push(spot)
         c.save()
         c.translate(...spot)
         c.scale(big, big)
         c.translate(-17, -16)
         c.lineJoin = c.lineCap = 'round'
+        return true
+      }
+      for (const { places } of parks) {
+        if (!settle(places, APART * 1.3)) continue
+        c.strokeStyle = '#ffffff'
+        c.lineWidth = 6
+        c.stroke(sign)
+        c.fillStyle = PARK_COLOR
+        c.fill(sign)
+        c.fillStyle = '#ffffff'
+        c.fill(ramp)
+        c.lineWidth = 3
+        c.stroke(arc)
+        c.restore()
+      }
+      for (const { grove, places } of woods) {
+        if (!settle(places, APART)) continue
         c.strokeStyle = '#ffffff'
         c.lineWidth = 8
         c.stroke(trunk)

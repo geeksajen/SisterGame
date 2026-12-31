@@ -129,6 +129,11 @@ const OVERLOOK = 1.5
 /** 下車時鏡頭離人至少多遠（公尺） */
 const BERTH = 6
 
+/** 在箱子和鐵桿上摩擦的聲音多大 */
+const GRIND = 0.5
+/** 快到跳台邊緣時蹲多低 */
+const COIL = 0.45
+
 /** 在鬆雪裡：慢的時候陷多深、有速度浮起來以後還陷多深（公尺），以及換邊時起伏多少 */
 const AFLOAT = 0.3
 const PORPOISE = 0.18
@@ -468,6 +473,17 @@ export class MountainRider extends Rider {
         spray.burst(sim.x, sim.y, sim.z, 12, 2.6, sim.speed * 0.5, sim.heading)
         this.toastsChanged = true
         break
+      case 'ramp':
+        audio.ramp()
+        spray.burst(sim.x, sim.y, sim.z, 18, 3, sim.speed * 0.5, sim.heading)
+        break
+      case 'grind':
+        audio.grind(e.kind)
+        break
+      case 'park':
+        audio.polite()
+        this.toast(`滑完${e.name}，玩了 ${e.count} 個道具！`, 'place', undefined, undefined, LEAP_TOAST)
+        break
       case 'jolt':
         audio.jolt()
         this.shake = Math.max(this.shake, 0.25)
@@ -509,9 +525,9 @@ export class MountainRider extends Rider {
     const { spray } = this.stage
     // 沒有側滑，但是單板煞車時還是會橫過來
     const ski = sim.heading + sim.slant + this.swing(dt), scrape = body.scrape(sim)
-    // 斜著落地時雪板橫著刮雪
-    this.carving = Math.max(sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0), scrape * 1.6)
-    this.skidding = scrape
+    // 斜著落地時雪板橫著刮雪；在箱子和鐵桿上沒有雪可以刮
+    this.carving = sim.grind ? 0 : Math.max(sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0), scrape * 1.6)
+    this.skidding = sim.grind ? GRIND : scrape
     if (sim.finished) this.rest += dt
     const cheering = this.rest > 0 && this.rest < CHEER_TIME, { waiting } = this
     this.posing = damp(this.posing, waiting ? 1 : 0, 3.2, dt)
@@ -524,7 +540,7 @@ export class MountainRider extends Rider {
     this.roll = damp(this.roll, -Math.atan(resort.tiltAt(sim.x, sim.z, ski + Math.PI / 2, 1)), 12, dt)
     const bump = sim.rhythm && !sim.airborne ? (sim.y - resort.slopeHeight(sim.x, sim.z)) / MOGUL : 0
     this.heft = damp(this.heft, this.heave(), 9, dt)
-    this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : clamp(this.heft * 1.5, -0.42, 0.55), 18, dt)
+    this.knees = damp(this.knees, sim.rhythm ? lerp(-0.3, 0.6, bump) : clamp(this.heft * 1.5, -0.42, 0.55) + (sim.lipIn !== null ? clamp(1 - sim.lipIn / 0.45, 0, 1) * COIL : 0) + (sim.grind ? 0.2 : 0), 18, dt)
     const grip = sim.airborne ? 0.35 : 1, { steer } = sim
     const flat = afoot ? 0 : grip, pitch = -this.pitch * flat, roll = this.roll * flat
     const loose = sim.airborne ? 0 : sim.powder?.depth ?? (sim.grove ? resort.wildAt(sim.x, sim.z) * GROVE_SOFT : 0)
@@ -615,7 +631,7 @@ export class MountainRider extends Rider {
   private scatter(dt: number) {
     const { sim } = this, { spray } = this.stage
     const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
-    if (sim.airborne || sim.crash > 0 || sim.speed < 0.5) this.trail.lift()
+    if (sim.airborne || sim.grind || sim.crash > 0 || sim.speed < 0.5) this.trail.lift()
     else if (sim.toe) this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, 0.11, 0.11)
     else this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4)
     const amount = (this.carving * sim.speed * 5 + (sim.boosting ? 90 : 0)) * dt

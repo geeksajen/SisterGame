@@ -1171,7 +1171,7 @@ export class Engine {
     this.enter(ready)
     ready.showMap()
     this.saveWith({ mode: 'resort', start: this.usual(ready.resort).id })
-    if (!ready.resort.groves.some((g) => g.ja === this.state.wood)) this.set({ wood: null })
+    if (!ready.resort.special(this.state.wood)) this.set({ wood: null })
     this.set({ screen: 'map', ride: null, rival: null })
     // 第一次畫會久一點，趁列表或載入畫面還在時先畫好，才不會露出前一個場景
     this.draw()
@@ -1182,11 +1182,11 @@ export class Engine {
     this.saveWith({ start })
     this.set({ wood: null })
   }
-  /** 選起點時改挑一片樹林區，起點換成過去最近的那一站；null 是回去挑起點。 */
+  /** 選起點時改挑一片樹林區或一條 PARK，起點換成過去最近的那一站；null 是回去挑起點。 */
   chooseWood = (ja: string | null) => {
-    const grove = this.place?.groves.find((g) => g.ja === ja), way = grove && this.place!.wayInto(grove)
+    const into = this.place?.special(ja), way = into && this.place!.wayInto(into)
     if (way) this.saveWith({ start: way.start.id })
-    this.set({ wood: way ? grove.ja : null })
+    this.set({ wood: way ? into.ja : null })
   }
   /** 從選好的起點出發；暫停時再呼叫一次就是重滑。 */
   ride = () => {
@@ -1194,7 +1194,7 @@ export class Engine {
     if (!this.resort || !start || this.state.screen === 'playing') return
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
-    const { wood } = this.state, into = this.place!.groves.find((g) => g.ja === wood), way = into && this.place!.wayInto(into)
+    const { wood } = this.state, into = this.place!.special(wood), way = into && this.place!.wayInto(into)
     if (way) this.launchRide(way.start, this.usualTerms, { ...way, midway: false, into })
     else this.launchRide(start)
   }
