@@ -19,7 +19,7 @@ describe('黑谷 2 繞道', () => {
     expect(nekoma.levelAt(black, end.along)).toBe('easy')
   })
 
-  it.each(['輕鬆操控', ...BOARDS.map((b) => b.id)])('%s：不管多快進來，放開方向鍵都不會撞到樹', (rig) => {
+  it.each(['放鬆', ...BOARDS.map((b) => b.id)])('%s：不管多快進來，放開方向鍵都不會撞到樹', (rig) => {
     const board = BOARDS.find((b) => b.id === rig), start = { ...nekoma.starts[0], run: detour, along: 0 }, p = nekoma.pointOn(detour, 0)
     for (const speed of [2, 6, 10, 14]) {
       const f = board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant')

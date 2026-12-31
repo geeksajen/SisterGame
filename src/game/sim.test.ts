@@ -82,19 +82,51 @@ describe('操作', () => {
     expect(high).toBeGreaterThan(low + 1)
   })
 
-  it('在空中轉滿一圈會得分，轉到一半落地會摔', () => {
-    const jumpThen = (spinFor: number) => {
+  it('在空中轉幾度都能落地，轉愈多分數愈高，亂按也不會摔', () => {
+    const jumpThen = (keys: Partial<Input>, from: number, to: number) => {
       const sim = new Sim(1)
       let up = -1
-      return run(sim, 2.6, (s) => {
+      const events = run(sim, 2.6, (s) => {
         if (s.airborne && up < 0) up = s.time
-        const spinning = s.airborne && s.time - up < spinFor
-        return { ...idle, jump: s.time > 0.2 && s.time < 0.9 && up < 0, steer: spinning ? 1 : 0 }
-      }).map((e) => e.type)
+        const now = s.airborne && s.time - up > from && s.time - up < to
+        return { ...idle, jump: s.time > 0.2 && s.time < 0.9 && up < 0, ...(now ? keys : {}) }
+      })
+      return { points: events.reduce((n, e) => n + (e.type === 'trick' ? e.points : 0), 0), crashed: events.some((e) => e.type === 'crash'), sim }
     }
-    expect(jumpThen(0.68)).toContain('trick')
-    expect(jumpThen(0.05)).not.toContain('crash')
-    expect(jumpThen(9)).toSatisfy((e: string[]) => e.includes('trick') || e.includes('crash'))
+    const still = jumpThen({}, 0, 0), tap = jumpThen({ steer: 1 }, 0.05, 0.12), flip = jumpThen({ down: true }, 0.05, 0.5), hold = jumpThen({ steer: 1 }, 0.05, 9)
+    expect([still, tap, flip, hold].map((j) => j.crashed)).toEqual([false, false, false, false])
+    expect(still.points).toBe(0)
+    expect(tap.points).toBeGreaterThan(0)
+    expect(hold.points).toBeGreaterThan(tap.points)
+    expect(flip.points).toBeGreaterThan(hold.points)
+  })
+
+  it('斜著落地會往旁邊滑出去，但不會倒回山上', () => {
+    const land = (steer: number) => {
+      const sim = new Sim(1)
+      let up = -1, most = 0
+      run(sim, 2.6, (s) => {
+        if (s.airborne && up < 0) up = s.time
+        most = Math.max(most, Math.abs(s.heading))
+        return { ...idle, jump: s.time > 0.2 && s.time < 0.9 && up < 0, steer: s.airborne && s.time - up > 0.05 ? steer : 0 }
+      })
+      expect(Math.abs(sim.slant)).toBeLessThan(0.1)
+      expect(most).toBeLessThan(1.2)
+      return sim
+    }
+    const straight = land(0), right = land(1)
+    expect(right.x).toBeGreaterThan(straight.x + 0.5)
+    expect(right.distance).toBeGreaterThan(20)
+  })
+
+  it('轉彎有輕重：輕點一下轉得淺，按著愈壓愈深', () => {
+    const turn = (hold: number) => {
+      const sim = new Sim(1)
+      let most = 0
+      run(sim, 1.5, (s) => { most = Math.max(most, s.heading); return { ...idle, steer: s.time < hold ? 1 : 0 } })
+      return most
+    }
+    expect(turn(0.15)).toBeLessThan(turn(1) * 0.45)
   })
 
   it('撞到樹石後停在障礙物上坡側，之後能繼續滑過去', () => {
@@ -175,16 +207,14 @@ describe('立即跳', () => {
     events.push(...sim.events)
     return { spin, moved: sim.x - x, types: events.map((e) => e.type) }
   }
-  it('空中輕按左右只移動不轉體', () => {
-    const still = airborneWith({}, () => ({}))
-    const nudge = airborneWith({}, (t) => ({ steer: t > 0.1 && t < 0.22 ? 1 : 0 }))
-    expect(nudge.spin).toBe(0)
-    expect(nudge.moved).toBeGreaterThan(still.moved + 0.4)
+  it('起跳前就按著左右，在空中會往那邊移動，不會做特技', () => {
+    const still = airborneWith({}, () => ({})), carried = airborneWith({ steer: 1 }, () => ({ steer: 1 }))
+    expect(carried.moved).toBeGreaterThan(still.moved + 0.4)
+    expect(carried.types).not.toContain('trick')
   })
   it('空中重新按住才做特技，起跳前就按著的方向鍵不會', () => {
     expect(airborneWith({}, (t) => ({ steer: t > 0.1 ? 1 : 0 })).types).toContain('trick')
     expect(airborneWith({}, (t) => ({ down: t > 0.1 && t < 0.8 })).types).toContain('trick')
-    expect(airborneWith({ steer: 1 }, () => ({ steer: 1 })).spin).toBe(0)
     expect(airborneWith({ up: true }, () => ({ up: true })).spin).toBe(0)
   })
 

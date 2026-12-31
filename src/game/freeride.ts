@@ -1,4 +1,3 @@
-import { FLAIR, type Flair } from './aerial'
 import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
@@ -151,15 +150,8 @@ const LEAP_TIME = 0.5
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-/** 輕鬆操控轉彎的輕重。shallow 是剛按下去、deepest 是按到底轉多急，deepen 是幾秒到底；bite 壓下去、cross 換邊、release 放開各有多快 */
-const WEIGHT = { shallow: 0.42, deepest: 1.15, deepen: 0.9, bite: 9, cross: 9, release: 4.5 }
-
 export type Hint = 'stuck' | 'far' | null
 
-/** 斜著落地：側滑收得多快、煞車多重，以及方向有幾成轉到板頭那邊 */
-const SETTLE = 5
-const SCRUB = 2.2
-const FOLLOW = 0.8
 /** 往旁邊落地後，讓人自己滑多久才慢慢帶回滑道（秒） */
 const SWERVE = 1.1
 
@@ -596,45 +588,20 @@ export class FreeRide extends Skater {
     this.events.push({ type: 'jolt' })
   }
 
-  /** 轉彎有輕重，只用在輕鬆操控。 */
-  protected get weighted(): typeof WEIGHT | null { return WEIGHT }
-  /** 斜著落地：板頭偏離前進方向多少（弧度）。雪板一邊側滑一邊咬住，人就往板頭的方向滑出去 */
-  slant = 0
+  /** 雪包、樹林和山腳照原本的，左右才換得快。 */
+  protected get weighted() { return !this.spot && !this.grove && !this.finished }
   /** 斜著落地後還有多久不幫忙轉回滑道（秒），才真的會往那個方向滑出去；前面有東西擋著時照樣繞開 */
   private swerve = 0
-  /** 落地後把側滑收掉：偏愈多煞得愈多，方向大部分轉過去。 */
-  private straighten(dt: number) {
+  protected straighten(dt: number) {
     this.swerve = Math.max(0, this.swerve - dt)
-    if (!this.slant) return
-    const bite = this.slant * (1 - Math.exp(-SETTLE * dt))
-    this.speed *= Math.exp(-SCRUB * Math.sin(this.slant) ** 2 * dt)
-    this.heading += bite * FOLLOW
-    this.slant = Math.abs(this.slant - bite) < 0.01 ? 0 : this.slant - bite
+    super.straighten(dt)
   }
-  protected get flair(): Flair | null { return FLAIR }
   /** 照現在的速度飛下去，還有幾秒碰到雪面 */
   protected get airLeft() {
     const sin = Math.sin(this.heading) * this.speed, cos = Math.cos(this.heading) * this.speed
     for (let t = 0.05; t < 3; t += 0.05) if (this.y + this.vy * t - (GRAVITY * t * t) / 2 <= this.resort.heightAt(this.x + sin * t, this.z - cos * t)) return t
     return 3
   }
-  /** 這個方向按住多久了 */
-  private pressed = 0
-  /** 剛按下去轉得淺，按愈久壓得愈深；放開後慢慢回正。雪包、樹林和空中照原本的。 */
-  protected lean(dt: number, input: Input) {
-    const { steer, weighted: way } = this
-    if (!way || this.airborne || this.spot || this.grove || this.finished) {
-      this.pressed = 0
-      return super.lean(dt, input)
-    }
-    if (!input.steer || input.steer * steer < -0.05) this.pressed = 0
-    else this.pressed += dt
-    if (!input.steer) return damp(steer, 0, way.release, dt)
-    const t = clamp(this.pressed / way.deepen, 0, 1), deep = lerp(way.shallow, way.deepest, t * t * (3 - 2 * t))
-    // 換邊時先快快回正，再從淺的開始壓
-    return damp(steer, input.steer * deep, input.steer * steer < 0 ? way.cross : way.bite, dt)
-  }
-
   protected stepRiding(dt: number, input: Input) {
     const { resort } = this
     this.readControls(dt, input)
@@ -741,7 +708,7 @@ export class FreeRide extends Skater {
 
   protected takeOff(vy: number, input: Input) {
     super.takeOff(vy, input)
-    this.slant = this.swerve = 0
+    this.swerve = 0
   }
 
   private faced = 0

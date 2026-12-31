@@ -205,8 +205,8 @@ export function Touch({ engine, state: { ride, gate, players, sign, arriving } }
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
   if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />
-  const { lesson } = ride ?? {}, carving = !!(gate || ride?.board), teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
-  // 競速操控第一次滑時另外有說明，不用再提醒
+  const { lesson } = ride ?? {}, carving = !!gate, teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
+  // 競速第一次滑時另外有說明，不用再提醒
   if (thumb) return (
     <OneHand
       engine={engine} key="ski" up={carving ? '蹲低' : '加速'} down="煞車"

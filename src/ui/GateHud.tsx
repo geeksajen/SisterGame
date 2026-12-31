@@ -3,11 +3,12 @@ import type { GateState } from '../game/gate-rider'
 import { stopwatch } from './format'
 import { BanterBubbles, DuelLine } from './Duel'
 import { GhostTag, Toasts } from './Hud'
+import { Angle, Dial } from './Dial'
 import { Coach, Gauge, Grip, Speed } from './Instruments'
 import { tapped } from './taps'
 
-/** 競速滑行中。coach 是第一次用這塊雪板，出發時提醒怎麼操作；rival 是正在比的朋友叫什麼；room 有值是兩個人正在對戰。 */
-export function GateHud({ engine, gate, coach, rival, room }: { engine: Engine; gate: GateState; coach: boolean; rival: string | null; room: Extract<DuelScene, { phase: 'room' }> | null }) {
+/** 競速滑行中。pro 是直拿單手滑時換成專業儀表；coach 是第一次用這塊雪板，出發時提醒怎麼操作；rival 是正在比的朋友叫什麼；room 有值是兩個人正在對戰。 */
+export function GateHud({ engine, gate, pro, coach, rival, room }: { engine: Engine; gate: GateState; pro: boolean; coach: boolean; rival: string | null; room: Extract<DuelScene, { phase: 'room' }> | null }) {
   const { beats, time, behind, missed, finished } = gate
   const gap = behind === null ? null : Math.round(behind * 100) / 100, { touch } = engine, lost = gate.hint === 'stuck' ? '卡住了嗎？' : '離賽道有點遠了，'
   const back = room ? '回到賽道' : '重新出發', waiting = room && engine.gateRide!.waiting
@@ -25,6 +26,8 @@ export function GateHud({ engine, gate, coach, rival, room }: { engine: Engine; 
       </div>
       {touch ? <Speed speed={gate.speed} /> : <Gauge ride={{ speed: gate.speed, topSpeed: gate.topSpeed, boost: gate.tuck, boosting: gate.tuck > 0.6 }} pro label="蹲低 ↑" />}
       {!finished && <Grip engine={engine} />}
+      {pro && touch && !finished && <Dial engine={engine} ride={gate} race />}
+      <Angle engine={engine} />
       {room && <DuelLine engine={engine} room={room} passed={gate.passed} total={gate.total} finished={finished} />}
       {!touch && !room && <div className="again"><kbd>R</kbd> 重新出發</div>}
       <Toasts toasts={gate.toasts} />
@@ -32,7 +35,7 @@ export function GateHud({ engine, gate, coach, rival, room }: { engine: Engine; 
         : finished ? <div className="shout arrived">抵達終點！</div>
           : time < 0.8 && <div className="shout launch">出發！</div>}
       {gate.hint ? (touch ? <button className="card tip board back" {...tapped(room ? engine.unstick : engine.launch)}>{lost}{back}</button> : <div className="card tip">{lost}按 <kbd>R</kbd> {back}</div>)
-        : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} falls thumb={engine.grip === 'thumb'} />}
+        : coach && !finished && gate.passed < 3 && <Coach ride={engine.carver!} thumb={engine.grip === 'thumb'} />}
       {room?.banter && !finished && <BanterBubbles key={room.banter.gate} engine={engine} banter={room.banter} />}
     </div>
   )

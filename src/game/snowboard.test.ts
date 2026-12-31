@@ -23,17 +23,15 @@ function run<T extends Skater>(f: T, seconds: number, drive: (f: T) => Partial<I
 }
 /** 半圈：雪崩山路按住方向鍵，雪場是手指滑過去壓著 */
 const HALF = 2.4
-/** 跳起來以後往 steer 轉，轉到 enough 弧度就放開，一直到落地後一下子。雪場裡半圈是手指滑 130 像素，整圈是滑兩次。 */
+/** 跳起來以後往 steer 轉，轉到 enough 弧度就放開，一直到落地後一下子。半圈是手指滑 130 像素，整圈是滑兩次。 */
 function spin(f: Skater, steer: number, enough: number) {
-  let up = false, landed = false, done = false
+  let up = false, landed = false
   return run(f, 4, () => {
     if (f.airborne) up = true
     else if (up) landed = true
     if (landed) return idle
     if (!up) return { jump: f.jumpMode === 'instant' || f.charge < 0.95 }
     const jump = f.jumpMode === 'instant' && f.airTime < 0.3
-    done ||= Math.abs(f.spin) >= enough
-    if (f instanceof Sim) return { jump, steer: done ? 0 : steer }
     // 整圈是連續滑兩次
     const again = enough > HALF && f.airTime > 0.3
     return { jump, slide: { id: again ? 2 : 1, x: f.airTime < (again ? 0.35 : 0.05) ? 0 : steer * 130 } }
@@ -41,7 +39,7 @@ function spin(f: Skater, steer: number, enough: number) {
 }
 const names = (events: SimEvent[]) => events.flatMap((e) => (e.type === 'trick' ? [e.name] : e.type === 'crash' ? ['摔'] : []))
 
-/** 在輕鬆操控滑到有速度，前面也沒有東西擋著。 */
+/** 在放鬆滑到有速度，前面也沒有東西擋著。 */
 function easy(stance: Stance | null, jumpMode: JumpMode = 'instant') {
   const f = new FreeRide(naeba, start, jumpMode)
   f.stance = stance
@@ -101,7 +99,7 @@ describe('單板的站法', () => {
     expect([f.stance, f.switched]).toEqual(['goofy', false])
   })
 
-  it('輕鬆操控的速度和轉向，單板和雙板完全一樣，成績才能一起比', () => {
+  it('放鬆的速度和轉向，單板和雙板完全一樣，成績才能一起比', () => {
     const [board, ski] = (['regular', null] as const).map((stance) => {
       const f = new FreeRide(naeba, start, 'instant')
       f.stance = stance
@@ -121,7 +119,7 @@ describe('單板的站法', () => {
   })
 })
 
-describe('競速操控的單板', () => {
+describe('競速的單板', () => {
   /** 滑到有速度、離開滑道邊緣。 */
   function rolling(board: CarveRide['board']['id'], stance: Stance = 'regular') {
     const f = open(naeba, start, board)

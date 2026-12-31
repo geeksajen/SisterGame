@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import { Body, ROAD } from './body'
 import { Rider, type Stage, type Toast } from './rider'
-import { avalancheSpeed, Sim } from './sim'
+import { Sim } from './sim'
 import type { SimEvent } from './skater'
 import { clamp, damp, groundHeight, lerp, slopePitch, trackCenter } from './terrain'
 import { nightOf, themeAt } from './themes'
@@ -33,6 +34,10 @@ const SCENES = {
   profile: { name: '我的', small: '滑雪護照　PASSPORT', color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.95, turn: Math.PI * 0.86 },
 }
 const SCENE_FOV = 66
+/** 滑出賽道多遠，雪就完全是鬆的（公尺） */
+const DEEP = 5
+/** 鏡頭看到的坡度 */
+const SLOPE = 0.3
 /** 在入口時，雪崩畫得比規則裡近幾公尺，才看得出就在背後 */
 const LOOM = 27
 
@@ -60,6 +65,8 @@ export class RoadRider extends Rider {
   /** 給聲音用的危險程度 */
   danger = 0
 
+  /** 身體的重量、速度感和腳下的雪 */
+  readonly body: Body
   private readonly parcels: FlyingParcels
   private themeId = ''
   /** 鏡頭：0 在背後，π 在正面 */
@@ -78,6 +85,8 @@ export class RoadRider extends Rider {
   constructor(stage: Stage) {
     super(stage, groundHeight, 0.1, 1000)
     this.world = new WorldView(stage.scene, stage.materials)
+    // 雪粒跟著自己那份賽道，兩人比賽時才不會畫到對方的畫面
+    this.body = new Body(stage, this.world.stage, ROAD)
     this.parcels = new FlyingParcels(stage.scene)
     this.skier.delivering = true
   }
@@ -136,6 +145,8 @@ export class RoadRider extends Rider {
   }
   protected clear() {
     super.clear()
+    this.body.still()
+    this.body.surface()
     this.parcels.clear()
     this.cheering = false
   }
@@ -222,7 +233,9 @@ export class RoadRider extends Rider {
     const { spray } = this.stage
     const { time, active } = m
     this.danger = active && !sim.coasting ? clamp(1 - sim.gap / 60, 0, 1) : 0
-    this.carving = sim.airborne || sim.crash > 0 || sim.over ? 0 : Math.abs(sim.heading) / 0.8 + (sim.braking ? 0.7 : 0)
+    const { body } = this, scrape = body.scrape(sim)
+    this.carving = sim.airborne || sim.crash > 0 || sim.over ? 0 : Math.max(Math.abs(sim.heading) / 0.92 + (sim.braking ? 0.7 : 0), scrape * 1.6)
+    this.skidding = scrape
 
     // 角色
     this.turnAround = damp(this.turnAround, active ? 0 : 1, 7, dt)
@@ -230,18 +243,30 @@ export class RoadRider extends Rider {
     const pitch = slopePitch(sim.x, sim.z)
     const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
-    this.at.set(sim.x, sim.y + 0.06, sim.z)
+    const riding = active && !m.waiting && !this.cheering && !buried && !sim.over && !sim.coasting
+    // 滑到賽道外就是沒壓過的深雪
+    const loose = sim.airborne || !riding ? 0 : clamp(sim.deep / DEEP, 0, 1)
+    if (riding) {
+      body.float(dt, sim, loose, sim.steer)
+      body.press(sim, loose)
+    } else {
+      body.surface()
+      body.underfoot = null
+    }
+    const w = body.weigh(dt, sim, null, !riding)
+    this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
     this.skier.update({
       position: this.at,
-      yaw: -sim.heading * 1.15 - swing + facing + (active ? 0 : Math.sin(time * 0.6) * 0.12),
+      yaw: -sim.heading * 1.15 - sim.slant - swing - (w ? sim.steer * 0.08 : 0) + facing + (active ? 0 : Math.sin(time * 0.6) * 0.12),
       pitch: -pitch * Math.cos(facing - swing) * (sim.airborne ? 0.35 : 1), roll: sim.toe ? -pitch * Math.sin(facing - swing) * (sim.airborne ? 0.35 : 1) : 0,
-      lean: -sim.steer * (sim.airborne ? 0.12 : 0.34) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
-      crouch: active && !this.cheering ? clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1) : 0,
+      lean: w ? w.lean : -sim.steer * (sim.airborne ? 0.12 : 0.34) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
+      crouch: w ? w.crouch : active && !this.cheering ? clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1) : 0,
       air: sim.airborne || this.cheering ? 1 : 0,
       spin: sim.spin, flip: sim.flip,
       tumble: sim.crash > 0 ? 1 - sim.crash / 1.2 : 0,
       speed: active && !m.waiting ? sim.speed : 3,
-      visible: !buried && !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0), board: this.stand(swing, this.turnAround),
+      visible: !buried && !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0), board: this.stand(sim.slant + swing, this.turnAround),
+      style: w ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne, race: w?.race,
     }, time, dt, nightOf(themeAt(sim.distance)))
 
     // 雪痕與雪花
@@ -280,7 +305,7 @@ export class RoadRider extends Rider {
 
   private moveCamera(dt: number, m: Moment) {
     const { sim, camera } = this
-    const portrait = camera.aspect < 1
+    const portrait = camera.aspect < 1, { body } = this
     if (!m.active) {
       // 還沒出發，鏡頭由 standIn 決定
       this.focusX = sim.x
@@ -309,12 +334,16 @@ export class RoadRider extends Rider {
       lerp(this.focusY - 2.7, this.focusY + (sim.over ? 4 : 2.6), front),
       lerp(aheadZ, sim.z + 5, front),
     )
-    const rattle = this.shake * 0.28 + this.danger * this.danger * 0.1
+    // 雪崩貼得很近時鏡頭本來就在身後，不再往前靠
+    const keep = clamp((distance - 4.6) / 3, 0, 1) * (1 - front)
+    body.follow(dt, sim, this.eye, this.look, { dx: -Math.sin(this.orbit), dz: -Math.cos(this.orbit) }, SLOPE, {
+      moving: !m.waiting && !sim.over && !sim.coasting && sim.buried <= 0, close: keep, high: keep, front, floor: groundHeight,
+    })
+    const rattle = this.shake * 0.28 + this.skidding * 0.035 + this.danger * this.danger * 0.1
     const t = m.time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)
     camera.lookAt(this.look)
     camera.rotateZ(-sim.steer * 0.035 * (1 - front))
-    const speed = clamp((sim.speed - avalancheSpeed(0)) / 25, 0, 1)
-    this.setFov(damp(camera.fov, (portrait ? 74 : 60) + speed * 9 + (sim.boosting ? 8 : 0), 5, dt))
+    this.setFov(damp(camera.fov, (portrait ? 74 : 60) + body.wider + (sim.boosting ? 8 : 0), 5, dt))
   }
 }

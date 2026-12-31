@@ -75,7 +75,7 @@ export function Settings({ engine, save, account, aside, help, onClose, onAccoun
           <div className="switches">
             <Switch on={save.shadow} onFlip={engine.setShadow}>自己的影子</Switch>
             <Switch on={!save.muted} onFlip={engine.toggleMute}>音效</Switch>
-            {explain && <small>用競速操控時，最快的那一趟會變成影子和你一起滑。</small>}
+            {explain && <small>競速練習時，最快的那一趟會變成影子和你一起滑。</small>}
           </div>
           {engine.accounts && onAccount && (account.email ? (
             <div className="holder">

@@ -80,7 +80,7 @@ describe('打滑太久會摔倒', () => {
   })
 })
 
-it('雪場自由滑的競速操控不會因為打滑摔倒', () => {
+it('雪場自由滑的競速不會因為打滑摔倒', () => {
   const { resort } = track, start = resort.starts.find((s) => s.id === track.start.id) ?? resort.starts[0]
   const ride = new CarveRide(resort, start, 'gs', 'instant')
   ride.speed = 25

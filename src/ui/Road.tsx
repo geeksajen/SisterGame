@@ -48,7 +48,7 @@ export function Road({ engine, save }: { engine: Engine; save: SaveData }) {
       {card && (
         <Card name="about-road" label="怎麼玩" onClose={close}>
           <h2>{way.goal}<small>{way.warn}</small></h2>
-          <Controls jumpMode={save.jumpMode} mode={way.mode} handling="easy" board={save.board} grip={engine.grip} />
+          <Controls jumpMode={save.jumpMode} mode={way.mode} board={save.board} grip={engine.grip} />
         </Card>
       )}
     </main>

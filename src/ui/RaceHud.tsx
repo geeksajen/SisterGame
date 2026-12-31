@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react'
-import type { GameState } from '../game/engine'
+import type { Engine, GameState } from '../game/engine'
 import { RACE_DISTANCE } from '../game/race'
 import type { PlayerState } from '../game/road-rider'
+import { Angle } from './Dial'
 import { number } from './format'
 import { Bar, Toasts } from './Hud'
 
@@ -19,7 +20,7 @@ function Rank({ me, other }: { me: PlayerState; other: PlayerState }) {
   )
 }
 
-function Half({ state, index }: { state: GameState; index: 0 | 1 }) {
+function Half({ engine, state, index }: { engine: Engine; state: GameState; index: 0 | 1 }) {
   const me = state.players[index]
   const other = state.players[1 - index]
   const close = !me.finished && !me.buried && me.gap < 28
@@ -33,6 +34,7 @@ function Half({ state, index }: { state: GameState; index: 0 | 1 }) {
         <>
           <Rank me={me} other={other} />
           {close && <div className="card alarm">雪崩快追上了！</div>}
+          <Angle engine={engine} player={index} />
           <Toasts toasts={me.toasts} />
           <div className={`card boost ${me.boosting ? 'active' : ''}`}>
             <span>加速 <kbd>{index ? '↑' : 'W'}</kbd></span>
@@ -46,11 +48,11 @@ function Half({ state, index }: { state: GameState; index: 0 | 1 }) {
   )
 }
 
-export function RaceHud({ state }: { state: GameState }) {
+export function RaceHud({ engine, state }: { engine: Engine; state: GameState }) {
   return (
     <div className="hud">
-      <Half state={state} index={0} />
-      <Half state={state} index={1} />
+      <Half engine={engine} state={state} index={0} />
+      <Half engine={engine} state={state} index={1} />
       <div className="divider" />
       <div className="progress">
         <span className="goal">終點</span>

@@ -65,7 +65,7 @@ it('起跳後再按一次跳是抓板', () => {
   expect(fly('雙板', (t) => ({ jump: t > 0.3 && t < 0.4 })).name).toBe('抓板')
 })
 
-it('競速操控被地形彈起來時，方向鍵不會變成特技', () => {
+it('競速被地形彈起來時，方向鍵不會變成特技', () => {
   const f = new CarveRide(resort, resort.starts[0], 'gs', 'instant')
   for (let i = 0; i < 180; i++) f.update(1 / 60, idle)
   Object.assign(f, { airborne: true, vy: 6, leapt: false })

@@ -84,7 +84,7 @@ describe('照空拍圖重描的滑道', () => {
     }
   })
 
-  it.each([zigzag, playful, skyline, woods].flatMap((run) => ['輕鬆操控', ...BOARDS.map((b) => b.id)].map((rig) => ({ name: run.name, run, rig }))))('$name，$rig：放開方向鍵也會順著急彎滑完，不會衝出去', ({ run, rig }) => {
+  it.each([zigzag, playful, skyline, woods].flatMap((run) => ['放鬆', ...BOARDS.map((b) => b.id)].map((rig) => ({ name: run.name, run, rig }))))('$name，$rig：放開方向鍵也會順著急彎滑完，不會衝出去', ({ run, rig }) => {
     const from = { ...start, run }
     const board = BOARDS.find((b) => b.id === rig)
     const f = board ? new CarveRide(naeba, from, board.id, 'instant') : new FreeRide(naeba, from, 'instant')

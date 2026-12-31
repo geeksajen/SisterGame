@@ -389,7 +389,7 @@ export class RushingSnow {
   /** 往哪裡滑、多快（公尺／秒） */
   readonly motion = new THREE.Vector3()
 
-  constructor(scene: THREE.Scene, count = 520) {
+  constructor(scene: THREE.Object3D, count = 520) {
     const seeds = new Float32Array(count * 4 * 3), corners = new Float32Array(count * 4 * 3), index: number[] = []
     for (let i = 0; i < count; i++) {
       const seed = [Math.random() * RUSH_BOX, Math.random() * RUSH_BOX, Math.random() * RUSH_BOX], kind = Math.random()

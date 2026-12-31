@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { Alight } from './alight'
 import { Ascent } from './ascent'
 import type { BoardId } from './carve'
-import { CarveRide } from './carve-ride'
 import type { Challenge } from './challenge'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
@@ -53,8 +52,6 @@ export interface RideResult {
   animals: Readonly<Record<Species, number>>
   /** 在樹林裡找到的小發現 */
   found: readonly string[]
-  /** 競速操控時用的雪板，以及轉彎時有多少是乾淨的刻滑 0..1；輕鬆操控時是 null */
-  carve: { board: BoardId; clean: number } | null
   /** 這一趟在和哪位朋友比；沒有的話是 null */
   rival: Challenge | null
   /** 從雪道中途出發的，不算最佳時間 */
@@ -175,7 +172,7 @@ export class ResortMode {
     const { view, room, camera, stage: { ghost } } = this
     return Promise.all([view.compile(renderer, scene, camera), ghost.compile(renderer, scene, camera), room?.compile(renderer)])
   }
-  /** board 是玩家選的雪板：輕鬆操控滑單板時的樣子，以及飯店架子上放的那一塊。 */
+  /** board 是玩家選的雪板：滑單板時的樣子，以及飯店架子上放的那一塊。 */
   wear(outfit: Outfit, board: BoardId) {
     this.rider.wear(outfit)
     this.rider.deck = board
@@ -208,14 +205,14 @@ export class ResortMode {
     this.flying = false
   }
 
-  /** board 是競速操控用的雪板，輕鬆操控則是 null。stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
-  begin(start: Start, board: BoardId | null, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
+  /** stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
+  begin(start: Start, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.view.greet(null)
     this.ascent = this.alight = this.lobby = this.lesson = this.lastResult = this.fork = null
     this.spring = 0
-    const sim = board ? new CarveRide(this.resort, start, board, jumpMode) : new FreeRide(this.resort, start, jumpMode)
+    const sim = new FreeRide(this.resort, start, jumpMode)
     sim.stance = stance
     if (crowd === 'empty') this.crowd = null
     else if (fresh || this.crowd?.level !== crowd) this.crowd = new Crowd(this.resort, crowd, (Math.random() * 2 ** 31) | 0)
@@ -625,7 +622,7 @@ export class ResortMode {
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },
       farthest: log.farthest, share: log.share, manners: sim.crowd && { passed: sim.passed, bumps: sim.bumps }, animals: { ...sim.met }, found: [...sim.found],
-      carve: sim instanceof CarveRide ? { board: sim.board.id, clean: sim.clean } : null, rival, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
+      rival, trace: [...log.marks, time].map((t) => Math.round(t * 10) / 10),
     }
     return this.lastResult
   }

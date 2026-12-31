@@ -5,7 +5,7 @@ import type { Resort, Start } from './resort'
 import type { Input, SimEvent } from './skater'
 import { clamp } from './terrain'
 
-/** 只給測試用：用競速操控在雪場滑，以及一個會看路的假人。 */
+/** 只給測試用：用競速在雪場滑，以及一個會看路的假人。 */
 
 export const idle: Input = { steer: 0, up: false, down: false, jump: false }
 export const DT = 1 / 60

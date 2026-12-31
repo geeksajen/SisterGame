@@ -508,7 +508,7 @@ export class SkierView {
   /** 側著身體：滑單板。 */
   private sideways(p: Pose, { id, toe, switched, look }: BoardPose, time: number, dt: number) {
     const mount = mountOf(id), want = -toe * mount.facing
-    // 輕鬆操控只有整個人的傾斜，板子也要跟著立刃
+    // 放鬆只有整個人的傾斜，板子也要跟著立刃
     const { tilt = -p.lean * 1.25, lean = -p.lean * 0.5, tuck = 0 }: Partial<RacePose> = p.race ?? {}
     if (!this.toe) this.face = want
     // 空中轉了半圈落地，人沒有動，只是換另一頭當板頭；身體再慢慢轉到面向前方

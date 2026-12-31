@@ -33,8 +33,8 @@ function rolling(board = BOARDS[1].id, speed = 16) {
   return f
 }
 
-describe('雪場的競速操控', () => {
-  it('按住左右是壓刃刻滑，不會像輕鬆操控那樣馬上轉過去', () => {
+describe('雪場的競速', () => {
+  it('按住左右是壓刃刻滑，不會像放鬆那樣馬上轉過去', () => {
     const race = rolling(), easy = new FreeRide(naeba, start, 'instant')
     Object.assign(easy, { x: race.x, y: race.y, z: race.z, speed: race.speed, heading: race.heading })
     const from = race.heading

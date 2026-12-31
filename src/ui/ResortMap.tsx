@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
-import { findBoard } from '../game/carve'
 import type { Engine } from '../game/engine'
 import type { Level, Start } from '../game/resort'
 import { recordKey, type SaveData } from '../game/save'
 import { LIFT_COLORS } from '../game/view/mountain'
 import { Credits } from './About'
-import { clock, CROWDS, HANDLINGS, LEVEL_NAMES, MANNERS, number, SKIES, summary } from './format'
-import { GUIDE } from './guide'
-import { BoardPick, Kit } from './Kit'
+import { clock, CROWDS, LEVEL_NAMES, number, SKIES, summary } from './format'
+import { Kit } from './Kit'
 import { Pick, SportPick } from './Pick'
 import { ShareStart } from './ShareRun'
 import { still } from './taps'
@@ -70,8 +68,7 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
     // 選好的起點一定要看得到，不然會從沒列出來的地方出發
     if (!suits(chosen, l)) engine.chooseStart(place.starts.find((s) => suits(s, l))!.id)
   }
-  const race = save.handling === 'race', board = findBoard(save.board)
-  const best = save.times[recordKey(chosen.id, save.crowd !== 'empty', race ? save.board : null)]
+  const best = save.times[recordKey(chosen.id, save.crowd !== 'empty')]
 
   // 用手指玩時畫面小：地圖飛到選好的起點前面，畫出從那裡能滑的雪道
   const close = touch && !whole ? chosen.id : null
@@ -142,8 +139,8 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
     return () => cancelAnimationFrame(id)
   }, [engine, chosen, routes, touch, woods, grove])
 
-  // 在山上點編號，或清單的高度跟著操控和雪板的數目改變時，捲到選好的那一項
-  useEffect(() => { document.getElementById(grove ? grove.ja : chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, grove, race, board.sport, slim, level])
+  // 在山上點編號，或清單的高度改變時，捲到選好的那一項
+  useEffect(() => { document.getElementById(grove ? grove.ja : chosen.id)?.parentElement?.scrollIntoView({ block: 'nearest' }) }, [chosen.id, grove, slim, level])
 
   const move = (e: PointerEvent) => {
     if (drag.current === null) return
@@ -214,7 +211,7 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
             )}
             {!grove && (
               <>
-                <p>{race ? GUIDE[board.id].good : '從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。'}</p>
+                <p>從哪裡滑下去？在山上點編號，或從清單選。拖曳可以轉動。</p>
                 <ul className="key">
                   {LEVELS.map((l) => <li key={l} className={l}><i />{LEVEL_NAMES[l]}</li>)}
                   <li><i className="lift" style={{ color: LIFT_COLORS.gondola }} />纜車</li>
@@ -263,21 +260,16 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
         ) : (
           <>
             <div className="about">
-              <p>{!race && <span className="height">海拔 {number(chosen.height)} 公尺，</span>}{save.crowd === 'empty' ? '清場' : '有人'}{race && `、${board.name}`}的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
+              <p><span className="height">海拔 {number(chosen.height)} 公尺，</span>{save.crowd === 'empty' ? '清場' : '有人'}的最佳時間 <b>{best ? clock(best) : '還沒有'}</b></p>
               <ul>
                 {(grove ? [grove] : chosen.choices.filter((r) => r.name)).map((r) => <li key={r.id} className={r.level}>{r.name}<small>{LEVEL_NAMES[r.level]}</small></li>)}
               </ul>
             </div>
             <div className="pair">
               <SportPick engine={engine} save={save} />
-              <Pick name="handling" legend="操控" options={HANDLINGS} value={save.handling} onPick={engine.setHandling} named />
-            </div>
-            <p className="manner">{MANNERS[save.handling]}</p>
-            {race && <BoardPick engine={engine} save={save} />}
-            <div className="pair late">
-              <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
               <Pick name="crowd" legend="人潮" options={CROWDS} value={save.crowd} onPick={engine.setCrowd} named />
             </div>
+            <Pick name="sky" legend="天色" options={SKIES} value={save.sky} onPick={engine.setSky} />
           </>
         )}
         <div className="start">

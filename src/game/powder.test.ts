@@ -79,7 +79,7 @@ describe.each(FIELDS)('$name 的鬆雪', ({ id, i }) => {
     expect(deepest).toBeLessThan(0.1)
     expect(Math.abs(took / usual.get(board)!.took - 1)).toBeLessThan(0.04)
   })
-  it('鬆雪慢一點；輕鬆操控只慢一點點', () => {
+  it('鬆雪慢一點；放鬆只慢一點點', () => {
     for (const board of HANDS) expect(loose.get(board)!.took, `${board}`).toBeGreaterThan(before.get(board)!.took * 1.02)
     expect(loose.get(null)!.took).toBeLessThan(before.get(null)!.took * 1.25)
   })

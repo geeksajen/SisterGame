@@ -4,7 +4,7 @@ import type { RideResult } from '../game/resort-mode'
 import type { Level } from '../game/resort'
 import { LEVEL_COLORS } from '../game/view/mountain'
 import { SPECIES, type Species } from '../game/wildlife'
-import { clock, gear, LEVEL_NAMES, number, stopwatch } from './format'
+import { clock, LEVEL_NAMES, number, stopwatch } from './format'
 import { margin, VERDICTS } from './invite'
 
 const W = 560
@@ -47,7 +47,7 @@ function Curve({ points, height, room, pins, area }: { points: [number, number][
 
 /** 坐纜車時看的成績單。 */
 export function RideReport({ engine, result }: { engine: Engine; result: RideResult }) {
-  const { track, farthest, share, steepest, carve, rival } = result, verdict = rival && outcome(result.time, rival.time)
+  const { track, farthest, share, steepest, rival } = result, verdict = rival && outcome(result.time, rival.time)
   const top = Math.round(track[0].altitude), foot = Math.round(track.at(-1)!.altitude)
   const total = Math.max(1, PARTS.reduce((sum, p) => sum + share[p.id], 0))
   const facts: [string, string, string][] = [
@@ -82,7 +82,6 @@ export function RideReport({ engine, result }: { engine: Engine; result: RideRes
           <span key={p.id} style={{ flex: p.part, background: p.color }}>{p.part > 0.16 && `${p.name} ${Math.round(p.part * 100)}%`}</span>
         ))}
       </div>
-      {carve && <p className="route">競速操控，{gear(carve.board)}，乾淨刻滑 {Math.round(carve.clean * 100)}%</p>}
       {result.manners && (
         <p className="route">
           {result.manners.passed > 0 && `有禮貌地繞過 ${result.manners.passed} 人，`}{result.manners.bumps ? `撞到人 ${result.manners.bumps} 次` : '沒有撞到人！'}

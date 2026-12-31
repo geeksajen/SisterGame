@@ -63,7 +63,7 @@ function crash(speed: number, race = false) {
   return { f, p, down, high, slid, thrown, jump, blow: f.events.flatMap((e) => (e.type === 'crash' ? [e.blow] : [])) }
 }
 
-describe.each([false, true])('在雪場裡撞到人（競速操控：%s）', (race) => {
+describe.each([false, true])('在雪場裡撞到人（競速：%s）', (race) => {
   const [soft, hard, wild] = [kmh(20), kmh(45), kmh(100)].map((v) => crash(v, race))
   it('撞得愈快，滑得愈遠、愈久才爬起來', () => {
     expect([soft, hard, wild].map((r) => r.blow)).toEqual([['bump'], ['spill'], ['blast']])

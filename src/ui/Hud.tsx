@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react'
 import type { Engine } from '../game/engine'
 import type { Toast } from '../game/rider'
 import type { PlayerState } from '../game/road-rider'
+import { Angle } from './Dial'
 import { number } from './format'
 
 export const Bar = ({ fill }: { fill: number }) => <div className="bar"><i style={{ '--fill': fill } as CSSProperties} /></div>
@@ -40,7 +41,7 @@ export function GhostTag({ engine }: { engine: Engine }) {
   return <div className="ghost-tag" ref={tag} hidden />
 }
 
-export function Hud({ player: state }: { player: PlayerState }) {
+export function Hud({ engine, player: state }: { engine: Engine; player: PlayerState }) {
   const { gap } = state
   const danger = Math.max(0, Math.min(1, 1 - gap / 95))
   const close = gap < 28
@@ -65,6 +66,7 @@ export function Hud({ player: state }: { player: PlayerState }) {
         <b>×{state.combo}</b>
       </div>
 
+      <Angle engine={engine} />
       <Toasts toasts={state.toasts} />
 
       <div className={`card boost ${state.boosting ? 'active' : ''}`}>

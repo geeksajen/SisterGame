@@ -8,7 +8,7 @@ import { GRAVITY, type Stance } from '../skater'
 import { clamp, damp } from '../terrain'
 import { USUAL_LENGTH, SkierView } from './skier'
 
-/** 影子是誰的、怎麼滑。board 是 null 代表輕鬆操控；stance 是滑單板時哪隻腳在前，雙板是 null。 */
+/** 影子是誰的、怎麼滑。board 是 null 代表放鬆；stance 是滑單板時哪隻腳在前，雙板是 null。 */
 interface Look { name: string; outfit: string; board: BoardId | null; stance: Stance | null }
 /** 重播錄好的路線，或是正在比賽的對手。 */
 export type Shade = Look & ({ route: Route } | { live: Live })

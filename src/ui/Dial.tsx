@@ -20,7 +20,7 @@ const arc = (from: number, to: number) => `M${at(from)}A${R} ${R} 0 0 ${to > fro
 const RED = 1 / FULL
 const GRADES = { clean: '乾淨', fair: '有點滑', skid: '打滑' }
 
-export function Dial({ engine, ride, race }: { engine: Engine; ride: Pick<RideState, 'slope' | 'drop'>; race: boolean }) {
+export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pick<RideState, 'slope' | 'drop'>; race?: boolean }) {
   const root = useRef<HTMLDivElement>(null), road = useRef(ride)
   useEffect(() => { road.current = ride }, [ride])
   useEffect(() => {
@@ -28,10 +28,10 @@ export function Dial({ engine, ride, race }: { engine: Engine; ride: Pick<RideSt
     const left = find('left'), right = find('right'), speed = find('speed'), one = find('one'), oneName = find('one-name'), two = find('two'), twoName = find('two-name'), verdict = el.querySelector<HTMLElement>('[data-is=verdict]')
     const bars = [...el.querySelectorAll<HTMLElement>('.turns i')]
     const write = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text }
-    let id = 0, sim: FreeRide | null = engine.freeRide, turns = new Turns(), time = sim?.time ?? 0, seen = 0, text = 0
+    let id = 0, sim: FreeRide | null = engine.gateRide ?? engine.freeRide, turns = new Turns(), time = sim?.time ?? 0, seen = 0, text = 0
     const follow = () => {
       id = requestAnimationFrame(follow)
-      const ride = engine.freeRide, carve = race ? engine.carver : null
+      const ride = engine.gateRide ?? engine.freeRide, carve = race ? engine.carver : null
       if (!ride) return
       if (ride !== sim || ride.time < time) { sim = ride; turns = new Turns(); time = ride.time; seen = -1 }
       const dt = Math.min(0.1, ride.time - time)
@@ -107,19 +107,19 @@ export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine;
   )
 }
 
-/** 在空中轉了幾度。寫在人的旁邊，不擋住動作；每一幀直接改。 */
-export function Angle({ engine }: { engine: Engine }) {
+/** 在空中轉了幾度。寫在人的旁邊，不擋住動作；每一幀直接改。兩人比賽時 player 是第幾位。 */
+export function Angle({ engine, player = 0 }: { engine: Engine; player?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let id = 0
     const show = () => {
       id = requestAnimationFrame(show)
-      const sim = engine.freeRide, turned = sim?.airborne ? Math.round(Math.abs((sim.spin * 180) / Math.PI) / 5) * 5 : 0, el = ref.current!
+      const sim = engine.skaterOf(player), turned = sim.airborne ? Math.round(Math.abs((sim.spin * 180) / Math.PI) / 5) * 5 : 0, el = ref.current!
       el.style.opacity = turned >= 10 ? '1' : '0'
       if (turned >= 10) el.textContent = `${turned}°`
     }
     show()
     return () => cancelAnimationFrame(id)
-  }, [engine])
+  }, [engine, player])
   return <div className="angle" ref={ref} aria-hidden="true" />
 }

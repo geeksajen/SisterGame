@@ -141,7 +141,7 @@ describe('挑戰', () => {
     expect(other(EDITION + 1)).toBe('newer')
   })
 
-  it('雪場自由滑也可以：輕鬆和競速操控都行', () => {
+  it('雪場自由滑也可以：放鬆和競速都行', () => {
     const resort = loadResort('naeba'), start = resort.starts.find((s) => s.name === '第 4 雙人纜椅')!
     const easy = new FreeRide(resort, start, 'instant'), carving = open(resort, start, 'sl')
     while (!easy.finished) easy.update(1 / 60, { ...idle, jump: Math.floor(easy.time) % 5 === 0 })
@@ -158,7 +158,7 @@ describe('挑戰', () => {
     expect(Math.max(...easy.log.recorder.route!.lift)).toBeGreaterThan(0.8)
   })
 
-  it('單板會寫哪塊板、哪隻腳在前；輕鬆操控也看得出是單板', () => {
+  it('單板會寫哪塊板、哪隻腳在前；放鬆也看得出是單板', () => {
     const easy: Challenge = { ...sample, board: null, missed: 0, splits: [], time: hundredths(done.finishTime!), course: { resort: 'nekoma', start: 1, crowded: false } }
     for (const stance of ['regular', 'goofy'] as const) {
       for (const run of [{ ...easy, stance }, ...boardsOf('board').map((b) => ({ ...sample, board: b.id, stance }))]) expect(readChallenge(writeChallenge(run))).toEqual(run)

@@ -139,7 +139,7 @@ describe('過終點', () => {
 })
 
 describe.each(JUMPS)('跳法 %s', (jumpMode) => {
-  it('跳得起來，空中按著方向鍵也不會做特技或摔倒', () => {
+  it('起跳前就按著的方向鍵不會變成特技，也不會摔倒', () => {
     for (const keys of [{ steer: 1 }, { up: true }, { steer: -1, down: true }]) {
       const ride = ready(jumpMode)
       run(ride, 1.5)
@@ -149,8 +149,23 @@ describe.each(JUMPS)('跳法 %s', (jumpMode) => {
       expect(events.filter((e) => e.type === 'jump'), JSON.stringify(keys)).toHaveLength(1)
       expect(events.some((e) => e.type === 'land'), JSON.stringify(keys)).toBe(true)
       expect(events.some((e) => e.type === 'crash' || e.type === 'trick'), JSON.stringify(keys)).toBe(false)
-      expect(most, JSON.stringify(keys)).toBeLessThan(0.01)
+      // 正在轉彎時起跳，身體會順著多轉一點點
+      expect(most, JSON.stringify(keys)).toBeLessThan(0.2)
     }
+  })
+
+  it('自己跳起來再按才做空中動作，和雪場一樣；斜著落地會慢一點', () => {
+    const land = (keys: Partial<Input>) => {
+      const ride = ready(jumpMode)
+      run(ride, 1.5)
+      const events = [...run(ride, 0.4, () => ({ jump: true })), ...run(ride, 0.7, (r) => (r.airborne ? keys : {})), ...run(ride, 1.2)]
+      return { ride, names: events.flatMap((e) => (e.type === 'trick' ? [e.name] : e.type === 'crash' ? ['摔'] : [])) }
+    }
+    const plain = land({}), turned = land({ steer: 1 })
+    expect(plain.names).toEqual([])
+    expect(turned.names).toHaveLength(1)
+    expect(turned.names[0]).toMatch(/^轉體 (45|90)$/)
+    expect(turned.ride.speed).toBeLessThan(plain.ride.speed)
   })
 
   it('亂按也不會壞掉，撞到東西會爬起來接著滑', () => {
@@ -167,7 +182,8 @@ describe.each(JUMPS)('跳法 %s', (jumpMode) => {
         return keys
       }, atFinish)
       const count = (type: SimEvent['type']) => events.filter((e) => e.type === type).length
-      expect(ride.next, `種子 ${seed}`).toBeGreaterThan(4)
+      // 一直亂跳亂轉會離開旗門，但是不會停在原地
+      expect(ride.travelled, `種子 ${seed}`).toBeGreaterThan(200)
       expect(count('crash') - count('recover'), `種子 ${seed}`).toBeLessThanOrEqual(1)
       expect(resort.outside(ride.x, ride.z), `種子 ${seed}`).toBeLessThan(0)
     }
