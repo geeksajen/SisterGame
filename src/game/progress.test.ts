@@ -7,7 +7,7 @@ import { earn, parseSave, pay, type SaveData } from './save'
 const TODAY = 9858
 const save = (patch: Partial<SaveData> = {}): SaveData => ({ ...parseSave(null), ...patch })
 const race = (time: number) => ({ time, missed: 0, splits: [1, time], marks: 'c' })
-const ghost = (time: number) => writeChallenge({ name: '', outfit: 'courier', board: 'gs', stance: null, course: { event: 'naeba-gs' }, time, missed: 0, splits: [1, time], route: { gap: time / 2, x: [0, 1, 2], z: [0, -5, -10], lift: [0, 0, 0] } })
+const ghost = (time: number) => writeChallenge({ name: '', outfit: 'courier', board: 'gs', stance: null, course: { event: 'naeba-gs' }, time, missed: 0, splits: [1, time], marks: 'c', route: { gap: time / 2, x: [0, 1, 2], z: [0, -5, -10], lift: [0, 0, 0] } })
 
 describe('合併兩台裝置的進度', () => {
   it('成績留最快的，分段時間和它是同一趟；沒有的補上', () => {

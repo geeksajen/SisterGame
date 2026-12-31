@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { outcome, weakest } from '../game/challenge'
+import { outcome, weakest, type Challenge } from '../game/challenge'
 import { AWAY, type DuelState, type End } from '../game/duel'
 import type { Engine } from '../game/engine'
 import type { GateResult } from '../game/gate-mode'
@@ -9,11 +9,11 @@ import type { Places } from '../game/view/podium'
 import { FaceArt } from './faces'
 import { stopwatch } from './format'
 import { Crown, Icon } from './icons'
-import { margin } from './invite'
+import { address, margin, messageFor, PHONE, sendToLine } from './invite'
 import { Picture } from './Picture'
 import { Bank, Card } from './pit'
 import { useReady } from './ready'
-import { reportCard, sidesOf, toFile } from './report-card'
+import { reportCard, sidesAgainst, sidesOf, toFile } from './report-card'
 import { sendPicture } from './send-picture'
 import { useCard } from './use-pit'
 import { say } from '../text'
@@ -90,6 +90,54 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
         </Bank>
       </div>
       {card === 'details' && <Details record={record} theirs={theirs} name={name} isBest={result.isBest} onClose={close} />}
+      {picture && <Picture url={picture} name={FILE} touch={engine.touch} onClose={() => setPicture(null)} />}
+    </main>
+  )
+}
+
+/** 和朋友留下的紀錄比完：朋友不在線上，所以沒有房間，贏了就把這一趟傳回去換他挑戰。tries 是第幾次挑戰，以前就贏過是 null。 */
+export function RivalResultPanel({ engine, result: { record, isBest }, rival, tries }: { engine: Engine; result: GateResult; rival: Challenge; tries: number | null }) {
+  const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
+  const { name } = engine.getState().save, verdict = outcome(record.time, rival.time), won = verdict === 'won', run = engine.thisRun
+  const story = storyOf(record, rival, tries ?? 0), label = tries === null ? 'VS' : won ? say.podium.wonOn(tries) : say.podium.attempt(tries)
+  const sides = sidesAgainst(name || say.podium.you, rival.name, record.time, rival.time, label)
+  const { root, places } = useStage(engine, story.title.join('')), middle = places ? (places.left + places.right) / 2 : innerWidth / 2
+  const gap = Math.abs(record.time - rival.time)
+  const share = async () => {
+    const sheet = reportCard(engine, story, sidesAgainst(name || say.podium.i, rival.name, record.time, rival.time, label))
+    if (sheet) await sendPicture(toFile(sheet, FILE), setPicture)
+  }
+  // 有名字的話按一下就打開 LINE；電腦，或還沒取名字，先打開分享視窗
+  const answer = () => {
+    const site = address()
+    if (!name || !PHONE || !site) return engine.shareThisRun()
+    const { words, tail } = messageFor(run!, { site, beaten: rival })
+    sendToLine(`${words}\n${tail}`)
+  }
+  const back = won && !!run
+  return (
+    <main className="map pit award rival" ref={root} aria-label={say.podium.title} onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>
+      <h1>{say.podium.title}</h1>
+      <button className="round pit-top" aria-label={say.common.home} title={say.common.home} disabled={!awake} onClick={engine.toMenu}><Icon name="back" /></button>
+      <div className="pit-tools"><button className="round" aria-label={say.podium.seeRecords} title={say.common.records} aria-expanded={card === 'details'} onClick={() => toggle('details')}><Icon name="info" /></button></div>
+      <div className="headline"><p>{gap ? say.podium.wonBy(sides.right, gap.toFixed(2)) : say.podium.bothSame}</p><h2>{say.story.whole(...story.title)}</h2></div>
+      {story.sulk && places && <Grumble story={story} places={places} />}
+      <div className="award-foot">
+        <div className="names">
+          <Name side="left" x={middle} name={sides.left} end={sides.mine === 'left' ? record : rival} />
+          <strong className="tally-score words" style={{ left: middle }}>{label}</strong>
+          <Name side="right" x={middle} name={sides.right} end={sides.mine === 'right' ? record : rival} winner={sides.crowned} />
+        </div>
+        <Bank>
+          <div className="start">
+            {back ? <button className="small" disabled={!awake} onClick={engine.launch}><Icon name="flag" size={26} />{say.practice.againShort}</button>
+              : <button className="small" disabled={!awake} onClick={engine.openBoards}><Icon name="swap" size={26} />{say.common.changeBoard}</button>}
+            <button ref={first} className="primary" disabled={!awake} onClick={back ? answer : engine.launch}>{back ? say.podium.dareBack(rival.name) : say.practice.rematch}</button>
+            <button className="small" disabled={!awake} onClick={share}><Icon name="send" size={26} />{say.podium.send}</button>
+          </div>
+        </Bank>
+      </div>
+      {card === 'details' && <Details record={record} theirs={rival} name={rival.name} isBest={isBest} onClose={close} />}
       {picture && <Picture url={picture} name={FILE} touch={engine.touch} onClose={() => setPicture(null)} />}
     </main>
   )

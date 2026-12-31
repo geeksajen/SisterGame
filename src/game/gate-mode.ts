@@ -94,11 +94,12 @@ export class GateMode {
   }
   private face(against: Against) {
     this.against = against
+    this.rider.accompanied = !!against.rival
     this.stage.ghost.begin(against.duel ?? against.rival ?? against.shadow)
   }
   go() { this.rider.sim.go() }
 
-  // ---- 對戰的頒獎台 ----
+  // ---- 頒獎台：和朋友對戰，或挑戰朋友的紀錄 ----
   get awarding() { return !!this.podium }
   /** 開始頒獎。story 是 null 就是另一個人棄權，只有贏的人上台。 */
   award(winner: Gear, loser: Gear, story: Story | null) {
@@ -152,13 +153,19 @@ export class GateMode {
 
   /** 前進一幀。 */
   advance(dt: number, time: number) {
-    const { rider, place } = this, { sim } = rider
+    const { rider, place, against: { rival } } = this, { sim } = rider
     sim.update(dt, rider.readInput())
     rider.jumpTapped = false
     rider.handleEvents()
     rider.animate(dt, time, lookOf(place.sky))
     // 影子和自己同時出發，自己到終點以後也繼續滑完
-    if (!sim.waiting && !sim.countdown) this.stage.ghost.update(dt, time, place.resort, sim, nightOf(lookOf(place.sky)))
+    const night = nightOf(lookOf(place.sky))
+    if (!sim.waiting && !sim.countdown) this.stage.ghost.update(dt, time, place.resort, sim, night)
+    else if (rival) {
+      // 要挑戰的朋友站在旁邊等
+      const { place: spot, turned } = rider.beside(rival.board!, rival.stance)
+      this.stage.ghost.wait(dt, time, place.resort, spot, turned, night)
+    }
     if (sim.finished) this.rest += dt
     if (this.podium) {
       this.podium.update(dt, nightOf(lookOf(place.sky)))

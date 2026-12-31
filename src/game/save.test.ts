@@ -7,7 +7,7 @@ describe('存檔', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
       taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
-      board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
+      board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0,
       purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, medals: {}, deeds: {}, admired: 0,
     })
   })
@@ -18,7 +18,7 @@ describe('存檔', () => {
       taught: true, mode: 'gates', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, finds: ['nekoma-x'], hud: 'simple', crowd: 'busy',
       board: 'hh', spare: 'dh', picked: true, stance: 'goofy', races: { 'naeba-gs+dh': { time: 61.4, missed: 1, splits: [2.4, 10.05, 61.4], marks: 'cm' } }, streak: { day: 9857, count: 3 },
-      shadow: false, oneHand: false, hand: 'right', ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a', shelved: true,
+      shadow: false, oneHand: false, hand: 'right', ghosts: { 'naeba-gs+dh': 'BAb-_9a' }, name: '小美', challenge: 'BAx-_7a', shelved: true, tries: 3,
       purses: { a1: [150, 150], b2: [42, 0] }, purse: 'a1', owner: 'winter', lookAt: 1798000000000, nudged: true, glances: 1,
       medals: { daily: [2, 1798000000000] }, deeds: { streak: 7 }, admired: 1,
     }
@@ -43,7 +43,7 @@ describe('存檔', () => {
       mode: 'resort', sky: 'night', resort: 'nekoma', start: 'naeba-x', times: { 'naeba-x': 83.25 },
       traces: { 'naeba-x': [0, 1.5, 3.2, 83.25] }, farthest: 31, hud: 'simple', crowd: 'busy',
     }
-    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [], medals: {}, deeds: {}, admired: 0 })
+    expect(parseSave(JSON.stringify(old))).toEqual({ ...old, taught: true, board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0, purses: { '': [192, 150] }, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, finds: [], medals: {}, deeds: {}, admired: 0 })
   })
 
   it('加入教學以前就玩過的人不用從頭教，沒玩過的才要', () => {
@@ -140,6 +140,7 @@ describe('存檔', () => {
     for (const bad of ['x', 3, null, [1, 2]]) expect(parseSave(JSON.stringify({ ghosts: bad })).ghosts).toEqual({})
     for (const bad of ['<b>', 3, null, 'x'.repeat(20000)]) expect(parseSave(JSON.stringify({ challenge: bad })).challenge).toBe('')
     for (const bad of ['yes', 1, null]) expect(parseSave(JSON.stringify({ shelved: bad })).shelved).toBe(false)
+    for (const bad of ['3', -1, null]) expect(parseSave(JSON.stringify({ tries: bad })).tries).toBe(0)
   })
 
   it('名字太長或有奇怪的字，讀檔時就整理好', () => {

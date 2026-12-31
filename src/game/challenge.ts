@@ -31,11 +31,14 @@ export interface Challenge {
   missed: number
   /** 過每一門時的時間，最後一項等於 time；雪場自由滑沒有旗門，是空的 */
   splits: number[]
+  /** 每一門過得怎樣，和 RaceRecord.marks 一樣；雪場自由滑和以前的寫法沒有，是空字串 */
+  marks: string
   route: Route
 }
 
-/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新。2：加上單板 */
-const VERSION = 2
+/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新。2：加上單板；3：加上每一門過得怎樣 */
+const VERSION = 3
+const MARKS = ['c', 's', 'm']
 /** 名字最多幾個字 */
 export const NAME_LENGTH = 12
 /** 沒有留名字的人 */
@@ -63,7 +66,7 @@ export const cleanName = (text: string) => [...text.normalize('NFC').replace(/\p
 
 const hundredths = (t: number) => Math.round(t * 100)
 
-export function writeChallenge({ name, outfit, board, stance, course, time, missed, splits, route }: Challenge) {
+export function writeChallenge({ name, outfit, board, stance, course, time, missed, splits, marks, route }: Challenge) {
   const to = new BitWriter()
   to.raw(VERSION, 6)
   if ('event' in course) {
@@ -95,6 +98,8 @@ export function writeChallenge({ name, outfit, board, stance, course, time, miss
   // 每一門花的時間差不多，寫和上一門差多少最省
   const laps = splits.map((t, i) => hundredths(t) - hundredths(splits[i - 1] ?? 0))
   to.series(laps.map((t, i) => t - (laps[i - 1] ?? 0)))
+  to.raw(marks ? 1 : 0, 1)
+  for (const mark of marks) to.raw(MARKS.indexOf(mark), 2)
   writeRoute(to, route)
   const text = to.toString(), check = new BitWriter()
   check.raw(markOf(text, CHECK), CHECK)
@@ -132,6 +137,7 @@ export function readChallenge(code: string): Challenge | Trouble {
     const total = from.raw(20), missed = from.raw(7)
     let lap = 0, at = 0
     const splits = from.series(from.raw(7)).map((change) => (at += lap += change) / 100)
+    const seen = version < 3 || !from.raw(1) ? [] : splits.slice(1).map(() => MARKS[from.raw(2)]), marks = seen.join('')
     const route = readRoute(from), { length } = from
     const check = new BitReader(code.slice(length)).raw(CHECK)
     if (check !== markOf(code.slice(0, length), CHECK)) return 'broken'
@@ -140,10 +146,11 @@ export function readChallenge(code: string): Challenge | Trouble {
     if (stance === undefined || (board && (sportOf(board) === 'board') !== !!stance)) return 'broken'
     const gates = 'event' in course, time = total / 100, slid = time - missed * MISS_PENALTY, recorded = (route.x.length - 1) * route.gap
     if (gates !== splits.length > 1 || (gates && !board) || missed > Math.max(0, splits.length - 1)) return 'broken'
+    if (seen.includes(undefined!) || (marks && seen.filter((m) => m === 'm').length !== missed)) return 'broken'
     if (splits.some((t, i) => t <= (splits[i - 1] ?? 0)) || (gates && splits.at(-1) !== time)) return 'broken'
     // 路線要和成績一樣長，影子才會準時抵達
     if (slid <= 0 || recorded > slid + 0.1 || recorded < slid - route.gap - 0.1) return 'broken'
-    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, outfit: (outfit ?? findOutfit('')).id, board, stance, course, time, missed, splits, route }
+    return { name: cleanName(new TextDecoder().decode(letters)) || SOMEONE, outfit: (outfit ?? findOutfit('')).id, board, stance, course, time, missed, splits, marks, route }
   } catch (error) {
     if (error instanceof RangeError) return 'broken'
     throw error

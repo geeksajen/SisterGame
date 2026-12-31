@@ -110,7 +110,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `RideLog.recorder` 每 0.2 秒記一次位置，得到 `Route`；`Ghost`（`ghost.ts`）重播它，朝向、速度和傾斜都從路線的彎度算，不另外存。
 - `GhostView` 只有一個，放在 `Stage.ghost`，所有玩法共用：`begin(影子或 null)` 換人，出發後每幀 `update`。離開那個畫面時要 `begin(null)`。半透明的著色器由 `ResortMode.compile` 一起先編譯。
 - 一趟的成績和路線用 `challenge.ts` 寫成一串字（挑戰碼，約 300–1600 字）。存檔的 `ghosts` 也是這種字串。
-- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一，而且舊的要照樣讀得出來（版本 1 沒有寫哪隻腳在前，都是雙板）。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
+- 挑戰碼裡的賽道、雪場、起點、雪板和造型，寫的都是 id 的記號（`markOf`）。所以這些 id 不能改名；改寫法時把 `VERSION` 加一，而且舊的要照樣讀得出來（版本 1 沒有寫哪隻腳在前，都是雙板；版本 2 沒有每一門過得怎樣，`marks` 是空字串）。內容可能來自別人，`readChallenge` 要逐項檢查，不能相信；名字只能當文字顯示，不能插進 HTML。
 - `main.ts` 會 import `challenge.ts`（要先知道去哪座雪場、是誰挑戰），所以它和 `gates.ts` 不要 import 滑行規則，不然第一次打開要下載的東西會變多。
 
 ### 分享雪道
@@ -130,6 +130,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 - 滑完的畫面是 `ui/Practice.tsx`：時間寫在天上，細節和建議收在 i，不要加回白色面板。標題由 `report.ts` 的 `feat` 決定。
 - 成績圖：`GateRider` 每過一門留一個樣子（`snaps`），打開分享時 `engine.photographRun` 用最好看的那一門拍照（`strike` 擺姿勢和鏡頭，`relax` 換回來），`runCard` 再寫字。照片在打開面板時就拍好，按「傳成績圖」時前面不能有 `await`（`sendPicture`）。鏡頭來回跳很遠，前後都要 `ResortMode.leap()`。
+- 滑完最主要的分享是「向朋友挑戰」，傳的是剛滑完那一趟（`engine.thisRun`，有影子）；路線太長沒有留下來時才用下面的 `#g=`。
 - 連結是 `#g=` 加一小串碼（`course-link.ts`），寫的是賽道 id 的記號或日期、成績和名字，沒有影子。規矩和分享雪道一樣：改寫法版本加一、舊的要讀得出來、內容不能相信、不要 import 滑行規則。改了 `EDITION`，舊的每日賽道連結會說已經不在了。
 - 朋友打開時和 `#duel` 一樣不經過首頁：`receive` → `toFriend` → `toCourse`，直接站上起點，也不把 `taught` 設成 `true`。`GameState.goal` 有值就是要超過的成績；網址留到離開（`toMenu`）或按「換賽道」（`pickCourse`）才清掉，重新載入還在同一條。
 
@@ -138,7 +139,11 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `GameState.challenge` 是收到、還沒贏過的挑戰（也存在 `save.challenge`）；`rival` 是這一趟正在和誰比，離開就清掉；`sharing` 有值代表分享視窗開著，這時遊戲停住，引擎不收按鍵。
 - 收到：網址的 `#c=`（`openLink`）或在首頁等畫面貼上（`onPaste`）→ `receive` → 首頁顯示 `Invitation` → `accept`。讀不出來時 `GameState.trouble` 說明原因。
 - 首頁按「先不要」是 `shelve`：`save.shelved` 變成 `true`，挑戰收成首頁的小按鈕（`engine.shelved`），`unshelve` 再打開；`decline` 才是刪掉。首頁要顯示挑戰時看 `invitation`，不要直接看 `challenge`。
-- 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；競速練習的挑戰走 `openBoards`，可以換雪板。
+- 競速的挑戰（`#c=` 裡是賽道）和 `#g=` 一樣不經過首頁：`receive` → `toMenu` → `toRival` → `toCourse`，直接站上起點，不改玩家的雪板，也不把 `taught` 設成 `true`；網址留到離開（`toMenu`）、按「不比了」或去開房間才由 `forgetRival` 清掉。
+- 使用者要的是「和即時對戰的感覺一樣，只是不同時間」：朋友站在起點旁邊（`GhostView.wait`，位置是 `GateRider.beside`，出發後慢慢靠回錄好的路線、變成半透明），比賽中用同一套嗆聲（`GameState.banter`），比完上同一種頒獎台（`RivalResultPanel`）。改即時對戰的這些畫面時，兩邊要一起看。
+- `save.tries` 是對 `save.challenge` 比過幾趟，換一個挑戰就歸零；`GameState.tries` 是剛滑完的是第幾次，以前就贏過是 `null`。每滑完一趟都由 `settleDuel` 算。
+- 對戰等不到人時按「先滑一趟」是 `goAhead`：關掉房間直接出發，`GameState.leaving` 讓滑完最主要的按鈕變成傳給朋友。
+- 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；從首頁按 `accept` 才開始。
 - 沒玩過的人從對戰連結來，`learnFirst` 把房間記在 `GameState.promised`，網址留著 `#d=`；學完按 `keepPromise`，或回到首頁，就再去敲同一間房。
 - 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
 - 文字和連結都由 `ui/invite.ts` 產生，它不用 React。

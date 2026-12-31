@@ -16,7 +16,7 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
   const [copied, setCopied] = useState<Copied | null>(null)
   useEscape(engine.closeShare)
   const site = address(), start = startOf(run, engine.place!)?.name
-  const { words, tail } = messageFor({ ...run, name: cleanName(typed) }, { site, start, beaten: rival, marks: engine.sharedMarks })
+  const { words, tail } = messageFor({ ...run, name: cleanName(typed) }, { site, start, beaten: rival })
   const message = `${words}\n${tail}`, line = PHONE && !!site
   const copy = async (what: 'all' | 'link') => setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')
   return (

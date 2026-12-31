@@ -111,9 +111,17 @@ function Side({ ready, board, state, children }: { ready: boolean; board: BoardI
 export function DuelStart({ engine, duel }: { engine: Engine; duel: DuelScene }) {
   if (duel.phase !== 'room' || duel.room.closed) return null
   const { code, friend, ready } = duel.room
-  if (!friend) return <Invite code={code} />
+  if (!friend) return (
+    <>
+      <Invite code={code} />
+      {!engine.visiting && <button className="small" aria-label={say.duel.goAhead} title={say.duel.goAhead} onClick={engine.goAhead}><Icon name="flag" size={26} />{say.duel.goFirst}</button>}
+    </>
+  )
   return <button className={ready ? '' : 'primary'} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? say.duel.waitReady(friend.name) : say.duel.ready}</button>
 }
+
+/** 剛剛誰超過誰。 */
+export const Passing = ({ banter: { mine }, name }: { banter: Banter; name: string }) => <div className={`card duel-line ${mine ? 'passing' : 'passed'}`} role="status">{mine ? say.duel.youPassed(name) : say.duel.passedYou(name)}</div>
 
 /** 滑行中：對方滑到第幾門；自己先到時等對方。 */
 export function DuelLine({ engine, room: { room, banter }, passed, total, finished }: { engine: Engine; room: InRoom; passed: number; total: number; finished: boolean }) {
@@ -121,7 +129,7 @@ export function DuelLine({ engine, room: { room, banter }, passed, total, finish
   if (!match) return null
   const { friend: { name }, out } = match, theirs = Math.min(match.passed, total)
   const news = out === 'me' ? say.duel.forfeited : out === 'friend' ? say.duel.friendLeft(name) : !online ? say.common.offline : null
-  if (banter && !news && !finished) return <div className={`card duel-line ${banter.mine ? 'passing' : 'passed'}`} role="status">{banter.mine ? say.duel.youPassed(name) : say.duel.passedYou(name)}</div>
+  if (banter && !news && !finished) return <Passing banter={banter} name={name} />
   return (
     <div className="card duel-line">
       {news ?? (match.theirs ? say.duel.friendArrived(name) : say.duel.friendAt(name, theirs, total, !finished && theirs !== passed ? theirs > passed : null))}
