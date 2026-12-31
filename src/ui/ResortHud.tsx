@@ -25,7 +25,7 @@ function Sign({ engine, ride, next }: { engine: Engine; ride: RideState; next?: 
     <div className="sign">
       {ride.run && <div className={`run-name ${ride.run.level}`} key={ride.run.name}>{ride.run.name}<small>{LEVEL_NAMES[ride.run.level]}</small></div>}
       {next && (
-        <div className={`next ${!next.run ? 'goal' : engine.place!.groves.includes(next.run) ? 'wild' : next.level}`}>
+        <div className={`next ${!next.run ? 'goal' : engine.place!.groves.some((g) => g === next.run) ? 'wild' : next.level}`}>
           <b>{ARROWS[next.side]}</b>{next.run?.name ?? '終點'}{next.run && <small>{LEVEL_NAMES[next.level]}</small>}
           <span>{Math.max(10, Math.round(next.far / 10) * 10)} 公尺</span>
         </div>

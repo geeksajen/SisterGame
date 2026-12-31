@@ -148,12 +148,10 @@ export const UPRIGHT = matchMedia('(orientation: portrait)')
 /** 按住左右鍵時，大地圖每秒轉多少 */
 const MAP_SPIN = 1.1
 const INTRO_TIME = 1.25
-/** 準備雪場時，每一幀最多花幾毫秒：在載入畫面全力做，看列表時只趁空檔做一點 */
-const LOADING_BUDGET = 24
+/** 準備雪場時，每一幀最多花幾毫秒：坐纜椅的畫面蓋住時全力做（剛好少於兩幀，纜椅由瀏覽器自己移動，不會卡），看列表時只趁空檔做一點 */
+const LOADING_BUDGET = 28
 const IDLE_BUDGET = 5
-/** 首頁先用縮圖蓋著時，每一幀花幾毫秒準備；按鈕還要按得動 */
-const HOME_BUDGET = 14
-/** 打開列表或首頁後先等幾秒再開始準備，畫面才會立刻出現 */
+/** 打開列表後先等幾秒再開始準備，畫面才會立刻出現 */
 const IDLE_WAIT = 0.4
 
 /** 對戰時一幀最多推進幾秒；更久的話是畫面停住了，時間照算 */
@@ -989,8 +987,7 @@ export class Engine {
   private goHome() {
     // 教學上完了，換朋友的挑戰
     if (this.state.save.taught) this.postponed = false
-    this.listed = 0
-    this.set({ scenic: false })
+    this.set({ scenic: false, loading: 0 })
     this.stageHome()
   }
   /** 讓玩家站在要出發的地方當首頁的背景。雪場還沒準備好就什麼都不做，由 frame 接著準備。fresh 是換一批人。 */
@@ -1710,10 +1707,15 @@ export class Engine {
       return
     }
     if (this.state.screen === 'resorts' || (this.state.screen === 'menu' && !this.state.scenic)) {
-      // 列表和縮圖蓋住整個視窗，這時不用畫，趁空檔先準備
-      const home = this.state.screen === 'menu'
+      // 列表或坐纜椅的畫面蓋住整個視窗，這時不用畫，趁空檔先準備
+      if (this.state.screen === 'menu') {
+        const loading = this.shelf.work(this.home, LOADING_BUDGET)
+        if (loading === 1) this.stageHome()
+        else this.climb(loading)
+        return
+      }
       this.listed += Math.min(raw, 0.05)
-      if (this.listed > IDLE_WAIT && this.shelf.work(home ? this.home : this.state.save.resort, home ? HOME_BUDGET : IDLE_BUDGET) === 1 && home) this.stageHome()
+      if (this.listed > IDLE_WAIT) this.shelf.work(this.state.save.resort, IDLE_BUDGET)
       return
     }
     if (this.state.screen === 'paused' || this.state.sharing) this.step = 0
@@ -1734,8 +1736,12 @@ export class Engine {
       return
     }
     const loading = this.shelf.work(this.state.bound, LOADING_BUDGET)
-    if (loading < 1) this.set({ loading })
+    if (loading < 1) this.climb(loading)
     else this.arrive()
+  }
+  /** 告訴畫面準備到哪裡。差不到半個百分點就先不說，才不會每一幀都重畫介面。 */
+  private climb(loading: number) {
+    if (Math.abs(loading - this.state.loading) >= 0.005) this.set({ loading })
   }
 
   /** 推進遊戲 dt 秒。 */

@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { abandon } from './climb'
 import { Engine } from './game/engine'
 import { watchUpdates } from './update'
 
@@ -21,6 +22,7 @@ try {
   root.render(<App engine={engine} updater={updater} />)
 } catch (error) {
   console.error(error)
+  abandon()
   root.render(
     <main className="fatal">
       <h1>無法啟動 3D 畫面</h1>

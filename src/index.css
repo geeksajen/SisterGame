@@ -60,10 +60,7 @@ kbd {
 .home { padding-bottom: max(40px, 3.4vw, var(--safe-bottom)); }
 .home .credits { max-width: calc(100vw - 24px); }
 .home h1 { font-size: clamp(38px, 5vw, 64px); }
-.home .cover { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; transition: opacity .5s; }
-.home .cover.gone { opacity: 0; }
-.home .cover:not([src]) { visibility: hidden; }
-.boot::after { content: '…'; animation: throb .6s infinite alternate; }
+.home .cover { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
 .stranded { display: grid; justify-items: start; gap: 10px; }
 .where { display: grid; gap: 4px; padding: 14px 18px 16px; border-radius: 16px; background: var(--paper); box-shadow: var(--edge); }
 .where h2 { font-size: 34px; line-height: 1.2; }
@@ -646,7 +643,6 @@ kbd {
 .loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .loading section { position: relative; width: min(460px, 100%); padding: 18px 22px 22px; border-radius: 20px; background: var(--paper); box-shadow: var(--edge); }
 .loading h1 { font-size: 30px; line-height: 1.2; }
-.loading .bar { margin-top: 12px; }
 
 .fatal { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; }
 
@@ -1225,6 +1221,48 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .touch .timer { padding-inline: 9px; }
   .touch .timer b { font-size: 21px; }
 }
+/* ---- 坐纜椅上山：等雪山的畫面（src/climb.ts） ----
+   --climbed 是走了多少（0 到 1）。纜繩斜 --slant，繞著鐵塔頂端轉；人和走過的金色纜繩一起沿著它移動 --far 這麼遠。
+   移動只用 transform，準備雪山很忙時瀏覽器還是能自己動，不會卡。 */
+#climb {
+  --climbed: 0; --side: 20px; --slant: -24deg; --peak: 36%; --mast: calc(50px + var(--safe-right)); --wide: min(35vw, 26vh); --far: min(100vw - 175px, 75vh);
+  position: fixed; inset: 0; z-index: 100; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; background: #9cc4ea;
+}
+#climb.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s .1s, visibility 0s .55s; }
+#climb.reset, #climb.reset * { transition: none; }
+#climb .view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#climb h1 { position: absolute; top: max(18px, var(--safe-top)); left: max(var(--side), var(--safe-left)); font-size: clamp(38px, 13vw, 64px); line-height: 1.02; color: #fff; text-shadow: 0 4px 0 var(--ink); white-space: nowrap; }
+#climb .mast { position: absolute; top: var(--peak); right: var(--mast); bottom: 0; width: 13px; margin: -8px -6.5px 0 0; background: #43557f; }
+#climb .mast::before { content: ''; position: absolute; top: 4px; left: 50%; width: 62px; height: 10px; border-radius: 5px; background: #2f3d63; translate: -50%; }
+#climb .mast b { position: absolute; bottom: calc(100% + 2px); left: 50%; padding: 3px 13px; border: 3px solid #fff; border-radius: 11px; background: var(--ink); color: #fff; font-size: 20px; line-height: 1.35; white-space: nowrap; translate: -50%; }
+#climb .rope { position: absolute; top: var(--peak); right: var(--mast); width: 0; height: 0; rotate: var(--slant); }
+#climb .rope::before { content: ''; position: absolute; top: -2.5px; right: -60vmax; width: 260vmax; height: 5px; background: #2f3d63; }
+#climb .ride { position: absolute; top: 0; left: calc(var(--far) * -1 - 50px); transform: translateX(calc(var(--far) * var(--climbed))); transition: transform .3s linear; will-change: transform; }
+#climb .ride::before { content: ''; position: absolute; top: -3.5px; right: 0; width: 200vmax; height: 7px; border-radius: 4px; background: var(--gold); }
+/* 吊桿頂端在圖的 21.5%，npm run portraits -- climb 會印出來 */
+#climb .ride img { position: absolute; top: -3px; left: calc(var(--wide) * -.215); width: var(--wide); max-width: none; transform-origin: 21.5% 0; rotate: calc(var(--slant) * -1); animation: sway 1.6s ease-in-out infinite alternate; }
+#climb.gone .ride img { animation-play-state: paused; }
+@keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
+#climb .pit-bank { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 14px; padding-bottom: max(14px, var(--safe-bottom)); }
+#climb .title { font-size: 24px; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+#climb .rate { color: var(--red); font-size: 21px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+#climb .rate b { font-size: 42px; }
+#climb .step { grid-column: 1 / -1; min-height: 1.45em; font-size: 17px; }
+#climb .credits { grid-column: 1 / -1; position: static; max-width: none; margin-top: 9px; padding: 0; background: none; font-size: 10px; line-height: 1.35; }
+@media (orientation: landscape) {
+  #climb { --side: 34px; --slant: -16deg; --peak: 34%; --mast: 22vw; }
+  #climb .step { min-height: 0; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #climb { --slant: -9deg; --peak: 27%; --wide: 25vh; --far: min(60vw, 150vh); }
+  #climb h1 { font-size: 34px; }
+  #climb .pit-bank { padding-block: 5px max(8px, var(--safe-bottom)); }
+  #climb .title { font-size: 20px; }
+  #climb .rate b { font-size: 30px; }
+  #climb .step { font-size: 14px; }
+  #climb .credits { margin-top: 3px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }

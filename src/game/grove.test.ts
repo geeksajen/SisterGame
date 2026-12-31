@@ -7,6 +7,7 @@ import { GROVE_LANE, TREE_CELL, type Tree } from './resort'
 import { findId } from './resorts/finds'
 import { loadResort } from './resorts/local'
 import type { SimEvent } from './skater'
+import { createRandom } from './terrain'
 import { PATIENCE, Weave } from './weave'
 
 const nekoma = loadResort('nekoma')
@@ -237,5 +238,32 @@ describe('樹林區：霧冰樹林 A', () => {
     const events = ride(f, () => f.time > 1)
     expect(events.filter((e) => e.type === 'found')).toEqual([{ type: 'found', id: findId('nekoma', grove), name: find.name }])
     expect(f.found).toEqual([find.name])
+  })
+})
+
+describe('查在哪片樹林', () => {
+  it('略過離得遠的線段，結果和逐段量的一樣', () => {
+    const random = createRandom(5)
+    /** 每一段都量，最近的那段決定在不在裡面 */
+    const slow = (x: number, z: number) => {
+      for (const { ja, path, reach, width, widths } of nekoma.groves) {
+        let best = { gap: Infinity, along: 0, width: 0 }
+        for (let i = 1; i < path.length; i++) {
+          const [a, b] = [path[i - 1], path[i]], dx = b[0] - a[0], dz = b[1] - a[1]
+          const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))), gap = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)
+          if (gap < best.gap) best = { gap, along: reach[i - 1] + (reach[i] - reach[i - 1]) * t, width: widths ? widths[i - 1] + (widths[i] - widths[i - 1]) * t : width }
+        }
+        if (best.gap < best.width) return { ja, along: best.along }
+      }
+      return null
+    }
+    let inside = 0
+    for (let i = 0; i < 20000; i++) {
+      const { path } = nekoma.groves[i % nekoma.groves.length], [px, pz] = path[Math.floor(random() * path.length)]
+      const x = px + (random() - 0.5) * 200, z = pz + (random() - 0.5) * 200, at = nekoma.groveAt(x, z), right = slow(x, z)
+      if (at?.grove.ja !== right?.ja || Math.abs((at?.along ?? 0) - (right?.along ?? 0)) > 1e-6) throw new Error(`(${x}, ${z}) 應該在 ${right?.ja}，卻是 ${at?.grove.ja}`)
+      if (at) inside++
+    }
+    expect(inside).toBeGreaterThan(3000)
   })
 })

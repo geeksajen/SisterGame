@@ -33,15 +33,14 @@ export const Stranded = () => (
   <p className="stranded" role="alert">下載不到雪場的資料，請檢查網路。<button onClick={() => location.reload()}>重新整理</button></p>
 )
 
-/** 準備雪場時蓋住整個視窗。 */
-export function Loading({ id, progress, stranded }: { id: ResortId; progress: number; stranded: boolean }) {
-  const { name } = RESORTS.find((r) => r.id === id)!
+/** 要去的雪場下載不到，蓋住整個視窗。 */
+export function StrandedAt({ id }: { id: ResortId }) {
   return (
     <main className="loading">
       <img src={portraitOf(id)} alt="" />
-      <section role="status">
-        <h1>正在前往{name}</h1>
-        {stranded ? <Stranded /> : <div className="bar"><i style={{ '--fill': progress.toFixed(3) } as React.CSSProperties} /></div>}
+      <section>
+        <h1>去不了{RESORTS.find((r) => r.id === id)!.name}</h1>
+        <Stranded />
       </section>
     </main>
   )

@@ -34,7 +34,7 @@ function chart(engine: Engine, ride: RideState) {
   if (!at) return { rope: [], track, ahead: [], names: [], passing: [], left: undefined }
   const { junctions } = place.outlook(at.run, at.along, 9000)
   // 樹林區畫成樹，名字寫在樹旁邊
-  const wild = (run: Run) => place.groves.includes(run)
+  const wild = (run: Run) => place.groves.some((g) => g === run)
   const forks = new Map(junctions.filter((j) => j.side && j.run?.name && !wild(j.run)).map((j) => [j.run!, j]))
   return {
     rope: [], track, ahead: place.wayDown(at.run, at.along), left: junctions.find((j) => !j.run)?.far,
