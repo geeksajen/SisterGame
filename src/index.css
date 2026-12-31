@@ -315,6 +315,8 @@ kbd {
 .panel-dark { position: absolute; border-radius: calc(18 * var(--u)); background: #14284ae0; color: #fff; }
 
 .sign { position: absolute; top: calc(20 * var(--u)); left: 0; right: 0; display: grid; justify-items: center; gap: calc(10 * var(--u)); }
+/* 雪場的名字：小站牌，壓在滑道名稱的上緣 */
+.place { position: relative; z-index: 1; margin-bottom: calc(-18 * var(--u)); padding: calc(2 * var(--u)) calc(20 * var(--u)); border: max(2px, calc(3 * var(--u))) solid #fff; border-radius: calc(12 * var(--u)); background: var(--ink); color: #fff; font-size: max(17px, calc(24 * var(--u))); font-weight: 900; line-height: 1.3; white-space: nowrap; }
 /* 左邊有成績單時，名稱放在剩下空間的中間 */
 .sign.beside { left: calc(650 * var(--u)); right: calc(200 * var(--u)); }
 .run-name { padding: calc(9 * var(--u)) calc(24 * var(--u)); border-radius: calc(14 * var(--u)); background: var(--level); box-shadow: var(--edge); color: #fff; font-size: calc(26 * var(--u)); font-weight: 900; white-space: nowrap; animation: pop .3s; }
@@ -380,7 +382,7 @@ kbd {
 .air small { margin-left: .4em; font-size: .38em; }
 .air span + b { margin-top: calc(8 * var(--u)); }
 
-.ride .toasts { top: calc(150 * var(--u)); }
+.ride .toasts { top: calc(172 * var(--u)); }
 .toast em { margin: 0 -8px 0 12px; padding: 1px 12px; border-radius: 99px; background: #97190c; color: #fff; font-style: normal; font-size: .8em; }
 /* 站在起點選雪道：並排在上面，不擋住人 */
 /* 有哪些雪道可以滑：只是提示，亮著的是現在要去的那條 */
@@ -394,7 +396,7 @@ kbd {
 .ride:has(.boost) .fork { bottom: 104px; }
 
 /* 第一趟邊滑邊教 */
-.lesson { top: calc(150 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
+.lesson { top: calc(172 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
 .lesson kbd { padding: 3px 12px; font-size: .86em; }
 .lesson i { display: flex; gap: 8px; }
 .lesson em { width: 12px; height: 12px; border-radius: 50%; background: #14284a2b; }
@@ -408,7 +410,7 @@ kbd {
 .gaps.neat { background: var(--gold); }
 .beat b { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: #14284a1f; color: #14284a88; }
 .beat b.on { background: var(--gold); color: #14284a; }
-.ride:has(.lesson) .toasts { top: calc(150 * var(--u) + 104px); }
+.ride:has(.lesson) .toasts { top: calc(172 * var(--u) + 104px); }
 .welcome ul { display: grid; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); padding-top: calc(18 * var(--u)); border-top: 2px solid #ffffff33; }
 .welcome li b { display: block; font-size: 1.2em; }
 .welcome kbd { color: var(--ink); }
@@ -1018,6 +1020,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .touch .fork { right: 10px; left: 10px; width: auto; translate: none; }
   .touch .fork button { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 4px; font-size: 14px; }
   .touch .sign { top: calc(var(--top) + 92px); }
+  .touch .sign:has(.place) { top: calc(var(--top) + 64px); }
   /* 讓開雪道的名稱 */
   .snow-sign.snow-sign.under { top: calc(var(--top) + 140px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
@@ -1176,6 +1179,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .thumb:has(.dial) .fuel { display: none; }
   /* 分享的路牌和選雪道的牌子出現時讓給它們 */
   .thumb:has(.snow-sign.beside) .dial, .thumb .ride:has(.fork) .dial { visibility: hidden; }
+  /* 教學的圓圈出現時，儀表先收起來 */
+  .thumb:has(.halo:not([hidden])) .dial { visibility: hidden; }
   .thumb:has(.dial) .nudge { bottom: calc(max(20px, var(--safe-bottom) + 4px) + 160px); }
 }
 .dial svg { display: block; width: 100%; overflow: visible; }
@@ -1248,6 +1253,22 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .told { position: fixed; top: calc(max(12px, var(--safe-top)) + 88px); right: 24px; left: 24px; z-index: 30; width: fit-content; margin: 0 auto; padding: 12px 24px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 18px; font-weight: 900; pointer-events: none; animation: rise .2s; }
 .where strong { font-size: 1.35em; font-weight: 900; }
 .where strong + .grades { display: inline-flex; margin-left: 8px; vertical-align: 3px; }
+
+/* ---- 第一次從分享的連結來：選雙板或單板 ---- */
+.first-sport .ask { position: absolute; top: max(56px, calc(var(--safe-top) + 24px)); right: 14px; left: 14px; color: #fff; font-weight: 900; text-align: center; text-shadow: 0 2px 0 var(--ink), 0 0 6px #14284a80; text-wrap: balance; pointer-events: none; }
+.first-sport .ask p { font-size: 20px; line-height: 1.35; }
+.first-sport .ask span { display: inline-block; }
+.first-sport .ask h2 { margin-top: 4px; color: #fff; font-size: min(42px, 11vw); line-height: 1.2; text-shadow: 0 4px 0 var(--ink); }
+.first-sport .start { display: grid; grid-template-columns: 1fr 1fr; max-width: 720px; margin: 0 auto; }
+.first-sport .start .primary { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 74px; }
+.first-sport .start svg { width: 32px; height: 32px; fill: currentColor; }
+.first-sport .stroke { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; }
+.first-sport .gap { stroke: var(--red); stroke-width: 2.2; }
+@media (orientation: landscape) {
+  .first-sport .ask { top: max(14px, var(--safe-top)); right: auto; left: max(24px, var(--safe-left)); width: 34vw; text-align: left; }
+  .first-sport .ask h2 { font-size: min(42px, 4.4vw); }
+}
+@media (max-height: 520px) and (orientation: landscape) { .first-sport .start .primary { min-height: 56px; } }
 
 /* ---- 從朋友分享的連結滑進來 ----
    滑行畫面的東西一樣一樣出現，順序是 glide-in.ts 的 PARTS：暫停、時速、時間、小地圖，最後是其他的。 */

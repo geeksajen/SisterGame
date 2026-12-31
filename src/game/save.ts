@@ -104,12 +104,15 @@ export const hasCarved = ({ times, races }: SaveData, boards: Board[] = BOARDS) 
 /** 換成這塊板。換到另一種運動時，把原本那塊留著，下次換回來還是它。 */
 export const takeBoard = ({ board, spare }: Pick<SaveData, 'board' | 'spare'>, next: BoardId) => ({ board: next, spare: sportOf(next) === sportOf(board) ? spare : board })
 /** 用這塊板時哪隻腳在前；雙板是 null。 */
+/** 第一次來：還沒滑過，也還沒換過雪板或造型。從朋友分享的雪道進來時，先問要滑雙板還是單板。 */
+export const isNewcomer = ({ taught, lookAt, best, coins, times, races }: SaveData) => !taught && !lookAt && !best && !coins && !Object.keys(times).length && !Object.keys(races).length
+
 export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (sportOf(board) === 'board' ? stance : null)
 
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'simple', crowd: 'normal',
+  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
   board: 'gs', spare: 'all', stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0,
 }
@@ -185,8 +188,7 @@ export function parseSave(raw: string | null): SaveData {
     farthest: count(data.farthest),
     // 不認得的也留著，可能是新版的遊戲存的
     finds: Array.isArray(data.finds) ? [...new Set(data.finds.filter((id: unknown): id is string => typeof id === 'string' && id.length < 80))].slice(0, 200) : [],
-    // 簡潔變成預設以前就玩過的人，畫面不變
-    hud: data.hud === 'simple' || data.hud === 'pro' ? data.hud : played ? 'pro' : DEFAULTS.hud,
+    hud: data.hud === 'simple' || data.hud === 'pro' ? data.hud : DEFAULTS.hud,
     crowd: data.crowd === 'empty' || data.crowd === 'busy' ? data.crowd : DEFAULTS.crowd,
     board,
     // 一定是另一種運動的板

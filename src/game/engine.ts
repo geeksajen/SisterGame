@@ -32,7 +32,7 @@ import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { earn, hasCarved, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
+import { earn, hasCarved, isNewcomer, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode, Skater, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
@@ -44,8 +44,8 @@ import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 
-/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「我的」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板 */
-export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'playing' | 'paused' | 'atlas' | 'over'
+/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「我的」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板；sport 是第一次從分享的雪道進來，選雙板或單板 */
+export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'sport' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
 }
@@ -484,12 +484,34 @@ export class Engine {
       this.goHome()
       return
     }
-    const entry = ready.resort.entryTo(run), first = !Object.keys(this.state.save.times).length
+    const entry = ready.resort.entryTo(run), { save } = this.state
     // 第一次玩的人先不要遇到人潮
-    this.depart(entry.start, true, first ? { ...this.usualTerms, crowd: 'empty' } : this.usualTerms, entry)
-    ready.slideIn(invite.name)
+    this.depart(entry.start, true, Object.keys(save.times).length ? this.usualTerms : { ...this.usualTerms, crowd: 'empty' }, entry)
+    if (!isNewcomer(save)) {
+      ready.slideIn(invite.name)
+      this.glideOff(invite, entry)
+      return
+    }
+    // 第一次來：先站在入口，選了雙板或單板才滑出去
+    ready.line(invite.name)
+    this.measure()
+    this.advance(0)
+    this.draw()
+    this.set({ screen: 'sport', scenic: true })
+  }
+  /** 第一次從分享的連結來，選好滑雙板還是單板，馬上滑出去。 */
+  startWith = (sport: Sport) => {
+    const { screen, invite } = this.state, { resort } = this
+    if (screen !== 'sport' || !invite || !resort) return
+    this.stage.audio.unlock()
+    this.setSport(sport)
+    resort.rider.pick(this.stance)
+    this.glideOff(invite, resort.resort.entryTo(runOf(invite, resort.resort)!))
+  }
+  /** 從分享的雪道滑出去：時間慢慢變快，畫面上的東西一樣一樣出現。 */
+  private glideOff(invite: RunInvite, entry: Entry) {
     // 才剛從別人那裡收到這一條，滑到下一條再提醒
-    this.shareSign.skip(this.signOf(run))
+    this.shareSign.skip(this.signOf(entry.way.run))
     this.gliding = new GlideIn()
     // 會自己滑雪道了，就不用再從教學開始
     this.saveWith({ mode: 'resort', resort: invite.resort, taught: true, ...(entry.midway ? {} : { start: entry.start.id }) })
@@ -497,7 +519,7 @@ export class Engine {
     // 第一次畫會久一點，趁照片還蓋著時先畫好
     this.advance(0)
     this.draw()
-    this.set({ screen: 'playing', scenic: true, invite: null, arriving: this.gliding.state, ride: ready.snapshot() })
+    this.set({ screen: 'playing', scenic: true, invite: null, arriving: this.gliding.state, ride: this.resort!.snapshot() })
   }
 
   // ---- 分享練習的賽道 ----
@@ -530,6 +552,8 @@ export class Engine {
   get reconsidering() { return this.reopened }
   /** 收到一段文字；裡面有挑戰就回首頁顯示，讀不出來就說明原因。 */
   private receive(text: string) {
+    // 還在選雙板或單板時打開別的連結，就不去原本那條了
+    if (this.state.screen === 'sport' && (findRoom(text) || findCourse(text))) this.set({ invite: null })
     const room = findRoom(text)
     if (room && DUELS) {
       if (room !== this.duel?.code) this.knock(room)
@@ -1689,7 +1713,7 @@ export class Engine {
   }
   /** 貼上朋友傳來的訊息，就能打開裡面的挑戰。 */
   private onPaste = (e: ClipboardEvent) => {
-    if (this.state.sharing || ['playing', 'atlas', 'loading'].includes(this.state.screen)) return
+    if (this.state.sharing || ['sport', 'playing', 'atlas', 'loading'].includes(this.state.screen)) return
     this.receive(e.clipboardData?.getData('text') ?? '')
   }
 
@@ -1702,7 +1726,7 @@ export class Engine {
     if (innerWidth !== this.size.width || innerHeight !== this.size.height) this.resize()
     if (this.shelf.failed !== this.state.stranded) this.set({ stranded: this.shelf.failed })
     const { screen, scenic } = this.state
-    if ((screen === 'playing' || (screen === 'menu' && scenic)) && this.pace.update(raw)) this.applyQuality()
+    if ((screen === 'playing' || screen === 'sport' || (screen === 'menu' && scenic)) && this.pace.update(raw)) this.applyQuality()
     if (this.state.screen === 'loading') {
       this.load()
       return
@@ -1783,7 +1807,7 @@ export class Engine {
     const resort = this.resort!, { rider } = resort, dt = this.state.screen === 'playing' ? this.glide(raw) : raw
     this.step = dt
     this.time += dt
-    if (this.state.screen === 'menu') this.advanceHome(resort, dt)
+    if (this.state.screen === 'menu' || this.state.screen === 'sport') this.advanceHome(resort, dt)
     if (this.state.screen !== 'playing') return
     const top = resort.advance(dt, this.time)
     this.recordRide()

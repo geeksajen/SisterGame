@@ -15,8 +15,10 @@ import { HOLD, LIE_TIME, type Tumble } from './knock'
 import { PowderTrail, SOFT_GROOVE } from './view/effects'
 import { Loose } from './view/loose'
 import { discard } from './view/discard'
+import { SkierView } from './view/skier'
 import type { Door, Ease, RoomId } from './rooms'
-import type { SimEvent } from './skater'
+import type { Outfit } from './outfits'
+import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import { SPECIES } from './wildlife'
@@ -152,12 +154,24 @@ const LOWER = 1.15
 const UPWARD = 1.1
 
 /** 首頁的構圖：turn 是比地標再往右看多少（弧度），aside 是人往右移、away 是鏡頭離人幾公尺，fov 是視角。退遠再放大，後面的地標才會大。 */
-interface Frame { turn: number; aside: number; away: number; fov: number }
+/** up 是看人的腳上面幾公尺，沒寫就照平常的 */
+interface Frame { turn: number; aside: number; away: number; fov: number; up?: number }
+/** 選雙板或單板時，兩個人站在中線左右各幾公尺，以及鏡頭的構圖 */
+const APART = 1.05
+const LINED: Record<'wide' | 'tall', Frame> = {
+  wide: { turn: 0, aside: 0, away: 9.5, fov: 38, up: 0.35 },
+  tall: { turn: 0, aside: 0, away: 11.5, fov: 46, up: 1 },
+}
+/** 沒被選到的人留在原地；鏡頭離他這麼近（公尺）就收起來，才不會擋住畫面 */
+const PASSED = 3.2
 /** 首頁站在這些起點時，鏡頭不看坡下，改看山腳的地標；wide 是橫的畫面，tall 是直的。 */
 const VISTAS: Record<string, { x: number; z: number; wide: Frame; tall: Frame }> = {
   // 苗場王子的高樓，左邊是一整排客房
   'naeba-第8高速リフト': { x: 1130, z: 297, wide: { turn: 0.03, aside: 2.3, away: 9, fov: 36 }, tall: { turn: -0.13, aside: -1, away: 13.5, fov: 46 } },
 }
+
+/** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
+const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -208,6 +222,14 @@ export class MountainRider extends Rider {
   private vista: (typeof VISTAS)[string] | null = null
   /** 鏡頭有多像首頁的構圖 0..1 */
   private posing = 0
+  /** 選雙板或單板時站在旁邊的另一個人，選好以後留在原地；沒有的話是 null */
+  private mate: { view: SkierView; x: number; z: number; side: number; board: boolean } | null = null
+  /** 選板子時的構圖；選好以後鏡頭慢慢離開它 */
+  private lined = false
+  /** 自己站在中線右邊幾公尺，滑出去就回到中線 */
+  private side = 0
+  private facedBy = 0.82
+  private outfit: Outfit | null = null
   /** 坐車時自己轉頭看的角度 */
   private turned = 0
   /** 剛下車，正照著它走 */
@@ -252,6 +274,10 @@ export class MountainRider extends Rider {
 
   protected clear() {
     super.clear()
+    this.dismiss()
+    this.side = 0
+    this.lined = false
+    this.facedBy = 0.82
     this.loose.clear()
     this.trench.clear()
     this.body.still()
@@ -299,6 +325,60 @@ export class MountainRider extends Rider {
     this.waiting = false
     this.sim.speed = this.pace
   }
+  wear(outfit: Outfit) {
+    super.wear(outfit)
+    this.outfit = outfit
+    this.mate?.view.wear(outfit)
+  }
+  /** 兩個人一起站在起點：左邊滑雙板、右邊滑單板，等玩家選。 */
+  line() {
+    const { sim } = this, view = new SkierView()
+    sim.stance = null
+    this.wait()
+    this.vista = null
+    this.lined = true
+    if (this.outfit) view.wear(this.outfit)
+    this.stage.scene.add(view.root)
+    this.mate = { view, x: 0, z: 0, side: 0, board: true }
+    this.spread(-1)
+  }
+  /** 選好了：stance 有值是單板。被選到的那個人滑出去，另一個留在原地。 */
+  pick(stance: Stance | null) {
+    if (!this.mate) return
+    this.sim.stance = stance
+    this.mate.board = !stance
+    this.spread(stance ? 1 : -1)
+    this.setOff()
+  }
+  /** 自己站在哪一邊（-1 左、1 右），另一個人站在對面。 */
+  private spread(side: number) {
+    const { sim, mate } = this
+    this.side = side * APART
+    this.facedBy = towards(side)
+    if (mate) Object.assign(mate, { side: -side, x: sim.x - Math.cos(sim.heading) * this.side, z: sim.z - Math.sin(sim.heading) * this.side })
+  }
+  private dismiss() {
+    if (this.mate) discard(this.mate.view.root, this.stage.materials)
+    this.mate = null
+  }
+  /** 旁邊那個人的樣子；滑過他身邊以後就收起來。 */
+  private accompany(time: number, dt: number, night: number) {
+    const { mate, resort, sim: { heading }, camera } = this
+    if (!mate) return
+    const { x, z, view, side, board } = mate, y = resort.heightAt(x, z)
+    if (!this.waiting && Math.hypot(camera.position.x - x, camera.position.z - z) < PASSED) {
+      this.dismiss()
+      return
+    }
+    const turned = this.turnBy(Math.PI * towards(side), 1, this.deck, board ? 1 : 0)
+    const pitch = -Math.atan(resort.tiltAt(x, z, heading)), roll = -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1))
+    view.update({
+      position: this.at.set(x, y + 0.06, z), yaw: -heading + turned + Math.sin(time * 0.6 + 2) * 0.1,
+      pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
+      lean: 0, crouch: 0, air: 0, spin: 0, flip: 0, tumble: 0, speed: 3, visible: true, board: board ? this.stand(0, 1, this.deck, 1) : undefined,
+    }, time + 1.3, dt, night)
+  }
+
   hide() {
     this.clear()
     this.skier.root.visible = false
@@ -532,7 +612,8 @@ export class MountainRider extends Rider {
     const cheering = this.rest > 0 && this.rest < CHEER_TIME, { waiting } = this
     this.posing = damp(this.posing, waiting ? 1 : 0, 3.2, dt)
     this.turnAround = damp(this.turnAround, waiting ? 1 : 0, 7, dt)
-    const turned = this.turnBy(Math.PI * 0.82, this.turnAround)
+    const turned = this.turnBy(Math.PI * this.facedBy, this.turnAround)
+    if (!waiting) this.side = damp(this.side, 0, 1.6, dt)
 
     const afoot = this.guide && this.guide.gait !== 'ski' ? this.guide : null
     // 角色貼合雪面的前後與左右坡度
@@ -552,6 +633,10 @@ export class MountainRider extends Rider {
       // 樹林裡的雪面本來就有高低，不再疊一層
     } else body.float(dt, sim, loose, steer, sim.powder ? (snowSwell(sim.x, sim.z) - 0.5) * 2 * SWELL : 0)
     this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
+    if (this.side) {
+      const x = sim.x + Math.cos(sim.heading) * this.side, z = sim.z + Math.sin(sim.heading) * this.side
+      this.at.set(x, this.at.y + resort.heightAt(x, z) - resort.heightAt(sim.x, sim.z), z)
+    }
     const fallen = sim.tumble && sprawl(sim.tumble), flinch = this.flinch(sim)
     const gliding = sim.crash <= 0 && !cheering && !waiting && !afoot
     body.stoke(dt, sim, gliding && !sim.finished, this.slope)
@@ -572,6 +657,8 @@ export class MountainRider extends Rider {
       style: gliding ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne,
       race: sim.tumble ? undefined : w?.race, board: this.stand(ski - sim.heading, this.turnAround),
     }, time, dt, nightOf(look))
+
+    this.accompany(time, dt, nightOf(look))
 
     if (loose > 0.15 && !afoot) this.wade(dt, loose)
     else this.trench.lift()
@@ -735,7 +822,7 @@ export class MountainRider extends Rider {
 
     const facing = (1 - Math.cos(this.orbit)) / 2, wide = camera.aspect >= 1, pose = this.posing
     // 首頁的面板在左邊，角色移到右邊
-    const { vista } = this, frame = vista?.[wide ? 'wide' : 'tall']
+    const { vista } = this, frame = (this.lined ? LINED : vista)?.[wide ? 'wide' : 'tall']
     const shift = pose * (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
     const gaze = vista && frame ? wrap(Math.atan2(vista.x - sim.x, sim.z - vista.z) + frame.turn - this.aim) * pose : 0
     const yaw = this.aim + this.orbit + gaze
@@ -747,7 +834,7 @@ export class MountainRider extends Rider {
     this.eye.y = Math.max(this.eye.y, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
     const reach = lerp(lerp(15, 1, facing), 7, pose)
     // 直拿手機的首頁上面是卡片、下面是按鈕，退遠一點、看低一點，人才在中間不被擋住
-    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(1.7 - this.high * 0.5, wide ? 1.5 : 0.6, pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
+    this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(1.7 - this.high * 0.5, frame?.up ?? (wide ? 1.5 : 0.6), pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
     this.wooded = damp(this.wooded, sim.grove && this.swoop <= 0 ? 1 - facing : 0, 2, dt)
     this.eye.x += dx * CLOSER * this.wooded
