@@ -3,18 +3,23 @@ import type { Resort } from './resort'
 import { ResortMode } from './resort-mode'
 import { fetchResort, type ResortId } from './resorts'
 import type { Stage } from './rider'
+import { creep } from '../climbing'
 
 /** 最多留著幾座蓋好的雪場；換回去時不用重蓋，再多會占太多顯示卡記憶體 */
 const KEEP = 2
-/** 下載好資料算這麼多，蓋好整座山算這麼多，剩下的是等顯示卡準備 */
-const FETCHED = 0.05
-const BUILT = 0.9
+/** 下載好資料算這麼多，蓋好整座山算這麼多，剩下的是等顯示卡準備。下載和等顯示卡看不到做到哪裡，照大約要幾秒慢慢往前 */
+const FETCHED = 0.12
+const BUILT = 0.88
+const FETCH_TIME = 2
+const WARM_TIME = 2
 
 interface Job {
   id: ResortId
   /** 資料下載好以後才有 */
   steps: Generator<number, ResortMode> | null
   progress: number
+  /** 這個階段什麼時候開始的 */
+  since: number
   /** 開始蓋以後才有，中途不蓋了要清掉 */
   resort: ResortMode | null
   state: 'fetching' | 'building' | 'warming' | 'ready' | 'failed'
@@ -61,8 +66,11 @@ export class ResortShelf {
     for (const until = performance.now() + budget; job.state === 'building' && performance.now() < until;) {
       const step = job.steps!.next()
       if (step.done) this.warm(job, step.value)
-      else job.progress = (FETCHED + step.value * (1 - FETCHED)) * BUILT
+      else job.progress = FETCHED + step.value * (BUILT - FETCHED)
     }
+    const waited = (performance.now() - job.since) / 1000
+    if (job.state === 'fetching') job.progress = creep(waited, FETCH_TIME) * FETCHED
+    else if (job.state === 'warming') job.progress = BUILT + creep(waited, WARM_TIME) * (0.99 - BUILT)
     if (job.state !== 'ready') return job.progress
     this.job = null
     this.kept.unshift(job.resort!)
@@ -71,7 +79,7 @@ export class ResortShelf {
   }
 
   private begin(id: ResortId) {
-    const job: Job = { id, steps: null, progress: 0, resort: null, state: 'fetching' }
+    const job: Job = { id, steps: null, progress: 0, since: performance.now(), resort: null, state: 'fetching' }
     fetchResort(id).then((place) => {
       job.steps = this.build(job, place)
       job.state = 'building'
@@ -91,7 +99,7 @@ export class ResortShelf {
   /** 讓顯示卡先在背後編譯好，第一次畫的時候才不用等。 */
   private warm(job: Job, resort: ResortMode) {
     job.state = 'warming'
-    job.progress = BUILT
+    job.since = performance.now()
     const ready = () => { job.state = 'ready' }
     // 編譯失敗也照樣進場，畫的時候會再試一次
     // 著色器會依場景裡有幾盞燈而不同；山路小屋的燈還亮著就會編錯，進場時要全部重編

@@ -24,7 +24,7 @@ npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu，Kiroro 是 kiroro
-npm run portraits           # 重拍雪場列表的縮圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一張就加 -- share
+npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -194,7 +194,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `Screen` 狀態：`menu`（首頁）、`road`（雪崩山路入口，選 1 人或 2 人）、`closet`（更衣室）、`profile`（「我的」）、`resorts`（雪場列表）、`loading`（準備雪場）、`map`（選起點）、`boards`（競速練習選雪板）、`playing`、`paused`、`atlas`（滑到一半打開大地圖，遊戲停住）、`over`。
 - 換場的聲音由 `set` 看到 `screen` 變了自動播（`announce` → `audio.visit`、`push`），按鈕不用自己播；進新畫面前要花時間準備的地方（`toRoad`、`openBoards` 等）先呼叫 `announce` 再準備，不然聲音會慢半拍；加新的畫面時，要有聲音就寫進 `audio.ts` 的 `PLACES`。面板用 `engine.sheet`。
 - 給介面的資料是 `snapshot()` 做出的 `PlayerState`／`RideState`，約每 0.08 秒更新一次。需要每幀更新的（例如 `Minimap`）自己用 `requestAnimationFrame` 讀 `engine.whereabouts`。
-- 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用縮圖蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
+- 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用坐纜椅的畫面蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
 - 首頁的鏡頭平常看坡下；`mountain-rider.ts` 的 `VISTAS` 是例外的起點（苗場第 8 快速纜椅，改看苗場王子），直的和橫的畫面各有一種構圖，改了要照 `docs/design.md` 的大小看過。還沒選過起點的人站在 `LESSON` 的起點，別座雪場才用 `gentlest`。
 - `road`、`closet` 和 `profile` 的背景是雪崩山路（`toRoad` 會離開雪場），拱門和鏡頭寫在 `road-rider.ts` 的 `SCENES`，`Engine.staged` 有值代表還站在那裡；入口的雪崩畫得比規則裡近（`looming`），出發後才退回去。更衣室試穿中的造型是 `GameState.fitting`，不存檔，離開就清掉；`setMode` 只在 `road` 有用，`start` 只給山路用。
 - 「我的」（`Profile.tsx`）的護照由 `passport.ts` 從 `save.times` 算出來，不另外存。起點的名稱寫在 `resorts/starts.ts`，才不用下載每座雪場；雪場檔的起點改了要一起改，`start-ids.test.ts` 會檢查。`rideFrom` 從那裡直接去滑一個起點；從「我的」打開的更衣室，`leaveCloset` 會回到「我的」；滑完雪崩山路打開的，會回到雪崩山路入口（`closetFrom`）。雪場列表從地圖打開時，`leaveResorts` 會回到地圖。
@@ -209,6 +209,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店裡面（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。大廳、兩間房間和溫泉的大小、門、家具和能坐能躺的位置都寫在 `rooms.ts`，碰撞和畫面共用，不要只加在畫面上；`Lobby.act()` 是按 `Enter`，過門由 `ResortMode.pass` 換房間。家具之間要靠在一起，或留 0.9 公尺以上，不然人會卡住（`rooms.test.ts` 會檢查）。
 - 飯店一次只顯示一個房間，燈、角色和窗外的風景共用；房間（`RoomView`）第一次走進去才建。燈的數量不要變，只改顏色和位置，才不會重編著色器。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
+- 等雪山的畫面都是同一個「坐纜椅上山」（使用者選的）：網頁剛打開、首頁還沒準備好、換雪場、競速練習都是。它寫在 `index.html` 的 `#climb`，在 React 外面，由 `climb.ts` 更新、`App` 決定什麼時候出現；進度怎麼算在 `climbing.ts`，只會往前。移動只用 `transform`，準備很忙時才不會卡。背景和人是 `npm run portraits -- climb` 拍的。`MountainView.grow` 加了花時間的東西，要估它的花費（`BLOCK_COST`、`DRIFT_COST`），進度才走得平均。
 - 選了哪座雪場存在 `save.resort`。`ResortShelf` 負責準備 `ResortMode`：先用 `fetchResort` 下載資料，再每一幀做一小段，下載不到時 `GameState.stranded` 是 `true`。看列表時先準備上次那座，最多留兩座，再舊的 `dispose()`。`MountainView` 的建構子只建空殼，山在 `grow()` 裡蓋；要加新東西就放進 `grow()`，每段只花幾毫秒，並且要能被 `view/discard.ts` 清掉。
 - `quality.ts` 的 `Pace` 看每一幀花多久，太慢就降一級畫質（`Engine.applyQuality`）；在首頁就開始量。`measure()` 要在畫面跳接時呼叫，才不會把準備的時間算進去。降畫質不能動到會讓著色器重編的設定（例如關掉 `shadowMap`），所以陰影是縮小範圍。
 - 著色器會依場景裡的燈數編譯。`ResortShelf` 預先編譯時會收起山路，因為小屋有燈；在場景加燈時，要確認進雪場不會又重編（`renderer.info.programs` 的數量幾乎不變）。
@@ -319,7 +320,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 電腦的視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。
-- `main.ts` 要保持很小：它先跑起來放上照片，並讓遊戲（`play.tsx`）和雪場資料同時下載。
+- `main.ts` 要保持很小：它先跑起來寫上要去哪裡，並讓遊戲（`play.tsx`）和雪場資料同時下載。
 - 網頁版自動更新在 `src/update.ts`：打包時 `stampVersion` 在 `index.html` 寫下時間當版本，遊戲重新抓 `index.html` 比對。能不能重新載入看 `Engine.interruptible`；加新畫面時，會打斷玩家的不要放進去。桌面版和開發時沒有版本，不會動作。
 - 要用到完整網址的地方（分享預覽圖、桌面版和被放在框裡時的挑戰連結）都讀 `src/site.ts` 的 `SITE`（現在是 GitHub Pages 的網址）；清空也要能運作。
 - `.github/workflows/pages.yml` 會把網頁版公開到網路上：master 有新的 commit 就自動執行，測試通過才發布，所以推送或合併到 master 等於公開發布，沒被要求就不要做。也可以手動觸發，但沒被要求就不要自己觸發。

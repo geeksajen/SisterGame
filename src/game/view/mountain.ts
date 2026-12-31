@@ -70,6 +70,8 @@ type Look = [THREE.BufferGeometry, THREE.Material]
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
 interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
+/** 蓋一大塊山、一塊鬆雪，大約是蓋其他東西的幾倍時間，算進度用 */
+const BLOCK_COST = 3, DRIFT_COST = 2
 /** 纜車平常多快；玩家在車站旁邊時慢下來，門才來得及開 */
 const SPEED = { chair: 4, gondola: 6 }, CRAWL = 1.7
 /** 車廂的門在離車站這麼近的地方打開（公尺） */
@@ -125,23 +127,27 @@ export class MountainView {
     scene.add(this.root)
   }
 
-  /** 把整座山蓋出來。每一段只花幾毫秒，段與段之間可以先去畫別的；回傳做到哪裡（0 到 1）。 */
+  /** 把整座山蓋出來。每一段只花幾毫秒，段與段之間可以先去畫別的；回傳做到哪裡（0 到 1），照每一段大約花多久算，進度才走得平均。 */
   *grow(): Generator<number, void> {
     const { resort } = this
     const corners: [number, number][] = []
     for (let x = -resort.halfX; x < resort.halfX; x += BIG) for (let z = -resort.halfZ; z < resort.halfZ; z += BIG) corners.push([x, z])
-    for (const [i, [x, z]] of corners.entries()) {
-      this.blocks.push({ x, z, far: this.build(x, z, BIG, 'far'), parts: new Map(), split: false, distant: false })
-      yield ((i + 1) / corners.length) * 0.8
-    }
-    const rest: (() => void)[] = [
-      () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
+    const rest: { make: () => void; cost: number }[] = []
+    const add = (cost: number, ...makes: (() => void)[]) => rest.push(...makes.map((make) => ({ make, cost })))
+    add(1, () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
-      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.flatMap((grove) => [() => this.addGrove(grove), ...this.drifts(grove)]), () => this.addLifts(), () => this.addLiftRoutes(),
-    ]
-    for (const [i, make] of rest.entries()) {
+      ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)))
+    add(DRIFT_COST, ...resort.groves.flatMap((grove) => this.drifts(grove)))
+    add(1, () => this.addLifts(), () => this.addLiftRoutes())
+    const total = corners.length * BLOCK_COST + rest.reduce((sum, { cost }) => sum + cost, 0)
+    let spent = 0
+    for (const [x, z] of corners) {
+      this.blocks.push({ x, z, far: this.build(x, z, BIG, 'far'), parts: new Map(), split: false, distant: false })
+      yield (spent += BLOCK_COST) / total
+    }
+    for (const { make, cost } of rest) {
       make()
-      yield 0.8 + ((i + 1) / rest.length) * 0.2
+      yield (spent += cost) / total
     }
   }
 
@@ -368,11 +374,14 @@ export class MountainView {
     return patches
   }
   private addDrift(resort: Resort, x0: number, z0: number) {
-    const n = Math.round(DRIFT_PATCH / DRIFT_CELL), side = n + 1, position: number[] = [], color: number[] = [], index: number[] = [], shown: boolean[] = []
+    const n = Math.round(DRIFT_PATCH / DRIFT_CELL), side = n + 1, position: number[] = [], color: number[] = [], index: number[] = []
+    // 範圍是整片的長方形，很多塊其實碰不到樹林；先看過，才不用算顏色
+    const spots = Array.from({ length: side * side }, (_, i) => resort.looseAt(x0 + (i % side) * DRIFT_CELL, z0 + Math.floor(i / side) * DRIFT_CELL))
+    if (spots.every((at) => !at)) return
+    const shown = spots.map((at) => !!at)
     for (let r = 0; r <= n; r++) {
       for (let c = 0; c <= n; c++) {
-        const x = x0 + c * DRIFT_CELL, z = z0 + r * DRIFT_CELL, at = resort.looseAt(x, z), wild = at ? resort.wildAt(x, z) : 0, drift = at ? resort.driftAt(x, z) : 0
-        shown.push(!!at)
+        const x = x0 + c * DRIFT_CELL, z = z0 + r * DRIFT_CELL, at = spots[r * side + c], wild = at ? resort.wildAt(x, z) : 0, drift = at ? resort.driftAt(x, z) : 0
         // 邊界外的一圈只用來把邊緣收到地形底下
         position.push(x, resort.slopeHeight(x, z) + drift + (at ? lerp(-0.12, 0.02, clamp(at.inside / 1.5, 0, 1)) : -0.3), z)
         const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.05

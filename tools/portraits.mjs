@@ -1,7 +1,7 @@
 /**
- * 幫每座雪場拍一張縮圖，給雪場列表和載入畫面用；再拍一張分享預覽圖，連結貼到聊天軟體時會看到。
+ * 幫每座雪場拍一張縮圖，給雪場列表用；再拍載入畫面的雪山和坐纜椅的人，以及分享預覽圖，連結貼到聊天軟體時會看到。
  * 畫面都是遊戲裡的樣子，沒有外部圖片。
- * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- share
+ * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- climb、npm run portraits -- share
  */
 import { app, BrowserWindow } from 'electron'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -13,6 +13,8 @@ import { createServer } from 'vite'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 分享預覽圖的名字，以及聊天軟體和社群網站建議的大小 */
 const SHARE = 'share'
+/** 載入畫面（src/climb.ts）用的圖 */
+const CLIMB = 'climb'
 const CARD = [1200, 630]
 
 // 用全新的資料夾，不會動到玩家的存檔
@@ -44,6 +46,85 @@ const shoot = async (id) => {
   resort.turn = resort.turnTo = 0.42
   resort.drawMap(renderer, stage.scene, atmosphere, 0, 0, { left: 0, right: 0, bottom: 0 })
   return renderer.domElement.toDataURL('image/jpeg', 0.86)
+}
+
+/** 在遊戲頁面裡執行：坐上貓魔的霧冰纜椅，從旁邊拍坐著的人（去背），再拍直的和橫的雪山。 */
+const ascend = async () => {
+  const { engine, until } = window
+  const { Ascent } = await import('/src/game/ascent.ts')
+  engine.setSky('dawn')
+  engine.setCrowd('empty')
+  engine.setTaught(true)
+  engine.openResorts()
+  engine.chooseResort('nekoma')
+  await until(() => engine.getState().screen === 'map')
+  engine.renderer.setAnimationLoop(null)
+  engine.ride()
+  const { resort, renderer, stage: { scene }, place } = engine, { rider, view } = resort
+  resort.fork = null
+  resort.ascent = new Ascent(place.docks.find((d) => d.lift.name === '霧冰纜椅'))
+  rider.board()
+  resort.jump()
+  for (let i = 0; i < 270; i++) engine.advance(1 / 30)
+  engine.draw()
+
+  const { supports } = resort.ascent.dock.lift, [a, b] = [supports[0], supports.at(-1)], heading = Math.atan2(b.x - a.x, a.z - b.z)
+  const { root } = rider.skier, at = root.getWorldPosition(rider.camera.position.clone()), camera = rider.camera.clone()
+  const shot = (width, height, from, to, fov, far) => {
+    renderer.setPixelRatio(1)
+    renderer.setSize(width, height, false)
+    Object.assign(camera, { fov, near: 0.1, far, aspect: width / height })
+    camera.clearViewOffset()
+    camera.position.set(...from)
+    camera.lookAt(...to)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld(true)
+    renderer.render(scene, camera)
+    const sheet = Object.assign(document.createElement('canvas'), { width, height })
+    sheet.getContext('2d').drawImage(renderer.domElement, 0, 0)
+    return sheet
+  }
+  const line = view.lines.find((l) => l.lift === resort.ascent.dock.lift), chairs = [line.mesh, line.moving], seen = []
+  scene.traverse((o) => seen.push([o, o.visible]))
+
+  // 雪山：收起人、纜椅和纜繩。從纜椅那裡往上 along 公尺、往右 aside 公尺，離雪面 up 公尺
+  root.visible = false
+  view.root.children.forEach((o) => { if (chairs.includes(o)) o.visible = false })
+  scene.children.filter((o) => o.type === 'Points').forEach((o) => { o.visible = false })
+  const spot = (along, aside, up) => {
+    const x = at.x + Math.sin(heading) * along + Math.cos(heading) * aside, z = at.z - Math.cos(heading) * along + Math.sin(heading) * aside
+    return [x, place.heightAt(x, z) + up, z]
+  }
+  const files = {
+    tall: shot(780, 1576, spot(200, 160, 40), spot(200, -300, 50), 50, 20000).toDataURL('image/webp', 0.72),
+    wide: shot(1600, 1000, spot(200, 160, 40), spot(200, -300, 50), 40, 20000).toDataURL('image/webp', 0.72),
+  }
+  seen.forEach(([o, visible]) => { o.visible = visible })
+
+  // 去背：只留人和纜椅，黑底和白底各拍一張，兩張差多少就是有多透明
+  const keep = new Set(chairs)
+  root.traverse((o) => keep.add(o))
+  for (const from of [root, ...chairs]) for (let o = from; o; o = o.parent) keep.add(o)
+  scene.traverse((o) => { if (!keep.has(o) && !o.isLight) o.visible = false })
+  scene.fog = null
+  const size = 640, angle = heading + 1.15, far = 11.5, Color = view.mat.painted.color.constructor
+  const cut = (color) => {
+    scene.background = new Color(color)
+    return shot(size, size, [at.x + Math.sin(angle) * far, at.y + 1.2, at.z - Math.cos(angle) * far], [at.x, at.y + 1.6, at.z], 30, 25).getContext('2d').getImageData(0, 0, size, size)
+  }
+  const dark = cut('#000'), light = cut('#fff'), box = { left: size, right: 0, top: size, bottom: 0 }
+  for (let i = 0; i < dark.data.length; i += 4) {
+    const alpha = 255 - (light.data[i + 1] - dark.data[i + 1]), x = (i / 4) % size, y = Math.floor(i / 4 / size)
+    for (let c = 0; c < 3; c++) dark.data[i + c] = alpha ? Math.min(255, (dark.data[i + c] * 255) / alpha) : 0
+    dark.data[i + 3] = alpha
+    if (alpha > 128) Object.assign(box, { left: Math.min(box.left, x), right: Math.max(box.right, x), top: Math.min(box.top, y), bottom: Math.max(box.bottom, y) })
+  }
+  const width = box.right - box.left + 1, height = box.bottom - box.top + 1, sheet = Object.assign(document.createElement('canvas'), { width, height })
+  sheet.getContext('2d').putImageData(dark, -box.left, -box.top)
+  // 吊桿頂端在圖的哪裡，樣式要照著掛（index.css 的 --hang）
+  const top = Array.from({ length: width }, (_, x) => x).filter((x) => dark.data[((box.top + 6) * size + box.left + x) * 4 + 3] > 128)
+  console.log(`吊桿在 ${((top[0] + top.at(-1)) / 2 / width).toFixed(3)}，圖 ${width}x${height}`)
+  return { ...files, chair: sheet.toDataURL('image/webp', 0.85) }
 }
 
 /** 在遊戲頁面裡執行：讓滑單板的假人過旗門，停在貼著旗子轉彎的那一刻，滑雙板的影子追在旁邊，再寫上標題。
@@ -118,14 +199,28 @@ app.whenReady().then(async () => {
   const run = (code) => win.webContents.executeJavaScript(code)
   while (!await run('!!window.engine')) await new Promise((r) => setTimeout(r, 50))
   await run(`window.until = ${until}; 0`)
-  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), SHARE]
+  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, SHARE]
   const wanted = process.argv.slice(2).filter((a) => all.includes(a))
-  for (const id of wanted.length ? wanted : all) {
-    if (id === SHARE) win.setContentSize(...CARD)
-    const code = id === SHARE ? `(${pose})(${CARD[0]})` : `(${shoot})(${JSON.stringify(id)})`
-    const file = id === SHARE ? 'public/share.jpg' : `src/game/resorts/${id}.jpg`, image = Buffer.from((await run(code)).split(',')[1], 'base64')
+  win.webContents.on('console-message', ({ message }) => { if (message.startsWith('吊桿')) console.log(message) })
+  const save = (file, data) => {
+    const image = Buffer.from(data.split(',')[1], 'base64')
     writeFileSync(path.join(ROOT, file), image)
     console.log(`${file} ${Math.round(image.length / 1024)} KB`)
+  }
+  for (const id of wanted.length ? wanted : all) {
+    if (id === CLIMB) {
+      for (const [name, data] of Object.entries(await run(`(${ascend})()`))) save(`src/ui/climb/${name}.webp`, data)
+      // 拍的時候收起了很多東西，重新載入再拍下一張
+      await win.webContents.executeJavaScript('location.reload()')
+      await new Promise((r) => win.webContents.once('did-finish-load', r))
+      while (!await run('!!window.engine')) await new Promise((r) => setTimeout(r, 50))
+      await run(`window.until = ${until}; 0`)
+      continue
+    }
+    if (id === SHARE) win.setContentSize(...CARD)
+    const code = id === SHARE ? `(${pose})(${CARD[0]})` : `(${shoot})(${JSON.stringify(id)})`
+    const file = id === SHARE ? 'public/share.jpg' : `src/game/resorts/${id}.jpg`
+    save(file, await run(code))
   }
   await server.close()
   app.exit(0)
