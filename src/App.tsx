@@ -1,5 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { abandon, arrive, climb, greet } from './climb'
 import { UPRIGHT, type Engine } from './game/engine'
+import { RESORTS } from './game/resorts'
 import { Atlas } from './ui/Atlas'
 import { Boards } from './ui/Boards'
 import { DuelPause } from './ui/Duel'
@@ -11,7 +13,7 @@ import { PausePanel, RaceResultPanel, ResultPanel } from './ui/Panels'
 import { RaceHud } from './ui/RaceHud'
 import { ResortHud } from './ui/ResortHud'
 import { ResortMap } from './ui/ResortMap'
-import { Loading, ResortList } from './ui/Resorts'
+import { ResortList, StrandedAt } from './ui/Resorts'
 import { DuelResultPanel } from './ui/Podium'
 import { GateResultPanel } from './ui/Practice'
 import { Profile } from './ui/Profile'
@@ -48,14 +50,25 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
     if (shown === undefined) delete dataset.shown
     else dataset.shown = String(shown)
   }, [shown])
+  // 雪山還在準備：坐纜椅上山的畫面蓋住整個視窗，它在 React 外面
+  const { stranded, invite, goal } = state, waiting = state.screen === 'loading' || (state.screen === 'menu' && !state.scenic)
+  const { name: place } = RESORTS.find((r) => r.id === (state.screen === 'loading' ? state.bound : engine.home))!
+  const { invitation } = engine, title = invite ? `${invite.name}邀你一起滑！` : goal ? `${goal.name}邀你來滑！` : invitation && state.screen === 'menu' ? `${invitation.name}向你挑戰！` : undefined
+  useLayoutEffect(() => {
+    if (stranded) abandon()
+    else if (waiting) {
+      climb(state.loading)
+      greet(place, title)
+    } else arrive()
+  }, [stranded, waiting, state.loading, place, title])
   return (
     <>
-      {state.screen === 'menu' && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={state.stranded} trouble={state.trouble} invite={state.invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
+      {state.screen === 'menu' && (state.scenic || stranded) && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={stranded} trouble={state.trouble} invite={invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
       {state.screen === 'road' && <Road engine={engine} save={state.save} />}
       {state.screen === 'closet' && <Closet engine={engine} save={state.save} account={state.account} fitting={state.fitting} />}
       {state.screen === 'profile' && <Profile engine={engine} save={state.save} account={state.account} />}
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
-      {state.screen === 'loading' && <Loading id={state.bound} progress={state.loading} stranded={state.stranded} />}
+      {state.screen === 'loading' && stranded && <StrandedAt id={state.bound} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} wood={state.wood} />}
       {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}

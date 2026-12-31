@@ -72,7 +72,16 @@ export interface Run extends RunData {
   through: number
 }
 /** 開放穿樹的樹林區。形狀和滑道一樣是一條有寬度的路線，但不算滑道：雪沒有壓過，樹之間要自己找路。 */
-export interface Grove extends Run { find?: GroveData['find']; relief?: ReliefData }
+export interface Grove extends Run {
+  find?: GroveData['find']
+  relief?: ReliefData
+  /** 最寬的地方的半寬，以及整片的範圍；離得遠的不用逐段量 */
+  widest: number
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+}
 /** 順著雪坡上的線滑時，至少看前面幾公尺 */
 const LEAD = 30
 export interface Slope extends Required<Omit<SlopeData, 'flow'>> { flow: Run[]; edges: Float64Array; clumps: Float64Array; minX: number; maxX: number; minZ: number; maxZ: number }
@@ -395,8 +404,8 @@ export class Resort {
       this.loners.set(treeKey(i, j), { x, z, scale: LONE_SCALE * (0.85 + 0.3 * hash2(i, j)), tall: 1, rot: hash2(j, i) * 40, key: treeKey(i, j), frosted: false })
     }
     this.groves = (data.groves ?? []).map((g, i) => {
-      const grove = measured(g, data.runs.length + i)
-      return { ...grove, through: grove.length }
+      const grove = measured(g, data.runs.length + i), widest = Math.max(g.width, ...(g.widths ?? [])), xs = g.path.map((p) => p[0]), zs = g.path.map((p) => p[1])
+      return { ...grove, through: grove.length, widest, minX: Math.min(...xs) - widest, maxX: Math.max(...xs) + widest, minZ: Math.min(...zs) - widest, maxZ: Math.max(...zs) + widest }
     })
     this.moguls = (data.moguls ?? []).map((m) => {
       const run = this.runs[m.run]
@@ -838,16 +847,17 @@ export class Resort {
     return most
   }
 
-  /** 在哪個樹林區裡：離中線多遠、滑了多長。整理過的滑道上不算，要另外看 clearance。 */
+  /** 在哪個樹林區裡：離中線多遠、滑了多長。整理過的滑道上不算，要另外看 clearance。蓋山時要查幾百萬次，所以先略過離得遠的樹林和線段。 */
   groveAt(x: number, z: number) {
     for (const grove of this.groves) {
+      const { path, reach, widest } = grove
+      if (x < grove.minX || x > grove.maxX || z < grove.minZ || z > grove.maxZ) continue
       let best = { gap: Infinity, along: 0, width: 0 }
-      for (let i = 1; i < grove.path.length; i++) {
-        const [a, b] = [grove.path[i - 1], grove.path[i]]
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], b = path[i]
+        if (x < Math.min(a[0], b[0]) - widest || x > Math.max(a[0], b[0]) + widest || z < Math.min(a[1], b[1]) - widest || z > Math.max(a[1], b[1]) + widest) continue
         const { gap, t } = toSegment(x, z, a, b)
-        if (gap < best.gap) best = { gap, along: lerp(grove.reach[i - 1], grove.reach[i], t), width: widthIn(grove, i, t) }
-        // 還很遠，不用逐段看
-        else if (i === 1 && gap > grove.length + REACH * 2) break
+        if (gap < best.gap) best = { gap, along: lerp(reach[i - 1], reach[i], t), width: widthIn(grove, i, t) }
       }
       if (best.gap < best.width) return { grove, ...best }
     }

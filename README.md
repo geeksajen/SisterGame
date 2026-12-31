@@ -496,7 +496,7 @@ Kiroro 的**朝里 2-C**（最陡的 255 公尺，平均約 27 度）和**朝里
 | `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma`，留壽都是 `rusutsu`，Kiroro 是 `kiroro` |
-| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一張就加 `-- nekoma` 或 `-- share` |
+| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）、載入畫面的雪山和坐纜椅的人（`src/ui/climb/`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一種就加 `-- nekoma`、`-- climb` 或 `-- share` |
 
 ### 一邊玩一邊開發
 
@@ -595,7 +595,7 @@ electron/main.ts      桌面視窗
 .github/workflows/    把網頁版放上 GitHub Pages，master 有新的 commit 就自動執行
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
-├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍分享預覽圖
+├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍載入畫面的圖和分享預覽圖
 ├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽和版本
 ├── overture.mjs     連不上 OpenStreetMap 時，改從 Overture Maps 下載同樣的滑道、纜車和建築
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存進 resorts/source/
@@ -609,6 +609,7 @@ src/
 ├── firebase.ts       雙人對戰用哪個 Firebase 專案
 ├── line.ts           雙人對戰的線路：連上 Firebase，按下對戰時才下載
 ├── account.ts        Google 登入和雲端的進度，登入過或打開「保存進度」時才下載
+├── climb.ts、climbing.ts  等雪山的畫面：坐纜椅上山，走過的纜繩就是進度
 ├── update.ts         網頁版自動更新：看網站有沒有新版，不打斷玩家時重新載入
 ├── copy.ts           複製文字
 ├── game/
@@ -685,7 +686,7 @@ src/
     ├── Settings.tsx  設定：跳躍、手機的操作、儀表、影子和音效
     ├── Account.tsx   保存進度：Google 登入、登出、刪除帳號
     ├── portraits.ts  每座雪場的縮圖
-    ├── Resorts.tsx、ResortMap.tsx  雪場列表與載入畫面、選起點的地圖
+    ├── Resorts.tsx、ResortMap.tsx  雪場列表、選起點的地圖
     ├── Kit.tsx         「這趟設定」：雙板或單板、天色和人潮，首頁和手機選起點共用
     ├── ResortHud.tsx、Instruments.tsx  雪場的滑行畫面與儀表
     ├── Dial.tsx      手機直拿的專業儀表、海拔，以及空中轉了幾度

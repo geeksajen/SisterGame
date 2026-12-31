@@ -95,13 +95,13 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     tweak.current?.focus()
   }, [])
   const { invitation } = engine, { taught } = save
-  // 朋友分享了雪道：準備好就直接滑出去，所以這裡不放任何按鈕，和正在下載時長得一樣
+  // 朋友分享了雪道：準備好就直接滑出去，不會看到首頁；只有下載不到時才來這裡
   if (invite) return (
     <main className="menu home">
       <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />
       <section className="intro">
         <h1>雪崩快遞</h1>
-        {stranded ? <div className="where"><Stranded /></div> : <p className="boot" role="status">{invite.name}邀你一起滑！正在準備雪山</p>}
+        <div className="where"><Stranded /></div>
       </section>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {about && <About onClose={() => setAbout(false)} />}
@@ -113,7 +113,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
   const again = start && taught && Object.keys(save.times).some((key) => key === start.id || key.startsWith(`${start.id}+`))
   return (
     <main className="menu home">
-      <img className={scenic ? 'cover gone' : 'cover'} src={portraitOf(engine.home)} alt="" decoding="sync" />
+      {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
       <section className="intro">
         <h1>雪崩快遞</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>知道了</button></p>}
