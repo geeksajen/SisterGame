@@ -149,7 +149,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
         {/* 一次只提醒一件事，小視窗才放得下 */}
         {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
-        {taught && !duel ? <button onClick={engine.openProfile}>{say.common.me}</button> : <button onClick={() => setSettings(true)}>{say.common.settings}</button>}
+        {taught && !duel ? <button className={engine.unseen ? 'fresh' : ''} onClick={engine.openProfile}>{say.common.me}</button> : <button onClick={() => setSettings(true)}>{say.common.settings}</button>}
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}

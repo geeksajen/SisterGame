@@ -9,6 +9,7 @@ import { About } from './About'
 import { AccountPanel } from './Account'
 import { number, stopwatch } from './format'
 import { Flame, Icon, Star } from './icons'
+import { MedalChip, MedalCloth } from './Medals'
 import { Back, Bank } from './pit'
 import { portraitOf } from './portraits'
 import { useEscape } from './ready'
@@ -89,12 +90,12 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
 
 /** 「我的」：角色、滑雪護照和成績；右上角是設定和帳號。 */
 export function Profile({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
-  const { card, setCard, toggle, close } = useCard<ResortId | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
+  const { card, setCard, toggle, close } = useCard<ResortId | 'medals' | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
   const pages = passport(save.times, save.finds), next = nextStamp(pages, save.resort), open = pages.find((p) => p.resort.id === card)
   const total = (of: (p: Page) => number) => pages.reduce((sum, p) => sum + of(p), 0)
   return (
     <>
-      <main className="map pit profile" ref={root}>
+      <main className={card === 'medals' ? 'map pit profile hung' : 'map pit profile'} inert={card === 'medals'} ref={root}>
         <h1>{say.common.me}</h1>
         <Back engine={engine} />
         <div className="pit-tools">
@@ -108,7 +109,7 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
           <Tally icon={<Icon name="jump" />} name={say.profile.farthest} unit={say.profile.meters}>{save.farthest}</Tally>
         </dl>
         <div className="pit-foot">
-          <div className="which"><Nick key={account.email ?? ''} engine={engine} name={save.name} /></div>
+          <div className="which"><Nick key={account.email ?? ''} engine={engine} name={save.name} /><MedalChip save={save} fresh={engine.unseen} onOpen={() => { toggle('medals'); engine.admire() }} /></div>
           <nav className="passes" aria-label={say.profile.passports}>{pages.map((p) => <Pass key={p.resort.id} page={p} onOpen={() => toggle(p.resort.id)} />)}</nav>
           <Bank>
             <div className="start">
@@ -119,6 +120,7 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
           </Bank>
         </div>
       </main>
+      {card === 'medals' && <MedalCloth engine={engine} save={save} onClose={close} />}
       {open && <Log page={open} onRide={(start) => engine.rideFrom(open.resort.id, start)} onClose={close} />}
       {card === 'settings' && (
         <Settings

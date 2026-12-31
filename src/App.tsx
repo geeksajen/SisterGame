@@ -16,6 +16,7 @@ import { ResortMap } from './ui/ResortMap'
 import { ResortList, StrandedAt } from './ui/Resorts'
 import { DuelResultPanel, RivalResultPanel } from './ui/Podium'
 import { GateResultPanel } from './ui/Practice'
+import { MedalWon } from './ui/Medals'
 import { Profile } from './ui/Profile'
 import { Road } from './ui/Road'
 import { FirstSport } from './ui/FirstSport'
@@ -88,6 +89,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'over' && state.gateResult && !room && (rival ? <RivalResultPanel engine={engine} result={state.gateResult} rival={rival} tries={state.tries} />
         : <GateResultPanel engine={engine} result={state.gateResult} save={state.save} goal={state.goal} leaving={state.leaving} />)}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
+      {state.medal && !state.sharing && (state.screen === 'playing' || state.screen === 'over') && <MedalWon won={state.medal} />}
       {state.sharing && <Share engine={engine} run={state.sharing} rival={state.rival} name={state.save.name} />}
       {state.notice && <Told engine={engine} notice={state.notice} />}
     </>

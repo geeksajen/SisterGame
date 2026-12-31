@@ -16,6 +16,8 @@ import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
 import { findOutfit } from './outfits'
 import { isParcel, labelled, pack, unpack } from './parcel'
 import { nextStamp, passport } from './passport'
+import { SHRINE } from './resorts/finds'
+import { HOTEL_START } from './resorts/starts'
 import { merge, worthKeeping } from './progress'
 import { levelsFor, Pace } from './quality'
 import { Race } from './race'
@@ -32,12 +34,13 @@ import { traceOf } from './ride-log'
 import type { Action, Rider, Stage } from './rider'
 import { RoadRider, type Moment, type PlayerState, type Scene } from './road-rider'
 import type { CrowdLevel } from './crowd'
-import { earn, hasCarved, isUndecided, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
+import { balance, earn, hasCarved, isUndecided, loadSave, pay, raceKey, recordKey, stanceOn, takeBoard, writeSave, type HudStyle, type Mode, type RaceRecord, type SaveData } from './save'
 import { Sim } from './sim'
 import type { Input, JumpMode, Skater, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
 import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
+import { award, deedsOf, gained, MEDALS, outdo, prized, progress, type Deed, type MedalId, type Won } from './medals'
 import { AvalancheView } from './view/avalanche'
 import type { Pit } from './view/pit'
 import type { Frame, Places } from './view/podium'
@@ -114,6 +117,8 @@ export interface GameState {
   parcel: SaveData | null
   /** 剛滑完的這個起點是第一次滑到山腳：蓋章 */
   stamped: Stamped | null
+  /** 剛拿到、正在畫面上給人看的徽章 */
+  medal: Won | null
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
   /** 在更衣室試穿、還沒買的造型 */
@@ -169,6 +174,8 @@ const HEAD = 1.7
 const SHOUT = 2.6
 /** 站上起點以後最多等幾毫秒就開始倒數 */
 const PATIENCE = 5000
+/** 拿到的徽章顯示幾秒 */
+const MEDAL_TIME = 2.4
 
 /** 分段時間是不是最佳那一趟留下的。 */
 const isBest = (trace: readonly number[], best: number) => Math.abs(trace.at(-1)! - best) < 0.06
@@ -256,7 +263,7 @@ export class Engine {
     this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -264,6 +271,7 @@ export class Engine {
       seen.forEach((r) => { r.world.visible = true })
     })
     this.prepare()
+    this.backfill()
     this.openLink()
 
     addEventListener('resize', this.resize)
@@ -344,10 +352,62 @@ export class Engine {
   }
   private saveWith(patch: Partial<SaveData>) {
     const look = 'outfit' in patch || 'board' in patch || 'stance' in patch || 'name' in patch
-    const save = { ...this.state.save, ...patch, ...(look ? { lookAt: Date.now() } : {}) }
+    const next = { ...this.state.save, ...patch, ...(look ? { lookAt: Date.now() } : {}) }, { medals, won } = award(next, Date.now())
+    const purses = won.length ? prized(next.purses, medals) : next.purses, save = won.length ? { ...next, medals, purses, coins: balance(purses) } : next
+    this.won.push(...won)
     writeSave(save)
     this.set({ save })
     this.keeper.touch()
+  }
+
+  // ---- 徽章 ----
+  /** 剛拿到、還沒給人看的徽章 */
+  private won: Won[] = []
+  /** 這一枚還要顯示幾秒；負的是等前面的畫面收起來 */
+  private shine = 0
+  /** 補發以前就達成的；一次很多枚，所以不跳出來，「我的」會有紅點。 */
+  private backfill() {
+    const waiting = [...this.won]
+    if (award(this.state.save, 0).won.length) this.saveWith({})
+    this.won = waiting
+  }
+  /** 有還沒看過的徽章。 */
+  get unseen() { const { save } = this.state; return gained(save) > save.admired }
+  /** 打開徽章布，都看過了。 */
+  admire = () => { if (this.unseen) this.saveWith({ admired: gained(this.state.save) }) }
+  /** 做到了一件徽章要看的事；比記著的好才存。 */
+  private achieve(now: Partial<Record<Deed, number>>) {
+    const deeds = outdo(this.state.save.deeds, now)
+    if (deeds) this.saveWith({ deeds })
+  }
+  /** 一枚一枚給人看。教學的提示還在，或剛從朋友的連結滑進來時先等一等。 */
+  private showMedals(dt: number) {
+    const { screen, medal, ride, arriving, sharing } = this.state
+    if (screen !== 'playing' && screen !== 'over') {
+      // 離開滑行就不再跳，「我的」的紅點還在
+      if (!['paused', 'atlas'].includes(screen)) {
+        this.won = []
+        if (medal) this.set({ medal: null })
+      }
+      return
+    }
+    if (sharing) return
+    if (medal) {
+      if ((this.shine -= dt) <= 0) {
+        this.set({ medal: null })
+        this.shine = 0
+      }
+      return
+    }
+    const [next] = this.won
+    if (!next || ride?.lesson || arriving || this.duelMenu) return
+    // 連續次數升級時大圖案在同一個地方，等它縮小
+    const wait = next.id === 'flow' || next.id === 'king' ? 1.25 : 0.35
+    if ((this.shine += dt) < wait) return
+    this.won.shift()
+    this.shine = MEDAL_TIME
+    this.stage.audio.medal()
+    this.set({ medal: next })
   }
 
   // ---- 帳號 ----
@@ -367,6 +427,7 @@ export class Engine {
     this.set({ save, ...(fitting && save.owned.includes(fitting) ? { fitting: null } : {}) })
     if (screen === 'menu' && (before.taught !== save.taught || before.resort !== save.resort)) this.goHome()
     else if (['menu', 'road', 'closet', 'profile'].includes(screen) && (['outfit', 'board', 'stance'] as const).some((key) => before[key] !== save[key])) this.equip()
+    this.backfill()
   }
   /** 該不該提醒可以登入保存進度；看過一次就不再提醒。 */
   get nudging() { const { save } = this.state; return ACCOUNTS && !save.owner && !save.nudged && worthKeeping(save) }
@@ -719,6 +780,8 @@ export class Engine {
   /** 剛滑完一趟：算第幾次挑戰；贏過朋友的話，下次打開就不用再提起。離開以前還是可以繼續比。 */
   private settleDuel(time: number) {
     const { rival } = this.state
+    // 和朋友比完一趟，輸贏都算
+    if (rival || this.opponent) this.achieve({ duel: 1 })
     if (!rival) return
     const { challenge, tries } = this.state.save, won = outcome(time, rival.time) === 'won'
     this.set({ tries: challenge ? tries + 1 : null })
@@ -1204,6 +1267,28 @@ export class Engine {
       this.ride()
     })
   }
+  /** 從「我的」去拿一枚徽章：到最容易拿到的地方。 */
+  goFor = (id: MedalId) => {
+    if (this.state.screen !== 'profile') return
+    const { save } = this.state, pages = passport(save.times)
+    if (id === 'clean' || id === 'duel') this.toCourse(courseOf(save, this.today), null)
+    else if (id === 'daily') this.toCourse(dailyEvent(this.today), null)
+    else if (id === 'soak') this.rideFrom('naeba', HOTEL_START)
+    else if (id === 'shrine') {
+      this.saveWith({ resort: 'nekoma' })
+      this.travel('nekoma', () => {
+        this.openMap()
+        this.chooseWood(SHRINE.grove)
+      })
+    } else {
+      // 要新起點的去還沒滑過的（整座滑遍去說明寫的那一座）；其他的在上次那裡就做得到
+      const near = id === 'whole' && progress(save, MEDALS.find((m) => m.id === id)!)?.resort
+      const fresh = id === 'tour' ? pages.filter((p) => !p.done) : near ? pages.filter((p) => p.resort.id === near) : pages, next = nextStamp(fresh, save.resort)
+      const stay = ['first', 'tour', 'whole'].includes(id) ? null : pages.find((p) => p.resort.id === save.resort)!.stamps.find((s) => s.start === save.start)
+      if (stay || !next) this.rideFrom(save.resort, (stay ?? pages.find((p) => p.resort.id === save.resort)!.stamps[0]).start)
+      else this.rideFrom(next.resort.id, next.stamp.start)
+    }
+  }
   /** 前往一座雪場，準備好了再做 arrive；要等的話先顯示載入畫面。 */
   private travel(id: ResortId, arrive: () => void) {
     this.stage.audio.unlock()
@@ -1392,6 +1477,7 @@ export class Engine {
     if (rider.finds.some((id) => !finds.includes(id))) this.saveWith({ finds: [...new Set([...finds, ...rider.finds])] })
     const { start, crowd, log, natural, midway } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id], this.state.rival)
+    if (result) this.achieve({ run: 1 })
     if (!result || midway) return
     this.settleDuel(result.time)
     const fresh = !Object.keys(times).some((key) => key.split('+')[0] === start.id)
@@ -1539,8 +1625,10 @@ export class Engine {
         races: isBest ? { ...races, [key]: record } : races, streak: day === null ? streak : extend(streak, day, this.today),
         ghosts: this.withGhost(key, run, route),
       })
+      if (!record.missed) this.achieve({ clean: 1 })
       this.settleDuel(record.time)
     }
+    this.achieve(deedsOf(rider.sim))
     if (this.state.screen !== 'playing') return
     if (this.state.rival && !this.duel) {
       if (this.shouting > 0 && (this.shouting -= dt) <= 0) this.set({ banter: null })
@@ -1809,6 +1897,7 @@ export class Engine {
       this.resort!.turnMap(-this.resort!.rider.readInput().steer * MAP_SPIN * this.step)
     } else if (this.dueling && this.gates) this.advanceDuel(this.gates, raw)
     else this.advance(clamp(raw, 0, 0.05))
+    this.showMedals(clamp(raw, 0, 0.05))
     this.draw()
   }
 
@@ -1852,6 +1941,7 @@ export class Engine {
       for (const r of this.riders) {
         r.jumpTapped = false
         r.handleEvents()
+        this.achieve(deedsOf(r.sim))
       }
       if (playing && race?.over) this.finishRace(race)
       if (playing && !race && sim.over && sim.overTime > 1.9) this.set({ screen: 'over', result: this.bank() })
@@ -1870,6 +1960,8 @@ export class Engine {
     if (this.state.screen !== 'playing') return
     const top = resort.advance(dt, this.time)
     this.recordRide()
+    const { met } = rider.sim, { lobby } = resort
+    this.achieve({ ...deedsOf(rider.sim), hare: Math.min(met.hare, 1), fox: Math.min(met.fox, 1), serow: Math.min(met.serow, 1), soak: Number(lobby?.rest?.how === 'soak' && lobby.ease === 1) })
     this.remind(dt)
     if (top) {
       // 到站了，從山上接著滑，並記成新的一趟
