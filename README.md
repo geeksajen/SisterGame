@@ -721,7 +721,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 
 舊網址要繼續放著，以前傳出去的連結才打得開，還沒回來玩的人也才帶得到進度。
 
-Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網域。GitHub 的 Settings → Secrets and variables → Actions 要有 `CLOUDFLARE_API_TOKEN`（用「Edit Cloudflare Workers」範本，區域要包含 `powshi.com`）和 `CLOUDFLARE_ACCOUNT_ID`。單一檔案不能超過 25 MiB。
+Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網域。GitHub 的 Settings → Secrets and variables → Actions 要有 `CLOUDFLARE_API_TOKEN`（用「Edit Cloudflare Workers」範本，區域只選 `powshi.com`）和 `CLOUDFLARE_ACCOUNT_ID`。單一檔案不能超過 25 MiB。
 
 要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量。
 
