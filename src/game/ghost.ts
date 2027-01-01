@@ -7,7 +7,7 @@ import { clamp, lerp } from './terrain'
  */
 
 /** 每隔幾秒記一點 */
-const GAP = 0.2
+export const GAP = 0.2
 /** 一趟最多留幾點。滑得久就留得疏一點，挑戰連結才不會太長；疏到每秒不到一點就不留了 */
 const MOST = 500
 const SPARSEST = 5
@@ -43,11 +43,21 @@ export class Recorder {
     this.was = [time, x, z, lift]
   }
 
+  /** 記了幾點 */
+  get count() { return this.x.length }
+
   /** 到目前為止的路線；太長就隔幾點留一點，還是太長則是 null。 */
-  get route(): Route | null {
-    const every = Math.ceil(this.x.length / MOST)
-    if (this.x.length < 2 || every > SPARSEST) return null
-    const some = (list: number[]) => list.filter((_, i) => i % every === 0)
+  get route(): Route | null { return this.thin(0, this.x.length) }
+  /** 第 from 點到第 to 點的路線。頭尾都貼著雪面，朋友才不會停在空中。 */
+  slice(from: number, to: number): Route | null {
+    const route = this.thin(from, to + 1)
+    if (route) route.lift[0] = route.lift[route.lift.length - 1] = 0
+    return route
+  }
+  private thin(from: number, end: number): Route | null {
+    const long = end - from, every = Math.ceil(long / MOST)
+    if (long < 2 || every > SPARSEST) return null
+    const some = (list: number[]) => list.slice(from, end).filter((_, i) => i % every === 0)
     return { gap: GAP * every, x: some(this.x), z: some(this.z), lift: some(this.lift) }
   }
 }

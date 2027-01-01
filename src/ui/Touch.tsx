@@ -4,7 +4,6 @@ import type { Arriving } from '../game/glide-in'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
 import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
-import { sendRun } from './send-run'
 import { DrawnSign, Frost } from './ShareRun'
 import { SLOP, still, tapped } from './taps'
 import { say } from '../text'
@@ -126,9 +125,9 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       else if (tap) engine.fold(true)
     })
     on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
-    // iPhone 要到 touchend 才讓網頁打開別的 App；滑鼠沒有 touchend
+    // 等手指真的放開才打開分享視窗，同一下才不會點到視窗裡的按鈕；滑鼠沒有 touchend
     const send = () => {
-      if (sending) sendRun(engine)
+      if (sending) engine.inviteAlong()
       sending = false
     }
     el.addEventListener('touchend', send)

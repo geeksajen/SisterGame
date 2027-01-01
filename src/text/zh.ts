@@ -285,6 +285,8 @@ export const zh = {
     run: (resort: string, run: string, linked: boolean) => `來《雪崩快遞》滑${resort}的${run}！${linked ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     /** 揪朋友一起滑自己剛剛那一趟；runs 是照順序滑過的雪道，可能是空的 */
     together: (resort: string, runs: string, linked: boolean) => `我在《雪崩快遞》滑了${resort}${runs && `的${runs}`}，來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    /** 自己鑽過樹林的一段，從哪條雪道到哪條；to 是空的就是鑽回同一條 */
+    wild: (resort: string, from: string, to: string, linked: boolean) => `我在《雪崩快遞》的${resort}發現一條路，${to ? `從${from.replace(/\w$/, '$& ')}鑽樹林到${to}` : `就在${from.replace(/\w$/, '$& ')}旁邊的樹林`}！來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     course: (course: string, time: string, linked: boolean) => `來《雪崩快遞》滑${course}！我滑 ${time}，換你試試。${linked ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}`,
     beat: (seconds: string) => `我贏你 ${seconds} 秒！`,
     /** squares 是每一門的方塊，自己占幾行 */
@@ -306,8 +308,8 @@ export const zh = {
     together: '揪朋友一起滑',
     /** 剛和朋友一起滑完，再揪下一個朋友 */
     pass: '換我揪朋友',
-    togetherPitch: '朋友點開連結，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
-    togetherPaste: '朋友在遊戲裡貼上這段訊息，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
+    togetherPitch: '朋友點開連結，就會和你一起滑剛剛那一段。你會在前面帶路，也會等他。',
+    togetherPaste: '朋友在遊戲裡貼上這段訊息，就會和你一起滑剛剛那一段。你會在前面帶路，也會等他。',
     pitch: '朋友打開連結，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     pitchPaste: '朋友在遊戲裡貼上這段訊息，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     blocked: '瀏覽器不讓遊戲複製。',
