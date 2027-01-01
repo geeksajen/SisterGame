@@ -53,8 +53,11 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
       for (let j = -Math.ceil(resort.halfZ / TREE_CELL); j < resort.halfZ / TREE_CELL; j += 3) {
         const t = resort.treeAt(i, j)
         if (!t) continue
+        // 粉雪滑道是一整片空地，樹就長在鬆雪裡，只有壓平的那條不能有
+        const loose = resort.isLone(i, j) && resort.powderAt(t.x, t.z)
+        if (loose) expect(loose.depth, `${t.x}, ${t.z}`).toBe(1)
         // 大雪坡上照空拍圖種的樹，離滑道有一段距離就好
-        if (resort.isLone(i, j)) expect(resort.offRun(t.x, t.z)).toBeGreaterThan(5)
+        else if (resort.isLone(i, j)) expect(resort.offRun(t.x, t.z)).toBeGreaterThan(5)
         else expect(resort.clearance(t.x, t.z)).toBeGreaterThan(1.5)
       }
     }

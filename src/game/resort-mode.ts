@@ -689,7 +689,7 @@ export class ResortMode {
     this.jumped = false
     atmosphere.haze = 260
     atmosphere.mist = rider.mist
-    snowfall.update(time, camera, renderer.domElement.height)
+    snowfall.update(time, camera, renderer.domElement.height, this.rider.roofed)
     this.paint(renderer, scene, atmosphere, camera, this.at.set(me.x, me.y, me.z), time, size)
   }
 

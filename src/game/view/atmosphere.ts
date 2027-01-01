@@ -17,6 +17,8 @@ export function createMaterials() {
     trunk: standard({ color: '#6b4a3a' }),
     ice: standard({ color: '#63c8f0', roughness: 0.12, transparent: true, opacity: 0.9 }),
     painted: standard({ vertexColors: true }),
+    /** 纜椅的透明罩子 */
+    hood: standard({ color: '#8cc6f2', roughness: 0.25, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false }),
     ramp: standard({ vertexColors: true, side: THREE.DoubleSide }),
     window: new THREE.MeshBasicMaterial({ color: '#ffdf8a' }),
     smoke: standard({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }),

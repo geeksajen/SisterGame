@@ -16,11 +16,11 @@ function ride(name: string, run?: string) {
 }
 
 describe('Kiroro', () => {
-  it('海拔和真實的 Kiroro 相符，官網的 24 條雪道都在', () => {
+  it('海拔和真實的 Kiroro 相符，官網的 24 條雪道和隧道那條都在', () => {
     // 官方資料：最高 1180 公尺，落差 610 公尺
     expect(Math.abs(startNamed('Kiroro 纜車').height - 1180)).toBeLessThan(12)
     expect(Math.abs(startNamed('Kiroro 纜車').drop - 610)).toBeLessThan(12)
-    expect(kiroro.runs.filter((r) => r.name && r.ja).length).toBe(24)
+    expect(kiroro.runs.filter((r) => r.name && r.ja).length).toBe(25)
   })
 
   it('朝里動感和真的一樣：山頂到朝里全景的岔口是緩坡，後面才陡', () => {
@@ -44,6 +44,10 @@ describe('Kiroro', () => {
     expect(kiroro.finishes.length).toBe(3)
     expect(Math.abs(ride('Kiroro 纜車', '朝里動感').altitude - 570)).toBeLessThan(20)
     expect(Math.abs(ride('朝里 2 號纜椅', '朝里 2-A').altitude - 850)).toBeLessThan(20)
+  })
+
+  it('余市 1-A 和 1-B 是分開的兩條，各自滑到山腳', () => {
+    for (const run of ['余市 1-A', '余市 1-B']) expect(ride('余市 1 號纜椅', run).visited.map((r) => r.name)).toEqual([run])
   })
 
   it('家庭滑道接到 Gateway 滑道，一路滑回飯店', () => {

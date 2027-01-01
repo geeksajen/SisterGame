@@ -1881,6 +1881,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 :root:lang(en) .players.filter { gap: 4px; }
 :root:lang(en) .players.filter label { gap: 4px; padding-inline: 2px; }
 :root:lang(en) .filter label:not(.all)::before { flex: none; }
+:root:not(:lang(zh)) .slim .filter:has(> :nth-child(6)) label { flex: 1 1 auto; font-size: 13px; }
+:root:not(:lang(zh)) .slim .filter:has(> :nth-child(6)) .tree-mark { flex: none; width: 15px; height: 18px; }
 :root:not(:lang(zh)) .pair { gap: 8px; }
 :root:not(:lang(zh)) .pair .named { flex: 2; }
 :root:not(:lang(zh)) .pair :is(label, .named::before) { font-size: 14px; }

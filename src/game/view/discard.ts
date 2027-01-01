@@ -6,12 +6,12 @@ export function discard(root: THREE.Object3D, shared: Materials) {
   const keep = new Set<THREE.Material>(Object.values(shared))
   root.removeFromParent()
   root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return
     o.geometry.dispose()
     if (o instanceof THREE.InstancedMesh) o.dispose()
     for (const m of [o.material].flat() as THREE.Material[]) {
       if (keep.has(m)) continue
-      if (m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshStandardMaterial) m.map?.dispose()
+      if (m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshStandardMaterial || m instanceof THREE.PointsMaterial) m.map?.dispose()
       if (m instanceof THREE.MeshStandardMaterial) m.emissiveMap?.dispose()
       m.dispose()
     }

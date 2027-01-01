@@ -295,17 +295,34 @@ export const cabinDoorGeometry = () => merged([-1, 1].flatMap((s) => [
 ]))
 /** 吊椅的安全桿，原點在椅背頂端的轉軸；往上轉就打開。 */
 export const BAR_HINGE = [0, -2, 0.42] as const
-export const chairBarGeometry = () => merged([
-  ...[-1.12, 1.12].map((x) => painted(box(0.07, 0.07, 1.08), '#ffc531', { at: [x, -0.27, -0.46], turn: [-0.5, 0, 0] })),
-  painted(box(2.3, 0.09, 0.09), '#ffc531', { at: [0, -0.54, -0.93] }),
+export const CHAIR = 2.4
+export const chairBarGeometry = (wide = CHAIR) => merged([
+  ...[0.08 - wide / 2, wide / 2 - 0.08].map((x) => painted(box(0.07, 0.07, 1.08), '#ffc531', { at: [x, -0.27, -0.46], turn: [-0.5, 0, 0] })),
+  painted(box(wide - 0.1, 0.09, 0.09), '#ffc531', { at: [0, -0.54, -0.93] }),
 ])
-export const chairGeometry = () => merged([
+/** 纜椅，wide 是椅子多寬：雙人 2.4，四人 3.3。 */
+export const chairGeometry = (wide = CHAIR) => merged([
   painted(box(0.1, 1.5, 0.1), '#46587a', { at: [0, -0.7, 0.42] }),
-  painted(box(2.5, 0.1, 0.1), '#46587a', { at: [0, -1.4, 0.42] }),
-  ...[-1.2, 1.2].map((x) => painted(box(0.1, 1.7, 0.1), '#46587a', { at: [x, -2.2, 0.42] })),
-  painted(box(2.4, 0.14, 0.75), '#2f6fb0', { at: [0, -3, 0.05] }),
-  painted(box(2.4, 0.8, 0.12), '#2f6fb0', { at: [0, -2.55, 0.42] }),
+  painted(box(wide + 0.1, 0.1, 0.1), '#46587a', { at: [0, -1.4, 0.42] }),
+  ...[-1, 1].map((s) => painted(box(0.1, 1.7, 0.1), '#46587a', { at: [(s * wide) / 2, -2.2, 0.42] })),
+  painted(box(wide, 0.14, 0.75), '#2f6fb0', { at: [0, -3, 0.05] }),
+  painted(box(wide, 0.8, 0.12), '#2f6fb0', { at: [0, -2.55, 0.42] }),
 ])
+/** 擋風的透明罩子，原點在安全桿的轉軸：從頭頂往前彎到膝蓋前面，掀起來時翻到椅背後面。 */
+export function chairHoodGeometry(wide: number) {
+  const curve: [number, number][] = [[-0.04, 1.02], [-0.75, 0.98], [-1.3, 0.62], [-1.6, 0], [-1.56, -0.8]]
+  const shell = new THREE.BufferGeometry(), points: number[] = [], half = wide / 2 + 0.06
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => points.push(...a, ...b, ...c, ...b, ...d, ...c)
+  for (let i = 1; i < curve.length; i++) {
+    const [[z0, y0], [z1, y1]] = [curve[i - 1], curve[i]]
+    quad([-half, y0, z0], [half, y0, z0], [-half, y1, z1], [half, y1, z1])
+    // 兩側只遮到一半，像風鏡的邊
+    for (const s of [-half, half]) points.push(s, y0, z0, s, y1, z1, s, -0.3, 0.05)
+  }
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  shell.computeVertexNormals()
+  return shell
+}
 /** 搭車處的門：兩根柱子撐著站名牌，牌面朝 ±z。白色部分會乘上纜車種類的顏色。 */
 export const dockGateGeometry = () => merged([
   ...[-3.1, 3.1].map((x) => painted(box(0.36, 5.6, 0.36), '#ffffff', { at: [x, 2.4, 0] })),

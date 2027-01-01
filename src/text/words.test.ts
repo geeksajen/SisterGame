@@ -33,7 +33,7 @@ function shownIn(file: string) {
 describe('遊戲裡的文字', () => {
   it('都放在 src/text，不寫在別的地方', () => {
     const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
-      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot)\.ts$/.test(f) && !f.startsWith('text/') && !NAMES.includes(f))
+      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot|-check)\.ts$/.test(f) && !f.startsWith('text/') && !NAMES.includes(f))
     expect(files.length).toBeGreaterThan(100)
     expect(files.flatMap((f) => shownIn(f).map((text) => `${f}：${text}`))).toEqual([])
   })
@@ -67,8 +67,8 @@ describe('遊戲裡的文字', () => {
   it.each([['日文', ja], ['英文', en]] as const)('每條雪道、纜車和起點都有%s名稱', async (_, words) => {
     const names = [...Object.values(STARTS).flat().map(([, name]) => name), ...Object.values(FINDS).flat().flatMap(([, name, grove]) => [name, grove]), ...Object.values(VENUES).flat().map(([, run]) => run)]
     for (const { id } of RESORTS) {
-      const { runs, groves = [], lifts, starts, hotel } = await readResort(id)
-      names.push(...[...runs, ...groves, ...lifts, ...starts].map((x) => x.name), ...(hotel ? [hotel.name] : []))
+      const { runs, groves = [], lifts, starts, hotel, cafe } = await readResort(id)
+      names.push(...[...runs, ...groves, ...lifts, ...starts].map((x) => x.name), ...[hotel, cafe].flatMap((x) => (x ? [x.name] : [])))
     }
     expect([...new Set(names)].filter((name) => name && !words.places[name])).toEqual([])
   })
