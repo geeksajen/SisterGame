@@ -356,6 +356,8 @@ export function onLoop(lift: Lift, along: number) {
 /** 燈桿多高、沿著雪道隔多遠一支（公尺） */
 export const LAMP_TALL = 10
 const LAMP_GAP = 38
+/** 大雪坡上的燈離單獨的樹和柱子多遠；只立一側時，暗了這麼長就改立另一側 */
+const LAMP_ROOM = 34, LAMP_DARK = 90
 /** 小木屋和木平台佔掉的地方。 */
 function footprint({ x, z, main: [a, long], wing: [b, wide], deck }: CafeData): Building {
   const half = a / 2, deep = b / 2, path: Point[] = ([[half, -long / 2], [half, -deep], [wide / 2, -deep], [wide / 2, deep], [half, deep], [half, long / 2 + deck]] as Point[])
@@ -390,6 +392,8 @@ export class Resort {
   readonly parks: Park[]
   /** 道具擺出來了沒有；競速借用雪場時整條都是平的 */
   parkOpen = true
+  /** 沒壓雪的路段現在是不是鬆雪；競速的賽道一律當成壓過的，旗門才公平 */
+  powderOpen = true
   readonly bridges: Bridge<Run>[]
   /** 現在問的是橋底下那層雪面；由正在滑的人決定，見 FreeRide.below */
   below = false
@@ -671,14 +675,22 @@ export class Resort {
 
   /** 在哪段鬆雪滑道的哪裡；depth 是雪有多鬆，壓平的那條上是 0。不在這種路段是 null。 */
   powderAt(x: number, z: number): PowderSpot | null {
+    if (!this.powderOpen) return null
+    let best: PowderSpot | null = null, closest = Infinity
     for (const field of this.powder) {
       if (x < field.minX || x > field.maxX || z < field.minZ || z > field.maxZ) continue
-      const here = this.near(x, z).find((n) => n.run === field.run)
+      const near = this.near(x, z), here = near.find((n) => n.run === field.run)
       if (!here || here.along < field.from || here.along > field.to) continue
+      // 好幾條鬆雪滑道靠在一起時，看最近的那條
+      const out = here.gap - here.width
+      if (out >= closest) continue
+      closest = out
       const p = this.pointOn(field.run, here.along), side = here.gap * Math.sign((x - p.x) * Math.cos(p.heading) + (z - p.z) * Math.sin(p.heading))
-      return { flat: field.flat, along: here.along, side, half: here.width, depth: powderDepth(field, here.along, side, here.width) }
+      // 滑出這條、到了別條壓過的雪道上，雪就是實的
+      const packed = out > 0 && near.some((n) => n.run.ja && n.gap < n.width && !this.powder.some((f) => f.run === n.run))
+      best = { flat: field.flat, along: here.along, side, half: here.width, depth: packed ? 0 : powderDepth(field, here.along, side, here.width) }
     }
-    return null
+    return best
   }
 
   /** 這附近的道具；沒有就是 undefined。 */
@@ -1460,16 +1472,38 @@ export class Resort {
     return strung({ name: placeName(name), kind, seats, hood }, this.supports(ropes, kind === 'gondola' ? 15 : 10, lows, [!!bottom, !!top]), side, ends)
   }
 
-  /** 沿著雪道兩側輪流立燈桿，離雪道遠一點，滑的人不會碰到；別條雪道、纜車和房子旁邊就換一側，都不行就不立。 */
+  /** 沿著雪道兩側輪流立燈桿（大雪坡上只立一側），離雪道遠一點，滑的人不會碰到；別條雪道、纜車和房子旁邊就換一側或往前後挪一點，都不行就不立。 */
   private lampsOn(run: Run): Lamp[] {
+    const middle = this.pointOn(run, run.length / 2)
+    if (this.offSlope(middle.x, middle.z) < 0) {
+      // 大雪坡上只立在比較窄的那一側，寬的留給散開來滑的人
+      const room = (side: number) => {
+        let sum = 0
+        for (let s = 20; s < run.length; s += 20) for (let d = this.widthAt(run, s) + 3; d < SHOULDER; d += 4) {
+          const p = this.pointOn(run, s)
+          if (!this.roomy(run, p.x + Math.cos(p.heading) * side * d, p.z + Math.sin(p.heading) * side * d)) break
+          sum++
+        }
+        return sum
+      }
+      const side = room(-1) < room(1) ? -1 : 1
+      return this.lampsAlong(run, (dark) => (dark > LAMP_DARK ? [side, -side] : [side]))
+    }
+    return this.lampsAlong(run, (_, n) => (n % 2 ? [-1, 1] : [1, -1]))
+  }
+  private lampsAlong(run: Run, sidesOf: (dark: number, n: number) => number[]): Lamp[] {
     const out: Lamp[] = []
+    let last = 0
     for (let s = 20, n = 0; s < run.length - 10; s += LAMP_GAP, n++) {
-      const p = this.pointOn(run, s)
-      for (const side of n % 2 ? [-1, 1] : [1, -1]) {
-        const d = side * (this.widthAt(run, s) + 3.2), x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
+      const sides = sidesOf(s - last, n)
+      for (const [shift, side] of [0, 14, -14].flatMap((v) => sides.map((side) => [v, side]))) {
+        const at = clamp(s + shift, 0, run.length), p = this.pointOn(run, at), d = side * (this.widthAt(run, at) + 3.2), x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
         if (this.offRun(x, z) < 3 || this.buildingAt(x, z, 3) || this.outside(x, z) > -10) continue
         if (this.lifts.some((l) => l.supports.some((b, i) => i > 0 && toSegment(x, z, [l.supports[i - 1].x, l.supports[i - 1].z], [b.x, b.z]).gap < 7))) continue
         if (this.stations.some((t) => t.path.points.some((q) => Math.hypot(q[0] - x, q[1] - z) < 6))) continue
+        // 大雪坡上離單獨的樹和柱子遠一點，才不會繞過這個又撞上那個
+        if (this.offSlope(x, z) < 0 && (this.slopes.some((t) => t.lone.some((q) => Math.hypot(q[0] - x, q[1] - z) < LAMP_ROOM)) || this.lifts.some((l) => l.supports.some((t) => t.tower && Math.hypot(t.x - x, t.z - z) < LAMP_ROOM)))) continue
+        last = at
         out.push({ x, z, heading: p.heading - side * Math.PI / 2 })
         break
       }

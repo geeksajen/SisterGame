@@ -46,7 +46,10 @@ describe('照空拍圖重描的滑道', () => {
 
   it('之字滑道又窄又長，有十個以上的急彎，一路都是下坡', () => {
     expect(zigzag.width * 2).toBeLessThanOrEqual(10)
-    expect(zigzag.length).toBeGreaterThan(1100)
+    // 官方寫 1519 公尺，滑到海拔 1249 公尺
+    expect(zigzag.length).toBeGreaterThan(1400)
+    const end = zigzag.path.at(-1)!
+    expect(naeba.heightAt(...end) + naeba.base).toBeLessThan(1256)
     expect(bendsOf(zigzag)).toBeGreaterThanOrEqual(10)
     expect(climbOf(zigzag)).toBe(0)
   })
@@ -97,8 +100,14 @@ describe('照空拍圖重描的滑道', () => {
       const here = naeba.near(f.x, f.z).find((n) => n.run === run)
       if (here) furthest = Math.max(furthest, here.along)
     }
-    // 之字滑道接回大斜面，雀躍滑道直接到山腳，另外兩條接到別的滑道
-    if (run === zigzag) expect(f.run).toBe(slope)
+    // 之字滑道到大斜面雙人纜椅的山腳接挑戰滑道，雀躍滑道直接到山腳，另外兩條接到別的滑道
+    if (run === zigzag) {
+      expect(naeba.nearestDock(f.x, f.z).dock.lift.name).toBe('大斜面雙人纜椅')
+      while (f.finishTime === null && f.time < 300) f.update(DT, idle)
+      expect(f.visited).toContain(woods)
+      expect(f.finishTime).not.toBeNull()
+      expect(f.crash).toBe(0)
+    }
     else if (run === playful) expect(f.finishTime).not.toBeNull()
     expect(furthest).toBeGreaterThan(run.length - 70)
   })

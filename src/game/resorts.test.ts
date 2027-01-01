@@ -24,7 +24,8 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
   it('列表上的介紹和資料相符', () => {
     expect(name).toBe(resort.name)
     expect(drop).toBe(Math.max(...resort.starts.map((s) => s.drop)))
-    expect(runs).toBe(resort.runs.filter((r) => r.name && r.ja).length)
+    // 官網的雪道數不含雪地公園
+    expect(runs).toBe(resort.runs.filter((r) => r.name && r.ja && !r.ja.endsWith('スノーパーク')).length)
     expect(starts).toBe(resort.starts.length)
   })
 
@@ -54,7 +55,7 @@ describe.each(RESORTS)('$name', ({ id, name, drop, runs, starts }) => {
         const t = resort.treeAt(i, j)
         if (!t) continue
         // 粉雪滑道是一整片空地，樹就長在鬆雪裡，只有壓平的那條不能有
-        const loose = resort.isLone(i, j) && resort.powderAt(t.x, t.z)
+        const loose = resort.isLone(i, j) && resort.offRun(t.x, t.z) < 5 && resort.powderAt(t.x, t.z)
         if (loose) expect(loose.depth, `${t.x}, ${t.z}`).toBe(1)
         // 大雪坡上照空拍圖種的樹，離滑道有一段距離就好
         else if (resort.isLone(i, j)) expect(resort.offRun(t.x, t.z)).toBeGreaterThan(5)

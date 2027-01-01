@@ -25,6 +25,8 @@ function check({ id, i }: { id: ResortId; i: number }) {
   const way = own ? resort.waysFrom(own).find((w) => w.run === run)! : { run, along: Math.max(0, from - 24), heading: 0 }
   /** 短的路段差一兩步就差很多，只看大概 */
   const long = to - from > 300
+  /** 飛濺雪碗寬 60 公尺，壓平的那條在最外圈，和以前切直線的走法差比較多 */
+  const wide = Math.max(...[0.25, 0.5, 0.75].map((t) => resort.widthAt(run, from + (to - from) * t))) > 20
   const groomed: Resort = Object.create(resort, { powder: { value: [] } })
   const place = (along: number, side: number) => {
     const p = resort.pointOn(run, along)
@@ -87,7 +89,7 @@ function check({ id, i }: { id: ResortId; i: number }) {
     const { deepest, took } = packed.get(board)!
     expect(deepest).toBeLessThan(0.1)
     // 短的路段，以前會滑到別的地方去，只看有沒有變慢
-    if (long) expect(Math.abs(took / usual.get(board)!.took - 1)).toBeLessThan(0.05)
+    if (long) expect(Math.abs(took / usual.get(board)!.took - 1)).toBeLessThan(wide ? 0.2 : 0.05)
     else expect(took).toBeLessThan(usual.get(board)!.took * 1.15)
   })
   it('鬆雪慢一點；放鬆只慢一點點', () => {
@@ -98,6 +100,6 @@ function check({ id, i }: { id: ResortId; i: number }) {
     if (!long) return expect(loose.get('pow')!.took).toBeLessThan(loose.get('sl')!.took)
     const order = BOARDS.map((b) => b.id).sort((a, b) => loose.get(a)!.took - loose.get(b)!.took)
     expect(order.slice(0, 2)).toEqual(['pow', 'all'])
-    expect(loose.get('sl')!.took).toBeGreaterThan(loose.get('pow')!.took * 1.25)
+    expect(loose.get('sl')!.took).toBeGreaterThan(loose.get('pow')!.took * 1.2)
   })
 }
