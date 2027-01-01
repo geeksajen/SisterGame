@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`company`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`company`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -222,9 +222,11 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 首頁是雪場的一部分，所以 `Engine.away` 是 `true`：`goHome` 用 `ResortShelf` 準備 `engine.home` 那座，準備好由 `stageHome` 呼叫 `depart` 和 `ResortMode.wait()`，人站在起點、`FreeRide` 不前進，人和動物照常活動。`scenic` 是 `false` 時用坐纜椅的畫面蓋著、也不畫。`go` 只是 `setOff()`，不重建任何東西，所以沒有載入也不閃白。
 - 首頁的鏡頭平常看坡下；`mountain-rider.ts` 的 `VISTAS` 是例外的起點（苗場第 8 快速纜椅，改看苗場王子），直的和橫的畫面各有一種構圖，改了要照 `docs/design.md` 的大小看過。還沒選過起點的人站在 `LESSON` 的起點，別座雪場才用 `gentlest`。
 - `road`、`closet` 和 `profile` 的背景是雪崩山路（`toRoad` 會離開雪場），拱門和鏡頭寫在 `road-rider.ts` 的 `SCENES`，`Engine.staged` 有值代表還站在那裡；入口的雪崩畫得比規則裡近（`looming`），出發後才退回去。更衣室試穿中的造型是 `GameState.fitting`，不存檔，離開就清掉；`setMode` 只在 `road` 有用，`start` 只給山路用。
+- 更衣室是木屋（`view/closet.ts` 的 `ClosetView`），由 `RoadRider.pose` 建、`leaveRoom` 拆，這時 `RoadRider.room` 有值，山路、飄雪都不畫；沒有放燈，不要加（會重編著色器）。卡片的照片是 `photographFaces` 拍的一整排（`engine.faces`），只拍一次。後面站哪兩套由 `onDisplay` 決定。
+- 首頁的入口是人旁邊的「換造型」（`Home.tsx` 的 `Change`），使用者要的是容易找到；位置每一幀跟著 `engine.figure`，卡片和「開始滑」之間放不下時 `<main>` 有 `cramped`，改用下面那排的按鈕。有沒有新的看 `unseen(save)`，看過的記在 `save.viewed`（每台裝置自己的）。
 - 「我的」（`Profile.tsx`）的護照由 `passport.ts` 從 `save.times` 算出來，不另外存。起點的名稱寫在 `resorts/starts.ts`，才不用下載每座雪場；雪場檔的起點改了要一起改，`start-ids.test.ts` 會檢查。`rideFrom` 從那裡直接去滑一個起點；從「我的」打開的更衣室，`leaveCloset` 會回到「我的」；滑完雪崩山路打開的，會回到雪崩山路入口（`closetFrom`）。雪場列表從地圖打開時，`leaveResorts` 會回到地圖。
 - 設定（`Settings.tsx`）首頁、「我的」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。首頁的齒輪固定在右上角（`.home-gear`），和「我的」、暫停時同一個位置；還在教學或正要對戰時沒有「我的」，因為離開首頁會中斷。
-- 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：玩法一排，更衣室和「我的」一排（`.hub`）；多了「保存進度」就三顆一樣寬，還沒比的挑戰自己一整排。加按鈕時每種情況都要看過。
+- 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：玩法一排，「我的」自己一整排（`.hub`）；多了「保存進度」就兩顆一樣寬，還沒比的挑戰自己一整排。加按鈕時每種情況都要看過。
 - 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著 → `dismount` 下車。
 - 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口就直接出發，不停下來。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
@@ -251,6 +253,13 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 徽章的金幣有自己的一格 `purses.medals`，每次從 `save.medals` 重算，兩台裝置合併才不會給兩次。不要用 `earn`。
 - 加一枚：`MEDALS`、`ui/medal-art.ts` 的圖案、三種語言的 `medals.names` 和 `hows`、`Engine.goFor` 去哪裡拿、README 的表。id 存在存檔裡，定了不能改；玩家已經做得到的會由 `backfill` 安靜補發。
 - 不做鼓勵撞人或貼著樹滑的徽章。
+
+### 造型和金幣
+
+- 造型只改樣子，不能讓人滑得比較快；原本免費的東西不要改成要買。不做抽獎。
+- 整套的造型（`Outfit.set`）形狀寫在 `SkierView.dressUp`，第一次穿到才做，用原本的顏色欄位，晚上發亮、影子半透明和拆掉時才會一起處理。單板、坐著、泡湯、背大紙箱時都要看過。狐火是 `SnowSpray.embers`，玩家由 `Body.stoke`、朋友由 `GhostView` 放。
+- 造型的 id 寫在存檔和挑戰碼裡，定了不能改。加一套要寫三種語言的名字；新上架的加 `fresh`，下次上新時把舊的拿掉。
+- 雪場和競速賺多少在 `wages.ts`，由 `recordRide` 和 `advanceGates` 用 `earn` 入帳；成績裡的 `coins` 只是給畫面看的。
 
 ### 存檔
 

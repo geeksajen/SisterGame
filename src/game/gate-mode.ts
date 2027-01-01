@@ -13,6 +13,7 @@ import type { Story } from './report'
 import type { RaceRecord } from './save'
 import type { JumpMode, Stance } from './skater'
 import { lookOf, nightOf } from './themes'
+import { gateCoins } from './wages'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { GatesView } from './view/gates'
@@ -24,6 +25,8 @@ export interface GateResult {
   /** 用同一塊雪板之前最快的一趟，第一次滑是 null */
   before: RaceRecord | null
   isBest: boolean
+  /** 賺到幾枚金幣 */
+  coins: number
   topSpeed: number
   /** 轉彎時有多少是乾淨的刻滑 0..1，以及打滑了幾秒 */
   clean: number
@@ -182,7 +185,7 @@ export class GateMode {
     if (!sim.finished || this.lastResult) return null
     const splits = sim.splits.map(hundredths), time = splits.at(-1)!
     this.lastResult = {
-      record: { time, missed: sim.missed, splits, marks: sim.marks }, before: best, isBest: !best || time < best.time,
+      record: { time, missed: sim.missed, splits, marks: sim.marks }, before: best, isBest: !best || time < best.time, coins: gateCoins(sim.marks),
       topSpeed: Math.round(sim.log.fastest.speed * 3.6), clean: sim.clean, skidded: sim.skidded, falls: sim.falls,
     }
     return this.lastResult

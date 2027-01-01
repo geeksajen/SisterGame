@@ -9,6 +9,8 @@ export const zh = {
   /** 雪道、纜車和起點的名稱，用中文名找；中文寫在雪場檔裡，這裡不用再寫 */
   places: {} as Record<string, string>,
   common: {
+    earned: (n: number) => `+${n} 金幣`,
+    coins: '賺到',
     close: '關閉',
     cancel: '取消',
     done: '完成',
@@ -93,7 +95,7 @@ export const zh = {
     boards: { sl: '迴轉板', gs: '大迴轉板', dh: '滑降板', psl: '平行迴轉板', pgs: '平行大迴轉板', hh: '錘頭板', all: '全能板', park: '公園板', pow: '粉雪板' },
     /** 光看名字認不出是單板的時候 */
     snowboard: (name: string) => `單板（${name}）`,
-    outfits: { courier: '紅外套快遞員', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
+    outfits: { courier: '紅外套快遞員', fox: '狐狸祭典', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
     species: { hare: '雪兔', fox: '狐狸', serow: '髭羚' },
     regions: { naeba: '新潟縣', nekoma: '福島縣', rusutsu: '北海道', kiroro: '北海道' },
     rooms: { lobby: '大廳', puppy: '大耳狗的房間', bird: '長尾山雀的房間', onsen: '露天溫泉' },
@@ -556,7 +558,13 @@ export const zh = {
     earn: '去撿金幣',
     buy: (price: string) => `${price} 買下來`,
     about: '更衣室的說明',
-    how: '去雪崩山路撿金幣，回來換新造型',
+    how: '去哪裡滑都能賺金幣，換新造型',
+    ways: '滑到山腳、過旗門，或在雪崩山路撿，都算。',
+    turn: '轉身',
+    turnBy: '左右滑可以轉身看背後。',
+    fresh: '新',
+    owned: '有了',
+    worn: '穿著',
     tryOn: '點一下就能試穿。去哪裡滑都會穿著。',
     whichFoot: '*哪隻腳在前？*想像在冰上助跑，再滑出去：伸在前面的那隻腳就放前面。',
   },

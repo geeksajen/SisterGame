@@ -53,6 +53,7 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
     <div className="card timer">
       <span>{say.ride.time}</span><b>{clock(ride.elapsed)}</b>
       {note && <em className={note.tone}>{note.text}</em>}
+      {result && <em className="earned" aria-label={say.common.earned(result.coins)}><i className="coin" />+{result.coins}</em>}
     </div>
   )
 }

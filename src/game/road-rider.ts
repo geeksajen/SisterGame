@@ -5,6 +5,7 @@ import { Sim } from './sim'
 import type { SimEvent } from './skater'
 import { clamp, damp, groundHeight, lerp, slopePitch, trackCenter } from './terrain'
 import { nightOf, themeAt } from './themes'
+import { ClosetView } from './view/closet'
 import { FlyingParcels } from './view/effects'
 import { fitPit, roughPit, type Pit } from './view/pit'
 import { WorldView } from './view/world'
@@ -28,10 +29,10 @@ export interface PlayerState {
 
 /** 出發前站在哪裡給人看：road 是雪崩山路的入口，closet 是更衣室。 */
 export type Scene = 'road' | 'closet' | 'profile'
-/** 拱門的名牌、顏色和位置；half 是柱子離中央多遠，出發時鏡頭繞到背後才不會撞上；鏡頭離人多遠、多高（負的 back 是在人的下坡，回頭看得到雪崩），看向哪裡。aside 是直拿時人往右站多少，左邊放小卡片；turn 是人要轉多少才面對鏡頭。 */
+/** 拱門的名牌、顏色和位置（更衣室是木屋，沒有拱門，用牆後面的一個點決定鏡頭）；half 是柱子離中央多遠，出發時鏡頭繞到背後才不會撞上；鏡頭離人多遠、多高（負的 back 是在人的下坡，回頭看得到雪崩），看向哪裡。aside 是直拿時人往右站多少，左邊放小卡片；turn 是人要轉多少才面對鏡頭。 */
 const SCENES = {
   road: { name: say.common.road, small: say.signs.road, color: '#e8402f', arch: 5, half: 7, back: -10.5, rise: 1.8, reach: 9, look: 4.4, aside: 0, turn: Math.PI * -0.14 },
-  closet: { name: say.common.closet, small: say.signs.closet, color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.7, turn: Math.PI * 0.86 },
+  closet: { name: say.common.closet, small: say.signs.closet, color: '#1f6fd6', arch: -12, half: 4.6, back: 6.2, rise: 2.3, reach: 9, look: 0.9, aside: -0.3, turn: Math.PI * 0.86 },
   profile: { name: say.common.me, small: say.signs.profile, color: '#1f6fd6', arch: -7.5, half: 4.6, back: 6, rise: 3.7, reach: 9, look: -1.6, aside: -0.95, turn: Math.PI * 0.86 },
 }
 const SCENE_FOV = 66
@@ -80,6 +81,11 @@ export class RoadRider extends Rider {
   private sign = new THREE.Vector3()
   private readonly pitCamera = new THREE.PerspectiveCamera(SCENE_FOV)
   pit: Pit | null = null
+  /** 在更衣室時，四周的木屋 */
+  room: ClosetView | null = null
+  /** 在更衣室被轉了多少，慢慢轉到 turning */
+  private turning = 0
+  private turned = 0
   private focusX = 0
   private focusY = 0
 
@@ -95,6 +101,7 @@ export class RoadRider extends Rider {
   /** 站上新賽道的起點。 */
   reset(sim: Sim) {
     this.sim = sim
+    this.leaveRoom()
     this.world.reset(sim.course, sim.goal)
     this.clear()
     this.themeId = themeAt(0).current.id
@@ -111,8 +118,21 @@ export class RoadRider extends Rider {
     this.posing = 1
     this.looming = scene === 'road' ? LOOM : 0
     this.turnAround = 1
-    this.sign = this.world.raise(name, small, color, center, this.sim.z + arch, half)
+    const z = this.sim.z + arch
+    if (scene === 'closet') {
+      this.room = new ClosetView(this.stage.scene, this.stage.materials, center, this.sim.y, this.sim.z)
+      this.skier.delivering = false
+      this.turning = this.turned = 0
+      this.sign = new THREE.Vector3(center, this.sim.y + 4.5, z)
+    } else this.sign = this.world.raise(name, small, color, center, z, half)
   }
+  private leaveRoom() {
+    this.room?.dispose()
+    this.room = null
+    this.skier.delivering = true
+  }
+  /** 在更衣室轉身，看得到背後。 */
+  turn(by: number) { this.turning += by }
   /** 畫面空出 pit 這塊地方。回傳拱門到第幾個像素，下面才放東西。 */
   frame(pit: Pit, center: number) {
     this.pit = pit
@@ -140,6 +160,7 @@ export class RoadRider extends Rider {
   }
   /** 這一局不上場。 */
   bench() {
+    this.leaveRoom()
     this.world.clear()
     this.world.visible = this.skier.root.visible = false
     this.clear()
@@ -241,7 +262,11 @@ export class RoadRider extends Rider {
     // 角色
     this.turnAround = damp(this.turnAround, active ? 0 : 1, 7, dt)
     if (active) this.posing = damp(this.posing, 0, 5, dt)
-    const pitch = slopePitch(sim.x, sim.z)
+    const { room } = this, pitch = room ? 0 : slopePitch(sim.x, sim.z), night = nightOf(themeAt(sim.distance))
+    if (room) {
+      this.turned = damp(this.turned, this.turning, 12, dt)
+      room.update(time, dt, night, innerWidth < innerHeight)
+    }
     const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt) + body.halt(sim)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
     const riding = active && !m.waiting && !this.cheering && !buried && !sim.over && !sim.coasting
@@ -259,7 +284,7 @@ export class RoadRider extends Rider {
     this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
     this.skier.update({
       position: this.at,
-      yaw: -sim.heading * 1.15 - sim.slant - swing - (w ? sim.steer * 0.08 : 0) + facing + (active ? 0 : Math.sin(time * 0.6) * 0.12),
+      yaw: -sim.heading * 1.15 - sim.slant - swing - (w ? sim.steer * 0.08 : 0) + facing + this.turned * this.turnAround + (active ? 0 : Math.sin(time * 0.6) * 0.12),
       pitch: -pitch * Math.cos(facing - swing) * (sim.airborne ? 0.35 : 1), roll: sim.toe ? -pitch * Math.sin(facing - swing) * (sim.airborne ? 0.35 : 1) : 0,
       lean: w ? w.lean : -sim.steer * (sim.airborne ? 0.12 : 0.34) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
       crouch: w ? w.crouch : active && !this.cheering ? clamp(0.42 + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1) : 0,
@@ -269,7 +294,7 @@ export class RoadRider extends Rider {
       speed: active && !m.waiting ? sim.speed : 3,
       visible: !buried && !(sim.invulnerable > 0 && !sim.coasting && Math.floor(time * 12) % 2 === 0), board: this.stand(sim.slant + swing, this.turnAround),
       style: w ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne, race: w?.race,
-    }, time, dt, nightOf(themeAt(sim.distance)))
+    }, time, dt, night)
 
     // 雪痕與雪花
     if (active && !m.waiting && !sim.over && !buried) {

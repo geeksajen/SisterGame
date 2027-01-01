@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react'
 import type { Challenge, Trouble } from '../game/challenge'
 import type { DuelScene, Engine } from '../game/engine'
 import type { Start } from '../game/resort'
 import type { RunInvite } from '../game/run-link'
+import { unseen } from '../game/outfits'
 import { RESORTS } from '../game/resorts'
 import type { AccountState } from '../game/keeper'
 import type { SaveData } from '../game/save'
@@ -88,6 +89,41 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
   )
 }
 
+/** 卡片和「開始滑」之間至少要多高，才放得下「換造型」（像素） */
+const ROOM = 84
+
+/** 人旁邊的「換造型」，點人也可以；有還沒看過的新造型時亮著「新」。位置跟著畫面上的人，每一幀直接改；
+    畫面太矮、卡片和「開始滑」之間放不下時，<main> 加上 cramped，改用下面那排的按鈕。 */
+function Change({ engine, fresh }: { engine: Engine; fresh: boolean }) {
+  const bubble = useRef<HTMLButtonElement>(null), body = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let frame = 0
+    const follow = () => {
+      frame = requestAnimationFrame(follow)
+      const { figure } = engine, at = bubble.current!, self = body.current!
+      const home = at.closest('main')!, card = home.querySelector('.where')!.getBoundingClientRect(), go = home.querySelector('.start')!.getBoundingClientRect()
+      const between = (figure?.x ?? 0) < card.right, roof = between ? card.bottom : 0, floor = between ? go.top : innerHeight, cramped = floor - roof < ROOM
+      home.classList.toggle('cramped', cramped)
+      at.hidden = self.hidden = !figure || cramped
+      if (!figure || cramped) return
+      const { x, half } = figure, top = Math.max(figure.top, roof), bottom = Math.max(top, Math.min(figure.bottom, floor)), left = Math.min(x + half + 16, innerWidth - at.offsetWidth - 14)
+      const high = Math.max(roof + 14, Math.min(figure.top + (figure.bottom - figure.top) * 0.1, floor - at.offsetHeight - 14))
+      at.style.transform = `translate(${left.toFixed(1)}px, ${high.toFixed(1)}px)`
+      self.style.transform = `translate(${(x - half).toFixed(1)}px, ${top.toFixed(1)}px)`
+      self.style.width = `${(half * 2).toFixed(1)}px`
+      self.style.height = `${(bottom - top).toFixed(1)}px`
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
+  }, [engine])
+  return (
+    <>
+      <button className="my-figure" ref={body} hidden tabIndex={-1} aria-hidden="true" onClick={engine.openCloset} />
+      <button className="change" ref={bubble} hidden onClick={engine.openCloset}><Icon name="hanger" size={26} />{say.profile.changeOutfit}{fresh && <em>{say.closet.fresh}</em>}</button>
+    </>
+  )
+}
+
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
 export function Home({ engine, save, account, scenic, stranded, trouble, invite, duel, parcel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | 'lost' | 'missing' | 'unreached' | null; /** 朋友分享的雪道 */ invite: RunInvite | null; duel: DuelScene | null; parcel: SaveData | null; updater: Updater | null }) {
   const [settings, setSettings] = useState(false), gear = useRef<HTMLButtonElement>(null)
@@ -119,6 +155,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
     <main className="menu home">
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
       <button className="round home-gear" ref={gear} aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="gear" /></button>
+      {taught && !duel && scenic && <Change engine={engine} fresh={unseen(save).length > 0} />}
       <section className="intro">
         <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>{say.common.gotIt}</button></p>}
@@ -146,12 +183,12 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
           <>
             <button onClick={engine.practise}><span>{engine.duels ? say.common.duel : say.common.race}{engine.fresh && <em>{say.home.fresh}</em>}</span><small>{engine.duels ? say.home.duelHint : say.home.raceHint}</small></button>
             <button onClick={engine.openRoad}>{say.common.road}<small>{say.home.roadHint}</small></button>
-            <button className="tool" onClick={engine.openCloset}><Icon name="hanger" />{say.common.closet}</button>
           </>
         ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? say.home.giveUp : say.home.noDare}</button> : <button onClick={() => engine.setTaught(true)}>{say.home.skipLesson}</button>}
         {!duel && engine.shelved && <button className="dared" onClick={engine.unshelve}><span className="from">{say.home.dareFrom(engine.shelved.name)}</span><small>{say.home.notYet}</small></button>}
         {/* 一次只提醒一件事，小視窗才放得下 */}
         {!duel && !engine.shelved && engine.nudging && <button className="tool remind" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
+        {taught && !duel && <button className={unseen(save).length ? 'tool spare fresh' : 'tool spare'} onClick={engine.openCloset}><Icon name="hanger" />{say.profile.changeOutfit}</button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁；設定在右上角 */}
         {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="person" />{say.common.me}</button>}
       </nav>}
