@@ -108,13 +108,14 @@ function Side({ ready, board, state, children }: { ready: boolean; board: BoardI
 }
 
 /** 房間裡最主要的按鈕：先邀請朋友，再按準備好。 */
-export function DuelStart({ engine, duel }: { engine: Engine; duel: DuelScene }) {
+export function DuelStart({ engine, duel, onRecords }: { engine: Engine; duel: DuelScene; /** 打開「我的紀錄」；還沒有紀錄是 null */ onRecords: (() => void) | null }) {
   if (duel.phase !== 'room' || duel.room.closed) return null
   const { code, friend, ready } = duel.room
   if (!friend) return (
     <>
       <Invite code={code} />
-      {!engine.visiting && <button className="small" aria-label={say.duel.goAhead} title={say.duel.goAhead} onClick={engine.goAhead}><Icon name="flag" size={26} />{say.duel.goFirst}</button>}
+      {!engine.visiting && (onRecords ? <button className="small" aria-haspopup="dialog" onClick={onRecords}><Icon name="watch" size={26} />{say.records.send}</button>
+        : <button className="small" aria-label={say.duel.goAhead} title={say.duel.goAhead} onClick={engine.goAhead}><Icon name="flag" size={26} />{say.duel.goFirst}</button>)}
     </>
   )
   return <button className={ready ? '' : 'primary'} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? say.duel.waitReady(friend.name) : say.duel.ready}</button>

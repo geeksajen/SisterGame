@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`short-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -150,7 +150,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 競速的挑戰（`#c=` 裡是賽道）和 `#g=` 一樣不經過首頁：`receive` → `toMenu` → `toRival` → `toCourse`，直接站上起點，不改玩家的雪板，也不把 `taught` 設成 `true`；網址留到離開（`toMenu`）、按「不比了」或去開房間才由 `forgetRival` 清掉。
 - 使用者要的是「和即時對戰的感覺一樣，只是不同時間」：朋友站在起點旁邊（`GhostView.wait`，位置是 `GateRider.beside`，出發後慢慢靠回錄好的路線、變成半透明），比賽中用同一套嗆聲（`GameState.banter`），比完上同一種頒獎台（`RivalResultPanel`）。改即時對戰的這些畫面時，兩邊要一起看。
 - `save.tries` 是對 `save.challenge` 比過幾趟，換一個挑戰就歸零；`GameState.tries` 是剛滑完的是第幾次，以前就贏過是 `null`。每滑完一趟都由 `settleDuel` 算。
-- 對戰等不到人時按「先滑一趟」是 `goAhead`：關掉房間直接出發，`GameState.leaving` 讓滑完最主要的按鈕變成傳給朋友。
+- 「我的紀錄」（`ui/Records.tsx`）挑以前滑過的傳給朋友：清單由 `records.ts` 的 `keptRaces` 從 `save.ghosts` 算，不另外存，一條賽道只列最快的一趟。入口在選雪板、「我的」和等朋友的房間，沒有紀錄就不出現。按一下就要傳出去，所以一選好就先存短網址，`send` 前面不能有 `await`；朋友進了房間，清單自己收起來。再大改競速手感時，`RETUNED` 和「舊手感」的判斷要重看。
+- 對戰等不到人、自己又還沒有紀錄時，按「先滑一趟」是 `goAhead`：關掉房間直接出發，`GameState.leaving` 讓滑完最主要的按鈕變成傳給朋友。
 - 自由滑的挑戰，`stageHome` 就先站在同一個起點，條件由 `termsOf` 照對方的，不改玩家的設定；從首頁按 `accept` 才開始。
 - 沒玩過的人從對戰連結來，`learnFirst` 把房間記在 `GameState.promised`，網址留著 `#d=`；學完按 `keepPromise`，或回到首頁，就再去敲同一間房。
 - 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
@@ -214,7 +215,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 首頁的鏡頭平常看坡下；`mountain-rider.ts` 的 `VISTAS` 是例外的起點（苗場第 8 快速纜椅，改看苗場王子），直的和橫的畫面各有一種構圖，改了要照 `docs/design.md` 的大小看過。還沒選過起點的人站在 `LESSON` 的起點，別座雪場才用 `gentlest`。
 - `road`、`closet` 和 `profile` 的背景是雪崩山路（`toRoad` 會離開雪場），拱門和鏡頭寫在 `road-rider.ts` 的 `SCENES`，`Engine.staged` 有值代表還站在那裡；入口的雪崩畫得比規則裡近（`looming`），出發後才退回去。更衣室試穿中的造型是 `GameState.fitting`，不存檔，離開就清掉；`setMode` 只在 `road` 有用，`start` 只給山路用。
 - 「我的」（`Profile.tsx`）的護照由 `passport.ts` 從 `save.times` 算出來，不另外存。起點的名稱寫在 `resorts/starts.ts`，才不用下載每座雪場；雪場檔的起點改了要一起改，`start-ids.test.ts` 會檢查。`rideFrom` 從那裡直接去滑一個起點；從「我的」打開的更衣室，`leaveCloset` 會回到「我的」；滑完雪崩山路打開的，會回到雪崩山路入口（`closetFrom`）。雪場列表從地圖打開時，`leaveResorts` 會回到地圖。
-- 設定（`Settings.tsx`）首頁、「我的」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。還在教學或正要對戰時，首頁的按鈕是「設定」不是「我的」，因為離開首頁會中斷。
+- 設定（`Settings.tsx`）首頁、「我的」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。首頁的齒輪固定在右上角（`.home-gear`），和「我的」、暫停時同一個位置；還在教學或正要對戰時沒有「我的」，因為離開首頁會中斷。
+- 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：玩法一排，更衣室和「我的」一排（`.hub`）；多了「保存進度」就三顆一樣寬，還沒比的挑戰自己一整排。加按鈕時每種情況都要看過。
 - 進雪場的其他流程：首頁的 `openStarts`，或 `openResorts` → `chooseResort`，都是 `travel` → 還沒準備好就進 `loading` → `openMap`。競速練習是 `practise`：不經過列表，直接 `travel` 再 `openBoards`。`openMap` 和 `openBoards` 只能用在已經準備好的雪場。
 - 雪場一趟的流程：`openMap` → `ride` → `depart` → `ResortMode.begin` → 過終點線由 `settle` 結算、`recordRide` 存檔 → `board` 搭纜車（`Ascent`）→ 到站後再 `depart`，同一批人和動物會留著 → `dismount` 下車。
 - 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口就直接出發，不停下來。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。

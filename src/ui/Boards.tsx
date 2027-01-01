@@ -1,13 +1,15 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { boardsOf, findBoard } from '../game/carve'
 import type { Challenge } from '../game/challenge'
 import type { CourseInvite } from '../game/course-link'
 import { dateOf, dayIn } from '../game/daily'
 import type { DuelScene, Engine } from '../game/engine'
-import { MISS_PENALTY, NATURAL, type RaceEvent } from '../game/gates'
+import { MISS_PENALTY, NATURAL } from '../game/gates'
+import { keptRaces } from '../game/records'
 import { raceKey, type SaveData } from '../game/save'
 import { BoardArt } from './board-art'
-import { sketch, TALL, traceTrack, WIDE, type CourseLine } from './course-line'
+import { lineOf } from './course-line'
+import { CourseMap } from './course-map'
 import { DISCIPLINES, number, SKIES, stopwatch } from './format'
 import { Credits } from './About'
 import { DuelStart, Room } from './Duel'
@@ -16,18 +18,8 @@ import { Flame, Icon, Star, Through } from './icons'
 import { manner } from './invite'
 import { Bank, Card, SportSwitch } from './pit'
 import { useCard, usePit } from './use-pit'
+import { Records } from './Records'
 import { say } from '../text'
-
-/** 去過的賽道畫真正的樣子，換到別條時還留著 */
-const TRACED = new Map<string, CourseLine>()
-function lineOf(engine: Engine, event: RaceEvent) {
-  const { track } = engine
-  if (track?.event.id === event.id && !TRACED.has(event.id)) TRACED.set(event.id, traceTrack(track))
-  return TRACED.get(event.id) ?? sketch(event)
-}
-const CourseMap = ({ line: { line, red, blue } }: { line: CourseLine }) => (
-  <svg className="course-map" aria-hidden="true" viewBox={`0 0 ${WIDE} ${TALL}`}><path className="way" d={line} /><path className="red" d={red} /><path className="blue" d={blue} /></svg>
-)
 
 function CourseCard({ engine, onClose }: { engine: Engine; onClose: () => void }) {
   const { event, gates, length, start, run } = engine.track!
@@ -94,9 +86,10 @@ function Waiting({ engine, rival }: { engine: Engine; rival: Challenge }) {
 /** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；goal 是朋友分享了這條賽道，要超過他的成績；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
 export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; goal: CourseInvite | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
-  const { card, setCard, toggle, close } = useCard<'course' | 'board'>()
+  const { card, setCard, toggle, close } = useCard<'course' | 'board' | 'records'>()
   const { event } = engine.track!, { streak, today } = engine
   const board = findBoard(save.board), natural = NATURAL[board.sport][event.kind], best = save.races[raceKey(event.id, board.id)]
+  const races = useMemo(() => keptRaces(save, event.id), [save, event.id])
   const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival} ${!!goal}`)
   const versus = engine.duels && !rival && !goal && !duel
   /** 連不上，或房間關了：留在原地也要有事可以做 */
@@ -107,6 +100,7 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
   }
   const sky = SKIES.findIndex(([id]) => id === save.sky)
   return (
+    <>
     <main className={`map pit${brief ? ' first' : ''}${duel ? ' dueling' : ''}`} ref={root}>
       <h1>{duel ? say.boards.withFriend : versus ? say.common.duel : say.common.race}</h1>
       <button className="round pit-top" aria-label={duel ? say.boards.leaveRoom : say.common.home} title={duel ? say.boards.leaveRoom : say.common.home} onClick={duel ? engine.leaveDuel : engine.toMenu}><Icon name="back" /></button>
@@ -160,11 +154,11 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
         )}
         <Bank>
           <div className="start">
-            {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? say.common.again : say.boards.ownRoom}</button> : duel ? <DuelStart engine={engine} duel={duel} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>{say.common.findFriend}</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>{say.common.go}</button>}
+            {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? say.common.again : say.boards.ownRoom}</button> : duel ? <DuelStart engine={engine} duel={duel} onRecords={races.length ? () => toggle('records') : null} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>{say.common.findFriend}</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>{say.common.go}</button>}
             {(versus || stuck) && <button className="small" aria-label={say.boards.practiseAlone} onClick={stuck ? alone : engine.launch}><Icon name="flag" size={26} />{say.boards.practise}</button>}
             {rival && !brief && <button className="small" onClick={engine.decline}><Icon name="close" size={26} />{say.home.giveUp}</button>}
             {brief && <button className="small" aria-label={say.boards.moreOptions} onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}><Icon name="more" size={26} />{say.boards.more}</button>}
-            {engine.canShare && !rival && !goal && !duel && <button className="small" aria-label={say.common.dare} onClick={engine.share}><Icon name="send" size={26} />{say.boards.dare}</button>}
+            {races.length > 0 && !rival && !goal && !duel && <button className="small" aria-label={say.records.title} aria-haspopup="dialog" onClick={() => toggle('records')}><Icon name="watch" size={26} />{say.records.short}</button>}
           </div>
           <Credits />
         </Bank>
@@ -172,5 +166,8 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
       {card === 'course' && <CourseCard engine={engine} onClose={close} />}
       {card === 'board' && <BoardCard engine={engine} save={save} onClose={close} />}
     </main>
+    {/* 朋友進房間了就收起來，才看得到「準備好了」 */}
+    {card === 'records' && races.length > 0 && !(duel?.phase === 'room' && duel.room.friend) && <Records engine={engine} races={races} name={save.name} onClose={close} />}
+    </>
   )
 }

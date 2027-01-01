@@ -403,6 +403,12 @@ export const en: Words = {
     sendPicture: 'Send result picture',
     anytime: 'Your friend can race the ghost of this run anytime.',
   },
+  records: {
+    title: 'My records',
+    short: 'Records',
+    send: 'Send record',
+    old: 'Old feel',
+  },
   profile: {
     unknown: '???',
     pickName: 'Choose a name',

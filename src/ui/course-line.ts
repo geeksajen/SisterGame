@@ -1,4 +1,5 @@
-import { GATE_WIDTH, type RaceEvent, type Track } from '../game/gates'
+import type { Resort } from '../game/resort'
+import { GATE_WIDTH, layTrack, type RaceEvent, type Track } from '../game/gates'
 
 /** 賽道的小地圖：起點在上、終點在下，左右的彎畫得比較誇張，才看得出旗門有多密。 */
 export interface CourseLine { line: string; red: string; blue: string }
@@ -45,4 +46,13 @@ export function traceTrack({ gates, start, finish }: Track): CourseLine {
 export function sketch({ gap, span: wanted = USUAL }: Pick<RaceEvent, 'gap' | 'span'>): CourseLine {
   const span = Math.min(wanted, USUAL), n = Math.max(2, Math.floor((span - 46) / gap) + 1)
   return draw(Array.from({ length: n }, (_, i) => ({ aside: 0, down: 24 + i * ((span - 46) / n), side: i % 2 ? 1 : -1 })), span)
+}
+
+/** 去過的賽道畫真正的樣子，換到別條時還留著 */
+const TRACED = new Map<string, CourseLine>()
+/** 賽道的小地圖；沒有那座雪場的資料時先畫成直的。 */
+export function lineOf({ track, place }: { track: Track | null; place: Resort | null }, event: RaceEvent) {
+  const here = track?.event.id === event.id ? track : place?.id === event.resort && !TRACED.has(event.id) ? layTrack(place, event) : null
+  if (here && !TRACED.has(event.id)) TRACED.set(event.id, traceTrack(here))
+  return TRACED.get(event.id) ?? sketch(event)
 }

@@ -1053,13 +1053,12 @@ export class Engine {
   }
 
   // ---- 傳給朋友 ----
-  /** 現在的賽道或起點，成績和影子存在哪個鍵。 */
+  /** 現在的起點，成績和影子存在哪個鍵。 */
   private get key() {
-    if (this.gates) return this.course
     const { start, crowd } = this.freeRide!
     return recordKey(start.id, !!crowd)
   }
-  /** 現在的賽道或起點有一趟可以傳給朋友。 */
+  /** 雪場現在的起點有一趟可以傳給朋友。 */
   get canShare() { return !this.freeRide?.midway && !!this.state.save.ghosts[this.key] }
   /** 打開分享視窗，傳的是最快的那一趟。 */
   share = () => {
