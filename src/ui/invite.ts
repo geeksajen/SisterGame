@@ -3,10 +3,11 @@ import { dateOf, dayIn } from '../game/daily'
 import { findEvent } from '../game/gates'
 import { SHORT_LINK } from '../game/short-link'
 import { RESORTS } from '../game/resorts'
+import { pageIn, type Page } from '../page'
 import { SITE } from '../site'
 import { DISCIPLINES, gear, rig, stopwatch } from './format'
 import { placeName, say } from '../text'
-import { language, manyLanguages, pageIn } from '../text/language'
+import { language, manyLanguages } from '../text/language'
 
 /** 把挑戰寫成人看得懂的話。這裡不用 React。 */
 
@@ -38,11 +39,11 @@ export function margin(mine: number, theirs: number, name: string) {
   return gap === 0 ? say.invite.same(name) : gap < 0 ? say.invite.faster(name, (-gap).toFixed(2)) : say.invite.slower(name, gap.toFixed(2))
 }
 
-/** 挑戰連結要接在哪個網址後面：網頁版是現在這一頁；桌面版，或被別的網站放在框裡時，用 SITE。不知道的話是空字串。 */
-export function address() {
+/** 挑戰連結要接在哪個網址後面：網頁版是現在這一頁；桌面版，或被別的網站放在框裡時，用 SITE。不知道的話是空字串。page 是哪一種分享，聊天室的小圖和標題照它換。 */
+export function address(page?: Page) {
   const { protocol, hostname, origin, pathname } = location
   const site = protocol.startsWith('http') && window.top === window && hostname !== 'localhost' ? origin + pathname : SITE
-  return manyLanguages ? pageIn(site, language) : site
+  return pageIn(site, manyLanguages ? language : 'zh', page)
 }
 
 const agent = typeof navigator !== 'undefined' ? navigator.userAgent : ''
@@ -90,10 +91,20 @@ export function togetherFor(run: Challenge, { names, wild }: { names: string[]; 
 export const courseMessage = (event: string, time: number, link: string, site: string) =>
   `${say.invite.course(courseName(event), stopwatch(time), !!site)}\n${site}${link}`
 
+/** 這一趟有沒有贏過剛剛的對手。 */
+const beats = (run: Challenge, beaten?: Challenge | null) => !!beaten && beaten.time > run.time
+/** 挑戰要用哪一頁的小圖：贏了朋友再傳回去，和主動下戰帖不一樣。 */
+export const darePage = (run: Challenge, beaten?: Challenge | null): Page => (beats(run, beaten) ? 'beat' : 'dare')
+
+/** 邀請朋友進房間的訊息。沒有網址就請對方在遊戲裡貼上。 */
+export const duelMessage = (event: string, link: string, site: string) => `${say.invite.duel(courseName(event), !!site)}\n${site}${link}`
+
 /** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手。short 是存在資料庫的代號（use-short.ts），沒有的話整串寫在網址裡。 */
 export function messageFor(run: Challenge, { site, short, start, beaten }: { site: string; short?: string; start?: string; beaten?: Challenge | null }) {
-  const won = beaten && beaten.time > run.time ? say.invite.beat((beaten.time - run.time).toFixed(2)) : ''
-  const words = say.invite.dare(won, stopwatch(run.time), placeOf(run, start), manner(run), run.marks ? `\n${squares(run.marks)}\n` : '')
-  if (site) return { words, tail: site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) }
-  return { words: words + say.invite.paste, tail: writeChallenge(run) }
+  const time = stopwatch(run.time), marks = run.marks && `\n${squares(run.marks)}`
+  // 有方塊就看得出漏了幾門，沒有才用寫的
+  const place = placeOf(run, start) + (run.missed && !marks ? say.common.comma + say.common.missedGates(run.missed) : '')
+  const words = (beats(run, beaten) ? say.invite.beat((beaten!.time - run.time).toFixed(2), time, place) : say.invite.dare(time, place)) + marks
+  if (!site) return { words: `${words}\n${say.invite.paste}`, tail: writeChallenge(run) }
+  return { words: beats(run, beaten) ? words : `${words}\n${say.invite.waits}`, tail: site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) }
 }

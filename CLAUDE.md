@@ -24,7 +24,7 @@ npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu，Kiroro 是 kiroro
-npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）
+npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）；五種分享的小圖是 -- scenes
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -403,7 +403,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 雪道的中文名也是找雪道的代號（`VENUES`、`EVENTS` 的 `run`，讀進來後是 `Run.key`），不能翻譯；顯示的 `name` 在 `Resort` 裡用 `placeName` 換成玩家的語言。加新的雪道、起點或纜車時，`places-ja.ts` 和 `places-en.ts` 都要加，`words.test.ts` 會檢查。
 - 語言寫在 `<html>` 的 `lang`：`tools/language.js` 在網頁一打開時選好（選過的優先，不然看瀏覽器的語言），`language.ts` 只讀它。換語言要重新載入，所以滑到一半不能換。
 - 打包或開發時加 `LANGUAGES=1` 才能換語言，沒加就固定是中文、設定裡也沒有選項。公開的網頁版有加（`pages.yml`），桌面版沒有。
-- 日文和英文各有一個網址 `ja/`、`en/`，聊天軟體才讀得到那種語言的標題和預覽圖：`languagePages` 打包時照 `index.html` 各做一頁，文字在 `tools/pages.json`，所以改 `index.html` 的標題和說明時三種都要改。傳給朋友的連結是自己的語言的那一頁（`pageIn`），朋友打開看到的是自己手機的語言；直接打開 `ja/` 才是日文。`language.test.ts` 會檢查。
+- 日文和英文各有一個網址 `ja/`、`en/`，聊天軟體才讀得到那種語言的標題和預覽圖：`scenePages` 打包時照 `index.html` 各做一頁，文字在 `tools/pages.json`，所以改 `index.html` 的標題和說明時三種都要改。傳給朋友的連結是自己的語言的那一頁（`pageIn`），朋友打開看到的是自己手機的語言；直接打開 `ja/` 才是日文。`language.test.ts` 會檢查。
+- 五種分享（`page.ts` 的 `PAGES`）各有一頁，例如 `dare/`、`ja/dare/`，小圖、標題和說明才能不同：分享的按鈕用 `address('dare')` 拿網址，文字和圖上的字在 `tools/pages.json` 的 `scenes`，圖由 `tools/share-scenes.mjs` 拍。名字已經傳出去了，不能改；這幾頁不能寫 `og:url`，不然 Facebook 會拿掉 `#` 後面的東西。換掉或清掉網址後面的 `#` 一律用 `putLink`，離開時才會回到首頁的網址。
 - 日文版和英文版都用 Noto Sans JP（路牌上有日文），`slimFonts` 分開抽字，每種語言只下載自己的。
 - 只有日文或英文要調的版面，寫在 `index.css` 最後面「日文和英文」那一段，用 `:lang`。
 - `banter`、`grumbles` 每種語言的句數要一樣，對戰的兩支手機才會說同一句。

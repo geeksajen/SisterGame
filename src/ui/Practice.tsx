@@ -104,8 +104,8 @@ function SendOff({ engine, photo, result: { record }, title, name, onPicture, on
   const sheet = useMemo(() => toFile(runCard(photo, { title, time: stopwatch(record.time), course: event.name, marks: record.marks, name }), FILE), [photo, title, record, event, name])
   const run = engine.thisRun, { short, waiting } = useShort(run)
   const invite = () => {
-    const site = address()
-    // 滑太久沒有留下路線，就只傳賽道和成績
+    // 滑太久沒有留下路線，就只傳賽道和成績；沒有影子在等，所以用首頁的小圖
+    const site = address(run ? 'dare' : undefined)
     const { words, tail } = run ? messageFor(run, { site, short }) : { words: courseMessage(event.id, record.time, engine.courseLink(record), site), tail: '' }, message = tail ? `${words}\n${tail}` : words
     if (PHONE && site) sendToLine(message)
     else void copyText(message).then((done) => engine.tell(done ? 'copied' : { message }))

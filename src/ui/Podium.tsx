@@ -11,7 +11,7 @@ import type { Places } from '../game/view/podium'
 import { FaceArt } from './faces'
 import { number, stopwatch } from './format'
 import { Crown, Icon } from './icons'
-import { address, margin, messageFor, PHONE, sendToLine } from './invite'
+import { address, darePage, margin, messageFor, PHONE, sendToLine } from './invite'
 import { Picture } from './Picture'
 import { Bank, Card } from './pit'
 import { useReady } from './ready'
@@ -116,7 +116,7 @@ export function RivalResultPanel({ engine, result: { record, isBest, coins }, ri
   }
   // 有名字的話按一下就打開 LINE；電腦，或還沒取名字，先打開分享視窗
   const answer = () => {
-    const site = address()
+    const site = address(darePage(run!, rival))
     if (!name || !PHONE || !site) return engine.shareThisRun()
     const { words, tail } = messageFor(run!, { site, short, beaten: rival })
     sendToLine(`${words}\n${tail}`)

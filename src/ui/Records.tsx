@@ -28,7 +28,7 @@ export function Records({ engine, races, name, onClose }: { engine: Engine; race
   const [picked, setPicked] = useState(races[0].event), [asking] = useState(!name)
   const chosen = races.find((r) => r.event === picked) ?? races[0], { run } = chosen
   const lines = useMemo(() => new Map(races.map(({ event }) => [event, lineOf(engine, findEvent(event)!)])), [engine, races])
-  const site = address(), line = PHONE && !!site, { short, waiting } = useShort(run)
+  const site = address('dare'), line = PHONE && !!site, { short, waiting } = useShort(run)
   // 手機要在手指放開的當下打開 LINE，前面不能等
   const send = () => {
     const { words, tail } = messageFor(run, { site, short }), message = `${words}\n${tail}`

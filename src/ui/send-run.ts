@@ -6,7 +6,7 @@ import { address, PHONE, runMessage, sendToLine } from './invite'
 /** 把一條雪道傳給朋友：手機直接打開 LINE 選人，電腦複製訊息。要在點下去的當下呼叫，瀏覽器才讓遊戲打開 LINE。 */
 export function sendRun(engine: Engine, run: Run | null = engine.sharedRun) {
   if (!run) return
-  const site = address(), message = runMessage(run.name, engine.place!.name, engine.inviteTo(run), site)
+  const site = address('run'), message = runMessage(run.name, engine.place!.name, engine.inviteTo(run), site)
   engine.sentRun(run)
   if (PHONE && site) {
     engine.pause()

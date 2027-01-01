@@ -3,6 +3,7 @@
  * 畫面都是遊戲裡的樣子，沒有外部圖片。
  * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- climb、npm run portraits -- share
  * 日文和英文的分享預覽圖是 share-ja、share-en，上面的字在 pages.json 和 src/text/opening.ts。
+ * 每一種分享的小圖是 share-dare、share-dare-ja 這樣的名字（怎麼拍寫在 share-scenes.mjs）；全部 15 張是 npm run portraits -- scenes
  */
 import { app, BrowserWindow } from 'electron'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -10,12 +11,15 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
+import { SCENES, studio } from './share-scenes.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 分享預覽圖的名字，以及聊天軟體和社群網站建議的大小 */
 const SHARE = 'share'
 /** 每種語言一張 */
 const CARDS = { [SHARE]: 'zh', [`${SHARE}-ja`]: 'ja', [`${SHARE}-en`]: 'en' }
+/** 每一種分享、每種語言一張：檔名、語言、哪一種 */
+const SHOTS = Object.keys(SCENES).flatMap((scene) => ['zh', 'ja', 'en'].map((language) => ({ id: [SHARE, scene, language === 'zh' ? null : language].filter(Boolean).join('-'), language, scene })))
 const PAGES = JSON.parse(readFileSync(path.join(ROOT, 'tools/pages.json'), 'utf8'))
 /** 載入畫面（src/climb.ts）用的圖 */
 const CLIMB = 'climb'
@@ -28,7 +32,7 @@ app.on('window-all-closed', () => {})
 setTimeout(() => {
   console.error('拍太久了，先停下來')
   app.exit(1)
-}, 120_000)
+}, 300_000)
 
 /** 在遊戲頁面裡執行：等到某件事成立。隱藏的視窗很少重畫，所以自己推動每一幀，準備雪場才不會很慢。 */
 const until = async (ok) => {
@@ -213,8 +217,8 @@ app.whenReady().then(async () => {
     await run(`window.until = ${until}; 0`)
   }
   await open('zh')
-  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, ...Object.keys(CARDS)]
-  const wanted = process.argv.slice(2).filter((a) => all.includes(a))
+  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, ...Object.keys(CARDS), ...SHOTS.map((s) => s.id)]
+  const wanted = process.argv.slice(2).flatMap((a) => (a === 'scenes' ? SHOTS.map((s) => s.id) : a)).filter((a) => all.includes(a))
   win.webContents.on('console-message', ({ message }) => { if (message.startsWith('吊桿')) console.log(message) })
   const save = (file, data) => {
     const image = Buffer.from(data.split(',')[1], 'base64')
@@ -226,6 +230,14 @@ app.whenReady().then(async () => {
       for (const [name, data] of Object.entries(await run(`(${ascend})()`))) save(`src/ui/climb/${name}.webp`, data)
       // 拍的時候收起了很多東西，重新載入再拍下一張
       await open('zh')
+      continue
+    }
+    const shot = SHOTS.find((s) => s.id === id)
+    if (shot) {
+      win.setContentSize(...CARD)
+      await open(shot.language)
+      const { big, small } = PAGES[shot.language].scenes[shot.scene]
+      save(`public/${id}.jpg`, await run(`(async () => { await (${studio})(); return window.studio.letter(await (${SCENES[shot.scene]})(window.studio), ${JSON.stringify({ big, small, versus: shot.scene === 'duel' })}) })()`))
       continue
     }
     const language = CARDS[id]

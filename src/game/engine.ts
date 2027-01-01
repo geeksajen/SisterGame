@@ -55,6 +55,7 @@ import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 import { say } from '../text'
+import { putLink } from '../put-link'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -564,7 +565,7 @@ export class Engine {
   }
   /** 網址留著分享的雪道，滑到一半重新載入才回得來；去別的地方就清掉。 */
   private clearInvite() {
-    if (findInvite(location.hash) || findTogether(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (findInvite(location.hash) || findTogether(location.hash)) putLink()
   }
   /** 雪山準備好了：人直接從分享的雪道滑出去，不用按任何按鈕。 */
   private slideIn(ready: ResortMode, invite: Invite) {
@@ -664,7 +665,7 @@ export class Engine {
     this.set({ invite: { name: mate.name, resort: resortOf(mate), run: 0, mate }, trouble: null })
     this.toMenu()
     // 網址留著，重新載入還在這裡
-    history.replaceState(null, '', location.pathname + location.search + LINK + writeChallenge(mate))
+    putLink(LINK + writeChallenge(mate))
   }
 
   // ---- 分享練習的賽道 ----
@@ -674,11 +675,11 @@ export class Engine {
   private toFriend(goal: CourseInvite, link: string) {
     const code = link.match(/(?:#|%23)g(?:=|%3D)([\w-]*)/i)![1]
     this.forgetInvite()
-    history.replaceState(null, '', location.pathname + location.search + COURSE_LINK + code)
+    putLink(COURSE_LINK + code)
     this.toCourse(findEvent(goal.event)!, goal)
   }
   private dropGoal = () => {
-    if (findCourse(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (findCourse(location.hash)) putLink()
     this.set({ goal: null })
   }
   /** 不比朋友的成績，自己選賽道。朋友分享的是別天的賽道時，換到今天的。 */
@@ -693,11 +694,11 @@ export class Engine {
   private toRival(rival: Challenge, code = '') {
     if (!('event' in rival.course)) return
     this.forgetInvite()
-    if (code) history.replaceState(null, '', location.pathname + location.search + LINK + code)
+    if (code) putLink(LINK + code)
     this.toCourse(findEvent(rival.course.event)!, null, rival)
   }
   private forgetRival() {
-    if (!this.state.invite?.mate && findChallenge(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (!this.state.invite?.mate && findChallenge(location.hash)) putLink()
   }
   /** 首頁要顯示的挑戰。 */
   get invitation() { return this.state.invite || this.postponed || this.state.save.shelved ? null : this.state.challenge }
@@ -764,23 +765,23 @@ export class Engine {
     if (this.fetching !== short) return
     this.fetching = null
     // 連不上時網址留著，重新載入就會再試一次
-    if (found !== 'unreached' && findShort(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (found !== 'unreached' && findShort(location.hash)) putLink()
     if (typeof found === 'object') this.receive(LINK + found.code)
     else this.set({ trouble: found })
   }
   /** 網址裡有挑戰就收下來，是「即時對戰」的網址就直接過去；再把網址清乾淨，重新整理時才不會又跳出來。 */
   private openLink = () => {
-    const { hash, pathname, search } = location, unsure = takeUnsure()
+    const { hash } = location, unsure = takeUnsure()
     // 像是從舊網址帶來的，但是看不出來：先問過玩家
     if (unsure) this.set({ parcel: unsure })
     if (isParcel(hash)) {
-      history.replaceState(null, '', pathname)
+      history.replaceState(null, '', location.pathname)
       void unpack(hash).then((parcel) => { if (parcel) this.set({ parcel }) })
       return
     }
     if (findShort(hash)) {
       // 已經在對戰的房間裡就留在原地
-      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      if (this.duel) putLink(ROOM_LINK + this.duel.code)
       else this.receive(hash)
       return
     }
@@ -797,7 +798,7 @@ export class Engine {
     // 分享的賽道也是，重新載入還在同一條的起點；離開才清掉
     if (findCourse(hash)) {
       // 已經在對戰的房間裡就留在原地
-      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      if (this.duel) putLink(ROOM_LINK + this.duel.code)
       else this.receive(hash)
       return
     }
@@ -805,11 +806,11 @@ export class Engine {
     if (!direct && !dare) return
     // 競速的挑戰和一起滑也留在網址上，離開才清掉
     if (dare && typeof dare === 'object' && ('event' in dare.course || isTogether(dare))) {
-      if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
+      if (this.duel) putLink(ROOM_LINK + this.duel.code)
       else this.receive(hash)
       return
     }
-    history.replaceState(null, '', pathname + search)
+    putLink()
     if (direct) {
       // 已經在房間裡就留在原地
       if (this.duel) return
@@ -837,7 +838,7 @@ export class Engine {
     if (duel?.phase === 'invited') {
       this.hangUp()
       // 連結留在網址上，學到一半重新載入也回得到房間
-      history.replaceState(null, '', location.pathname + location.search + ROOM_LINK + code)
+      putLink(ROOM_LINK + code)
       this.set({ promised: { code, name: duel.from.name } })
       this.go()
       return
@@ -928,7 +929,7 @@ export class Engine {
   private knock(code: string) {
     this.toMenu()
     this.doorway = code
-    history.replaceState(null, '', location.pathname + location.search + ROOM_LINK + code)
+    putLink(ROOM_LINK + code)
     void this.dial(async (wire) => ({ room: await peek(wire, code), me: wire.me }), ({ room, me }) => {
       const mine = room.host === me
       this.set({ duel: { phase: 'invited', from: room.players.get(room.host) ?? { ...this.gear, name: SOMEONE }, event: room.event } })
@@ -957,7 +958,7 @@ export class Engine {
   }
   private moveIn = (duel: Duel) => {
     this.duel = duel
-    history.replaceState(null, '', location.pathname + location.search + ROOM_LINK + duel.code)
+    putLink(ROOM_LINK + duel.code)
     this.set({ brief: false })
     // 連線的時候可能換了雪板
     duel.dress(this.gear)
@@ -996,7 +997,7 @@ export class Engine {
     this.duel?.leave()
     this.duel = this.opponent = null
     this.doorway = ''
-    if (findRoom(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (findRoom(location.hash)) putLink()
     if (this.state.duel) this.set({ duel: null })
   }
   /** 這一場不比了，回到房間。 */

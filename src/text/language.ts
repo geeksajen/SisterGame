@@ -23,11 +23,5 @@ export function chooseLanguage(id: Language) {
   location.reload()
 }
 
-/**
- * 傳給朋友的網址：日文和英文放在 ja/ 和 en/，聊天軟體不會執行遊戲，靠網址才知道預覽圖和標題用哪種語言。
- * 這幾頁是打包時做的（tools/web-build.ts 的 languagePages）。site 是現在這一頁或 SITE。
- */
-export const pageIn = (site: string, id: Language) => site && site.replace(/\/(ja|en)\/(index\.html)?$/, '/') + (id === 'zh' ? '' : `${id}/`)
-
 /** 給 canvas 用的字型，和 index.css 的 --font 一樣。英文版也用日文字型，路牌上有現場的日文名稱。 */
 export const FONT = language === 'zh' ? '"Noto Sans TC", "Microsoft JhengHei", "Yu Gothic", sans-serif' : '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif'
