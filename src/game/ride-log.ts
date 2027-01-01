@@ -1,5 +1,6 @@
 import { Recorder, type Route } from './ghost'
 import type { Level, Resort, Run } from './resort'
+import { Stretches } from './stretch'
 import { clamp } from './terrain'
 
 /** 一趟滑行的紀錄：成績單的曲線、和最佳時間比較用的分段時間、最遠的一跳。 */
@@ -38,6 +39,8 @@ interface Rider {
   run: Run | null
   /** 最後一次好好待在哪條滑道上；在大雪坡上、離每條滑道都遠時，難度照這條算 */
   safe: { run: Run }
+  grove: { grove: Run } | null
+  roaming: boolean
 }
 
 export class RideLog {
@@ -53,6 +56,8 @@ export class RideLog {
   current: Leap | null = null
   /** 每一刻在哪裡，之後可以重播成影子 */
   readonly recorder = new Recorder()
+  /** 剛剛滑完的是哪一段 */
+  readonly stretches = new Stretches()
 
   private readonly resort: Resort
   private readonly top: number
@@ -81,6 +86,7 @@ export class RideLog {
       this.current.height = Math.max(this.current.height, lift)
     }
     this.recorder.add(r.time, r.x, r.z, lift)
+    this.stretches.update(this.recorder.count - 1, r)
     const moved = r.travelled - this.last
     if (moved < TRACK_GAP) return
     this.last = r.travelled

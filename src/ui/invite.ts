@@ -80,10 +80,10 @@ export function squares(marks: string) {
 export const runMessage = (run: string, resort: string, link: string, site: string) =>
   `${say.invite.run(resort, run, !!site)}\n${site}${link}`
 
-/** 揪朋友一起滑剛剛那一趟的訊息。runs 是照順序滑過的雪道，太多就只寫前幾條。沒有網址就請對方在遊戲裡貼上。 */
-export function togetherFor(run: Challenge, runs: string[], { site, short }: { site: string; short?: string }) {
+/** 揪朋友一起滑剛剛那一段的訊息。names 是照順序滑過的雪道，太多就只寫前幾條；wild 是自己鑽樹林，從第一條到最後一條。沒有網址就請對方在遊戲裡貼上。 */
+export function togetherFor(run: Challenge, { names, wild }: { names: string[]; wild: boolean }, { site, short }: { site: string; short?: string }) {
   const { name } = RESORTS.find((r) => r.id === resortOf(run))!
-  return { words: say.invite.together(name, runs.slice(0, MOST_RUNS).join(' → '), !!site), tail: site ? site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) : writeChallenge(run) }
+  return { words: wild ? say.invite.wild(name, names[0], names[1] ?? '', !!site) : say.invite.together(name, names.slice(0, MOST_RUNS).join(' → '), !!site), tail: site ? site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) : writeChallenge(run) }
 }
 
 /** 揪朋友來滑同一條練習賽道的訊息。 */

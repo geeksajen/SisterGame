@@ -8,11 +8,11 @@ describe('更衣室的造型', () => {
     expect(unseen({ owned: ['courier'], viewed: ['fox'] }).map((o) => o.id)).not.toContain('fox')
   })
   it('站在後面的是另外兩套，還沒有的、貴的先', () => {
-    expect(onDisplay(['courier'], 'courier')[0].id).toBe('fox')
+    expect(onDisplay(['courier'], 'courier').map((o) => o.id)).toEqual(['space', 'fox'])
     for (const o of OUTFITS) {
-      const two = onDisplay(['courier', 'fox'], o.id).map((g) => g.id)
+      const two = onDisplay(['courier', 'space'], o.id).map((g) => g.id)
       expect(new Set([...two, o.id]).size).toBe(3)
-      if (o.id !== 'fox') expect(two).not.toContain('fox')
+      if (o.id !== 'space') expect(two).not.toContain('space')
     }
     expect(onDisplay(OUTFITS.map((o) => o.id), 'courier')).toHaveLength(2)
   })

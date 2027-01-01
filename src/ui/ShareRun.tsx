@@ -17,13 +17,13 @@ const Snow = () => (
 )
 /** 積雪的路牌。文字是真的字，換成別的語言時框會跟著變長。 */
 export const Face = ({ children }: { children: ReactNode }) => <><Snow /><span>{children}</span><Icon name="send" size={20} /></>
-const WORDS = say.share.run
+const WORDS = say.share.together
 
 /** 單手滑時的路牌，只畫出來：點一下還是要轉彎由 Thumb 分辨。 */
 export const DrawnSign = ({ ref }: { ref: Ref<HTMLDivElement> }) => <div className="snow-sign beside" ref={ref}><Face>{WORDS}</Face></div>
-/** 點了直接分享的路牌：按鈕操作時在暫停鍵下面，坐纜車時在纜車的卡片上面。 */
-export const SignButton = ({ engine, where }: { engine: Engine; where: 'under' | 'lift' }) => (
-  <button className={`snow-sign ${where}`} tabIndex={where === 'lift' ? undefined : -1} {...tapped(() => sendRun(engine))}><Face>{WORDS}</Face></button>
+/** 點了就揪朋友來滑剛剛那一段的路牌：按鈕操作時在暫停鍵下面，用鍵盤時在左上角，也可以按 F。 */
+export const SignButton = ({ engine, where }: { engine: Engine; where: 'under' | 'corner' }) => (
+  <button className={`snow-sign ${where}`} tabIndex={-1} {...tapped(engine.inviteAlong)}><Face>{where === 'corner' && <kbd>F</kbd>}{WORDS}</Face></button>
 )
 /** 包著雪霧、忽大忽小的紅點 */
 export const Frost = () => <em className="frost" aria-hidden="true" />

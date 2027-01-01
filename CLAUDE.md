@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`company`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`stretch`、`company`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -130,15 +130,17 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 滑進來的那一段是 `glide-in.ts` 的 `GlideIn`：只把時間放慢，滑行的規則和成績不變。`GameState.arriving` 有值代表還在進來，`shown` 是畫面出現了幾樣，`App` 寫成 `<html>` 的 `data-shown`，藏哪些在 `index.css`；滑行畫面加了新東西要一起加。`hint` 是手指影子（電腦是左右鍵），**這一段不用文字教怎麼玩**，是使用者要的，不要加回說明或「出發」按鈕。
 - 這時聲音還被瀏覽器擋著，第一次碰到才由 `nudge` 打開；`slideIn` 裡不要呼叫 `unlock`。
 - 路邊的牌子是 `MountainView.greet`，下一趟 `begin` 就收掉。
-- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`）：每條雪道在這次打開遊戲提醒一次，不存檔；現在能不能提醒看 `Engine.signable`。紅點的次數存在 `save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
+- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`）：每一段在這次打開遊戲提醒一次，不存檔；現在能不能提醒看 `Engine.signable`。紅點的次數存在 `save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。
 
 ### 揪朋友一起滑
 
+- 規則只有一個，使用者說的：「剛剛那段好玩，就揪朋友來滑」。滑到一半也能傳，**太長不好玩**，所以最長 3 分鐘。剛剛那一段由 `stretch.ts` 的 `Stretches` 記（`RideLog.stretches`）：一條雪道、一片官方樹林，或自己從雪道鑽樹林到雪道（`wild`，一定從雪道上開始）。`cut` 剪下路線，`Engine.pack` 做成連結並確認朋友站得上去。路牌（`GameState.sign`）是滑完才出現，不是剛進雪道，按下去是 `inviteAlong`，滑到一半的會停在暫停。`stretch.test.ts` 會檢查。
+- 只帶到半路的，`Shade.halts` 是 `true`：朋友先滑到前面，停在最後一點揮手（`Company.waving`），不能照速度衝過頭，會進到樹裡。
 - 自由滑的分享以這個為主，使用者要的是「不同時間一起探索、人拉人」：**不比快慢**，和「向朋友挑戰」分開，不要加回時間或輸贏。滑到山腳的卡片只放「揪朋友一起滑」，「向朋友挑戰」留在成績單。
 - 寫法沿用挑戰碼，`Course.together` 是 `true`（只有這種寫版本 4，其他還是 3），所以短網址和資料庫權限都不用改。`findChallenge` 也會找到它，當成挑戰以前要先看 `isTogether`；`pending` 已經排除了。
-- 傳的是剛滑完的那一趟：`recordRide` 留在 `Engine.tour`，下一次 `depart` 就清掉。
+- 滑到山腳傳的是剛滑完的那一趟：`recordRide` 留在 `Engine.tour`，下一次 `depart` 就清掉；整趟太長留不下來時，留最後那一段。
 - 打開的流程和分享雪道共用：`joinFriend` → `GameState.invite`（`mate` 有值）→ `slideIn`。站在哪裡由 `company.ts` 的 `entryOf` 從路線開頭算。`Engine.company` 記住是哪一個 `Entry`，用同一個 `Entry` 再出發（從頭滑）才還是一起滑；`GameState.mate` 是朋友的名字。
 - `Company` 決定朋友滑多快、讓到哪邊，不影響玩家；`GhostView.join` 把他畫成實心的人（`SkierView.solid`）。正前方會被玩家自己的背影擋住，所以一定偏在旁邊。這一趟固定清場，朋友才不會從別人身上穿過去。`company.test.ts` 會檢查。
 
@@ -257,7 +259,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 造型和金幣
 
 - 造型只改樣子，不能讓人滑得比較快；原本免費的東西不要改成要買。不做抽獎。
-- 整套的造型（`Outfit.set`）形狀寫在 `SkierView.dressUp`，第一次穿到才做，用原本的顏色欄位，晚上發亮、影子半透明和拆掉時才會一起處理。單板、坐著、泡湯、背大紙箱時都要看過。狐火是 `SnowSpray.embers`，玩家由 `Body.stoke`、朋友由 `GhostView` 放。
+- 整套的造型（`Outfit.set`）形狀寫在 `view/costumes.ts`（`COSTUMES`），第一次穿到才由 `SkierView.dressUp` 做，用原本的顏色欄位（會亮的用 `glow`），晚上發亮、影子半透明和拆掉時才會一起處理。單板、坐著、泡湯、背大紙箱時都要看過。要收起臉、頭髮或圍巾寫在 `hides`。滑過留下的狐火、碎冰、星星是 `Outfit.sparks`，畫在 `SnowSpray.sparks`，玩家由 `Body.stoke`、朋友由 `GhostView` 放。
+- 頒獎台的試穿（`tryHere`、`keepHere`）是在台上原地換，不去更衣室，因為離開會中斷對戰的房間；`PodiumView.dress` 讓人從雪裡站起來轉一圈。試穿中是 `GameState.fitting`，離開 `over` 就清掉。
 - 造型的 id 寫在存檔和挑戰碼裡，定了不能改。加一套要寫三種語言的名字；新上架的加 `fresh`，下次上新時把舊的拿掉。
 - 雪場和競速賺多少在 `wages.ts`，由 `recordRide` 和 `advanceGates` 用 `earn` 入帳；成績裡的 `coins` 只是給畫面看的。
 

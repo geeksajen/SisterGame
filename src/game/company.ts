@@ -29,6 +29,12 @@ const ASIDE = 2.6
 const WIDER = 0.28
 const WIDEST = 6.5
 const NEARBY = 24
+/** 在半路結束的，快到最後一點時每秒減多少速度；剩不到 HOME 公尺就是到了 */
+const BRAKE = 7
+const HOME = 1.5
+/** 剩這麼多公尺就先滑到更前面去，玩家過來時才看得到他停在那裡揮手 */
+const LAST = 140
+const EARLY = 40
 /** 速度不到這麼快，就是停下來等 */
 const RESTING = 0.6
 
@@ -50,13 +56,17 @@ export class Company {
   private clock = 0
   private rate = 1
   private aside = 0
+  private begun = false
   /** 在玩家的哪一邊：1 右、-1 左 */
   private side = 1
   /** 玩家在路線上的第幾公尺 */
   private along = 0
+  /** 路線在半路就結束：要停在最後一點，不能照原本的速度衝過頭，不然會進到樹裡 */
+  private readonly halts: boolean
 
-  constructor(route: Route) {
+  constructor(route: Route, halts = false) {
     this.route = route
+    this.halts = halts
     this.ghost = new Ghost(route)
     for (let i = 1; i < route.x.length; i++) {
       const step = Math.hypot(route.x[i] - route.x[i - 1], route.z[i] - route.z[i - 1])
@@ -69,7 +79,12 @@ export class Company {
     this.now = { ...this.ghost.seek(this.clock) }
   }
 
-  get done() { return this.ghost.now.still }
+  /** 帶到終點了 */
+  get done() { return this.ghost.now.still || (this.halts && this.left < HOME) }
+  /** 只帶到半路，停在那裡揮手，讓朋友自己滑下去 */
+  get waving() { return this.halts && this.done }
+  /** 離路線的最後一點還有幾公尺 */
+  private get left() { return this.reach[this.reach.length - 1] - this.far }
   private get far() {
     const u = clamp(this.clock / this.route.gap, 0, this.reach.length - 1), i = Math.min(Math.floor(u), this.reach.length - 2)
     return lerp(this.reach[i], this.reach[i + 1], u - i)
@@ -101,12 +116,13 @@ export class Company {
     this.lead = this.far - this.along
     let rate = 1
     if (!this.apart) {
-      const off = this.lead - AHEAD, wish = Math.max(0, me.speed - off * PULL), part = clamp((Math.abs(off) - EASY) / TIED, 0, 1)
+      const off = this.lead - AHEAD - (this.halts ? EARLY * clamp(1.5 - (1.5 * this.left) / LAST, 0, 1) : 0), wish = Math.max(0, me.speed - off * PULL), part = clamp((Math.abs(off) - EASY) / TIED, 0, 1)
       rate = lerp(1, clamp(wish / Math.max(own, 0.5), 0, own < SLOW ? SKIP : HASTE), part)
     }
     this.rate = damp(this.rate, rate, 4, dt)
     // 飛在空中時不能停住
     if (ghost.now.lift > 0.25) this.rate = Math.max(this.rate, 0.85)
+    if (this.halts) this.rate = Math.min(this.rate, this.left < HOME ? 0 : Math.sqrt(2 * BRAKE * this.left) / Math.max(own, 0.5))
     if (this.rate < 0.02) this.rate = 0
     this.clock += dt * this.rate
 
@@ -118,7 +134,9 @@ export class Company {
     const wide = this.side * Math.min(WIDEST, ASIDE + Math.max(0, -along) * WIDER) * close
     // 站不下就靠近一點，再不行就留在路線上
     const want = lift > 0.25 ? this.aside : [wide, wide / 2, 0].find((w) => !w || free(x + cos * w, z + sin * w)) ?? 0
-    this.aside = damp(this.aside, want, 2.5, dt)
+    // 一開始就站在旁邊，不是從玩家背後冒出來
+    this.aside = this.begun ? damp(this.aside, want, 2.5, dt) : want
+    this.begun = true
     now.x = x + cos * this.aside
     now.z = z + sin * this.aside
     now.heading = heading

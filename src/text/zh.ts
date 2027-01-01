@@ -95,7 +95,7 @@ export const zh = {
     boards: { sl: '迴轉板', gs: '大迴轉板', dh: '滑降板', psl: '平行迴轉板', pgs: '平行大迴轉板', hh: '錘頭板', all: '全能板', park: '公園板', pow: '粉雪板' },
     /** 光看名字認不出是單板的時候 */
     snowboard: (name: string) => `單板（${name}）`,
-    outfits: { courier: '紅外套快遞員', fox: '狐狸祭典', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
+    outfits: { courier: '紅外套快遞員', fox: '狐狸祭典', yeti: '小雪怪', space: '星際快遞員', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
     species: { hare: '雪兔', fox: '狐狸', serow: '髭羚' },
     regions: { naeba: '新潟縣', nekoma: '福島縣', rusutsu: '北海道', kiroro: '北海道' },
     rooms: { lobby: '大廳', puppy: '大耳狗的房間', bird: '長尾山雀的房間', onsen: '露天溫泉' },
@@ -287,6 +287,8 @@ export const zh = {
     run: (resort: string, run: string, linked: boolean) => `來《雪崩快遞》滑${resort}的${run}！${linked ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     /** 揪朋友一起滑自己剛剛那一趟；runs 是照順序滑過的雪道，可能是空的 */
     together: (resort: string, runs: string, linked: boolean) => `我在《雪崩快遞》滑了${resort}${runs && `的${runs}`}，來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    /** 自己鑽過樹林的一段，從哪條雪道到哪條；to 是空的就是鑽回同一條 */
+    wild: (resort: string, from: string, to: string, linked: boolean) => `我在《雪崩快遞》的${resort}發現一條路，${to ? `從${from.replace(/\w$/, '$& ')}鑽樹林到${to}` : `就在${from.replace(/\w$/, '$& ')}旁邊的樹林`}！來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     course: (course: string, time: string, linked: boolean) => `來《雪崩快遞》滑${course}！我滑 ${time}，換你試試。${linked ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}`,
     beat: (seconds: string) => `我贏你 ${seconds} 秒！`,
     /** squares 是每一門的方塊，自己占幾行 */
@@ -308,8 +310,8 @@ export const zh = {
     together: '揪朋友一起滑',
     /** 剛和朋友一起滑完，再揪下一個朋友 */
     pass: '換我揪朋友',
-    togetherPitch: '朋友點開連結，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
-    togetherPaste: '朋友在遊戲裡貼上這段訊息，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
+    togetherPitch: '朋友點開連結，就會和你一起滑剛剛那一段。你會在前面帶路，也會等他。',
+    togetherPaste: '朋友在遊戲裡貼上這段訊息，就會和你一起滑剛剛那一段。你會在前面帶路，也會等他。',
     pitch: '朋友打開連結，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     pitchPaste: '朋友在遊戲裡貼上這段訊息，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     blocked: '瀏覽器不讓遊戲複製。',
@@ -366,6 +368,9 @@ export const zh = {
     goAhead: '不等了，先滑一趟留給朋友',
   },
   podium: {
+    tryOn: '試穿',
+    tryTheirs: (name: string, outfit: string) => `試穿${name}的${outfit}`,
+    changeBack: '換回來',
     file: '雪崩快遞戰報.jpg',
     you: '你',
     /** 圖是傳給朋友看的，所以是「我」 */

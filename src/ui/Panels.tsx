@@ -24,7 +24,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
   useEffect(() => { if (!engine.touch) go.current?.focus({ preventScroll: true }) }, [engine])
   const resort = save.mode === 'resort', gates = save.mode === 'gates', strayed = resort && engine.strayed
   // 迷路時先帶回去，不提分享
-  const run = beginner || !resort || strayed ? null : engine.sharedRun
+  const silent = beginner || !resort || strayed, along = !silent && (engine.canInvite || !!engine.recent), run = silent || along ? null : engine.sharedRun
   return (
     <>
       <div className="pit resting" role="dialog" aria-label={say.panels.pause}>
@@ -32,6 +32,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
         <button className="corner leave" onClick={engine.toMenu}><Icon name="house" size={26} />{say.panels.home}</button>
         <button className="corner" ref={gear} onClick={() => setSettings(true)}><Icon name="gear" size={26} />{say.common.settings}</button>
         <div className="pit-foot">
+          {along && <button className="snow-sign" onClick={engine.inviteAlong}><Face>{say.share.together}</Face>{engine.glancing && <Frost />}</button>}
           {run && (
             <button className="snow-sign" onClick={() => sendRun(engine, run)}><Face>{say.share.thisRun(run.name)}</Face>{engine.glancing && <Frost />}</button>
           )}
