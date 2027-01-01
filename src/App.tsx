@@ -1,5 +1,6 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { abandon, arrive, climb, greet } from './climb'
+import { warm } from './depot'
 import { UPRIGHT, type Engine } from './game/engine'
 import { RESORTS } from './game/resorts'
 import { Atlas } from './ui/Atlas'
@@ -64,6 +65,9 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       greet(place, title)
     } else arrive()
   }, [stranded, waiting, state.loading, place, title])
+  // 「揪朋友一起滑」一出現就先登入，不然第一次分享來不及做出短網址
+  const inviting = state.sign || engine.canInvite || (state.screen === 'paused' && !!engine.recent)
+  useEffect(() => { if (inviting) warm() }, [inviting])
   return (
     <>
       {state.screen === 'menu' && (state.scenic || stranded) && <Home engine={engine} save={state.save} account={state.account} scenic={state.scenic} stranded={stranded} trouble={state.trouble} invite={invite} duel={state.duel} parcel={state.parcel} updater={updater} />}
