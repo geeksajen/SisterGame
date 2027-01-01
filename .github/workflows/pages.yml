@@ -1,5 +1,6 @@
 # 把網頁版放上 https://powshi.com（Cloudflare）和原本的 GitHub Pages，兩邊內容一樣。master 有新的 commit 就自動執行，也可以自己在 Actions 按下執行。
 # 步驟寫在 README 的「放上網路」。
+# 用到的工具都鎖定在某一個 commit，後面寫的是版本；要更新時兩個一起改。
 name: 放上網頁版
 
 on:
@@ -18,8 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -33,10 +34,10 @@ jobs:
         env:
           # 能換成日文和英文，並做出 ja/ 和 en/ 兩頁
           LANGUAGES: 1
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: web
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web
           path: web
@@ -53,8 +54,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v6
-      - uses: actions/deploy-pages@v5
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
 
   cloudflare:
@@ -62,11 +63,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # 要用到 wrangler.jsonc
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web
           path: web
