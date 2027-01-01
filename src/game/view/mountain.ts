@@ -117,6 +117,8 @@ export class MountainView {
   /** 兩頭的車站；蓋好以前沒有 */
   private terminals: StationsView | null = null
   private readonly parks: ParkView
+  /** 滑道兩側的桿子；plain 是不算鬆雪旁邊那排的數量，競速時那排收起來 */
+  private rods: { mesh: THREE.InstancedMesh; all: number; plain: number } | null = null
   /** 夜間照明；沒有開燈的雪道就沒有 */
   private readonly lamps: LampsView | null
   private readonly animals: AnimalsView
@@ -191,6 +193,7 @@ export class MountainView {
   focus(at: { x: number; z: number } | null, all = false) {
     let budget = all ? Infinity : 1
     this.parks.focus(at)
+    if (this.rods) this.rods.mesh.count = this.resort.powderOpen ? this.rods.all : this.rods.plain
     if (at && this.undone.length) this.fill(at, all)
     for (const { x, z, mesh } of this.patches) mesh.visible = !!at && distanceTo(x, z, DRIFT_PATCH, at) < DRIFT_FAR
     for (const b of this.blocks) {
@@ -587,6 +590,7 @@ export class MountainView {
       }
     }
     // 鬆雪滑道旁邊壓平的那條用綠色桿子隔開，新手才看得出從哪裡下去
+    const plain = spots.length
     for (const { run, from, to, flat } of this.resort.powder) {
       for (let s = from; s <= to; s += 16) {
         const p = this.resort.pointOn(run, s), d = flat * (this.resort.widthAt(run, s) - PACKED)
@@ -604,6 +608,7 @@ export class MountainView {
       mesh.setColorAt(i, color.set(s.color))
     })
     mesh.frustumCulled = false
+    this.rods = { mesh, all: spots.length, plain }
     return mesh
   }
 

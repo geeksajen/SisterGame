@@ -15,7 +15,7 @@ describe('Kiroro 照官方地圖補上的東西', () => {
       expect(resort.offRun(x, z)).toBeGreaterThan(2.5)
       expect(resort.buildingAt(x, z, 2)).toBeNull()
     }
-    expect(loadResort('naeba').lamps).toEqual([])
+    expect(loadResort('nekoma').lamps).toEqual([])
   })
 
   it('有罩子的是官方地圖上的五條，其中四條是四人座', () => {

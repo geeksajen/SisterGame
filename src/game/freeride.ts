@@ -12,7 +12,7 @@ import { GRAVITY, Skater, type CrashKind, type Input, type JumpMode } from './sk
 import { clamp, damp, lerp } from './terrain'
 import { Weave } from './weave'
 import type { Species, Wildlife } from './wildlife'
-import { say } from '../text'
+import { parkTitle, say } from '../text'
 
 /**
  * 真實滑雪場的自由滑：可以往任何方向滑，選自己的路線到山腳。
@@ -316,6 +316,7 @@ export class FreeRide extends Skater {
     super(jumpMode)
     this.resort = resort
     resort.parkOpen = this.playground
+    resort.powderOpen = this.ungroomed
     this.start = start
     this.run = start.run
     this.safe = { run: start.run, along: Math.min(start.along + lead, start.run.length - 20) }
@@ -334,6 +335,8 @@ export class FreeRide extends Skater {
   }
   /** 有沒有跳台和箱子；競速是平的。 */
   protected get playground() { return true }
+  /** 官方不壓雪的雪道是不是鬆雪。 */
+  protected get ungroomed() { return true }
   /** 選好雪道，滑出去。 */
   leave() {
     this.speed = LEAVING
@@ -588,7 +591,7 @@ export class FreeRide extends Skater {
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
-      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? (this.travelled < this.devoted ? 400 : 40) : 0) - (n.run === this.toPark ? 60 : 0) + (deadEnd ? 60 : 0)
+      const score = n.gap + turn * 26 - (n.run === this.run && !steering ? 9 : 0) - (n.run === this.chosen ? (this.travelled < this.devoted ? 400 : 40) : 0) - (n.run === this.toPark ? 460 : 0) + (deadEnd ? 60 : 0)
       if (score < bestScore) {
         best = n
         bestScore = score
@@ -718,7 +721,7 @@ export class FreeRide extends Skater {
     const was = this.park
     this.park = this.finished ? null : this.resort.parkAt(this.x, this.z)
     if (!this.park) {
-      if (was && was.along > was.park.to - 12 && this.enjoyed.size >= PLAYED) this.events.push({ type: 'park', name: `${was.park.run.name} PARK`, count: this.enjoyed.size })
+      if (was && was.along > was.park.to - 12 && this.enjoyed.size >= PLAYED) this.events.push({ type: 'park', name: parkTitle(was.park.run), count: this.enjoyed.size })
       if (was) this.enjoyed.clear()
       this.playing = false
       return

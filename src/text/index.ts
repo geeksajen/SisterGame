@@ -20,3 +20,8 @@ export const loadWords = () => (loading ??= LANGUAGES[language]().then((words) =
 
 /** 雪道、纜車和起點在畫面上的名稱。中文名也是找雪道的代號，所以雪場檔和賽道裡一直寫中文，要顯示時才換。 */
 export const placeName = (name: string) => say.places[name] ?? name
+
+/** PARK 叫什麼：借用雪道的寫「達托 PARK」；自己就叫公園的（苗場雪地公園）不再加一次。 */
+export const parkTitle = (run: { name: string }) => (/(公園|パーク|Park)$/.test(run.name) ? run.name : `${run.name} PARK`)
+/** 入口拱門下面那行小字，寫日文。 */
+export const parkSmall = (ja: string) => (ja.endsWith('パーク') ? ja : say.signs.park(ja))

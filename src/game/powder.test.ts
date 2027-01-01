@@ -6,5 +6,5 @@ import { loadResort } from './resorts/local'
 checkPowder('rusutsu', () => true)
 
 it('有鬆雪滑道的雪場都檢查了', () => {
-  expect(RESORTS.filter(({ id }) => loadResort(id).powder.length).map(({ id }) => id)).toEqual(['rusutsu', 'kiroro'])
+  expect(RESORTS.filter(({ id }) => loadResort(id).powder.length).map(({ id }) => id)).toEqual(['naeba', 'rusutsu', 'kiroro'])
 })

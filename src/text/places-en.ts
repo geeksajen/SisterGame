@@ -15,6 +15,7 @@ export const places: Record<string, string> = {
   '筍平聯絡道': 'Takenokodaira Link',
   '第 8 快速纜椅北側': 'No. 8 Lift North',
   '火打雪道': 'Hiuchi Slope',
+  '苗場雪地公園': 'Naeba Snow Park',
   '第 2 雪道': 'Slope 2',
   '龍纜車聯絡道': 'Dragondola Link',
   '筍平雪道': 'Takenokodaira',

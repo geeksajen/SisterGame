@@ -63,6 +63,9 @@ export class GateRide extends CarveRide {
     this.speed = 0
   }
 
+  /** 比賽的賽道壓過雪，官方平常不壓雪的那幾條也是。 */
+  protected get ungroomed() { return false }
+
   /** 開始倒數。quick 是重來一次，數得比較快。 */
   go(quick = false) {
     this.tempo = quick ? QUICK_BEAT : BEAT
