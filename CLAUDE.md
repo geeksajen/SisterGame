@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 玩法規則、按鍵、每個檔案的用途，以及「想調整手感要改哪裡」的對照表都在 [README.md](README.md)，改數值前先查那張表。
 
+## 和設計有關的任務
+
+只要會動到玩家看得到的畫面，就**先讀 [docs/design.md](docs/design.md)**，再想設計或寫程式：新頁面、按鈕、圖示、卡片、提示、動畫、顏色、版面、介面文字、示意圖，小改也算。提案和做完檢查時都照它對一遍，特別是「看得出哪裡能點」。使用者改了想法，或定了新的原則，同一個 commit 更新那份文件。
+
 ## 指令
 
 ```bash
@@ -130,7 +134,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 滑進來的那一段是 `glide-in.ts` 的 `GlideIn`：只把時間放慢，滑行的規則和成績不變。`GameState.arriving` 有值代表還在進來，`shown` 是畫面出現了幾樣，`App` 寫成 `<html>` 的 `data-shown`，藏哪些在 `index.css`；滑行畫面加了新東西要一起加。`hint` 是手指影子（電腦是左右鍵），**這一段不用文字教怎麼玩**，是使用者要的，不要加回說明或「出發」按鈕。
 - 這時聲音還被瀏覽器擋著，第一次碰到才由 `nudge` 打開；`slideIn` 裡不要呼叫 `unlock`。
 - 路邊的牌子是 `MountainView.greet`，下一趟 `begin` 就收掉。
-- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`）：每一段在這次打開遊戲提醒一次，不存檔；現在能不能提醒看 `Engine.signable`。紅點的次數存在 `save.glances`，每台裝置各自算。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
+- 路牌什麼時候出現由 `nudge.ts` 的 `ShareSign` 決定（`GameState.sign`）：每一段在這次打開遊戲提醒一次，不存檔；現在能不能提醒看 `Engine.signable`。紅點的次數存在 `save.glances`，每台裝置各自算。小地圖可以點的提醒也在 `nudge.ts`（`MapCue`、`GameState.mapCue`）：坐纜車時出現，次數存在 `save.mapHints`，打開過大地圖就算滿。直拿時路牌畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb` 回傳 `share`，從那裡開始滑要照樣能轉彎。
 - 打開 LINE 要在手指放開的當下（`sendRun` 前面不能有 `await`），不然 iPhone 會擋住。
 - 路牌的字是真的文字，框跟著字變長，以後才能換成別的語言，不要改成圖片或寫死寬度。
 
@@ -415,7 +419,6 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
 - 分享有哪些情境、每一種傳什麼文字和圖，整理在 [docs/share.md](docs/share.md)；加了分享，或改了分享的文字和圖時一起更新。
-- **做新頁面或改版面以前，先讀 [docs/design.md](docs/design.md)**：雪山和角色當主角、字要少、說明收進 i，以及顏色、位置和要檢查的大小。使用者改了想法時，一起更新那份準則。
 - 電腦的視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
 - 打包時的字型只留 `src/` 和 `index.html` 裡出現過的字（`tools/web-build.ts` 的 `slimFonts`）。畫面上的字要直接寫在程式裡，不要用 `Intl` 之類的方式拼出程式裡沒有的字。

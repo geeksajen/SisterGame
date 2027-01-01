@@ -105,8 +105,13 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       if (engine.getState().arriving?.shown === 0) return 'open'
       if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
       // 有專業儀表時，小地圖在另一個角落，和暫停鍵一樣只在點一下時才算
-      const map = (engine.getState().arriving?.shown ?? 5) > 3 && document.querySelector('.ride:has(.dial) > .minimap')?.getBoundingClientRect()
-      if (map && Math.hypot(x - map.left - map.width / 2, y - map.top - map.height / 2) < map.width / 2 + SLOP / 2) return 'map'
+      const map = (engine.getState().arriving?.shown ?? 5) > 3 && document.querySelector('.ride:has(.dial) > .minimap')
+      // 角落的「放大」圓鈕超出地圖一點，按在上面也算
+      const on = (el: Element) => {
+        const box = el.getBoundingClientRect()
+        return Math.hypot(x - box.left - box.width / 2, y - box.top - box.height / 2) < box.width / 2 + SLOP / 2
+      }
+      if (map && [map, ...map.querySelectorAll(':scope > i')].some(on)) return 'map'
       return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
     }
     on('pointerdown', (e) => {
@@ -133,9 +138,14 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     el.addEventListener('touchend', send)
     el.addEventListener('mouseup', send)
 
-    let id = 0
+    let id = 0, held: Thumb['held'] = null
     const show = () => {
       id = requestAnimationFrame(show)
+      if (held !== thumb.held) {
+        held = thumb.held
+        rest.current!.toggleAttribute('data-held', held === 'pause')
+        document.querySelector('.ride > .minimap')?.toggleAttribute('data-held', held === 'map')
+      }
       thumb.tick(performance.now())
       engine.slide(walking ? null : thumb.slide)
       const { spot } = thumb

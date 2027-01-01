@@ -106,6 +106,8 @@ export class Thumb {
   spot: { cx: number; cy: number; x: number; y: number } | null = null
   /** 控制方向的手指在哪裡，每次重新按下 id 都不同；空中轉幾度看這個 */
   get slide() { return this.lead && this.spot ? { x: this.spot.x, id: this.lead.since } : null }
+  /** 手指正按著哪個點一下就有用的地方，還沒滑開；那裡要看起來按下去了 */
+  get held(): Target | null { return this.other?.on ?? (this.lead && !this.lead.slid && isTarget(this.lead.on) ? this.lead.on : null) }
   private lead: { id: number; x: number; y: number; since: number; slid: boolean; on: Spot } | null = null
   private steer = 0
   private push = 0

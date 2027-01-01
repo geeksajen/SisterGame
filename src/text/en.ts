@@ -669,6 +669,7 @@ export const en: Words = {
     raceAgain: 'Race again',
   },
   map: {
+    cue: 'See the whole map',
     open: 'Open the big map',
     map: 'Map',
     bigMap: 'Big map',

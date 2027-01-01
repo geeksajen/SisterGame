@@ -3,6 +3,7 @@ import type { Engine } from '../game/engine'
 import type { Outlook, Level, Resort } from '../game/resort'
 import { GROVE_COLOR, HOTEL_COLOR, LEVEL_COLORS, LIFT_COLORS } from '../game/view/mountain'
 import { PARK_COLOR } from '../game/view/park'
+import { Icon } from './icons'
 import { ARC, parksOf, RAMP, SIGN } from './park-map'
 import { tapped } from './taps'
 import { CROWN, letterOf, TRUNK, woodsOf } from './wood-map'
@@ -62,8 +63,8 @@ function drawMap(resort: Resort) {
   return { runs, lifts, finish, woods, parks, slopes, crown, trunk, sign: new Path2D(SIGN), ramp: new Path2D(RAMP), arc: new Path2D(ARC) }
 }
 
-/** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。 */
-export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junctions'][number] }) {
+/** 小地圖：永遠以前進方向為上，左右才不會和畫面相反。點一下或按 M 打開大地圖。cue 是正在提醒可以點。 */
+export function Minimap({ engine, next, cue = false }: { engine: Engine; cue?: boolean; next?: Outlook['junctions'][number] }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const fork = useRef(next)
   useEffect(() => { fork.current = next }, [next])
@@ -211,12 +212,14 @@ export function Minimap({ engine, next }: { engine: Engine; next?: Outlook['junc
 
   return (
     <button
-      className="minimap" tabIndex={-1} aria-label={say.map.open}
+      className={cue ? 'minimap cued' : 'minimap'} tabIndex={-1} aria-label={say.map.open}
       // 不讓按鈕拿到焦點，空白鍵和 Enter 才不會又按到它
       onMouseDown={(e) => e.preventDefault()} {...tapped(engine.toggleAtlas)}
     >
       <canvas ref={canvas} />
+      <i><Icon name="expand" /></i>
       <span>{engine.touch ? say.map.map : <><kbd>M</kbd> {say.map.bigMap}</>}</span>
+      {cue && <b className="map-cue" role="status">{say.map.cue}</b>}
     </button>
   )
 }

@@ -27,7 +27,7 @@ import { storyOf } from './report'
 import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
-import { GLANCES, ShareSign } from './nudge'
+import { GLANCES, MAP_HINTS, MapCue, ShareSign } from './nudge'
 import { entryOf } from './company'
 import type { Route } from './ghost'
 import { cut, type Stretch } from './stretch'
@@ -111,6 +111,8 @@ export interface GameState {
   goal: CourseInvite | null
   /** 提醒可以分享雪道的路牌出現了 */
   sign: boolean
+  /** 坐纜車時，正在提醒小地圖可以點 */
+  mapCue: boolean
   /** 剛從朋友分享的連結滑進來；沒有在進來時是 null */
   arriving: Arriving | null
   /** 分享完要說的話；沒有是 null */
@@ -284,7 +286,7 @@ export class Engine {
     this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -558,6 +560,14 @@ export class Engine {
   private remind(dt: number) {
     const done = this.signable, sign = this.shareSign.update(dt, done && this.signOf(done))
     if (sign !== this.state.sign) this.set({ sign })
+  }
+  private readonly mapCue = new MapCue()
+  /** 坐纜車時手是空的，這時才提醒小地圖可以點。 */
+  private pointAtMap(dt: number) {
+    const { ride, medal, sharing, save: { mapHints } } = this.state, on = this.mapCue.update(dt, !!ride?.ascent && !ride.ascent.cue, !medal && !sharing, mapHints)
+    if (on === this.state.mapCue) return
+    if (on) this.saveWith({ mapHints: mapHints + 1 })
+    this.set({ mapCue: on })
   }
   private forgetInvite() {
     this.clearInvite()
@@ -1574,7 +1584,9 @@ export class Engine {
     this.resort!.unfold(open)
     if (open) this.stage.audio.ambience(0, 0, 0)
     else this.stage.audio.unlock()
-    this.set({ screen: open ? 'atlas' : 'playing' })
+    if (open && this.state.save.mapHints < MAP_HINTS) this.saveWith({ mapHints: MAP_HINTS })
+    this.mapCue.stop()
+    this.set({ screen: open ? 'atlas' : 'playing', mapCue: false })
   }
   /** 改滑由左數來第 at 條雪道。 */
   choose = (at: number) => {
@@ -2158,6 +2170,7 @@ export class Engine {
     const { met } = rider.sim, { lobby } = resort
     this.achieve({ ...deedsOf(rider.sim), hare: Math.min(met.hare, 1), fox: Math.min(met.fox, 1), serow: Math.min(met.serow, 1), soak: Number(lobby?.rest?.how === 'soak' && lobby.ease === 1) })
     this.remind(dt)
+    this.pointAtMap(dt)
     if (top) {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()

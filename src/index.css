@@ -9,6 +9,8 @@
   --wood: #0c7f78;
   --park: #f08a12;
   --edge: 0 4px 0 #14284a33;
+  /* 只能看、不能按的東西的底色：平的，沒有厚邊 */
+  --read: #14284ac2;
   /* 手機的瀏海、圓角和下方橫條占掉的地方；電腦上都是 0 */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -337,7 +339,9 @@ kbd {
 .timer { top: calc(20 * var(--u)); right: calc(22 * var(--u)); min-width: calc(170 * var(--u)); text-align: right; font-size: calc(18 * var(--u)); }
 .timer b { font-size: calc(42 * var(--u)); }
 .timer .coin { width: 12px; height: 12px; margin-right: 4px; border-width: 3px; vertical-align: -1px; }
-.timer em { display: block; margin: calc(5 * var(--u)) calc(-6 * var(--u)) 0; padding: calc(2 * var(--u)) calc(9 * var(--u)); border-radius: calc(9 * var(--u)); background: #e3ebf8; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 只能看的數字是平的深色，才不會像按鈕 */
+.card:is(.timer, .speed, .altitude, .score, .avalanche:not(.close)), .tally div, .wallet { background: var(--read); box-shadow: none; color: #fff; }
+.timer em { color: var(--ink); display: block; margin: calc(5 * var(--u)) calc(-6 * var(--u)) 0; padding: calc(2 * var(--u)) calc(9 * var(--u)); border-radius: calc(9 * var(--u)); background: #e3ebf8; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .timer .faster { background: #0b6b3a; color: #fff; }
 .timer .slower { background: #a3271a; color: #fff; }
 
@@ -476,6 +480,21 @@ kbd {
 .minimap canvas { display: block; width: 100%; height: 100%; border-radius: 50%; border: calc(4 * var(--u)) solid #fff; box-shadow: 0 0 0 calc(3 * var(--u)) var(--ink); }
 .minimap span { position: absolute; left: 50%; bottom: calc(-16 * var(--u)); translate: -50% 0; padding: calc(4 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--ink); color: #fff; font-size: calc(18 * var(--u)); white-space: nowrap; }
 .minimap kbd { color: var(--ink); }
+/* 看得出能點：和按鈕一樣的厚邊，角落有「放大」的圓鈕，按下去會沉 */
+.minimap { --rim: calc(3 * var(--u)); --thick: max(4px, calc(7 * var(--u))); --knob: max(28px, calc(50 * var(--u))); }
+.minimap canvas { box-shadow: 0 0 0 var(--rim) var(--ink), 0 var(--thick) 0 var(--rim) #14284a55; }
+.minimap > i { position: absolute; top: calc(-2 * var(--u)); left: calc(-2 * var(--u)); display: grid; place-items: center; width: var(--knob); height: var(--knob); border: 2px solid var(--ink); border-radius: 50%; background: #fff; box-shadow: 0 3px 0 #14284a55; color: var(--ink); }
+.minimap > i .icon { width: 62%; height: 62%; stroke-width: 3; }
+.minimap:hover:not(:disabled) { background: none; box-shadow: none; }
+.minimap:is(:active, [data-held]):not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.minimap:is(:active, [data-held]) canvas { box-shadow: 0 0 0 var(--rim) var(--ink), 0 1px 0 var(--rim) #14284a55; }
+.pause-button[data-held] { transform: translateY(3px); box-shadow: 0 1px 0 #14284a33; }
+/* 還沒打開過大地圖的人，坐纜車時才有的提醒；時間和 nudge.ts 的 LINGER 一起改 */
+.minimap.cued::before { content: ''; position: absolute; inset: calc(-1 * var(--rim) - 6px); border: 6px solid var(--gold); border-radius: 50%; box-shadow: 0 0 14px 4px #ffc53199; animation: map-ring .6s ease-in-out infinite alternate, map-cue 6s both; }
+.map-cue { position: absolute; right: 0; bottom: calc(100% + 20px); padding: 7px 15px; border-radius: 15px; background: var(--gold); box-shadow: var(--edge); color: var(--ink); font-size: 18px; font-weight: 900; line-height: 1.4; white-space: nowrap; animation: map-cue 6s both; }
+.map-cue::after { content: ''; position: absolute; top: 100%; right: calc(134 * var(--u) - 9px); border: 9px solid transparent; border-bottom: 0; border-top-color: var(--gold); }
+@keyframes map-ring { to { scale: 1.06; } }
+@keyframes map-cue { 0%, 100% { opacity: 0; } 5%, 94% { opacity: 1; } }
 
 /* ---- 競速練習 ---- */
 
@@ -976,7 +995,12 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .timer em + .earned { top: calc(100% + 34px); }
 .touch .timer em { position: absolute; top: calc(100% + 7px); right: 0; margin: 0; padding: 1px 10px; border-radius: 9px; font-size: 13px; }
 .touch .minimap { top: var(--top); right: var(--right); bottom: auto; width: 78px; height: 78px; }
-.touch .minimap canvas { border-width: 3px; box-shadow: 0 0 0 2px var(--ink); }
+.touch .minimap { --rim: 2px; --thick: 5px; --knob: 28px; }
+.touch .minimap canvas { border-width: 3px; }
+.touch .minimap > i { top: -8px; left: -8px; }
+/* 地圖在上面，提醒放到它下面 */
+.touch .map-cue { top: calc(100% + 22px); bottom: auto; font-size: 17px; }
+.touch .map-cue::after { top: auto; right: 30px; bottom: 100%; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--gold); }
 .touch .minimap span { bottom: -9px; padding: 1px 9px; border-radius: 8px; font-size: 13px; font-weight: 900; }
 .touch :is(.tip, .acts, .onward, .reopen) kbd { display: none; }
 .touch .sign { top: var(--top); }
@@ -1181,7 +1205,9 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   /* 小地圖和暫停鍵各在一角，左右才平衡；從這裡開始滑也要能轉彎，所以自己不收手指 */
   .thumb .ride:has(.dial) .minimap { top: auto; right: 12px; bottom: calc(max(22px, var(--safe-bottom) + 4px) + 2px); width: 64px; height: 64px; pointer-events: none; }
   .thumb .dial.easy { margin-bottom: 8px; }
+  .thumb .ride:has(.dial) .minimap > i { right: -7px; left: auto; }
   .thumb.righty .ride:has(.dial) .minimap { right: auto; left: 12px; }
+  .thumb.righty .ride:has(.dial) .minimap > i { right: auto; left: -7px; }
   .thumb .ride:has(.dial) .timer:not(.count) { right: var(--right); }
   .thumb .race:has(.dial) .count { right: auto; left: var(--left); }
   /* 提示和按鈕放在小地圖下面，不蓋住儀表 */
@@ -1234,8 +1260,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   /* 和最佳紀錄差多少寫在時間下面，滑道名稱讓開 */
   .thumb .ride:has(.altitude):has(.timer em) .sign { padding-top: calc(var(--top) + 80px); }
   .thumb .ride:has(.altitude) .resort-tag { position: absolute; left: 50%; height: calc(var(--top) + 44px); margin: 0; padding: calc(var(--top) - 4px) 15px 0; translate: -50% 0; border-width: 0 3px 3px; border-radius: 0 0 16px 16px; box-shadow: 0 4px 0 #14284a33; font-size: min(23px, 5.6vw); line-height: 1; }
-  .altitude svg { align-self: center; width: 27px; margin-top: -3px; fill: var(--ink); }
-  .altitude .snow { fill: #fff; }
+  .altitude svg { align-self: center; width: 27px; margin-top: -3px; fill: #fff; }
+  .altitude .snow { fill: #8fa6cc; }
   .altitude i { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--gold); transform-origin: left; }
 }
 
@@ -1577,7 +1603,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .about-road .duo :is(th, td) { padding-right: 12px; }
 
 /* 更衣室：造型掛在桿子上，標籤是價錢 */
-.wallet { display: flex; align-items: center; height: 48px; padding: 0 14px 0 12px; border-radius: 24px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wallet { display: flex; align-items: center; height: 48px; padding: 0 14px 0 12px; border-radius: 24px; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .wallet .coin { width: 20px; height: 20px; border-width: 5px; }
 .closet .pit-tools { justify-items: end; }
 .pit .start .coin { width: 22px; height: 22px; margin-right: 8px; border-width: 5px; vertical-align: -2px; }
@@ -1609,7 +1635,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 
 /* 我的：左邊是成績，雪場的票掛在桿子上，滑完一座有金框和章 */
 .tally { position: absolute; z-index: 1; left: max(var(--side), var(--safe-left)); top: calc(var(--arch, 110px) + 16px); display: grid; gap: 10px; }
-.tally div { display: grid; grid-template-columns: 24px 1fr; align-items: center; column-gap: 9px; min-width: 112px; padding: 7px 13px 7px 11px; border-radius: 18px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; }
+.tally div { display: grid; grid-template-columns: 24px 1fr; align-items: center; column-gap: 9px; min-width: 112px; padding: 7px 13px 7px 11px; border-radius: 18px; }
 .tally svg { grid-row: 1 / 3; justify-self: center; }
 .tally dt { grid-area: 2 / 2; font-size: 13px; line-height: 1.25; }
 .tally dd { grid-area: 1 / 2; font-size: 21px; font-weight: 900; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }

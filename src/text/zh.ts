@@ -693,6 +693,7 @@ export const zh = {
     raceAgain: '再比一場',
   },
   map: {
+    cue: '點開看整座山',
     open: '打開大地圖',
     map: '地圖',
     bigMap: '大地圖',
