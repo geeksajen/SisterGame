@@ -1890,6 +1890,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 :root:not(:lang(zh)) .first-sport .start .primary { gap: 6px; padding-inline: 6px; font-size: min(26px, 5.4vw); }
 :root:not(:lang(zh)) .first-sport .start svg { flex: none; width: 28px; height: 28px; }
 @media (orientation: landscape) { :root:not(:lang(zh)) .first-sport .ask h2 { font-size: min(42px, 3.6vw); } }
+:root:not(:lang(zh)) .share .actions { gap: 8px; }
+:root:not(:lang(zh)) .share .actions button:not(.primary) { flex: 1 0 auto; font-size: 14px; }
 :root:lang(en) .side.empty b { font-size: 15px; }
 :root:not(:lang(zh)) .duo :is(td, th):last-child { white-space: normal; }
 :root:not(:lang(zh)) .pad.jump b { font-size: calc(25 * var(--p)); }

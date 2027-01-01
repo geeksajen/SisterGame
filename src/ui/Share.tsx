@@ -5,6 +5,7 @@ import type { Engine } from '../game/engine'
 import { stopwatch } from './format'
 import { address, messageFor, PHONE, sendToLine } from './invite'
 import { useEscape } from './ready'
+import { useShort } from './use-short'
 import { say } from '../text'
 import { Rich } from './Rich'
 
@@ -16,7 +17,7 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
   const [copied, setCopied] = useState<Copied | null>(null)
   useEscape(engine.closeShare)
   const site = address(), start = startOf(run, engine.place!)?.name
-  const { words, tail } = messageFor({ ...run, name: cleanName(typed) }, { site, start, beaten: rival })
+  const mine = { ...run, name: cleanName(typed) }, { short, waiting } = useShort(mine), { words, tail } = messageFor(mine, { site, short, start, beaten: rival })
   const message = `${words}\n${tail}`, line = PHONE && !!site
   const copy = async (what: 'all' | 'link') => setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')
   return (
@@ -36,11 +37,11 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
             <p className="bad" role="alert">{say.share.blocked}{engine.touch ? say.share.holdToCopy : say.share.keysToCopy}</p>
             <textarea readOnly value={message} rows={4} autoFocus onFocus={(e) => e.target.select()} />
           </>
-        ) : <p className="message">{words}<span>{tail}</span></p>}
+        ) : <p className="message">{words}<span>{waiting ? `${site}…` : tail}</span></p>}
         <div className="actions">
-          {line && <button className="primary" type="button" autoFocus={!!name} onClick={() => sendToLine(message)}>{say.common.toLine}</button>}
-          <button className={line ? '' : 'primary'} type="submit" autoFocus={!line && !!name}>{copied !== 'all' ? say.share.copyMessage : line ? say.common.copied : say.common.copiedToFriend}</button>
-          {site && <button type="button" onClick={() => void copy('link')}>{copied === 'link' ? say.common.copied : line ? say.share.copyLink : say.share.copyLinkOnly}</button>}
+          {line && <button className="primary" type="button" autoFocus={!!name} disabled={waiting} onClick={() => sendToLine(message)}>{say.common.toLine}</button>}
+          <button className={line ? '' : 'primary'} type="submit" autoFocus={!line && !!name} disabled={waiting}>{copied !== 'all' ? say.share.copyMessage : line ? say.common.copied : say.common.copiedToFriend}</button>
+          {site && <button type="button" disabled={waiting} onClick={() => void copy('link')}>{copied === 'link' ? say.common.copied : line ? say.share.copyLink : say.share.copyLinkOnly}</button>}
           <button type="button" onClick={engine.closeShare}>{say.common.close}</button>
         </div>
       </form>

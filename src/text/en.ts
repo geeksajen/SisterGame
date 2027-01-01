@@ -135,6 +135,8 @@ export const en: Words = {
     newer: 'This link was made with a newer version of the game. Reload the page or update the game, then open it again.',
     lost: "This shared link doesn't work. Ask your friend to send it again.",
     gone: 'This course is no longer available. Ask your friend for a new one.',
+    missing: "Can't find this challenge. The link may have been cut off. Ask your friend to send it again.",
+    unreached: "Can't load your friend's challenge. Check your connection, then open the link again.",
     region: (region) => region,
     from: (start) => `From ${start}`,
     preparing: 'Preparing the mountain',

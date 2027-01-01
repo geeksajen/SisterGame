@@ -141,6 +141,8 @@ export const zh = {
     newer: '這個連結是用比較新的遊戲做的。請重新整理網頁，或更新遊戲以後再打開。',
     lost: '這個分享的連結打不開，請朋友再傳一次。',
     gone: '這條賽道已經不在了，請朋友再傳一個新的。',
+    missing: '找不到這個挑戰，連結可能少了幾個字。請朋友再傳一次。',
+    unreached: '連不到朋友的挑戰。請檢查網路，再打開一次連結。',
     region: (region: string) => `日本${region}`,
     from: (start: string) => `從${start}出發`,
     preparing: '正在準備雪山',

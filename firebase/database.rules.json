@@ -9,6 +9,13 @@
         ".validate": "newData.isString() && newData.val().length <= 2000000"
       }
     },
+    "dares": {
+      "$id": {
+        ".read": true,
+        ".write": "auth != null && !data.exists() && newData.exists()",
+        ".validate": "$id.matches(/^[2-9A-HJKMNP-Z]{8}$/) && newData.isString() && newData.val().length >= 80 && newData.val().length <= 4000 && newData.val().matches(/^[A-Za-z0-9_-]+$/)"
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",

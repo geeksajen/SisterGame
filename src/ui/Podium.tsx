@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { warm } from '../depot'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { AWAY, type DuelState, type End } from '../game/duel'
 import type { Engine } from '../game/engine'
@@ -16,6 +17,7 @@ import { useReady } from './ready'
 import { reportCard, sidesAgainst, sidesOf, toFile } from './report-card'
 import { sendPicture } from './send-picture'
 import { useCard } from './use-pit'
+import { useShort } from './use-short'
 import { say } from '../text'
 
 /** 對戰比完的畫面：兩個人站上頒獎台，標題說這一場怎麼贏的；每一門的細節收在 i 裡。 */
@@ -99,6 +101,9 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
 export function RivalResultPanel({ engine, result: { record, isBest }, rival, tries }: { engine: Engine; result: GateResult; rival: Challenge; tries: number | null }) {
   const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
   const { name } = engine.getState().save, verdict = outcome(record.time, rival.time), won = verdict === 'won', run = engine.thisRun
+  // 贏了就先存好；第一次用的人還沒取名字，打開分享視窗才存
+  const { short } = useShort(won && name && PHONE ? run : null)
+  useEffect(warm, [])
   const story = storyOf(record, rival, tries ?? 0), label = tries === null ? 'VS' : won ? say.podium.wonOn(tries) : say.podium.attempt(tries)
   const sides = sidesAgainst(name || say.podium.you, rival.name, record.time, rival.time, label)
   const { root, places } = useStage(engine, story.title.join('')), middle = places ? (places.left + places.right) / 2 : innerWidth / 2
@@ -111,7 +116,7 @@ export function RivalResultPanel({ engine, result: { record, isBest }, rival, tr
   const answer = () => {
     const site = address()
     if (!name || !PHONE || !site) return engine.shareThisRun()
-    const { words, tail } = messageFor(run!, { site, beaten: rival })
+    const { words, tail } = messageFor(run!, { site, short, beaten: rival })
     sendToLine(`${words}\n${tail}`)
   }
   const back = won && !!run
