@@ -1,7 +1,7 @@
 import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
-import { besideDeck, LANE_WIDE, onDeck, onProp, overLip, spotOf, untilLip, type Prop } from './park'
+import { bankOf, besideDeck, LANE_WIDE, onDeck, onProp, overLip, spotOf, untilLip, type Prop } from './park'
 import { onPacked, packedMiddle, type PowderSpot } from './powder'
 import { TREE_CELL, type Dock, type Grove, type Nearby, type ParkSpot, type Resort, type Run, type Start, type Tree, type Way } from './resort'
 import { findId } from './resorts/finds'
@@ -163,6 +163,8 @@ const AIMED = 0.7
 /** PARK 裡放開方向鍵時，對準前面這麼遠以內（公尺）的道具；差這麼多公尺以內才算同一排 */
 const LINE_UP = 70
 const SAME_ROW = 5
+/** 在彎道雪牆上，走比中間再外面多少公尺；滑過去加多少加速能量 */
+const BERM = 0.9, BERM_BOOST = 0.12
 /** 至少玩了幾個，滑完才說 */
 const PLAYED = 3
 
@@ -615,10 +617,11 @@ export class FreeRide extends Skater {
       out = clamp(side * -flat, LANE_WIDE / 2 - half + 5, half - 4) * -flat
       let near = LINE_UP
       for (const p of props) {
-        const far = Math.max(0, p.at - along) + Math.abs(p.side - side) * 5
-        if (p.at + p.whole < along + 2 || p.at - along > LINE_UP || far >= near) continue
+        // 彎道雪牆左右輪流，要換過去；其他的只對準同一排
+        const bank = bankOf(p), far = Math.max(0, p.at - along) + (bank ? 0 : Math.abs(p.side - side) * 5)
+        if (p.at + p.whole < along + (bank ? ahead * 0.6 : 2) || p.at - along > LINE_UP || far >= near) continue
         near = far
-        if (Math.abs(p.side - side) < SAME_ROW) out = p.side
+        if (bank || Math.abs(p.side - side) < SAME_ROW) out = p.side + bank * BERM
       }
     }
     const p = this.resort.pointOn(here.run, here.along + ahead)
@@ -640,6 +643,12 @@ export class FreeRide extends Skater {
       this.toPark = null
       this.playing = true
     } else if (steering) this.playing = !on
+    for (const p of this.airborne ? [] : this.resort.propsAt(this.x, this.z) ?? []) {
+      const bank = bankOf(p), { s, u } = onProp(p, this.x, this.z)
+      if (!bank || this.enjoyed.has(p) || s < p.long / 2 || s > p.long || Math.abs(u) > p.half) continue
+      this.enjoyed.add(p)
+      this.addBoost(BERM_BOOST)
+    }
   }
 
   /** 滑過跳台的邊緣，順著翹起來的方向飛出去；太慢就只是滑下去。回傳往上多快。 */

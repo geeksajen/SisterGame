@@ -82,7 +82,7 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
   const close = touch && !whole ? chosen.id : null
   const routes = useMemo(() => {
     if (!aim || !way) return touch ? place.routesFrom(chosen) : []
-    const lane = !grove ? park!.path : Array.from({ length: Math.floor(grove.length / LANE_STEP) + 1 }, (_, i): [number, number] => { const p = place.laneAt(grove, i * LANE_STEP); return [p.x, p.z] })
+    const lane = !grove ? [...park!.lead, ...park!.path] : Array.from({ length: Math.floor(grove.length / LANE_STEP) + 1 }, (_, i): [number, number] => { const p = place.laneAt(grove, i * LANE_STEP); return [p.x, p.z] })
     return [{ level: place.levelAt(way.way.run, way.way.along), path: way.path }, { level: 'lane' as const, path: [way.path.at(-1)!, ...lane] }]
   }, [touch, place, chosen, aim, grove, park, way])
   useEffect(() => {
@@ -133,7 +133,8 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
           el.classList.toggle('flip', p.x + 28 + el.querySelector('span')!.offsetWidth > (beside ? button.left : innerWidth) - LABEL_EDGE)
         }
       }
-      // 樹的標記讓開編號、選好的名字和右邊的按鈕
+      // 樹和 PARK 的標記讓開面板、編號、選好的名字和右邊的按鈕
+      if (box) busy.push(box)
       for (const taken of [boxOf(pins.current.get(chosen.id)?.querySelector('span')), boxOf(zoom.current)]) if (taken) busy.push(taken)
       if (layer.current) followWoods(layer.current, woods, engine)
       if (bands.current) followParks(bands.current, parks, engine)
@@ -249,15 +250,15 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
         <fieldset className="starts">
           <legend>{grove ? say.map.woods : park ? 'PARK' : say.common.start}</legend>
           {(grove ? place.groves : park ? parks.map((p) => p.run) : []).map((g: Run) => {
-            const to = ways.get(g), name = grove ? g.name : parkName(g)
+            const to = ways.get(g), name = grove ? g.name : parkName(g), { length } = parks.find((p) => p.run === g) ?? g
             return (
               <label key={g.id} className="wood">
                 <input type="radio" id={g.ja} name="wood" checked={g === aim} onChange={() => engine.chooseWood(g.ja)} />
                 {grove ? <TreeMark>{letterOf(g)}</TreeMark> : <ParkMark />}
                 <b>{name}</b>
                 <span className="levels"><em className={g.level} title={LEVEL_NAMES[g.level]} /></span>
-                <small>{say.map.length(Math.round(g.length / 10) * 10)}</small>
-                {g === aim && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run.name}<em>›</em>{grove ? say.map.woods : name}</span>}
+                <small>{say.map.length(Math.round(length / 10) * 10)}</small>
+                {g === aim && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run !== g && <>{to.way.run.name}<em>›</em></>}{grove ? say.map.woods : name}</span>}
               </label>
             )
           })}

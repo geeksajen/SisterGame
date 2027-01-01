@@ -1018,7 +1018,7 @@ export class Resort {
   }
   /** 選起點時可以直接挑的：樹林區，或有 PARK 的雪道；用 ja 找。 */
   special(ja: string | null): Run | null { return this.groves.find((g) => g.ja === ja) ?? this.parks.find((p) => p.run.ja === ja)?.run ?? null }
-  /** 要滑一片樹林區或一條 PARK，從哪裡過去最近；沒有起點到得了就是 null。 */
+  /** 要滑一片樹林區或一條 PARK，從哪裡過去最近，一樣近就從那條雪道自己的入口出發；沒有起點到得了就是 null。 */
   wayInto(grove: Run): Approach | null {
     const mouth = this.pointOn(grove, 0)
     let best: Approach | null = null
@@ -1030,7 +1030,7 @@ export class Resort {
         if (gap < near.gap) near = { gap, far: gone + long * t, upTo: i, spot: { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) } }
         gone += long
       }
-      if (near.gap < DOORWAY && (!best || near.far < best.far)) best = { start, way, far: near.far, path: [...path.slice(0, near.upTo), [near.spot.x, near.spot.z]] }
+      if (near.gap < DOORWAY && (!best || near.far < best.far || (near.far === best.far && way.run === grove))) best = { start, way, far: near.far, path: [...path.slice(0, near.upTo), [near.spot.x, near.spot.z]] }
     }
     return best
   }

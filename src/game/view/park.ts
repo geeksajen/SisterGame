@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LANE_WIDE, lipOf, reachOf, riseOf, spotOf, type Prop } from '../park'
+import { bankOf, LANE_WIDE, lipOf, reachOf, riseOf, spotOf, type Prop } from '../park'
 import type { Park, Resort } from '../resort'
 import { clamp, hash2, lerp } from '../terrain'
 import { raiseArch } from './arch'
@@ -51,8 +51,8 @@ export class ParkView {
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
       const s = first + r * CELL, u = (c - cols / 2) * ((wide * 2) / cols), { x, z } = spotOf(p, s, u), high = riseOf(p, s, u)
       position.push(x, resort.bareHeight(x, z) + high + lerp(-0.3, 0.03, clamp(high / 0.06, 0, 1)), z)
-      const painted = high > 0.3 && ((lip !== null && s > lip - 0.8 && s <= lip + 0.01) || (land !== null && Math.abs(s - land) < 0.3 && Math.abs(Math.abs(u) - p.half * 0.7) < 0.9))
-      const face = p.kind === 'wave' ? mix(SHADE, SNOW, clamp(high / p.tall, 0, 1)) : s > p.long ? SHADE : FACE
+      const painted = high > 0.3 && ((lip !== null && s > lip - 0.8 && s <= lip + 0.01) || (land !== null && Math.abs(s - land) < 0.3 && Math.abs(Math.abs(u) - p.half * 0.7) < 0.9) || (bankOf(p) !== 0 && high > 0.5 && Math.abs(u * bankOf(p) - p.half) < 0.55))
+      const face = p.kind === 'wave' ? mix(SHADE, SNOW, clamp(high / p.tall, 0, 1)) : bankOf(p) ? mix(SNOW, SHADE, clamp(high / p.tall, 0, 1)) : s > p.long ? SHADE : FACE
       const grain = 1 - hash2(Math.round(x * 3), Math.round(z * 3)) * 0.05
       color.push(...(painted ? PAINT : mix(SNOW, face, clamp(high * 1.3, 0, land !== null && s > land ? 0.35 : 0.85)).map((v) => v * grain)))
       if (r === rows || c === cols) continue
