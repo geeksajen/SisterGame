@@ -1,58 +1,65 @@
-import { useMemo, useState } from 'react'
-import { findBoard, type BoardId } from '../game/carve'
+import { useEffect, useMemo, useState } from 'react'
+import { copyText } from '../copy'
 import { dateOf, dayIn } from '../game/daily'
 import type { Engine } from '../game/engine'
-import { findEvent, layTrack } from '../game/gates'
+import { findEvent } from '../game/gates'
+import type { KeptRace } from '../game/records'
 import { RESORTS } from '../game/resorts'
-import type { SaveData } from '../game/save'
 import { BoardArt } from './board-art'
-import { sketch, TALL, traceTrack, WIDE } from './course-line'
-import { DISCIPLINES, stopwatch } from './format'
+import { lineOf } from './course-line'
+import { CourseMap } from './course-map'
+import { NameField } from './Duel'
+import { DISCIPLINES, gear, stopwatch } from './format'
 import { Icon } from './icons'
-import { useEscape } from './ready'
+import { address, messageFor, PHONE, sendToLine } from './invite'
+import { useSheet } from './ready'
+import { useShort } from './use-short'
+import { say } from '../text'
 
-/** 示意圖：每條賽道最快的一趟，選一張傳給朋友。 */
-export function Records({ engine, save, first, onClose }: { engine: Engine; save: SaveData; first: string | null; onClose: () => void }) {
-  useEscape(onClose)
-  const runs = useMemo(() => {
-    const best = new Map<string, { id: string; board: BoardId; time: number }>()
-    for (const [key, { time }] of Object.entries(save.races)) {
-      const [id, board] = key.split('+') as [string, BoardId]
-      if (!findEvent(id)) continue
-      if (!best.has(id) || best.get(id)!.time > time) best.set(id, { id, board, time })
-    }
-    const order = (id: string) => (id === first ? 1e9 : dayIn(id) ?? 1e8)
-    return [...best.values()].sort((a, b) => order(b.id) - order(a.id)).map((r) => {
-      const event = findEvent(r.id)!, here = engine.place?.id === event.resort ? engine.place : null
-      return { ...r, event, line: here ? traceTrack(layTrack(here, event)) : sketch(event) }
-    })
-  }, [save.races, engine, first])
-  const [picked, setPicked] = useState(runs[0]?.id)
-  const chosen = runs.find((r) => r.id === picked)
+const titleOf = (event: string, today: number) => {
+  const day = dayIn(event)
+  return day === null ? say.names.shortEvents[event as 'naeba-gs'] : day === today ? say.boards.today : dateOf(day)
+}
+
+/** 我的紀錄：每條賽道最快的一趟，挑一張傳給朋友，不用重滑。打開時先選好第一張，按一下就傳出去。 */
+export function Records({ engine, races, name, onClose }: { engine: Engine; races: KeptRace[]; name: string; onClose: () => void }) {
+  const { first, leaving, close } = useSheet(onClose)
+  useEffect(() => engine.sheet(!leaving), [engine, leaving])
+  const [picked, setPicked] = useState(races[0].event), [asking] = useState(!name)
+  const chosen = races.find((r) => r.event === picked) ?? races[0], { run } = chosen
+  const lines = useMemo(() => new Map(races.map(({ event }) => [event, lineOf(engine, findEvent(event)!)])), [engine, races])
+  const site = address(), line = PHONE && !!site, { short, waiting } = useShort(run)
+  // 手機要在手指放開的當下打開 LINE，前面不能等
+  const send = () => {
+    const { words, tail } = messageFor(run, { site, short }), message = `${words}\n${tail}`
+    if (line) sendToLine(message)
+    else void copyText(message).then((done) => engine.tell(done ? 'copied' : { message }))
+  }
   return (
-    <div className="veil low records-veil" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className="panel sheet records" role="dialog" aria-modal="true" aria-label="我的紀錄">
-        <h2>我的紀錄</h2>
-        <button className="shut" aria-label="關閉" onClick={onClose}><Icon name="close" /></button>
-        <ul>
-          {runs.map(({ id, board, time, event, line }) => {
-            const day = dayIn(id)
+    <div className={leaving ? 'veil low records-veil leaving' : 'veil low records-veil'} onClick={(e) => { if (e.target === e.currentTarget) close() }}>
+      <section className="panel sheet records" role="dialog" aria-modal="true" aria-label={say.records.title}>
+        <h2>{say.records.title}</h2>
+        <button className="shut" aria-label={say.common.close} title={say.common.close} onClick={close}><Icon name="close" /></button>
+        <div className="kept" role="radiogroup" aria-label={say.records.title}>
+          {races.map(({ event: id, run: { board, time }, old }) => {
+            const event = findEvent(id)!
             return (
-              <li key={id}><label>
-                <input type="radio" name="record" checked={picked === id} onChange={() => setPicked(id)} />
-                <svg className="course-map" aria-hidden="true" viewBox={`0 0 ${WIDE} ${TALL}`}><path className="way" d={line.line} /><path className="red" d={line.red} /><path className="blue" d={line.blue} /></svg>
-                <div>
-                  <b>{day === null ? '男子大迴轉' : day === engine.today ? '今天' : dateOf(day)}</b>
+              <label key={id}>
+                <input type="radio" name="record" checked={id === chosen.event} onChange={() => setPicked(id)} />
+                <CourseMap line={lines.get(id)!} />
+                <span>
+                  <b>{titleOf(id, engine.today)}</b>
                   <strong>{stopwatch(time)}</strong>
-                  <small>{RESORTS.find((r) => r.id === event.resort)!.name}・{DISCIPLINES[event.kind]}</small>
-                  {day !== null && day < 9861 && <em>舊手感</em>}
-                </div>
-                <span title={findBoard(board).name}><BoardArt id={board} /></span>
-              </label></li>
+                  <small>{RESORTS.find((r) => r.id === event.resort)!.name}{say.common.dot}{DISCIPLINES[event.kind]}</small>
+                  {old && <em>{say.records.old}</em>}
+                </span>
+                <i role="img" aria-label={gear(board!)} title={gear(board!)}><BoardArt id={board!} /></i>
+              </label>
             )
           })}
-        </ul>
-        <button className="primary">傳到 LINE<small>{chosen && `${dayIn(chosen.id) === null ? '男子大迴轉' : dayIn(chosen.id) === engine.today ? '今天' : dateOf(dayIn(chosen.id)!)}・${stopwatch(chosen.time)}`}</small></button>
+        </div>
+        {asking && <NameField engine={engine} name={name} />}
+        <button className="primary" ref={first} aria-disabled={waiting && !!site} onClick={() => { if (!waiting || !site) send() }}>{line ? say.common.toLine : say.share.copyMessage}<small>{titleOf(chosen.event, engine.today)}{say.common.dot}{stopwatch(run.time)}</small></button>
       </section>
     </div>
   )

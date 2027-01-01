@@ -400,6 +400,12 @@ export const ja: Words = {
     sendPicture: '結果の画像を送る',
     anytime: '友だちはいつでも、この一本のゴーストと勝負できます。',
   },
+  records: {
+    title: 'マイ記録',
+    short: '記録',
+    send: '記録を送る',
+    old: '旧操作感',
+  },
   profile: {
     unknown: '？？？',
     pickName: '名前を付ける',

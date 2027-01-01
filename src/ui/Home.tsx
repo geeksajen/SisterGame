@@ -90,7 +90,7 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
 
 /** 首頁：人已經站在雪山上，按一下就從那裡滑下去。收到朋友的挑戰時，先顯示挑戰。 */
 export function Home({ engine, save, account, scenic, stranded, trouble, invite, duel, parcel, updater }: { engine: Engine; save: SaveData; account: AccountState; scenic: boolean; stranded: boolean; trouble: Trouble | 'lost' | 'missing' | 'unreached' | null; /** 朋友分享的雪道 */ invite: RunInvite | null; duel: DuelScene | null; parcel: SaveData | null; updater: Updater | null }) {
-  const [settings, setSettings] = useState(false)
+  const [settings, setSettings] = useState(false), gear = useRef<HTMLButtonElement>(null)
   const [about, setAbout] = useState(false)
   const [saving, setSaving] = useState(false)
   const [kit, setKit] = useState(false), tweak = useRef<HTMLButtonElement>(null)
@@ -118,7 +118,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
   return (
     <main className="menu home">
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
-      <button className="round home-gear" aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="gear" /></button>
+      <button className="round home-gear" ref={gear} aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="gear" /></button>
       <section className="intro">
         <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>{say.common.gotIt}</button></p>}
@@ -141,8 +141,8 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
           </>}
         </div>
       </section>
-      <nav aria-label={say.home.more} className={taught && !duel ? 'hub' : ''}>
-        {duel ? learnable && <button onClick={engine.leaveDuel}>{say.home.noDuel}</button> : taught ? (
+      {(!duel || learnable) && <nav aria-label={say.home.more} className={taught && !duel ? 'hub' : ''}>
+        {duel ? <button onClick={engine.leaveDuel}>{say.home.noDuel}</button> : taught ? (
           <>
             <button onClick={engine.practise}><span>{engine.duels ? say.common.duel : say.common.race}{engine.fresh && <em>{say.home.fresh}</em>}</span><small>{engine.duels ? say.home.duelHint : say.home.raceHint}</small></button>
             <button onClick={engine.openRoad}>{say.common.road}<small>{say.home.roadHint}</small></button>
@@ -151,16 +151,16 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
         ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? say.home.giveUp : say.home.noDare}</button> : <button onClick={() => engine.setTaught(true)}>{say.home.skipLesson}</button>}
         {!duel && engine.shelved && <button className="dared" onClick={engine.unshelve}><span className="from">{say.home.dareFrom(engine.shelved.name)}</span><small>{say.home.notYet}</small></button>}
         {/* 一次只提醒一件事，小視窗才放得下 */}
-        {!duel && !engine.shelved && engine.nudging && <button className="tool" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
-        {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
+        {!duel && !engine.shelved && engine.nudging && <button className="tool remind" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
+        {/* 還在教學，或正要和朋友對戰時，不離開首頁；設定在右上角 */}
         {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="person" />{say.common.me}</button>}
-      </nav>
+      </nav>}
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
       {parcel && <Parcel engine={engine} parcel={parcel} onTake={() => { engine.unpackParcel(); setSaving(engine.accounts && !save.owner) }} />}
       {about && <About onClose={() => setAbout(false)} />}
       {saving && <AccountPanel engine={engine} save={save} account={account} onClose={() => setSaving(false)} />}
-      {settings && <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} onTeach={taught ? () => { engine.setTaught(false); engine.toMenu() } : undefined} />}
+      {settings && <Settings engine={engine} save={save} account={account} onClose={() => { setSettings(false); gear.current?.focus({ preventScroll: true }) }} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} onTeach={taught && !duel ? () => { setSettings(false); engine.setTaught(false) } : undefined} />}
     </main>
   )
 }

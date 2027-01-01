@@ -415,6 +415,14 @@ export const zh = {
     sendPicture: '傳成績圖',
     anytime: '朋友隨時打開，就能和你這一趟的影子比。',
   },
+  records: {
+    title: '我的紀錄',
+    /** 圖示下面的小按鈕，兩三個字 */
+    short: '紀錄',
+    send: '傳紀錄',
+    /** 改手感以前滑的 */
+    old: '舊手感',
+  },
   profile: {
     unknown: '？？？',
     pickName: '取個名字',
