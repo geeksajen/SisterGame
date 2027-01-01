@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { say } from '../../text'
 import { FONT } from '../../text/language'
 
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -56,23 +55,6 @@ export function greetingTexture(who: string, run: string, where: string) {
     }
   })
   void document.fonts.load(`900 74px ${FONT}`, who + run + where).then(redraw, () => {})
-  return texture
-}
-
-/** 首頁衣架下面的木牌，寫「換造型」。 */
-export function clothesTexture() {
-  const text = say.profile.changeOutfit
-  const { texture, redraw } = canvasTexture(512, 160, (c) => {
-    c.fillStyle = '#ffffff'
-    c.fillRect(0, 0, 512, 160)
-    c.fillStyle = '#14284a'
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.font = `900 116px ${FONT}`
-    c.font = `900 ${Math.min(116, Math.floor((116 * 476) / c.measureText(text).width))}px ${FONT}`
-    c.fillText(text, 256, 86)
-  })
-  void document.fonts.load(`900 116px ${FONT}`, text).then(redraw, () => {})
   return texture
 }
 

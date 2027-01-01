@@ -3,14 +3,13 @@ import type { Outfit } from '../outfits'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import { merged, placed, type Place } from './models'
-import { clothesTexture } from './signs'
 
 /** 兩根柱子離中間多遠、橫桿多高，衣服一件隔多遠 */
 const POST = 1.02, RAIL = 1.84, SPACE = 0.61
 /** 帽子放在橫桿上面多高 */
 const CAP = 2.12
-/** 整個衣架多高、多寬，給介面放按鈕用 */
-export const RACK = { half: 1.14, high: 2.42 }
+/** 整個衣架多寬、多高，下面那根橫桿多高，給介面放按鈕用；「換造型」掛在下面的橫桿上 */
+export const RACK = { half: 1.14, high: 2.42, low: 0.56 }
 /** 衣服自己亮多少：白天、晚上；晚上的雪山很暗，不亮一點看不出顏色 */
 const GLOW = { day: 0.06, night: 0.42 }
 /** 出發時縮回雪裡要幾秒 */
@@ -23,7 +22,7 @@ const spike = (r: number, h: number, place: Place) => placed(new THREE.ConeGeome
 const box = (w: number, h: number, d: number, place: Place) => placed(new THREE.BoxGeometry(w, h, d), place)
 const SIDES = [-1, 1]
 
-/** 首頁站在人旁邊的木頭衣架：掛著三套還沒穿的造型，下面的木牌寫「換造型」。只有畫面，不擋路；沒有另外放燈。原點在雪面上，正面朝 +z。 */
+/** 首頁站在人旁邊的木頭衣架：掛著三套還沒穿的造型，「換造型」是介面的按鈕（ui/Home.tsx），掛在下面的橫桿上；不要畫成木牌，會和雪道的路牌分不出來。只有畫面，不擋路；沒有另外放燈。原點在雪面上，正面朝 +z。 */
 export class RackView {
   readonly root = new THREE.Group()
   private readonly shared: Materials
@@ -42,16 +41,11 @@ export class RackView {
       // 柱子往下多留一截，斜坡上才不會懸空
       ...SIDES.map((s) => drum(0.05, 0.06, 3, 6, { at: [s * POST, 0.46, 0] })),
       drum(0.045, 0.045, POST * 2 + 0.16, 6, { at: [0, RAIL, 0], turn: [0, 0, Math.PI / 2] }),
-      box(1.5, 0.54, 0.08, { at: [0, 0.56, 0.3], turn: [-0.12, 0, 0] }),
-      ...SIDES.map((s) => box(0.08, 0.08, 0.42, { at: [s * 0.62, 0.56, 0.12] })),
-      box(POST * 2, 0.08, 0.08, { at: [0, 0.56, 0] }),
+      box(POST * 2, 0.08, 0.08, { at: [0, RACK.low, 0] }),
     ])
     this.add(this.root, SNOW, SIDES.map((s) => lump(0.1, { at: [s * POST, 1.97, 0], size: [1.1, 0.6, 1.1] })))
     this.add(this.piles, SNOW, SIDES.map((s) => lump(0.2, { at: [s * POST, 0.02, 0.04], size: [1.5, 0.6, 1.5] })))
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.43), new THREE.MeshBasicMaterial({ map: clothesTexture() }))
-    face.position.set(0, 0.565, 0.345)
-    face.rotation.x = -0.12
-    this.root.add(face, this.clothes, this.piles)
+    this.root.add(this.clothes, this.piles)
     scene.add(this.root)
   }
   dispose() { discard(this.root, this.shared) }
@@ -96,7 +90,7 @@ export class RackView {
     }
   }
 
-  /** y 是那裡的雪面；斜坡往下太多時柱子露長一點，least 是最低擺在多高，木牌才不會掉到「開始滑」後面。 */
+  /** y 是那裡的雪面；斜坡往下太多時柱子露長一點，least 是最低擺在多高，「換造型」才不會掉到「開始滑」後面。 */
   place(x: number, y: number, z: number, yaw: number, least: number) {
     this.root.position.set(x, Math.max(y, least), z)
     this.piles.position.y = Math.min(0, y - least)
