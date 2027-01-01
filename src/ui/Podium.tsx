@@ -5,10 +5,11 @@ import { AWAY, type DuelState, type End } from '../game/duel'
 import type { Engine } from '../game/engine'
 import type { GateResult } from '../game/gate-mode'
 import { MISS_PENALTY } from '../game/gates'
+import { findOutfit } from '../game/outfits'
 import { storyOf, type Story } from '../game/report'
 import type { Places } from '../game/view/podium'
 import { FaceArt } from './faces'
-import { stopwatch } from './format'
+import { number, stopwatch } from './format'
 import { Crown, Icon } from './icons'
 import { address, margin, messageFor, PHONE, sendToLine } from './invite'
 import { Picture } from './Picture'
@@ -48,7 +49,7 @@ function useStage(engine: Engine, layout: string) {
 export function DuelResultPanel({ engine, result, room }: { engine: Engine; result: GateResult; room: DuelState }) {
   const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
   const { match, friend, ready, closed } = room, { record } = result, me = engine.getState().save.name || say.podium.you
-  const story = match?.mine && match.theirs && storyOf(match.mine, match.theirs, match.n), awarded = !!match?.settled && !!match.mine && match.out !== 'me'
+  const story = match?.mine && match.theirs && storyOf(match.mine, match.theirs, match.n), awarded = !!match?.settled && !!match.mine && match.out !== 'me', { fitting } = engine.getState()
   const { root, places } = useStage(engine, `${awarded}${story?.title.join('')}`)
   if (!match) return null
   const { friend: { name }, theirs, out } = match, here = friend && !closed
@@ -68,8 +69,9 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
       <button className="round pit-top" aria-label={say.podium.leave} title={say.podium.leave} disabled={!awake} onClick={engine.toMenu}><Icon name="back" /></button>
       <div className="pit-tools"><button className="round" aria-label={say.podium.seeRecords} title={say.common.records} aria-expanded={card === 'details'} onClick={() => toggle('details')}><Icon name="info" /></button></div>
       <div className="headline"><p>{small}</p><h2>{title}</h2></div>
-      {story?.sulk && places && <Grumble story={story} places={places} />}
+      {story?.sulk && places && !fitting && <Grumble story={story} places={places} />}
       <div className="award-foot">
+        {story && sides && places && <Borrow engine={engine} crowned={sides.mine === 'left' && sides.crowned} x={places[sides.mine === 'left' ? 'right' : 'left']} name={name} outfit={match.friend.outfit} ready={awake} />}
         <div className="names">
           {sides && places ? (
             <>
@@ -83,12 +85,12 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
         </div>
         <Bank>
           {!here ? <p className="news" role="status">{say.podium.leftRoom(name)}</p> : friend.ready && !ready && <p className="news" role="status">{say.podium.wantsMore(friend.name)}</p>}
-          <div className="start">
+          {fitting ? <Fitting engine={engine} outfit={fitting} /> : <div className="start">
             {here && <button className="small" disabled={!awake} onClick={engine.backToRoom}><Icon name="swap" size={26} />{say.common.changeBoard}</button>}
             {here ? <button ref={first} className={ready ? 'primary waiting' : 'primary'} disabled={!awake || !match.settled} aria-pressed={ready} onClick={() => engine.setReady(!ready)}>{ready ? say.podium.wait(friend.name) : say.podium.again}</button>
               : <button ref={first} className="primary" disabled={!awake} onClick={engine.backToRoom}>{say.podium.toRoom}</button>}
             {story && <button className="small" disabled={!awake} onClick={share}><Icon name="send" size={26} />{say.podium.send}</button>}
-          </div>
+          </div>}
         </Bank>
       </div>
       {card === 'details' && <Details record={record} theirs={theirs} name={name} isBest={result.isBest} coins={result.coins} onClose={close} />}
@@ -100,7 +102,7 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
 /** 和朋友留下的紀錄比完：朋友不在線上，所以沒有房間，贏了就把這一趟傳回去換他挑戰。tries 是第幾次挑戰，以前就贏過是 null。 */
 export function RivalResultPanel({ engine, result: { record, isBest, coins }, rival, tries }: { engine: Engine; result: GateResult; rival: Challenge; tries: number | null }) {
   const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
-  const { name } = engine.getState().save, verdict = outcome(record.time, rival.time), won = verdict === 'won', run = engine.thisRun
+  const { fitting, save: { name } } = engine.getState(), verdict = outcome(record.time, rival.time), won = verdict === 'won', run = engine.thisRun
   // 贏了就先存好；第一次用的人還沒取名字，打開分享視窗才存
   const { short } = useShort(won && name && PHONE ? run : null)
   useEffect(warm, [])
@@ -126,20 +128,21 @@ export function RivalResultPanel({ engine, result: { record, isBest, coins }, ri
       <button className="round pit-top" aria-label={say.common.home} title={say.common.home} disabled={!awake} onClick={engine.toMenu}><Icon name="back" /></button>
       <div className="pit-tools"><button className="round" aria-label={say.podium.seeRecords} title={say.common.records} aria-expanded={card === 'details'} onClick={() => toggle('details')}><Icon name="info" /></button></div>
       <div className="headline"><p>{gap ? say.podium.wonBy(sides.right, gap.toFixed(2)) : say.podium.bothSame}</p><h2>{say.story.whole(...story.title)}</h2></div>
-      {story.sulk && places && <Grumble story={story} places={places} />}
+      {story.sulk && places && !fitting && <Grumble story={story} places={places} />}
       <div className="award-foot">
+        {places && <Borrow engine={engine} crowned={sides.mine === 'left' && sides.crowned} x={places[sides.mine === 'left' ? 'right' : 'left']} name={rival.name} outfit={rival.outfit} ready={awake} />}
         <div className="names">
           <Name side="left" x={middle} name={sides.left} end={sides.mine === 'left' ? record : rival} />
           <strong className="tally-score words" style={{ left: middle }}>{label}</strong>
           <Name side="right" x={middle} name={sides.right} end={sides.mine === 'right' ? record : rival} winner={sides.crowned} />
         </div>
         <Bank>
-          <div className="start">
+          {fitting ? <Fitting engine={engine} outfit={fitting} /> : <div className="start">
             {back ? <button className="small" disabled={!awake} onClick={engine.launch}><Icon name="flag" size={26} />{say.practice.againShort}</button>
               : <button className="small" disabled={!awake} onClick={engine.openBoards}><Icon name="swap" size={26} />{say.common.changeBoard}</button>}
             <button ref={first} className="primary" disabled={!awake} onClick={back ? answer : engine.launch}>{back ? say.podium.dareBack(rival.name) : say.practice.rematch}</button>
             <button className="small" disabled={!awake} onClick={share}><Icon name="send" size={26} />{say.podium.send}</button>
-          </div>
+          </div>}
         </Bank>
       </div>
       {card === 'details' && <Details record={record} theirs={rival} name={rival.name} isBest={isBest} coins={coins} onClose={close} />}
@@ -152,6 +155,37 @@ export function RivalResultPanel({ engine, result: { record, isBest, coins }, ri
 const Name = ({ side, x, name, end, winner = false }: { side: 'left' | 'right' | 'alone'; x: number; name: string; end: End | null; winner?: boolean }) => (
   <div className={`name-tag ${side}${winner ? ' winner' : ''}`} style={{ left: x }}>{winner && <Crown />}<b>{name}</b>{end && <span>{stopwatch(end.time)}</span>}</div>
 )
+
+/** 朋友腳邊的「試穿」：穿的和自己不同才有。點朋友的人也一樣，鍵盤用按鈕就好。 */
+function Borrow({ engine, crowned, x, name, outfit, ready }: { engine: Engine; crowned: boolean; x: number; name: string; outfit: string; ready: boolean }) {
+  const { save, fitting } = engine.getState(), { id, name: title } = findOutfit(outfit), pick = () => engine.tryHere(id)
+  if (fitting || id === save.outfit) return null
+  return (
+    <div className={crowned ? 'borrow crowned' : 'borrow'} style={{ left: x }}>
+      <button className="who" tabIndex={-1} aria-hidden="true" disabled={!ready} onClick={pick} />
+      <button className="try" aria-label={say.podium.tryTheirs(name, title)} title={title} disabled={!ready} onClick={pick}><Icon name="hanger" size={22} />{say.podium.tryOn}</button>
+    </div>
+  )
+}
+
+/** 正在台上試穿：換掉下面那排按鈕，決定要不要就穿這一套。 */
+function Fitting({ engine, outfit }: { engine: Engine; outfit: string }) {
+  const { save: { owned, coins } } = engine.getState(), { name, price } = findOutfit(outfit), mine = owned.includes(outfit), short = mine ? 0 : price - coins
+  const back = () => engine.tryHere(null)
+  return (
+    <>
+      <p className="news" role="status">{name}<small>{short > 0 ? say.closet.short(number(short)) : say.closet.trying}</small></p>
+      <div className="start">
+        {short > 0 ? <button className="primary" autoFocus onClick={back}>{say.podium.changeBack}</button> : (
+          <>
+            <button className="small" onClick={back}><Icon name="swap" size={26} />{say.podium.changeBack}</button>
+            <button className="primary" autoFocus onClick={engine.keepHere}>{mine ? say.closet.done : <><i className="coin" />{say.closet.buy(number(price))}</>}</button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
 
 /** 輸的人在雪裡抱怨。 */
 const Grumble = ({ story: { words, face }, places: { left, head } }: { story: Story; places: Places }) => (

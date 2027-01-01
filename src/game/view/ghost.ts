@@ -3,7 +3,7 @@ import { findBoard, type BoardId } from '../carve'
 import { Company } from '../company'
 import { Ghost, type Route } from '../ghost'
 import type { Live } from '../live'
-import { findOutfit } from '../outfits'
+import { findOutfit, type Sparks } from '../outfits'
 import type { Resort } from '../resort'
 import { GRAVITY, type Stance } from '../skater'
 import { clamp, damp } from '../terrain'
@@ -42,8 +42,8 @@ export class GhostView {
   private readonly trail: SkiTrail
   private readonly spray: SnowSpray
   private shade: Shade | null = null
-  /** 他的造型會留下狐火 */
-  private embers = false
+  /** 他的造型滑過會留下什麼 */
+  private sparks: Sparks | null = null
   /** 出發後幾秒 */
   private clock = 0
   private opacity = 0
@@ -85,7 +85,7 @@ export class GhostView {
     if (!shade) return
     const outfit = findOutfit(shade.outfit)
     this.skier.wear(outfit)
-    this.embers = !!outfit.embers
+    this.sparks = outfit.sparks ?? null
   }
 
   /** 正在橋底下的隧道裡 */
@@ -183,7 +183,7 @@ export class GhostView {
     if (airborne || this.below || speed < 0.5) trail.lift()
     else trail.mark(x - sin * 0.4, z + cos * 0.4, 0.11, shade!.stance ? 0.11 : 0.28)
     if (airborne || speed < 2) return
-    if (this.embers) spray.embers.follow(dt, x, y, z, heading, speed, Math.tan(this.pitch))
+    if (this.sparks) spray.sparks[this.sparks].follow(dt, x, y, z, heading, speed, Math.tan(this.pitch), spray.ground)
     const edge = Math.min(1, Math.abs(this.lean) * 2.5), side = -Math.sign(this.lean) || 1
     for (let n = Math.floor((1 + edge * speed * 4) * dt + Math.random()); n > 0; n--) {
       const r = Math.random(), out = side * (0.25 + r * 0.3), push = side * (1.5 + r * 4), back = 0.5 + r, along = speed * (0.35 + Math.random() * 0.3)

@@ -85,7 +85,7 @@ export abstract class Rider {
 
   wear(outfit: Outfit) {
     this.color = outfit.jacket
-    this.body.embers = !!outfit.embers
+    this.body.sparks = outfit.sparks ?? null
     this.skier.wear(outfit)
   }
   release() {

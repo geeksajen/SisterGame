@@ -90,7 +90,7 @@ export const en: Words = {
     crowdsInFull: { empty: 'Empty slopes', normal: 'Some skiers', busy: 'Busy slopes' },
     boards: { sl: 'Slalom', gs: 'Giant slalom', dh: 'Downhill', psl: 'Parallel slalom', pgs: 'Parallel GS', hh: 'Hammerhead', all: 'All-mountain', park: 'Park', pow: 'Powder' },
     snowboard: (name) => `Snowboard (${name})`,
-    outfits: { courier: 'Red Courier', fox: 'Fox Festival', mint: 'Mint Milk', sakura: 'Sakura Powder', aurora: 'Aurora Night', bear: 'Bear Delivery', bunny: 'Bunny Express' },
+    outfits: { courier: 'Red Courier', fox: 'Fox Festival', yeti: 'Little Yeti', space: 'Space Courier', mint: 'Mint Milk', sakura: 'Sakura Powder', aurora: 'Aurora Night', bear: 'Bear Delivery', bunny: 'Bunny Express' },
     species: { hare: 'snow hare', fox: 'fox', serow: 'serow' },
     regions: { naeba: 'Niigata', nekoma: 'Fukushima', rusutsu: 'Hokkaido', kiroro: 'Hokkaido' },
     rooms: { lobby: 'Lobby', puppy: 'Puppy Room', bird: 'Snow Bird Room', onsen: 'Open-Air Hot Spring' },
@@ -356,6 +356,9 @@ export const en: Words = {
     goAhead: 'Ride now and leave a run for your friend',
   },
   podium: {
+    tryOn: 'Try on',
+    tryTheirs: (name, outfit) => `Try on ${name}'s ${outfit} outfit`,
+    changeBack: 'Change back',
     file: 'avalanche-express-duel.jpg',
     you: 'You',
     i: 'Me',

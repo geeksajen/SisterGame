@@ -3,6 +3,7 @@ import type { CarveLook } from './carve-look'
 import type { CarveRide } from './carve-ride'
 import type { Stage } from './rider'
 import { tier } from './flow'
+import type { Sparks } from './outfits'
 import type { SimEvent, Skater } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { discard } from './view/discard'
@@ -174,12 +175,12 @@ export class Body {
     }
   }
 
-  /** 穿的造型會不會留下狐火 */
-  embers = false
+  /** 穿的造型滑過會留下什麼 */
+  sparks: Sparks | null = null
   /** 連續做得好時的雪尾，和用力煞停的雪牆。riding 是正在滑，slope 是往前的坡度。 */
   stoke(dt: number, sim: Skater, riding: boolean, slope: number) {
     const { stop, stage: { spray, audio } } = this, { streak } = sim.flow, going = riding && sim.crash <= 0
-    if (this.embers && going && !sim.airborne) spray.embers.follow(dt, sim.x, sim.y, sim.z, sim.heading, sim.speed, slope)
+    if (this.sparks && going && !sim.airborne) spray.sparks[this.sparks].follow(dt, sim.x, sim.y, sim.z, sim.heading, sim.speed, slope, spray.ground)
     // 升級的聲音；圖案由介面的 Streak 畫
     const rank = going ? tier(streak) : 0
     if (rank > Math.max(1, this.rank)) audio.levelUp(rank)

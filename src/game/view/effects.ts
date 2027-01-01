@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Sparks } from '../outfits'
 import { groundHeight, lerp } from '../terrain'
 import { merged, placed } from './models'
 import type { Materials } from './atmosphere'
@@ -96,12 +97,12 @@ export class SnowSpray {
   private next = 0
   /** 鬆雪揚起的雪霧 */
   readonly mist: SnowMist
-  /** 狐狸祭典留下的狐火 */
-  readonly embers: Embers
+  /** 整套造型留下的狐火、碎冰和星星 */
+  readonly sparks: Record<Sparks, SparkPool>
 
   constructor(scene: THREE.Scene, materials: Materials, size = 1100) {
     this.mist = new SnowMist(scene, materials)
-    this.embers = new Embers(scene)
+    this.sparks = { fire: new SparkPool(scene, 'fire'), ice: new SparkPool(scene, 'ice'), star: new SparkPool(scene, 'star') }
     const material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#dfe9ff', emissiveIntensity: 0.22, flatShading: true })
     materials.smoke.emissive.set('#ffffff')
     materials.smoke.emissiveIntensity = 0.12
@@ -133,12 +134,12 @@ export class SnowSpray {
   clear() {
     for (const f of this.pool) f.life = 0
     this.mist.clear()
-    this.embers.clear()
+    for (const pool of Object.values(this.sparks)) pool.clear()
   }
 
   update(dt: number) {
     this.mist.update(dt)
-    this.embers.update(dt)
+    for (const pool of Object.values(this.sparks)) pool.update(dt)
     this.pool.forEach((f, i) => {
       if (f.life > 0) {
         f.life -= dt
@@ -158,38 +159,89 @@ export class SnowSpray {
   }
 }
 
-/** 狐火：滑過的地方飄起來的小火苗，慢慢往上、愈來愈小。和雪霧一樣一直在場景裡，著色器才會先編譯好。 */
-class Embers {
+/** 一顆星星，厚厚的一片，正面朝 z */
+function starShape() {
+  const star = new THREE.Shape()
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.48 : 1, a = (i * Math.PI) / 5
+    star[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r)
+  }
+  return placed(new THREE.ExtrudeGeometry(star, { depth: 0.35, bevelEnabled: false }), { at: [0, 0, -0.17] })
+}
+interface SparkLook {
+  colors: string[]
+  shape(): THREE.BufferGeometry
+  material(): THREE.Material
+  /** 多大：最小，以及最多再大多少 */
+  size: [number, number]
+  /** 往上飄多快；0 是插在雪上不動 */
+  rise: number
+}
+const SPARKS: Record<Sparks, SparkLook> = {
+  // 小火苗，慢慢往上、愈來愈小
+  fire: {
+    colors: ['#ff8a24', '#ffd34d', '#ff6a2b'], size: [0.07, 0.08], rise: 0.9, material: () => new THREE.MeshBasicMaterial(),
+    shape: () => merged([placed(new THREE.IcosahedronGeometry(1, 0), { size: [0.8, 0.9, 0.8] }), placed(new THREE.ConeGeometry(0.66, 1.7, 5), { at: [0.1, 0.95, 0], turn: [0, 0, -0.2] })]),
+  },
+  // 從雪裡冒出來的碎冰，過一下縮回去
+  ice: {
+    colors: ['#5fd6f7', '#c9f6ff', '#8deaff'], size: [0.15, 0.2], rise: 0, material: () => new THREE.MeshStandardMaterial({ emissive: '#5fc8f0', emissiveIntensity: 0.35, flatShading: true, roughness: 0.3 }),
+    shape: () => placed(new THREE.OctahedronGeometry(1), { size: [0.48, 1.5, 0.48] }),
+  },
+  // 正面朝著後面的鏡頭，一邊飄一邊轉
+  star: { colors: ['#ffd34d', '#39d8ff', '#ffd34d', '#ffffff'], size: [0.07, 0.08], rise: 0.6, material: () => new THREE.MeshBasicMaterial(), shape: starShape },
+}
+interface Spark extends Puff { turn: number; tilt: number }
+
+/** 整套造型滑過的地方留下的東西：狐火、碎冰、星星。和雪霧一樣一直在場景裡，著色器才會先編譯好。 */
+class SparkPool {
   private static readonly SIZE = 90
-  private readonly pool: Puff[] = Array.from({ length: Embers.SIZE }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0, span: 1 }))
+  private readonly pool: Spark[] = Array.from({ length: SparkPool.SIZE }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0, span: 1, turn: 0, tilt: 0 }))
   private readonly mesh: THREE.InstancedMesh
   private readonly dummy = new THREE.Object3D()
+  private readonly look: SparkLook
   private next = 0
+  /** 還有東西要畫；都沒有了就不用再算 */
+  private alive = true
 
-  constructor(scene: THREE.Scene) {
-    const flame = merged([placed(new THREE.IcosahedronGeometry(1, 0), { size: [0.8, 0.9, 0.8] }), placed(new THREE.ConeGeometry(0.66, 1.7, 5), { at: [0.1, 0.95, 0], turn: [0, 0, -0.2] })])
-    this.mesh = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial(), Embers.SIZE)
+  constructor(scene: THREE.Scene, kind: Sparks) {
+    const look = this.look = SPARKS[kind]
+    this.mesh = new THREE.InstancedMesh(look.shape(), look.material(), SparkPool.SIZE)
     this.mesh.frustumCulled = false
-    const colors = ['#ff8a24', '#ffd34d', '#ff6a2b'].map((c) => new THREE.Color(c))
-    for (let i = 0; i < Embers.SIZE; i++) this.mesh.setColorAt(i, colors[i % colors.length])
+    const colors = look.colors.map((c) => new THREE.Color(c))
+    for (let i = 0; i < SparkPool.SIZE; i++) this.mesh.setColorAt(i, colors[i % colors.length])
     this.update(0)
     scene.add(this.mesh)
   }
-  /** 從板尾留下來。slope 是往前的坡度。 */
-  follow(dt: number, x: number, y: number, z: number, heading: number, speed: number, slope: number) {
+  /** 從板尾留下來。slope 是往前的坡度，ground 是雪面多高。 */
+  follow(dt: number, x: number, y: number, z: number, heading: number, speed: number, slope: number, ground: Ground) {
     if (speed < 2) return
-    const sin = Math.sin(heading), cos = Math.cos(heading)
+    const sin = Math.sin(heading), cos = Math.cos(heading), { rise, size } = this.look
     for (let n = Math.floor(Math.min(32, 6 + speed) * dt + Math.random()); n > 0; n--) {
-      const side = (Math.random() - 0.5) * 1.1, back = 1 + Math.random() * 0.6, e = this.pool[this.next]
-      this.next = (this.next + 1) % Embers.SIZE
-      e.p.set(x + cos * side - sin * back, y + 0.15 + slope * back, z + sin * side + cos * back)
-      e.v.set(cos * side * 0.8 + sin * speed * 0.3, 0.5 + Math.random() * 0.9, sin * side * 0.8 - cos * speed * 0.3)
-      e.size = 0.07 + Math.random() * 0.08
+      const side = (Math.random() - 0.5) * (rise ? 1.1 : 1.9), back = 1 + Math.random() * 0.6, e = this.pool[this.next]
+      this.next = (this.next + 1) % SparkPool.SIZE
+      e.p.set(x + cos * side - sin * back, y + slope * back, z + sin * side + cos * back)
+      if (rise) {
+        e.p.y += 0.15
+        e.v.set(cos * side * 0.8 + sin * speed * 0.3, rise * (0.55 + Math.random()), sin * side * 0.8 - cos * speed * 0.3)
+      } else {
+        // 貼著那裡的雪面；橋上、橋下的高度差很多，就照人的高度
+        const floor = ground(e.p.x, e.p.z)
+        if (Math.abs(floor - e.p.y) < 0.8) e.p.y = floor
+        e.v.set(0, 0, 0)
+      }
+      e.turn = -heading + (rise ? 0 : Math.random() * 6)
+      e.tilt = (Math.random() - 0.5) * 0.9
+      e.size = size[0] + Math.random() * size[1]
       e.life = e.span = 0.9 + Math.random() * 0.9
+      this.alive = true
     }
   }
   clear() { for (const e of this.pool) e.life = 0 }
   update(dt: number) {
+    if (!this.alive) return
+    this.alive = this.pool.some((e) => e.life > 0)
+    const { rise } = this.look
     this.pool.forEach((e, i) => {
       if (e.life > 0) {
         e.life -= dt
@@ -197,9 +249,10 @@ class Embers {
         e.v.z *= 1 - 2 * dt
         e.p.addScaledVector(e.v, dt)
       }
-      const k = e.life > 0 ? e.size * Math.min(1, (e.life / e.span) * 1.6) : 0
+      // 一下子冒出來，再慢慢縮小
+      const k = e.life > 0 ? e.size * Math.min(1, (e.life / e.span) * 1.6, rise ? 1 : (e.span - e.life) * 25) : 0
       this.dummy.position.copy(e.p)
-      this.dummy.rotation.set(0, i, Math.sin(e.life * 7 + i) * 0.25)
+      this.dummy.rotation.set(0, e.turn, rise ? Math.sin(e.life * 7 + i) * 0.25 + e.tilt * 0.4 : e.tilt)
       this.dummy.scale.set(k, k * 1.15, k)
       this.dummy.updateMatrix()
       this.mesh.setMatrixAt(i, this.dummy.matrix)
