@@ -25,7 +25,7 @@ export function takeUnsure() {
 
 const read = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
 
-/** 新網址打不打得開。用圖片問，別的網站也能知道有沒有真的拿到。 */
+/** 新網址打不打得開。用圖片問，別的網站也能知道有沒有真的拿到。favicon.svg 已經不是網頁的圖示，但這裡要用，不能刪。 */
 const reachable = () => new Promise<boolean>((done) => {
   const image = new Image(), id = setTimeout(() => done(false), PATIENCE)
   const settle = (found: boolean) => { clearTimeout(id); done(found) }
