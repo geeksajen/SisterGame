@@ -1376,15 +1376,15 @@ export class Engine {
     const px = (v: number) => ((v + 1) / 2) * innerWidth, py = (v: number) => ((1 - v) / 2) * innerHeight
     return { x: px(feet.x), top: py(head.y), bottom: py(feet.y), half: (py(feet.y) - py(head.y)) * 0.3 }
   }
-  /** 首頁的衣架在畫面上哪裡（像素）；沒有擺出來是 null。 */
+  /** 首頁的衣架在畫面上哪裡（像素），x、rail 是下面那根橫桿的正中間；沒有擺出來是 null。 */
   get stall() {
     const rack = this.state.scenic ? this.resort?.rider.stall : null
     if (!rack) return null
     const { camera } = this.resort!.rider
-    const ends = [[-RACK.half, 0], [RACK.half, 0], [-RACK.half, RACK.high], [RACK.half, RACK.high]].map(([x, y]) => this.at.set(x, y, 0).applyAxisAngle(UP, rack.rotation.y).add(rack.position).project(camera).clone())
+    const ends = [[0, RACK.low], [-RACK.half, 0], [RACK.half, 0], [-RACK.half, RACK.high], [RACK.half, RACK.high]].map(([x, y]) => this.at.set(x, y, 0).applyAxisAngle(UP, rack.rotation.y).add(rack.position).project(camera).clone())
     if (ends.some((p) => p.z > 1)) return null
     const xs = ends.map((p) => ((p.x + 1) / 2) * innerWidth), ys = ends.map((p) => ((1 - p.y) / 2) * innerHeight)
-    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), x: xs[0], rail: ys[0] }
   }
   /** 擺出首頁的衣架，或縮回雪裡。 */
   hangRack = (out: boolean, small = false) => this.resort?.rider.hang(out, small)
