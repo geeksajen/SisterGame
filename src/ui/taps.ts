@@ -10,7 +10,9 @@ export const tapped = (act: () => unknown) => ({
     const { clientX: x, clientY: y } = e.changedTouches[0], box = e.currentTarget.getBoundingClientRect()
     // 擋掉接著送來的 click，不然會按到剛換上來的畫面
     if (e.cancelable) e.preventDefault()
-    if (x > box.left - SLOP && x < box.right + SLOP && y > box.top - SLOP && y < box.bottom + SLOP) act()
+    const near = x > box.left - SLOP && x < box.right + SLOP && y > box.top - SLOP && y < box.bottom + SLOP
+    // 按鈕裡的東西可能畫在框外，例如小地圖的提醒，按在上面也算
+    if (near || e.currentTarget.contains(document.elementFromPoint(x, y))) act()
   },
 })
 

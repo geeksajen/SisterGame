@@ -666,6 +666,7 @@ export const ja: Words = {
     raceAgain: 'もう一戦',
   },
   map: {
+    cue: '山全体が見られます',
     open: '大きいマップを開く',
     map: 'マップ',
     bigMap: '大きいマップ',

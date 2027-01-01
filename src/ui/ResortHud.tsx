@@ -250,7 +250,7 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, pro
       {arriving?.hint && !engine.touch && <div className="keys-hint" role="img" aria-label={say.ride.keysTurn}><kbd>←</kbd><kbd>→</kbd></div>}
       {arriving?.shown === 0 && <Credits />}
       {!lobby && ride.fork && <Fork engine={engine} fork={ride.fork} />}
-      {!lobby && <Minimap engine={engine} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
+      {!lobby && <Minimap engine={engine} cue={engine.getState().mapCue} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
     </div>
   )
 }
