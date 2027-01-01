@@ -4,7 +4,7 @@ import { writeChallenge, type Challenge } from '../game/challenge'
 import { address } from './invite'
 
 /** 分享時最多等短網址幾毫秒，過了就先讓人傳長的 */
-const LONG_ENOUGH = 3000
+const LONG_ENOUGH = 5000
 /** 名字打到一半先不存，停下來這麼久才存（毫秒） */
 const TYPING = 600
 
