@@ -28,6 +28,8 @@ import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
 import { GLANCES, ShareSign } from './nudge'
 import { entryOf } from './company'
+import type { Route } from './ghost'
+import { cut, type Stretch } from './stretch'
 import type { Entry, Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
 import { COURSE_LINK, findCourse, writeCourse, type CourseInvite } from './course-link'
@@ -166,6 +168,8 @@ const HUD_INTERVAL = 0.08
 const FACE = { width: 120, height: 150 }
 /** 離開滑道幾公尺以後，暫停時會有「回到滑道」 */
 const STRAY = 4
+/** 朋友那一段的最後離終點線超過幾公尺，就是只帶到半路 */
+const HALFWAY = 30
 /** 螢幕是不是直的 */
 export const UPRIGHT = matchMedia('(orientation: portrait)')
 /** 按住左右鍵時，大地圖每秒轉多少 */
@@ -513,11 +517,12 @@ export class Engine {
   }
   /** 接在網址後面的那一段，朋友打開就站在這條雪道的入口。 */
   inviteTo = (run: Run) => RUN_LINK + writeInvite({ name: this.state.save.name, resort: this.place!.id as ResortId, run: markOfRun(run) })
-  /** 路牌記得哪一條提醒過了 */
-  private signOf = (run: Run) => `${this.place!.id}/${run.id}`
+  /** 路牌記得哪一段提醒過了 */
+  private signOf = ({ names }: Pick<Stretch, 'names'>) => `${this.place!.id}/${names.join('/')}`
   /** 分享過這一條了，這次不用再提醒；紅點也收起來。 */
-  sentRun = (run: Run) => {
-    this.shareSign.skip(this.signOf(run))
+  sentRun = (run: Run) => this.sent({ names: [run.name] })
+  private sent(what: Pick<Stretch, 'names'>) {
+    this.shareSign.skip(this.signOf(what))
     this.glancing = false
     this.saveWith({ glances: GLANCES })
     this.set({ sign: false })
@@ -536,18 +541,15 @@ export class Engine {
     const { glances, times } = this.state.save
     return this.relaxed && glances < GLANCES && Object.keys(times).length > 0
   }
-  /** 現在可以提醒分享哪一條：正在滑的，而且下面沒有別的東西擋著。 */
-  private get signable(): Run | null {
+  /** 現在可以提醒分享哪一段：剛滑完的，而且下面沒有別的東西擋著。 */
+  private get signable(): Stretch | null {
     const { ride } = this.state, sim = this.freeRide
     if (!this.relaxed || this.gliding || !ride || !sim || ride.lobby || ride.alighting) return null
-    // 用鍵盤時沒有暫停鍵可以放在旁邊，改在纜車上提醒
-    if (this.grip === 'keys') return ride.ascent && ride.result && !ride.ascent.cue ? this.sharedRun : null
     if (ride.ascent || ride.fork || ride.moguls || ride.dock || ride.hotel || ride.hint || sim.finished || sim.crash > 0) return null
-    const run = sim.visited.at(-1)
-    return run && this.place!.shareable(run) ? run : null
+    return sim.log.stretches.done
   }
   private remind(dt: number) {
-    const run = this.signable, sign = this.shareSign.update(dt, run && this.signOf(run))
+    const done = this.signable, sign = this.shareSign.update(dt, done && this.signOf(done))
     if (sign !== this.state.sign) this.set({ sign })
   }
   private forgetInvite() {
@@ -595,8 +597,8 @@ export class Engine {
   }
   /** 從分享的雪道滑出去：時間慢慢變快，畫面上的東西一樣一樣出現。 */
   private glideOff(invite: Invite, entry: Entry) {
-    // 才剛從別人那裡收到這一條，滑到下一條再提醒
-    this.shareSign.skip(this.signOf(entry.way.run))
+    // 才剛從別人那裡收到這一條，滑完下一條再提醒
+    this.shareSign.skip(this.signOf({ names: [entry.way.run.name] }))
     this.gliding = new GlideIn()
     // 會自己滑雪道了，就不用再從教學開始
     this.saveWith({ mode: 'resort', resort: invite.resort, taught: true, ...(entry.midway ? {} : { start: entry.start.id }) })
@@ -623,17 +625,33 @@ export class Engine {
   /** 剛滑完的這一趟，可以揪朋友一起滑；滑太久沒有留下路線是 null */
   private tour: Challenge | null = null
   get canInvite() { return !!this.tour }
-  /** 打開分享視窗，揪朋友一起滑剛剛那一趟。 */
+  /** 滑到一半時，剛剛那一段可以揪朋友一起滑。 */
+  get recent(): Stretch | null {
+    const sim = this.freeRide
+    return sim && this.relaxed && !sim.finished && !this.resort!.ascent && !this.resort!.lobby ? sim.log.stretches.recent : null
+  }
+  /** 傳出去的是哪裡：照順序滑過的雪道；wild 是自己鑽樹林，從第一條到最後一條。寫在給朋友的訊息裡。 */
+  toured: Pick<Stretch, 'names' | 'wild'> = { names: [], wild: false }
+  /** 打開分享視窗，揪朋友一起滑：滑到山腳是整趟，滑到一半是剛剛那一段，關掉以後還停在暫停。 */
   inviteAlong = () => {
-    if (!this.tour) return
+    const { tour, recent } = this, run = tour ?? (recent && this.pack(recent))
+    if (!run) return
+    if (!tour && recent) {
+      this.toured = recent
+      this.sent(recent)
+    }
     this.stage.audio.ambience(0, 0, 0)
     this.skiers.forEach((r) => r.release())
-    this.set({ sharing: { ...this.tour, name: this.state.save.name } })
+    this.set({ sharing: { ...run, name: this.state.save.name }, ...(tour ? {} : { screen: 'paused' as const }) })
   }
-  /** 剛剛那一趟滑過哪些有名字的雪道，照順序；寫在傳給朋友的訊息裡。 */
-  get toured(): string[] {
-    const { place, freeRide } = this
-    return place && freeRide ? [...new Set(freeRide.visited.filter((r) => place.shareable(r)).map((r) => r.name))] : []
+  /** 把一段路線做成傳給朋友的樣子；朋友站不上去的話是 null。 */
+  private pack(stretch: Stretch): Challenge | null {
+    const { start, log } = this.freeRide!, route = cut(log.recorder, stretch, (r) => !!entryOf(r, start, this.place!))
+    return route && this.alongside(route, (route.x.length - 1) * route.gap)
+  }
+  private alongside(route: Route, time: number): Challenge {
+    const { start, natural } = this.freeRide!
+    return { name: '', outfit: this.state.save.outfit, board: null, stance: natural, course: { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: false, together: true }, time, missed: 0, splits: [], marks: '', route }
   }
   /** 收到朋友揪的一起滑：和分享的雪道一樣，不經過首頁，直接滑出去。 */
   private joinFriend(mate: Challenge) {
@@ -1504,7 +1522,7 @@ export class Engine {
     this.endGlide()
     if (!entry || entry.into) this.clearInvite()
     this.resort!.entry = entry
-    this.resort!.begin(start, stance, jumpMode, crowd, fresh, other, mate ? { ...mate, together: true } : rival)
+    this.resort!.begin(start, stance, jumpMode, crowd, fresh, other, mate ? { ...mate, together: true, halts: resort.toFinish(mate.route.x.at(-1)!, mate.route.z.at(-1)!).gap > HALFWAY } : rival)
     this.resort!.rider.farthest = farthest
     this.resort!.rider.finds = finds
     this.set({ rival, mate: mate?.name ?? null, stamped: null })
@@ -1599,13 +1617,16 @@ export class Engine {
     if (rider.farthest > farthest) this.saveWith({ farthest: rider.farthest })
     // 找到的當下就收好，沒滑到山腳也算
     if (rider.finds.some((id) => !finds.includes(id))) this.saveWith({ finds: [...new Set([...finds, ...rider.finds])] })
-    const { start, crowd, log, natural, midway } = this.freeRide!, id = recordKey(start.id, !!crowd)
+    const { start, crowd, log, natural, midway, visited } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id], this.state.rival)
     if (!result) return
     this.achieve({ run: 1 })
     this.saveWith(earn(this.state.save, result.coins))
     const { route } = log.recorder
-    if (route && !this.resort!.lesson) this.tour = { name: '', outfit: this.state.save.outfit, board: null, stance: natural, course: { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: false, together: true }, time: result.time, missed: 0, splits: [], marks: '', route }
+    // 滑太久、整趟留不下來的，就傳最後那一段
+    const end = log.stretches.recent
+    if (!this.resort!.lesson) this.tour = route ? this.alongside(route, result.time) : end && this.pack(end)
+    if (this.tour) this.toured = route ? { names: [...new Set(visited.filter((r) => this.place!.shareable(r)).map((r) => r.name))], wild: false } : end!
     if (midway) return
     this.settleDuel(result.time)
     const fresh = !Object.keys(times).some((key) => key.split('+')[0] === start.id)
@@ -1943,6 +1964,12 @@ export class Engine {
     // 競速滑到一半或滑完，都可以馬上重來
     if (e.code === 'KeyR' && !e.repeat && this.gates && (this.state.screen === 'playing' || this.state.screen === 'over')) this.launch()
     if (this.state.screen !== 'playing' && this.state.screen !== 'atlas') return
+    if (e.code === 'KeyF' && !e.repeat && this.relaxed && this.state.screen === 'playing') {
+      this.inviteAlong()
+      // 分享視窗一打開就在寫名字，這個字不要打進去
+      e.preventDefault()
+      return
+    }
     if (e.code === 'KeyR' && !e.repeat) {
       if (this.away && this.resort!.ascent) this.rematch()
       else this.backToRun()

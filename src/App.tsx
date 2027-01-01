@@ -78,10 +78,10 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} pro={state.save.hud === 'pro'} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} banter={room?.banter ?? state.banter} />
-        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} arriving={state.arriving} sign={state.sign && state.screen === 'playing'} />
+        : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} arriving={state.arriving} />
         : state.countdown === null ? <Hud engine={engine} player={state.players[0]} /> : <RaceHud engine={engine} state={state} />)}
       {pads && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
-      {pads && !thumb && state.sign && !state.ride?.ascent && <SignButton engine={engine} where="under" />}
+      {!thumb && state.sign && state.screen === 'playing' && <SignButton engine={engine} where={pads ? 'under' : 'corner'} />}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={state.ride?.ascent ? 'lift' : state.ride?.lobby ? 'lobby' : null} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}

@@ -5,7 +5,7 @@ import type { JumpMode } from '../game/skater'
 import { say } from '../text'
 
 type Row = [string[], string]
-const RESORT: Row[] = [[['Enter'], say.controls.lift], [['M'], say.controls.map], [['R'], say.controls.unstick], [['C'], say.controls.face]]
+const RESORT: Row[] = [[['Enter'], say.controls.lift], [['M'], say.controls.map], [['F'], say.share.together], [['R'], say.controls.unstick], [['C'], say.controls.face]]
 
 /** 下面兩份的前幾項是滑行的動作：左右、上、下、跳 */
 const MOVES = 4

@@ -13,8 +13,8 @@ import { USUAL_LENGTH, SkierView } from './skier'
 
 /** 影子是誰的、怎麼滑。board 是 null 代表放鬆；stance 是滑單板時哪隻腳在前，雙板是 null。 */
 interface Look { name: string; outfit: string; board: BoardId | null; stance: Stance | null }
-/** 重播錄好的路線，或是正在比賽的對手。together 是一起滑的朋友：會等人，畫成真的人。 */
-export type Shade = Look & ({ route: Route; together?: boolean } | { live: Live })
+/** 重播錄好的路線，或是正在比賽的對手。together 是一起滑的朋友：會等人，畫成真的人；halts 是他只帶到半路，停在那裡揮手。 */
+export type Shade = Look & ({ route: Route; together?: boolean; halts?: boolean } | { live: Live })
 
 /** 平常多濃；離自己這麼近就慢慢變淡，近到 GONE 就看不見，才不會擋住自己 */
 const SOLID = 0.5
@@ -76,7 +76,7 @@ export class GhostView {
     this.hide()
     this.below = false
     this.shade = shade
-    this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route) : null
+    this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route, shade.halts) : null
     this.ghost = !shade || this.mate ? null : 'live' in shade ? shade.live : new Ghost((shade as { route: Route }).route)
     this.trail.clear()
     this.looking = 0
@@ -160,7 +160,7 @@ export class GhostView {
     this.opacity = damp(this.opacity, blocking ? SCREEN.faint : 1, 5, dt)
     skier.opacity = this.opacity > 0.98 ? 1 : this.opacity
 
-    const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite
+    const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite, { waving } = mate
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
     this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
     this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
@@ -170,7 +170,7 @@ export class GhostView {
     skier.update({
       position: this.at.set(x, y + 0.06, z), yaw: -heading - turn,
       pitch: this.pitch * Math.cos(turn) + this.roll * Math.sin(turn), roll: this.roll * Math.cos(turn) - this.pitch * Math.sin(turn),
-      lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25) * (1 - this.looking * 0.8), air: airborne ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
+      lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25) * (1 - this.looking * 0.8), air: airborne || waving ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
       board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
     }, time, dt, night)
     this.at.y = y + TAG_HEIGHT

@@ -730,6 +730,11 @@ kbd {
   .atlas-card button.primary { min-height: 46px; font-size: 18px; }
 }
 @media (max-height: 430px) {
+  /* 橫拿手機：按鈕排成一排才放得下 */
+  .panel.share .actions { flex-wrap: nowrap; }
+  .panel.share .actions { gap: 6px; }
+  .panel.share .actions .primary { flex: 1 0 auto; font-size: 17px; }
+  .panel.share .actions button { min-height: 50px; font-size: 15px; }
   .fork button { grid-auto-flow: column; gap: 6px; min-height: 44px; }
   /* 左邊是左右鍵，右邊是跳躍鍵，排在中間 */
   .touch .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); left: calc(var(--left) + 200 * var(--p)); width: auto; max-width: none; translate: none; }
@@ -1249,7 +1254,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .righty .snow-sign.beside::before, .righty .snow-sign.beside::after { scale: -1 1; }
 .righty .snow-sign.beside .snow { left: 2px; }
 .snow-sign.under { position: fixed; top: calc(var(--top) + 60px); left: calc(var(--left) + 4px); transform-origin: 20px 0; touch-action: none; animation: sign 3.5s both; }
-.snow-sign.lift { position: absolute; bottom: calc(100% + 14px); left: 4px; transform-origin: 20px 100%; pointer-events: auto; animation: sign 7s both; }
+.snow-sign.corner { position: fixed; top: 20px; left: 22px; transform-origin: 20px 0; animation: sign 3.5s both; }
+.snow-sign.corner kbd { margin-right: 10px; color: var(--ink); }
 @keyframes sign { 0% { transform: scale(0); } 5% { transform: scale(1.1); } 8%, 100% { transform: none; } 86% { opacity: 1; } 100% { opacity: 0; } }
 /* 包著雪霧的紅色雪球，一次大約 1.5 秒 */
 .frost { position: absolute; top: -3px; right: -4px; width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #ff9c8f, #e2402f 45%, #b3261a); box-shadow: 0 0 4px 2px #ffffffe0, 0 0 9px 6px #ffe3df90; pointer-events: none; animation: breathe .75s ease-in-out infinite alternate; }

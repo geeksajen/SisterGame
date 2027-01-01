@@ -276,6 +276,7 @@ export const ja: Words = {
     slower: (name, seconds) => `${name}より ${seconds} 秒遅い`,
     run: (resort, run, linked) => `『雪崩エクスプレス』で${resort}の${run}を滑ろう！${linked ? '開くだけですぐ滑れるよ' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね'}`,
     together: (resort, runs, linked) => `『雪崩エクスプレス』で${resort}${runs && `の${runs}`}を滑ったよ。一緒に滑ろう！${linked ? '開くとすぐ出発。待ってるからね' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね'}`,
+    wild: (resort, from, to, linked) => `『雪崩エクスプレス』の${resort}で抜け道を見つけたよ。${to ? `${from}から林を抜けて${to}へ` : `${from}の横の林`}！一緒に滑ろう！${linked ? '開くとすぐ出発。待ってるからね' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね'}`,
     course: (course, time, linked) => `『雪崩エクスプレス』で${course}を滑ろう！タイムは ${time}。次はきみの番！${linked ? '' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね。'}`,
     beat: (seconds) => `${seconds} 秒差で勝ったよ！`,
     dare: (beat, time, place, manner, squares) => `${beat}『雪崩エクスプレス』で ${time} を出したよ。${place}、${manner}。${squares}次はきみの番！`,

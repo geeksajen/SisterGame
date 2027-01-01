@@ -14,7 +14,7 @@ import { Ahead, Gauge, Slope, Speed, Tape } from './Instruments'
 import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
 import { RideReport } from './RideReport'
-import { SignButton } from './ShareRun'
+
 import { Streak } from './Streak'
 import { tapped } from './taps'
 import { say } from '../text'
@@ -59,7 +59,7 @@ function Timer({ ride, compare }: { ride: RideState; compare: boolean }) {
 }
 
 /** 坐在纜車上：看成績單和風景。用手指玩時，纜車的名稱和到站的按鈕都放在下面那張卡片。 */
-function LiftHud({ engine, ride, ascent, waiting, sign }: { engine: Engine; ride: RideState; ascent: NonNullable<RideState['ascent']>; waiting: Challenge | null; sign: boolean }) {
+function LiftHud({ engine, ride, ascent, waiting }: { engine: Engine; ride: RideState; ascent: NonNullable<RideState['ascent']>; waiting: Challenge | null }) {
   const { touch } = engine, { cue } = ascent
   // 快到站時收起成績單，才看得到車站
   const result = cue ? null : ride.result, tip = cue === 'now' ? say.ride.now : cue === 'ready' ? say.ride.getReady : say.ride.arriving
@@ -70,7 +70,6 @@ function LiftHud({ engine, ride, ascent, waiting, sign }: { engine: Engine; ride
       <div className="card timer"><span>{say.ride.altitude}</span><b>{number(ride.altitude)}</b></div>
       {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} grip={engine.grip} hand={engine.getState().save.hand} duels={engine.duels} /> : <RideReport engine={engine} result={result} mate={engine.getState().mate} />)}
       <div className={`card boost ${result ? 'beside' : ''} ${cue === 'now' ? 'now' : ''}`}>
-        {sign && <SignButton engine={engine} where="lift" />}
         {touch ? <span className="keys">{cue ? <b>{tip}</b> : name}{cue !== 'done' && <button {...tapped(engine.skipLift)}>{cue ? say.ride.standUp : say.ride.toStation}</button>}</span>
           : cue ? <span className="keys"><b>{tip}</b>{cue !== 'done' && <span><kbd>{say.common.space}</kbd> {say.ride.standUp}</span>}</span>
           : <span className="keys"><span><kbd>←</kbd> <kbd>→</kbd> {say.ride.lookAround}</span><span><kbd>{say.common.space}</kbd> {say.ride.toStation}</span></span>}
@@ -238,14 +237,14 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
   )
 }
 
-/** waiting 是朋友傳來、還沒比完的挑戰；arriving 是剛從朋友分享的連結滑進來；sign 是分享的路牌出現了。 */
-export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, promised, arriving, sign }: { arriving: GameState['arriving']; sign: boolean; engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null; stamped: Stamped | null; promised: GameState['promised'] }) {
+/** waiting 是朋友傳來、還沒比完的挑戰；arriving 是剛從朋友分享的連結滑進來。 */
+export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, promised, arriving }: { arriving: GameState['arriving']; engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null; stamped: Stamped | null; promised: GameState['promised'] }) {
   const { ascent, lobby } = ride
   return (
     <div className="hud ride">
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}
       {ride.cut > 0 && <div className="flash" key={ride.cut} />}
-      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} sign={sign} />
+      {lobby ? <LobbyHud engine={engine} lobby={lobby} /> : ascent ? <LiftHud engine={engine} ride={ride} ascent={ascent} waiting={waiting} />
         : ride.alighting ? <AlightHud engine={engine} ride={ride} />
         : <SkiHud engine={engine} ride={ride} pro={style === 'pro'} jumpMode={jumpMode} stamped={stamped} promised={promised} />}
       {arriving?.hint && !engine.touch && <div className="keys-hint" role="img" aria-label={say.ride.keysTurn}><kbd>←</kbd><kbd>→</kbd></div>}
