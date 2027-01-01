@@ -413,6 +413,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 註解、介面文字、測試名稱、README 和 commit 訊息都用繁體中文；commit 用 `feat:` 這類前綴。
 - 玩家看得到的規則、按鍵、可調常數或檔案結構有變時，同一個 commit 更新 README。
 - `tsconfig` 開了 `erasableSyntaxOnly` 和 `verbatimModuleSyntax`：不能用 `enum`、建構子參數屬性（`constructor(private x)`），只當型別用的要寫 `import type` 或 `import { type X }`。
+- 分享有哪些情境、每一種傳什麼文字和圖，整理在 [docs/share.md](docs/share.md)；加了分享，或改了分享的文字和圖時一起更新。
 - **做新頁面或改版面以前，先讀 [docs/design.md](docs/design.md)**：雪山和角色當主角、字要少、說明收進 i，以及顏色、位置和要檢查的大小。使用者改了想法時，一起更新那份準則。
 - 電腦的視窗最小是 720×480，介面在這個大小也要放得下。視窗矮的時候，`index.css` 最後面的 `@media` 會一級一級收起說明、規格這些次要的東西；面板裡加了新內容，每一級都要看過。
 - 模型、貼圖、音效都由程式產生，不加外部美術或音檔；雪場縮圖和分享預覽圖也是遊戲自己拍的。
