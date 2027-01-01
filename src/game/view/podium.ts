@@ -16,7 +16,8 @@ import { mountOf } from './snowboard'
 /** 畫面上可以放頒獎台的地方（像素），以及整個畫面多大。 */
 export interface Frame { left: number; right: number; top: number; bottom: number; width: number; height: number }
 /** 兩個人在畫面上的哪裡：left 是輸的人、right 是贏的人的中線，head 是輸的人頭上。平手時就是左邊和右邊。 */
-export interface Places { left: number; right: number; head: number }
+/** 三個人的頒獎台，左邊是第二名、右邊是第三名，middle 是冠軍 */
+export interface Places { left: number; right: number; head: number; middle?: number }
 
 /** 贏的人站左右哪裡、輸的人在哪裡（公尺，從鏡頭看過去的左右），以及輸的人往前多少 */
 const RIGHT = 1.25
@@ -24,6 +25,10 @@ const LEFT = -1.35
 const FORWARD = 0.5
 /** 頒獎台多高 */
 const BLOCK = 0.85
+/** 三個人的頒獎台：第二名和第三名離冠軍多遠（公尺），台子各有多高，以及要多寬 */
+const APART = 2.5
+const STEPS = [0.5, 0.25]
+const TRIO = 3.9
 /** 一定要放進畫面的範圍：左右各多寬、從多低到多高 */
 const BOX = { half: 2.75, low: -0.55, high: 4.55 }
 /** 鏡頭離雪面多高、看向多高的地方，以及視角 */
@@ -73,6 +78,9 @@ export class PodiumView {
   private readonly sulk: Sulk | null
   private readonly winner: Actor
   private readonly loser: Actor | null
+  /** 三個人的頒獎台上，第二名和第三名 */
+  private readonly others: Actor[]
+  private readonly trio: boolean
   private readonly papers: { mesh: THREE.InstancedMesh; bits: { x: number; z: number; y: number; fall: number; spin: number }[] }[]
   private readonly dummy = new THREE.Object3D()
   private readonly point = new THREE.Vector3()
@@ -81,7 +89,7 @@ export class PodiumView {
   private model: Actor | null = null
   private since = 0
 
-  constructor(scene: THREE.Scene, materials: Materials, resort: Resort, spray: SnowSpray, spot: PodiumSpot, winner: Gear, loser: Gear | null, sulk: Sulk | null) {
+  constructor(scene: THREE.Scene, materials: Materials, resort: Resort, spray: SnowSpray, spot: PodiumSpot, winner: Gear, loser: Gear | null, sulk: Sulk | null, others: Gear[] | null = null) {
     this.materials = materials
     this.resort = resort
     this.spray = spray
@@ -95,6 +103,12 @@ export class PodiumView {
     this.winner = this.actor(winner, right, 0, BLOCK)
     this.loser = loser && (sulk ? this.actor(loser, -LEFT, -FORWARD, 0) : this.actor(loser, RIGHT, 0, BLOCK))
     this.block(right)
+    this.trio = !!others
+    this.others = (others ?? []).map((gear, i) => {
+      const x = i ? -APART : APART
+      this.block(x, STEPS[i])
+      return this.actor(gear, x, 0, STEPS[i])
+    })
     if (loser && !sulk) this.block(RIGHT)
     if (loser && sulk) this.heap(-LEFT, -FORWARD, HEAPS[sulk])
     const random = createRandom(11)
@@ -123,10 +137,10 @@ export class PodiumView {
     return { view, gear, x, y: this.ground(x, z) + lift, z }
   }
   /** 用雪壓出來的台子，邊上一圈金色。 */
-  private block(x: number) {
+  private block(x: number, high = BLOCK) {
     const y = this.ground(x, 0), snow = this.solid('#f6f9ff'), gold = this.solid('#ffc531', 0.25)
-    this.add(placed(new THREE.CylinderGeometry(1.15, 1.4, 1.5, 9), { at: [x, y + BLOCK - 0.75, 0] }), snow)
-    this.add(placed(new THREE.TorusGeometry(1.2, 0.07, 6, 28), { at: [x, y + BLOCK - 0.23, 0], turn: [Math.PI / 2, 0, 0] }), gold)
+    this.add(placed(new THREE.CylinderGeometry(1.15, 1.4, 1.5, 9), { at: [x, y + high - 0.75, 0] }), snow)
+    this.add(placed(new THREE.TorusGeometry(1.2, 0.07, 6, 28), { at: [x, y + high - 0.23, 0], turn: [Math.PI / 2, 0, 0] }), gold)
   }
   private heap(x: number, z: number, lumps: [number, number, number][]) {
     this.add(merged(lumps.map(([dx, dz, size], i) => placed(new THREE.IcosahedronGeometry(1, size > 1 ? 1 : 0), {
@@ -142,7 +156,7 @@ export class PodiumView {
 
   /** 其中一個人原地換一套衣服；who 是上台時的那一份資料。trying 是還在試穿：從雪裡站起來慢慢轉一圈，才看得到整套。 */
   dress(who: Gear, outfit: string, trying: boolean) {
-    const actor = [this.winner, this.loser].find((a) => a?.gear === who)
+    const actor = [this.winner, this.loser, ...this.others].find((a) => a?.gear === who)
     if (!actor) return
     actor.view.wear(findOutfit(outfit))
     actor.view.popPack()
@@ -169,6 +183,7 @@ export class PodiumView {
     if (model) this.stand(model, { yaw: 0.35 + (t - this.since) * 0.9 }, model === loser && sulk ? RISE[sulk] : 0.02, t, dt, night)
     if (winner !== model) this.cheer(winner, 0.35, t, dt, night)
     if (loser && loser !== model && !sulk) this.cheer(loser, -0.35, t + 0.5 / HOPS, dt, night)
+    this.others.forEach((other, i) => { if (other !== model) this.cheer(other, i ? -0.3 : 0.3, t + (i + 1) * 0.37, dt, night, 0.3) })
     if (loser && loser !== model && sulk) {
       const air = clamp(1 - t / DROP, 0, 1), { sink, turn, ...pose } = SULKING[sulk](Math.sin(t * 6.5) * clamp(1.4 - ((t * 0.5) % 2), 0, 1))
       this.stand(loser, { ...pose, yaw: turn }, sink + (dt ? FALL * (1 - (1 - air) ** 2) : 0), t, dt, night)
@@ -186,8 +201,8 @@ export class PodiumView {
       mesh.instanceMatrix.needsUpdate = true
     }
   }
-  private cheer(who: Actor, turn: number, t: number, dt: number, night: number) {
-    this.stand(who, { yaw: turn + Math.sin(t * 1.1) * 0.12, air: 1, crouch: 0.12 }, Math.abs(Math.sin(t * HOPS * Math.PI)) * HOP + 0.02, t, dt, night)
+  private cheer(who: Actor, turn: number, t: number, dt: number, night: number, hop = HOP) {
+    this.stand(who, { yaw: turn + Math.sin(t * 1.1) * 0.12, air: 1, crouch: 0.12 }, Math.abs(Math.sin(t * HOPS * Math.PI)) * hop + 0.02, t, dt, night)
   }
   private stand({ view, gear: { board, stance }, x, y, z }: Actor, pose: Partial<Pose>, lift: number, t: number, dt: number, night: number) {
     const toe = stance ? (stance === 'regular' ? 1 : -1) : 0, side = toe && toe * mountOf(board).facing
@@ -224,12 +239,13 @@ export class PodiumView {
       this.point.set(at.x, this.base + y, at.z).applyMatrix4(camera.matrixWorldInverse)
       return { x: (this.point.x / -this.point.z) * pixel, y: (this.point.y / this.point.z) * pixel }
     }
-    const high = seen(0, BOX.high).y, low = seen(0, BOX.low).y, wide = Math.abs(seen(BOX.half, 1).x - seen(-BOX.half, 1).x)
+    const high = seen(0, BOX.high).y, low = seen(0, BOX.low).y, half = this.trio ? TRIO : BOX.half, wide = Math.abs(seen(half, 1).x - seen(-half, 1).x)
     const scale = Math.min((bottom - top) / (low - high), (right - left) / wide)
     // 直的畫面上下有空的，就靠下面站，離名牌近一點
     const x = (left + right) / 2, y = bottom - scale * low
     camera.setViewOffset(width * scale, height * scale, (width * scale) / 2 - x, (height * scale) / 2 - y, width, height)
     const across = (side: number) => x + scale * seen(side, 1).x
+    if (this.trio) return { left: across(APART), right: across(-APART), middle: across(0), head: y }
     return this.loser ? { left: across(this.loser.x), right: across(this.winner.x), head: y + scale * seen(0, this.sulk === 'dive' ? 2.5 : this.sulk === 'flat' ? 1.9 : 2.7).y } : { left: x, right: x, head: y }
   }
 }

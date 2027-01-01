@@ -2,7 +2,7 @@
 // 用 npm run test:rules 執行，會開 Firebase 的模擬器（要有 Java），不會連到真的專案。
 import { deleteApp, initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInAnonymously, signInWithCredential } from 'firebase/auth'
-import { connectDatabaseEmulator, get, getDatabase, ref, set, update } from 'firebase/database'
+import { connectDatabaseEmulator, get, getDatabase, ref, serverTimestamp, set, update } from 'firebase/database'
 
 const CODE = 'Abcdef_-12', GOOGLE = ['winter', 'summer'], apps = []
 async function join(name) {
@@ -12,7 +12,7 @@ async function join(name) {
   connectDatabaseEmulator(db, '127.0.0.1', 9000)
   const me = name === 'nobody' ? 'nobody' : (await (GOOGLE.includes(name) ? signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email: `${name}@example.com`, email_verified: true }))) : signInAnonymously(auth))).user.uid
   const at = (path, code = CODE) => ref(db, `rooms/${code}${path && `/${path}`}`)
-  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')), keep: (who, v) => set(ref(db, `saves/${who.me}`), v), look: (who) => get(ref(db, `saves/${who.me}`)), saves: () => get(ref(db, 'saves')), dare: (v, id = 'K7Q4MX2P') => set(ref(db, `dares/${id}`), v), dared: (id = 'K7Q4MX2P') => get(ref(db, `dares/${id}`)), dares: () => get(ref(db, 'dares')) }
+  return { me, put: (path, v, code) => set(at(path, code), v), change: (values, code) => update(at('', code), values), read: (path) => get(at(path)), all: () => get(ref(db, 'rooms')), keep: (who, v) => set(ref(db, `saves/${who.me}`), v), look: (who) => get(ref(db, `saves/${who.me}`)), saves: () => get(ref(db, 'saves')), dare: (v, id = 'K7Q4MX2P') => set(ref(db, `dares/${id}`), v), dared: (id = 'K7Q4MX2P') => get(ref(db, `dares/${id}`)), dares: () => get(ref(db, 'dares')), club: (path, v, id = 'K7Q4MX2P') => set(ref(db, `groups/${id}/${path}`), v), clubbed: (path) => get(ref(db, `groups${path}`)) }
 }
 let failed = 0
 async function check(name, allowed, act) {
@@ -88,6 +88,30 @@ await check('蓋掉別人的挑戰', false, () => guest.dare(dare))
 await check('改自己的挑戰', false, () => host.dare(`${dare}a`))
 await check('刪掉挑戰', false, () => host.dare(null))
 await check('列出所有挑戰', false, () => host.dares())
+
+const DAWN = Date.UTC(2000, 0, 2, 16), WEEK = Math.floor((Date.now() - DAWN) / 6048e5), LAP = { code: dare, first: 50.12, runs: 1 }
+const club = (who) => ({ name: '週末滑雪團', by: who.me, made: serverTimestamp() }), lap = (who, week = WEEK) => `weeks/${week}/${who.me}`
+await check('群組還沒開就寫成績', false, () => host.club(lap(host), { ...LAP, week: WEEK }))
+await check('沒有登入的人開群組', false, () => nobody.club('info', club(nobody)))
+await check('冒用別人的名義開群組', false, () => host.club('info', club(guest)))
+await check('奇怪的群組代號', false, () => host.club('info', club(host), 'K7Q4MX20'))
+await check('群組沒有名字', false, () => host.club('info', { ...club(host), name: '' }))
+await check('假裝是以前開的群組', false, () => host.club('info', { ...club(host), made: 5 }))
+await check('開群組', true, () => host.club('info', club(host)))
+await check('改掉群組的名字', false, () => host.club('info', club(host)))
+await check('刪掉群組', false, () => host.club('info', null))
+await check('沒有登入的人看群組', true, () => nobody.clubbed('/K7Q4MX2P/info'))
+await check('列出所有群組', false, () => host.clubbed(''))
+await check('寫自己的成績', true, () => guest.club(lap(guest), { ...LAP, week: WEEK }))
+await check('滑得更快，換掉自己的成績', true, () => guest.club(lap(guest), { ...LAP, week: WEEK, runs: 2 }))
+await check('改別人的成績', false, () => host.club(lap(guest), { ...LAP, week: WEEK }))
+await check('刪掉自己的成績', false, () => guest.club(lap(guest), null))
+await check('寫上個星期的成績', false, () => guest.club(lap(guest, WEEK - 1), { ...LAP, week: WEEK - 1 }))
+await check('寫下個星期的成績', false, () => guest.club(lap(guest, WEEK + 1), { ...LAP, week: WEEK + 1 }))
+await check('週數和位置對不起來', false, () => guest.club(lap(guest, WEEK - 1), { ...LAP, week: WEEK }))
+await check('成績太長', false, () => guest.club(lap(guest), { ...LAP, week: WEEK, code: 'x'.repeat(4001) }))
+await check('成績多寫別的東西', false, () => guest.club(lap(guest), { ...LAP, week: WEEK, junk: 1 }))
+await check('沒有登入的人看排名', true, () => nobody.clubbed(`/K7Q4MX2P/weeks/${WEEK}`))
 
 await Promise.all(apps.map(deleteApp))
 console.log(failed ? `${failed} 項不對` : '全部正確')

@@ -50,7 +50,7 @@ const plater = (pen: CanvasRenderingContext2D) => (x: number, y: number, width: 
   pen.fill()
 }
 
-/** 站在左邊和右邊的人；贏的在右邊。平手時 crowned 是 false。label 有值就寫在兩個名字中間，不寫比分。 */
+/** 站在左邊和右邊的人；贏的在右邊。平手時 crowned 是 false。label 有值就寫在兩個名字中間，不寫比分；left 是空的就只有一個人，名字放正中間。 */
 export interface Sides { left: string; right: string; score: [number, number]; crowned: boolean; label?: string }
 /** 站哪一邊：輸的在左邊，贏的在右邊；平手時房主在右邊。 */
 export function sidesOf({ match, score, hosting }: DuelState, me: string): Sides & { mine: 'left' | 'right' } {
@@ -65,7 +65,7 @@ function place(me: string, friend: string, mine: number, theirs: number, first: 
 }
 
 /** 拍照、寫字，做成一張 JPEG。還沒開始頒獎就是 null。 */
-export function reportCard(engine: Engine, { title, why }: Story, { left, right, score, crowned, label }: Sides) {
+export function reportCard(engine: Engine, { title, why }: Pick<Story, 'title' | 'why'>, { left, right, score, crowned, label }: Sides) {
   const shot = engine.photograph({ width: WIDTH, height: HEIGHT, left: 268, right: 592, top: 14, bottom: 276 }, SHARP)
   if (!shot) return null
   const { sheet, places } = shot, pen = sheet.getContext('2d')!
@@ -81,7 +81,8 @@ export function reportCard(engine: Engine, { title, why }: Story, { left, right,
   const plate = plater(pen)
   const size = label ? 22 : 28
   pen.font = font(size)
-  const parts = label ? [label] : [String(score[0]), ' : ', String(score[1])], widths = parts.map((p) => pen.measureText(p).width), all = widths.reduce((a, b) => a + b), board = all + 30
+  const parts = label ? [label] : [String(score[0]), ' : ', String(score[1])], widths = parts.map((p) => pen.measureText(p).width), all = widths.reduce((a, b) => a + b)
+  let board = all + 30
   /** 名牌貼在比分旁邊，side 是左邊 -1、右邊 1 */
   const tag = (name: string, side: number, gold: boolean) => {
     pen.font = font(24)
@@ -101,6 +102,11 @@ export function reportCard(engine: Engine, { title, why }: Story, { left, right,
     pen.fill(crown)
     pen.stroke(crown)
     pen.restore()
+  }
+  if (!left) {
+    board = -18 - Math.max(72, Math.min(82, (pen.font = font(24), pen.measureText(right).width)) + 28)
+    tag(right, 1, crowned)
+    return sheet
   }
   tag(left, -1, false)
   tag(right, 1, crowned)

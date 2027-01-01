@@ -11,6 +11,7 @@ import { dayOf } from './game/daily'
 import { findEvent } from './game/gates'
 import { courseOf, homeOf, isDuelPage } from './game/lesson'
 import { fetchResort, RESORTS } from './game/resorts'
+import { findGroup, weeklyEvent, weekOf } from './game/league-link'
 import { findInvite } from './game/run-link'
 import { loadSave } from './game/save'
 import { findShort } from './game/short-link'
@@ -43,9 +44,11 @@ function begin() {
   const invite = mate ? { name: mate.name, resort: resortOf(mate) } : found === 'lost' ? null : found
   // 朋友分享的賽道，直接去那條的起點
   const sent = findCourse(location.hash), course = sent && typeof sent === 'object' ? sent : null
+  // 群組的連結去這一週的賽道
+  const group = findGroup(location.hash)
   // 從「即時對戰」的網址打開時不經過首頁，所以先下載比賽的那座
-  const home = invite ? invite.resort : course ? findEvent(course.event)!.resort : isDuelPage(location.hash) ? courseOf(save, dayOf(new Date())).resort : homeOf(save, challenge)
-  const from = invite ? opening.invited(invite.name) : course ? opening.course(course.name) : challenge && !isDuelPage(location.hash) ? opening.challenged(challenge.name) : undefined
+  const home = group ? weeklyEvent(weekOf(Date.now())).resort : invite ? invite.resort : course ? findEvent(course.event)!.resort : isDuelPage(location.hash) ? courseOf(save, dayOf(new Date())).resort : homeOf(save, challenge)
+  const from = group ? opening.weekly : invite ? opening.invited(invite.name) : course ? opening.course(course.name) : challenge && !isDuelPage(location.hash) ? opening.challenged(challenge.name) : undefined
   greet(RESORTS.find((r) => r.id === home)!.name, from)
 
   // 遊戲和雪場的資料同時下載。下載不到雪場的話，由遊戲裡的畫面說明

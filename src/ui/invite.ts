@@ -1,6 +1,7 @@
 import { LINK, resortOf, writeChallenge, type Challenge, type Outcome } from '../game/challenge'
 import { dateOf, dayIn } from '../game/daily'
 import { findEvent } from '../game/gates'
+import { LEAGUE_LINK } from '../game/league-link'
 import { SHORT_LINK } from '../game/short-link'
 import { RESORTS } from '../game/resorts'
 import { pageIn, type Page } from '../page'
@@ -98,6 +99,12 @@ export const darePage = (run: Challenge, beaten?: Challenge | null): Page => (be
 
 /** 邀請朋友進房間的訊息。沒有網址就請對方在遊戲裡貼上。 */
 export const duelMessage = (event: string, link: string, site: string) => `${say.invite.duel(courseName(event), !!site)}\n${site}${link}`
+
+/** 傳到群組的訊息，連結每個星期都一樣。words 是 say.league 的其中一句。沒有網址就請對方在遊戲裡貼上。 */
+export const leagueMessage = (words: string, id: string) => {
+  const site = address('week')
+  return `${words}${site ? '' : `\n${say.invite.paste}`}\n${site}${LEAGUE_LINK}${id}`
+}
 
 /** 要貼給朋友的訊息，分成說明和後面那一長串。site 是空的就沒有連結，改成請對方在遊戲裡貼上。beaten 是剛贏過的對手。short 是存在資料庫的代號（use-short.ts），沒有的話整串寫在網址裡。 */
 export function messageFor(run: Challenge, { site, short, start, beaten }: { site: string; short?: string; start?: string; beaten?: Challenge | null }) {

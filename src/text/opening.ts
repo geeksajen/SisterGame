@@ -12,6 +12,8 @@ const zh = {
   invited: (name: string) => `${name}邀你一起滑！`,
   course: (name: string) => `${name}邀你來滑！`,
   challenged: (name: string) => `${name}向你挑戰！`,
+  /** 從群組排名的連結打開 */
+  weekly: '這週誰最快？',
   /** 等雪山時正在做什麼 */
   steps: { download: '正在下載遊戲', snow: '正在鋪雪', trees: '正在種樹', soon: '快到了' },
   climbing: '準備雪山',
@@ -28,6 +30,7 @@ const ja: typeof zh = {
   invited: (name) => `${name}から滑走のお誘い！`,
   course: (name) => `${name}からコースのお誘い！`,
   challenged: (name) => `${name}からの挑戦！`,
+  weekly: '今週の最速は？',
   steps: { download: 'ゲームをダウンロード中', snow: '雪を敷いています', trees: '木を植えています', soon: 'まもなく到着' },
   climbing: '雪山を準備中',
   credits: '地形：{gsi}を加工、コースと建物：{osm}、森林：© ESA WorldCover 2021（Copernicus Sentinel data）',
@@ -42,6 +45,7 @@ const en: typeof zh = {
   invited: (name) => `${name} invites you to ride!`,
   course: (name) => `${name} invites you to a race!`,
   challenged: (name) => `${name} challenges you!`,
+  weekly: 'Who’s fastest this week?',
   steps: { download: 'Downloading the game', snow: 'Laying the snow', trees: 'Planting trees', soon: 'Almost there' },
   climbing: 'Preparing the mountain',
   credits: 'Terrain: based on {gsi}. Runs and buildings: {osm}. Forest: © ESA WorldCover 2021 (Copernicus Sentinel data)',

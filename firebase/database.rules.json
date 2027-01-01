@@ -16,6 +16,35 @@
         ".validate": "$id.matches(/^[2-9A-HJKMNP-Z]{8}$/) && newData.isString() && newData.val().length >= 80 && newData.val().length <= 4000 && newData.val().matches(/^[A-Za-z0-9_-]+$/)"
       }
     },
+    "groups": {
+      "$id": {
+        ".validate": "$id.matches(/^[2-9A-HJKMNP-Z]{8}$/)",
+        "info": {
+          ".read": true,
+          ".write": "auth != null && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['name', 'by', 'made'])",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48" },
+          "by": { ".validate": "newData.val() === auth.uid" },
+          "made": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+        "weeks": {
+          "$week": {
+            ".read": true,
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('groups/' + $id + '/info').exists()",
+              ".validate": "newData.hasChildren(['week', 'code', 'first', 'runs'])",
+              "week": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && $week === '' + newData.val() && now >= 946828800000 + newData.val() * 604800000 - 600000 && now < 946828800000 + (newData.val() + 1) * 604800000 + 600000" },
+              "code": { ".validate": "newData.isString() && newData.val().length >= 80 && newData.val().length <= 4000 && newData.val().matches(/^[A-Za-z0-9_-]+$/)" },
+              "first": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 11000" },
+              "runs": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9999" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",

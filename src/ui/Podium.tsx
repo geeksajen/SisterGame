@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { warm } from '../depot'
 import { outcome, weakest, type Challenge } from '../game/challenge'
 import { AWAY, type DuelState, type End } from '../game/duel'
@@ -17,7 +17,7 @@ import { Bank, Card } from './pit'
 import { useReady } from './ready'
 import { reportCard, sidesAgainst, sidesOf, toFile } from './report-card'
 import { sendPicture } from './send-picture'
-import { useCard } from './use-pit'
+import { useCard, useStage } from './use-pit'
 import { useShort } from './use-short'
 import { say } from '../text'
 
@@ -25,26 +25,6 @@ import { say } from '../text'
 
 const FILE = say.podium.file
 const missedIn = ({ missed }: End) => (missed ? say.common.missedTime(missed, missed * MISS_PENALTY) : say.common.clean)
-
-/** 量好標題和名牌之間剩下哪裡，把頒獎台放進去；名牌再站到兩個人的腳下。 */
-function useStage(engine: Engine, layout: string) {
-  const root = useRef<HTMLElement>(null), [places, setPlaces] = useState<Places | null>(null)
-  useLayoutEffect(() => {
-    const measure = () => {
-      const box = (name: string) => root.current!.querySelector(name)!.getBoundingClientRect()
-      const head = box('.headline'), names = box('.names')
-      // 橫拿手機很矮，標題放在左邊，人站在它的右邊
-      const beside = matchMedia('(orientation: landscape) and (max-height: 430px)').matches
-      setPlaces(engine.frameStage({ left: beside ? head.right + 8 : 8, right: innerWidth - 8, top: beside ? 2 : head.bottom + 4, bottom: names.top - 2, width: innerWidth, height: innerHeight }))
-    }
-    measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(root.current!)
-    for (const part of root.current!.querySelectorAll('.headline, .award-foot')) watch.observe(part)
-    return () => watch.disconnect()
-  }, [engine, layout])
-  return { root, places }
-}
 
 export function DuelResultPanel({ engine, result, room }: { engine: Engine; result: GateResult; room: DuelState }) {
   const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
@@ -152,7 +132,7 @@ export function RivalResultPanel({ engine, result: { record, isBest, coins }, ri
 }
 
 /** 名牌貼在比分的兩邊；沒有比分時放在正中間。x 是比分的中線。 */
-const Name = ({ side, x, name, end, winner = false }: { side: 'left' | 'right' | 'alone'; x: number; name: string; end: End | null; winner?: boolean }) => (
+export const Name = ({ side, x, name, end, winner = false }: { side: 'left' | 'right' | 'alone'; x: number; name: string; end: End | null; winner?: boolean }) => (
   <div className={`name-tag ${side}${winner ? ' winner' : ''}`} style={{ left: x }}>{winner && <Crown />}<b>{name}</b>{end && <span>{stopwatch(end.time)}</span>}</div>
 )
 
@@ -188,12 +168,12 @@ function Fitting({ engine, outfit }: { engine: Engine; outfit: string }) {
 }
 
 /** 輸的人在雪裡抱怨。 */
-const Grumble = ({ story: { words, face }, places: { left, head } }: { story: Story; places: Places }) => (
+export const Grumble = ({ story: { words, face }, places: { left, head } }: { story: Story; places: Places }) => (
   <div className="bubble theirs grumble" style={{ left: Math.max(left, 84), top: head }}><span><FaceArt face={face} />{words}</span></div>
 )
 
 /** 兩個人每一門過得怎樣，以及輸在哪裡。 */
-function Details({ record, theirs, name, isBest, coins, onClose }: { record: End; theirs: End | null; name: string; isBest: boolean; coins: number; onClose: () => void }) {
+export function Details({ record, theirs, name, isBest, coins, onClose }: { record: End; theirs: End | null; name: string; isBest: boolean; coins: number; onClose: () => void }) {
   const behind = theirs && ['lost', 'close'].includes(outcome(record.time, theirs.time)), spot = behind && weakest(record.splits, theirs.splits)
   return (
     <Card name="about-duel" label={say.common.records} onClose={onClose}>

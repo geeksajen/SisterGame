@@ -21,7 +21,7 @@ import { useCard, usePit } from './use-pit'
 import { Records } from './Records'
 import { say } from '../text'
 
-function CourseCard({ engine, onClose }: { engine: Engine; onClose: () => void }) {
+export function CourseCard({ engine, onClose }: { engine: Engine; onClose: () => void }) {
   const { event, gates, length, start, run } = engine.track!
   return (
     <Card name="about-course" label={say.boards.about} onClose={onClose}>
@@ -56,20 +56,22 @@ function BoardCard({ engine, save, onClose }: { engine: Engine; save: SaveData; 
 }
 
 /** 要挑戰的朋友站在旁邊：頭上是他說的話，腳下是名字和成績。 */
-function Waiting({ engine, rival }: { engine: Engine; rival: Challenge }) {
+export function Waiting({ engine, rival }: { engine: Engine; rival: Challenge }) {
   const words = useRef<HTMLParagraphElement>(null), tag = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     let id = 0
     const place = () => {
       id = requestAnimationFrame(place)
-      const at = engine.ghostTag, foot = innerWidth > innerHeight && document.querySelector('.pit-foot > :is(.rack, .brief)')
+      const at = engine.ghostTag, foot = innerWidth > innerHeight && document.querySelector('.pit-foot > :is(.rack, .brief, .standings)')
       // 橫的畫面，左下角是雪板架，名字不能蓋住它
       const taken = foot ? foot.getBoundingClientRect().right : 0
+      // 矮的畫面，也不能蓋住雪堆上的按鈕
+      const floor = innerWidth > innerHeight ? document.querySelector('.pit-bank')!.getBoundingClientRect().top - 8 : Infinity
       for (const [el, y] of [[words.current!, at?.y], [tag.current!, at?.foot]] as const) {
         el.style.visibility = at ? '' : 'hidden'
         if (!at) continue
         const half = el.offsetWidth / 2 + 8
-        el.style.transform = `translate(${Math.min(Math.max(at.x, half + (el === tag.current ? taken : 0)), innerWidth - half).toFixed(1)}px, ${(y! + (el === tag.current ? 6 : 0)).toFixed(1)}px) translateX(-50%)`
+        el.style.transform = `translate(${Math.min(Math.max(at.x, half + (el === tag.current ? taken : 0)), innerWidth - half).toFixed(1)}px, ${(el === tag.current ? Math.min(y! + 6, floor - el.offsetHeight) : y!).toFixed(1)}px) translateX(-50%)`
       }
     }
     place()
@@ -127,6 +129,7 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
               </label>
             )
           })}
+          {engine.duels && <button className="club" onClick={engine.openLeague}><Icon name="friends" size={26} />{say.league.title}</button>}
         </fieldset>
       )}
       <div className="pit-foot">

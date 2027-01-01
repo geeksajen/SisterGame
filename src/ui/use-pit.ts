@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { Engine } from '../game/engine'
+import type { Places } from '../game/view/podium'
 
 /** 打開的是哪一張說明卡片；關掉時焦點回到原本的按鈕。 */
 export function useCard<T extends string>() {
@@ -21,7 +22,7 @@ export function usePit(engine: Engine, layout: string) {
   useLayoutEffect(() => {
     const measure = () => {
       const box = (name: string) => root.current?.querySelector(name)?.getBoundingClientRect()
-      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes)'), paired = !!box('.waiting-friend')
+      const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes, .standings, .founding)'), paired = !!box('.waiting-friend')
       if (!root.current || !back || !foot || !bank) return
       const upright = innerWidth < innerHeight, room = innerWidth - 2 * (back.width + 14)
       const arch = engine.framePit({
@@ -40,4 +41,24 @@ export function usePit(engine: Engine, layout: string) {
     return () => watch.disconnect()
   }, [engine, layout])
   return root
+}
+
+/** 量好標題和名牌之間剩下哪裡，把頒獎台放進去；名牌再站到兩個人的腳下。 */
+export function useStage(engine: Engine, layout: string) {
+  const root = useRef<HTMLElement>(null), [places, setPlaces] = useState<Places | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const box = (name: string) => root.current!.querySelector(name)!.getBoundingClientRect()
+      const head = box('.headline'), names = box('.names')
+      // 橫拿手機很矮，標題放在左邊，人站在它的右邊
+      const beside = matchMedia('(orientation: landscape) and (max-height: 430px)').matches
+      setPlaces(engine.frameStage({ left: beside ? head.right + 8 : 8, right: innerWidth - 8, top: beside ? 2 : head.bottom + 4, bottom: names.top - 2, width: innerWidth, height: innerHeight }))
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(root.current!)
+    for (const part of root.current!.querySelectorAll('.headline, .award-foot')) watch.observe(part)
+    return () => watch.disconnect()
+  }, [engine, layout])
+  return { root, places }
 }
