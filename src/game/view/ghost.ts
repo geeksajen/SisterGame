@@ -7,7 +7,8 @@ import { findOutfit, type Sparks } from '../outfits'
 import type { Resort } from '../resort'
 import { GRAVITY, type Stance } from '../skater'
 import { clamp, damp } from '../terrain'
-import { SkiTrail, type SnowSpray } from './effects'
+import { billow, float, softAt, splash, type Depth } from './deep-snow'
+import { GROOVE, PowderTrail, SkiTrail, SOFT_GROOVE, type SnowSpray } from './effects'
 import type { Materials } from './atmosphere'
 import { USUAL_LENGTH, SkierView } from './skier'
 
@@ -28,6 +29,11 @@ const PRESENT = 0.92
 /** 一起滑的朋友剛好在背後這麼近，會擋住鏡頭，這時多淡 */
 const SCREEN = { back: 9, side: 1.5, faint: 0.3 }
 
+/** 身體倒多少（弧度）就算把雪板壓到底 */
+const PRESSED = 0.6
+/** 朋友揚起的雪霧是玩家的幾成；愈遠愈少，到這麼遠（公尺）就不用了 */
+const MIST = { share: 0.6, reach: 60 }
+
 /** 影子：照著一條路線滑的半透明的人，也用來畫正在對戰的對手。所有玩法共用同一個，一次只出現一個。 */
 export class GhostView {
   /** 影子在哪裡，給小地圖用；沒有影子時是 null */
@@ -41,6 +47,10 @@ export class GhostView {
   private looking = 0
   private readonly trail: SkiTrail
   private readonly spray: SnowSpray
+  /** 一起滑的朋友在鬆雪裡留下的深溝 */
+  private readonly trench: PowderTrail
+  /** 陷進鬆雪裡多深 */
+  private readonly depth: Depth = { sunk: 0, sinking: 0, leaned: 0 }
   private shade: Shade | null = null
   /** 他的造型滑過會留下什麼 */
   private sparks: Sparks | null = null
@@ -58,6 +68,7 @@ export class GhostView {
   constructor(scene: THREE.Scene, materials: Materials, spray: SnowSpray) {
     this.spray = spray
     this.trail = new SkiTrail(scene, materials, (x, z) => spray.ground(x, z))
+    this.trench = new PowderTrail(scene, materials, (x, z) => spray.ground(x, z))
     this.skier.haunt()
     this.hide()
     scene.add(this.skier.root)
@@ -67,7 +78,7 @@ export class GhostView {
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) { return renderer.compileAsync(this.skier.root, camera, scene) }
 
   hide() {
-    this.skier.root.visible = this.trail.mesh.visible = false
+    this.skier.root.visible = this.trail.mesh.visible = this.trench.mesh.visible = false
     this.spot = null
   }
 
@@ -79,6 +90,8 @@ export class GhostView {
     this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route, shade.halts) : null
     this.ghost = !shade || this.mate ? null : 'live' in shade ? shade.live : new Ghost((shade as { route: Route }).route)
     this.trail.clear()
+    this.trench.clear()
+    this.depth.sunk = this.depth.sinking = this.depth.leaned = 0
     this.looking = 0
     this.skier.solid = !!this.mate
     this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
@@ -136,10 +149,11 @@ export class GhostView {
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
     this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
     this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
+    this.sink(dt, resort, now, x, z, airborne)
     // 沒有記下有沒有蹲低，直直往前又快的時候就當作有
     const tuck = shade.board ? clamp((speed - 13) / 8, 0, 1) * clamp(1 - Math.abs(this.lean) * 3, 0, 1) : 0
     skier.update({
-      position: this.at.set(x, y + 0.06, z), yaw: -heading, pitch: this.pitch, roll: this.roll,
+      position: this.at.set(x, y + 0.06 - this.depth.sunk, z), yaw: -heading, pitch: this.pitch, roll: this.roll,
       lean: shade.board ? 0 : -this.lean * 0.5, crouch: 0.4 + tuck * 0.5 + Math.abs(this.lean) * 0.25, air: airborne ? (shade.board ? 0.5 : 1) : 0,
       spin: 0, flip: 0, tumble: 0, speed, visible: this.opacity > 0.01,
       race: shade.board ? { length: findBoard(shade.board).length / USUAL_LENGTH, tilt: this.lean * 1.15, lean: this.lean, twist: 0, tuck } : undefined,
@@ -164,27 +178,47 @@ export class GhostView {
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
     this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
     this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
+    const loose = this.sink(dt, resort, now, x, z, airborne || this.below)
     // 等人的時候回頭看玩家，雪板還是朝原本的方向，所以只轉到側面多一點
     this.looking = damp(this.looking, mate.waiting ? 1 : 0, 4, dt)
     const toMe = Math.atan2(me.x - x, -(me.z - z)), turn = clamp(Math.atan2(Math.sin(toMe - heading), Math.cos(toMe - heading)), -2, 2) * this.looking
     skier.update({
-      position: this.at.set(x, y + 0.06, z), yaw: -heading - turn,
+      position: this.at.set(x, y + 0.06 - this.depth.sunk, z), yaw: -heading - turn,
       pitch: this.pitch * Math.cos(turn) + this.roll * Math.sin(turn), roll: this.roll * Math.cos(turn) - this.pitch * Math.sin(turn),
       lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25) * (1 - this.looking * 0.8), air: airborne || waving ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
       board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
     }, time, dt, night)
     this.at.y = y + TAG_HEIGHT
-    this.carve(dt, now, y, airborne)
+    this.trench.dye(resort.groves.length ? SOFT_GROOVE : GROOVE)
+    this.carve(dt, now, y, airborne, loose, Math.hypot(x - me.x, z - me.z))
   }
+  /** 踩在鬆雪上就陷下去，和玩家一樣浮浮沉沉；回傳雪有多鬆。 */
+  private sink(dt: number, resort: Resort, { speed }: { speed: number }, x: number, z: number, off: boolean) {
+    const { loose, swell } = off ? { loose: 0, swell: 0 } : softAt(resort, x, z)
+    this.splashed = float(this.depth, dt, speed, loose, this.edge, swell)
+    return loose
+  }
+  /** 往哪邊壓多少 -1..1，和玩家按左右一樣 */
+  private get edge() { return clamp(this.lean / PRESSED, -1, 1) }
+  /** 剛沉到底 */
+  private splashed = false
   /** 朋友的雪痕和雪屑。 */
-  private carve(dt: number, { x, z, heading, speed }: { x: number; z: number; heading: number; speed: number }, y: number, airborne: boolean) {
-    const { trail, spray, shade } = this, sin = Math.sin(heading), cos = Math.cos(heading)
-    trail.mesh.visible = true
-    if (airborne || this.below || speed < 0.5) trail.lift()
+  private carve(dt: number, { x, z, heading, speed }: { x: number; z: number; heading: number; speed: number }, y: number, airborne: boolean, loose: number, far: number) {
+    const { trail, trench, spray, shade } = this, sin = Math.sin(heading), cos = Math.cos(heading)
+    trail.mesh.visible = trench.mesh.visible = true
+    if (loose > 0.15 && speed > 0.5) trench.mark(x - sin * 0.6, z + cos * 0.6, loose)
+    else trench.lift()
+    // 鬆雪裡看到的是深溝，不是細細的雪痕
+    if (airborne || this.below || loose > 0.5 || speed < 0.5) trail.lift()
     else trail.mark(x - sin * 0.4, z + cos * 0.4, 0.11, shade!.stance ? 0.11 : 0.28)
     if (airborne || speed < 2) return
     if (this.sparks) spray.sparks[this.sparks].follow(dt, x, y, z, heading, speed, Math.tan(this.pitch), spray.ground)
-    const edge = Math.min(1, Math.abs(this.lean) * 2.5), side = -Math.sign(this.lean) || 1
+    if (loose > 0.15 && far < MIST.reach) {
+      const at = { x, y, z, heading, speed }, share = MIST.share * (1 - far / MIST.reach)
+      billow(spray, dt, at, loose, this.edge, Math.tan(this.pitch), share)
+      if (this.splashed) splash(spray, at, Math.round(14 * share))
+    }
+    const edge = Math.min(1, Math.abs(this.lean) * 2.5) * (1 - loose * 0.6), side = -Math.sign(this.lean) || 1
     for (let n = Math.floor((1 + edge * speed * 4) * dt + Math.random()); n > 0; n--) {
       const r = Math.random(), out = side * (0.25 + r * 0.3), push = side * (1.5 + r * 4), back = 0.5 + r, along = speed * (0.35 + Math.random() * 0.3)
       spray.emit(x + cos * out - sin * back, y + 0.15, z + sin * out + cos * back, cos * push + sin * along, 1.5 + Math.random() * 3, sin * push - cos * along, 0.04 + Math.random() * 0.1, 0.45 + Math.random() * 0.4)

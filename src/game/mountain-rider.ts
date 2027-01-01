@@ -1,8 +1,7 @@
 import * as THREE from 'three'
-import { snowSwell } from './drift'
 import { SEAT, type Alight } from './alight'
 import { NEAR, type Ascent } from './ascent'
-import { Body, SUNKEN } from './body'
+import { Body } from './body'
 import { BORE } from './bridge'
 import type { FreeRide, Hint } from './freeride'
 import type { LessonState } from './lesson'
@@ -13,6 +12,7 @@ import { MOGUL } from './moguls'
 import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
+import { billow, GROVE_SOFT, SUNKEN, swellAt } from './view/deep-snow'
 import { PowderTrail, SOFT_GROOVE } from './view/effects'
 import { Loose } from './view/loose'
 import { discard } from './view/discard'
@@ -125,8 +125,6 @@ const CHEER_TIME = 2.4
 /** 在饅頭道上，鏡頭有多少看著坡下；以及雪包的起伏，鏡頭只跟著幾成 */
 const CALM = 0.8
 const BOB = 0.2
-/** 鬆雪滑道的起伏，把人往上推多少（公尺） */
-const SWELL = 0.3
 /** 大起伏上看前後幾公尺的彎度，以及鏡頭跟著沉下去和浮起來多少（公尺）、視角張開多少（度） */
 const HEFT_SPAN = 5
 const HEFT_DIP = 0.55
@@ -144,8 +142,6 @@ const COIL = 0.45
 /** 在鬆雪裡：慢的時候陷多深、有速度浮起來以後還陷多深（公尺），以及換邊時起伏多少 */
 const AFLOAT = 0.3
 const PORPOISE = 0.18
-/** 樹林區沒壓過的雪看起來有多鬆 0..1；只是樣子，不影響速度 */
-const GROVE_SOFT = 0.95
 
 /** 樹林區裡，鏡頭看到人的那條線離樹至少多寬才看得清楚（公尺，一般大小的樹） */
 const CLEAR = 1.95
@@ -636,7 +632,7 @@ export class MountainRider extends Rider {
       body.sunk = damp(body.sunk, loose * (lerp(SUNKEN, AFLOAT, clamp((sim.speed - 5) / 13, 0, 1)) + (Math.abs(steer) - 0.5) * PORPOISE), 6, dt)
       body.sinking = 0
       // 樹林裡的雪面本來就有高低，不再疊一層
-    } else body.float(dt, sim, loose, steer, sim.powder ? (snowSwell(sim.x, sim.z) - 0.5) * 2 * SWELL : 0)
+    } else body.float(dt, sim, loose, steer, sim.powder ? swellAt(sim.x, sim.z) : 0)
     this.at.set(sim.x, sim.y + 0.06 - body.sunk, sim.z)
     if (this.side) {
       const x = sim.x + Math.cos(sim.heading) * this.side, z = sim.z + Math.sin(sim.heading) * this.side
@@ -700,14 +696,7 @@ export class MountainRider extends Rider {
     const { sim, stage: { spray } } = this, { speed } = sim, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
     if (sim.crash > 0 || speed < 0.5) this.trench.lift()
     else this.trench.mark(sim.x - sin * 0.6, sim.z + cos * 0.6, depth)
-    const rush = clamp((speed - 3) / 14, 0, 1) * depth, turn = sim.steer
-    for (let n = Math.floor((22 + Math.abs(turn) * 90) * rush * dt + Math.random()); n > 0; n--) {
-      const out = Math.abs(turn) > 0.2 ? -Math.sign(turn) : Math.random() < 0.5 ? -1 : 1, r = Math.random(), push = out * (0.8 + r * (1.2 + Math.abs(turn) * 3)), back = 0.3 + r * 0.7, keep = speed * (0.25 + r * 0.3)
-      spray.mist.emit(
-        sim.x + cos * out * 0.4 - sin * back, sim.y + 0.25 + this.slope * back, sim.z + sin * out * 0.4 + cos * back,
-        cos * push + sin * keep, 0.9 + Math.random() * (1.2 + Math.abs(turn) * 3), sin * push - cos * keep, 0.7 + Math.random() * 1, 0.7 + Math.random() * 0.8,
-      )
-    }
+    billow(spray, dt, sim, depth, sim.steer, this.slope)
   }
 
   /** 摔倒的人在雪上滑，兩邊推起雪花。 */
