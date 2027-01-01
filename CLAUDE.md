@@ -116,7 +116,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 ### 短網址
 
 - 傳出去的挑戰是 `#s=` 加 8 個字的代號（`short-link.ts`），挑戰碼存在 Firebase 的 `dares/代號`，由 `src/depot.ts` 存（`stow`）和拿（`unfold`）。它用 `fetch`，不用 Firebase 的程式，因為 `main.ts` 會 import 它。
-- 打開分享畫面時就先存好（`ui/use-short.ts`），按下去才能馬上打開 LINE；存不進去或等太久，就用整串的 `#c=`，**不能因為資料庫有問題就傳不出去**。滑完的畫面先呼叫 `warm` 登入，打開分享才快。
+- 打開分享畫面時就先存好（`ui/use-short.ts`），按下去才能馬上打開 LINE；存不進去或等太久，就用整串的 `#c=`，**不能因為資料庫有問題就傳不出去**。滑完的畫面和「揪朋友一起滑」出現時（`App` 的 `inviting`）先呼叫 `warm` 登入，打開分享才快；加新的分享入口時也要。
 - 打開時 `main.ts` 先把 `#s=` 換成 `#c=`，後面都和長網址一樣；遊戲開著時收到的由 `Engine.fetchDare` 處理。找不到是 `missing`，連不上是 `unreached`，網址留著重新載入再試。
 - 存進去的不能改、不能刪，也沒有期限；代號和長度的限制寫在 `short-link.ts` 和 `database.rules.json` 兩個地方，要一起改。
 - 匿名登入在 `src/stranger.ts`，和對戰共用同一個人，不要另外登入。
