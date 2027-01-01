@@ -283,6 +283,8 @@ export const zh = {
     slower: (name: string, seconds: string) => `比${name}慢 ${seconds} 秒`,
     /** 傳給朋友的訊息。linked 是後面接得上連結；不然請對方在遊戲裡貼上 */
     run: (resort: string, run: string, linked: boolean) => `來《雪崩快遞》滑${resort}的${run}！${linked ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    /** 揪朋友一起滑自己剛剛那一趟；runs 是照順序滑過的雪道，可能是空的 */
+    together: (resort: string, runs: string, linked: boolean) => `我在《雪崩快遞》滑了${resort}${runs && `的${runs}`}，來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     course: (course: string, time: string, linked: boolean) => `來《雪崩快遞》滑${course}！我滑 ${time}，換你試試。${linked ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}`,
     beat: (seconds: string) => `我贏你 ${seconds} 秒！`,
     /** squares 是每一門的方塊，自己占幾行 */
@@ -301,6 +303,11 @@ export const zh = {
     save: '存成圖片',
   },
   share: {
+    together: '揪朋友一起滑',
+    /** 剛和朋友一起滑完，再揪下一個朋友 */
+    pass: '換我揪朋友',
+    togetherPitch: '朋友點開連結，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
+    togetherPaste: '朋友在遊戲裡貼上這段訊息，就會和你一起滑剛剛那一趟。你會在前面帶路，也會等他。',
     pitch: '朋友打開連結，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     pitchPaste: '朋友在遊戲裡貼上這段訊息，就能挑戰你的 {time}，還會看到你的影子一起滑。',
     blocked: '瀏覽器不讓遊戲複製。',
@@ -610,6 +617,8 @@ export const zh = {
     lesson: '重新看教學',
   },
   report: {
+    /** 和朋友一起滑完，不寫時間 */
+    together: (name: string) => `和${name}一起滑完了！`,
     offRun: '滑道外',
     drop: '落差',
     topSpeed: '最高時速',

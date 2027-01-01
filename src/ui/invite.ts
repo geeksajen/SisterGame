@@ -63,6 +63,9 @@ export function sendToLine(message: string) {
   else window.open(lineShare(message), '_blank', 'noopener')
 }
 
+/** 一起滑的訊息最多寫幾條雪道 */
+const MOST_RUNS = 3
+
 /** 每一門過得怎樣的顏色：乾淨、打滑、漏門 */
 const SQUARES: Record<string, string> = { c: '🟩', s: '🟨', m: '🟥' }
 /** 一行最多幾門，手機的聊天視窗才放得下 */
@@ -76,6 +79,12 @@ export function squares(marks: string) {
 /** 揪朋友來滑同一條雪道的訊息。link 是接在網址後面的那一段；沒有網址就請對方在遊戲裡貼上。 */
 export const runMessage = (run: string, resort: string, link: string, site: string) =>
   `${say.invite.run(resort, run, !!site)}\n${site}${link}`
+
+/** 揪朋友一起滑剛剛那一趟的訊息。runs 是照順序滑過的雪道，太多就只寫前幾條。沒有網址就請對方在遊戲裡貼上。 */
+export function togetherFor(run: Challenge, runs: string[], { site, short }: { site: string; short?: string }) {
+  const { name } = RESORTS.find((r) => r.id === resortOf(run))!
+  return { words: say.invite.together(name, runs.slice(0, MOST_RUNS).join(' → '), !!site), tail: site ? site + (short ? SHORT_LINK + short : LINK + writeChallenge(run)) : writeChallenge(run) }
+}
 
 /** 揪朋友來滑同一條練習賽道的訊息。 */
 export const courseMessage = (event: string, time: number, link: string, site: string) =>

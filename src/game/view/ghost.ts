@@ -1,17 +1,20 @@
 import * as THREE from 'three'
 import { findBoard, type BoardId } from '../carve'
+import { Company } from '../company'
 import { Ghost, type Route } from '../ghost'
 import type { Live } from '../live'
 import { findOutfit } from '../outfits'
 import type { Resort } from '../resort'
 import { GRAVITY, type Stance } from '../skater'
 import { clamp, damp } from '../terrain'
+import { SkiTrail, type SnowSpray } from './effects'
+import type { Materials } from './atmosphere'
 import { USUAL_LENGTH, SkierView } from './skier'
 
 /** 影子是誰的、怎麼滑。board 是 null 代表放鬆；stance 是滑單板時哪隻腳在前，雙板是 null。 */
 interface Look { name: string; outfit: string; board: BoardId | null; stance: Stance | null }
-/** 重播錄好的路線，或是正在比賽的對手。 */
-export type Shade = Look & ({ route: Route } | { live: Live })
+/** 重播錄好的路線，或是正在比賽的對手。together 是一起滑的朋友：會等人，畫成真的人。 */
+export type Shade = Look & ({ route: Route; together?: boolean } | { live: Live })
 
 /** 平常多濃；離自己這麼近就慢慢變淡，近到 GONE 就看不見，才不會擋住自己 */
 const SOLID = 0.5
@@ -22,6 +25,8 @@ const TAG_HEIGHT = 3
 const TAG_REACH = 260
 /** 站在起點等人時多濃：是真的站在那裡，不是影子 */
 const PRESENT = 0.92
+/** 一起滑的朋友剛好在背後這麼近，會擋住鏡頭，這時多淡 */
+const SCREEN = { back: 9, side: 1.5, faint: 0.3 }
 
 /** 影子：照著一條路線滑的半透明的人，也用來畫正在對戰的對手。所有玩法共用同一個，一次只出現一個。 */
 export class GhostView {
@@ -30,6 +35,12 @@ export class GhostView {
   private readonly skier = new SkierView()
   private readonly at = new THREE.Vector3()
   private ghost: Ghost | Live | null = null
+  /** 一起滑的朋友 */
+  private mate: Company | null = null
+  /** 停下來等的時候，轉過來多少 0..1 */
+  private looking = 0
+  private readonly trail: SkiTrail
+  private readonly spray: SnowSpray
   private shade: Shade | null = null
   /** 出發後幾秒 */
   private clock = 0
@@ -42,7 +53,9 @@ export class GhostView {
   /** 站在起點時的濃度，出發後慢慢變回影子 */
   private present = 0
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, materials: Materials, spray: SnowSpray) {
+    this.spray = spray
+    this.trail = new SkiTrail(scene, materials, (x, z) => spray.ground(x, z))
     this.skier.haunt()
     this.hide()
     scene.add(this.skier.root)
@@ -52,7 +65,7 @@ export class GhostView {
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) { return renderer.compileAsync(this.skier.root, camera, scene) }
 
   hide() {
-    this.skier.root.visible = false
+    this.skier.root.visible = this.trail.mesh.visible = false
     this.spot = null
   }
 
@@ -61,7 +74,11 @@ export class GhostView {
     this.hide()
     this.below = false
     this.shade = shade
-    this.ghost = shade && ('live' in shade ? shade.live : new Ghost(shade.route))
+    this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route) : null
+    this.ghost = !shade || this.mate ? null : 'live' in shade ? shade.live : new Ghost((shade as { route: Route }).route)
+    this.trail.clear()
+    this.looking = 0
+    this.skier.solid = !!this.mate
     this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
     if (shade) this.skier.wear(findOutfit(shade.outfit))
   }
@@ -90,8 +107,12 @@ export class GhostView {
   }
 
   /** 往前播 dt 秒；me 是玩家的位置。 */
-  update(dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number }, night: number) {
-    const { ghost, shade, skier } = this
+  update(dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number }, night: number) {
+    const { ghost, shade, skier, mate } = this
+    if (mate && shade) {
+      this.join(mate, shade, dt, time, resort, me, night)
+      return
+    }
     if (!ghost || !shade) return
     this.clock += dt
     const now = ghost.seek(this.clock), { heading, speed } = now, { aside } = this
@@ -122,11 +143,53 @@ export class GhostView {
     this.at.y = y + TAG_HEIGHT
   }
 
+  /** 一起滑的朋友往前 dt 秒。 */
+  private join(mate: Company, shade: Shade, dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number }, night: number) {
+    const { skier } = this, now = mate.update(dt, me, (x, z) => !resort.solidAt(x, z) && !resort.bridges.some((b) => b.covers(x, z))), { x, z, heading, speed } = now
+    const high = () => resort.heightAt(x, z) + now.lift
+    this.below = resort.dips(this.below, x, z, resort.level(this.below, high))
+    const y = resort.level(this.below, high), tilt = (way: number, span?: number) => resort.level(this.below, () => resort.tiltAt(x, z, way, span))
+    this.spot = { x, z }
+    const sin = Math.sin(me.heading), cos = Math.cos(me.heading), back = -((x - me.x) * sin - (z - me.z) * cos), across = Math.abs((x - me.x) * cos + (z - me.z) * sin)
+    const blocking = back > -0.5 && back < SCREEN.back && across < SCREEN.side && Math.abs(y - me.y) < 6
+    this.opacity = damp(this.opacity, blocking ? SCREEN.faint : 1, 5, dt)
+    skier.opacity = this.opacity > 0.98 ? 1 : this.opacity
+
+    const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite
+    this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
+    this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
+    this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
+    // 等人的時候回頭看玩家，雪板還是朝原本的方向，所以只轉到側面多一點
+    this.looking = damp(this.looking, mate.waiting ? 1 : 0, 4, dt)
+    const toMe = Math.atan2(me.x - x, -(me.z - z)), turn = clamp(Math.atan2(Math.sin(toMe - heading), Math.cos(toMe - heading)), -2, 2) * this.looking
+    skier.update({
+      position: this.at.set(x, y + 0.06, z), yaw: -heading - turn,
+      pitch: this.pitch * Math.cos(turn) + this.roll * Math.sin(turn), roll: this.roll * Math.cos(turn) - this.pitch * Math.sin(turn),
+      lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25) * (1 - this.looking * 0.8), air: airborne ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
+      board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
+    }, time, dt, night)
+    this.at.y = y + TAG_HEIGHT
+    this.carve(dt, now, y, airborne)
+  }
+  /** 朋友的雪痕和雪屑。 */
+  private carve(dt: number, { x, z, heading, speed }: { x: number; z: number; heading: number; speed: number }, y: number, airborne: boolean) {
+    const { trail, spray, shade } = this, sin = Math.sin(heading), cos = Math.cos(heading)
+    trail.mesh.visible = true
+    if (airborne || this.below || speed < 0.5) trail.lift()
+    else trail.mark(x - sin * 0.4, z + cos * 0.4, 0.11, shade!.stance ? 0.11 : 0.28)
+    if (airborne || speed < 2) return
+    const edge = Math.min(1, Math.abs(this.lean) * 2.5), side = -Math.sign(this.lean) || 1
+    for (let n = Math.floor((1 + edge * speed * 4) * dt + Math.random()); n > 0; n--) {
+      const r = Math.random(), out = side * (0.25 + r * 0.3), push = side * (1.5 + r * 4), back = 0.5 + r, along = speed * (0.35 + Math.random() * 0.3)
+      spray.emit(x + cos * out - sin * back, y + 0.15, z + sin * out + cos * back, cos * push + sin * along, 1.5 + Math.random() * 3, sin * push - cos * along, 0.04 + Math.random() * 0.1, 0.45 + Math.random() * 0.4)
+    }
+  }
+
   /** 名牌要畫在畫面上的哪裡（像素）、多清楚；看不到影子時是 null。 */
   tag(camera: THREE.PerspectiveCamera) {
     if (!this.spot || !this.shade || this.opacity <= 0) return null
     const far = this.at.distanceTo(camera.position), p = this.at.clone().project(camera), foot = this.at.clone().setY(this.at.y - TAG_HEIGHT).project(camera)
     if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1 || far > TAG_REACH) return null
-    return { name: this.shade.name, x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, foot: ((1 - foot.y) / 2) * innerHeight, clear: Math.min(1, this.opacity / SOLID, (TAG_REACH - far) / 60) }
+    return { name: this.shade.name, x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, foot: ((1 - foot.y) / 2) * innerHeight, clear: Math.min(1, this.opacity / (this.mate ? 0.6 : SOLID), (TAG_REACH - far) / 60) }
   }
 }

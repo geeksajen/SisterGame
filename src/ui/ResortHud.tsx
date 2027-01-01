@@ -67,7 +67,7 @@ function LiftHud({ engine, ride, ascent, waiting, sign }: { engine: Engine; ride
     <>
       {!touch && <div className={`sign ${result ? 'beside' : ''}`}>{name}</div>}
       <div className="card timer"><span>{say.ride.altitude}</span><b>{number(ride.altitude)}</b></div>
-      {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} grip={engine.grip} hand={engine.getState().save.hand} duels={engine.duels} /> : <RideReport engine={engine} result={result} />)}
+      {result && (ride.beginner ? <Welcome result={result} hotel={engine.place!.hotel?.name} waiting={waiting} grip={engine.grip} hand={engine.getState().save.hand} duels={engine.duels} /> : <RideReport engine={engine} result={result} mate={engine.getState().mate} />)}
       <div className={`card boost ${result ? 'beside' : ''} ${cue === 'now' ? 'now' : ''}`}>
         {sign && <SignButton engine={engine} where="lift" />}
         {touch ? <span className="keys">{cue ? <b>{tip}</b> : name}{cue !== 'done' && <button {...tapped(engine.skipLift)}>{cue ? say.ride.standUp : say.ride.toStation}</button>}</span>
@@ -163,8 +163,8 @@ function Next({ engine, onward, hotel, stamped, promised, beginner }: { engine: 
           </button>
         ))}
         <div className="others">
-          <button className="browse" tabIndex={-1} {...tapped(engine.openMap)}><b><kbd>{onward.length + 1}</kbd>{engine.canShare ? say.ride.seeMap : say.ride.seeMapMyself}</b></button>
-          {engine.canShare && <button className="dare" tabIndex={-1} {...tapped(engine.share)}><b>{say.common.dare}</b></button>}
+          <button className="browse" tabIndex={-1} {...tapped(engine.openMap)}><b><kbd>{onward.length + 1}</kbd>{engine.canInvite && !beginner ? say.ride.seeMap : say.ride.seeMapMyself}</b></button>
+          {engine.canInvite && !beginner && <button className="dare" tabIndex={-1} {...tapped(engine.inviteAlong)}><b>{engine.getState().mate ? say.share.pass : say.share.together}</b></button>}
         </div>
       </div>
       {hotel && <p>{say.ride.hotel(hotel)}</p>}
@@ -205,7 +205,8 @@ function SkiHud({ engine, ride, pro, jumpMode, stamped, promised }: { engine: En
       <Streak engine={engine} />
       <GhostTag engine={engine} />
       <Sign engine={engine} ride={ride} next={ride.ahead.junctions[0]} />
-      <Timer ride={ride} compare={pro} />
+      {/* 一起滑不比快慢，不寫時間 */}
+      {!engine.getState().mate && <Timer ride={ride} compare={pro} />}
       {touch ? <Speed speed={ride.speed} /> : <Gauge ride={ride} pro={pro} />}
       {full && <Tape altitude={ride.altitude} drop={ride.drop} />}
       {full && <Slope degrees={ride.slope} />}

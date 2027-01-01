@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GameAudio, isPlace } from './audio'
 import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
-import { cleanName, SOMEONE, findChallenge, LINK, markOf, outcome, pending, readChallenge, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
+import { cleanName, SOMEONE, findChallenge, findTogether, isTogether, LINK, markOf, outcome, pending, readChallenge, resortOf, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { unfold } from '../depot'
 import { ACCOUNTS, DUELS } from '../firebase'
@@ -27,6 +27,7 @@ import type { RideState, Rival } from './mountain-rider'
 import type { ResortMode } from './resort-mode'
 import { ResortShelf } from './resort-shelf'
 import { GLANCES, ShareSign } from './nudge'
+import { entryOf } from './company'
 import type { Entry, Resort, Run, Start } from './resort'
 import type { ResortId } from './resorts'
 import { COURSE_LINK, findCourse, writeCourse, type CourseInvite } from './course-link'
@@ -61,6 +62,9 @@ export interface RaceResult {
   /** time 為 null 代表還沒滑到終點 */
   players: { time: number | null; remaining: number; deliveries: number; tricks: number; coins: number }[]
 }
+/** 朋友分享的雪道；mate 有值是揪我一起滑他那一趟，這時不看 run */
+export type Invite = RunInvite & { mate?: Challenge }
+
 export interface GameState {
   screen: Screen
   /** 首頁的雪山準備好了；還沒好時先用縮圖蓋著 */
@@ -94,7 +98,7 @@ export interface GameState {
   /** 剛打開或貼上的挑戰為什麼讀不出來 */
   trouble: Trouble | 'lost' | 'missing' | 'unreached' | null
   /** 朋友分享、還沒去滑的雪道 */
-  invite: RunInvite | null
+  invite: Invite | null
   /** 朋友分享的賽道：站在那條的起點，要超過他的成績；離開就清掉 */
   goal: CourseInvite | null
   /** 提醒可以分享雪道的路牌出現了 */
@@ -123,6 +127,8 @@ export interface GameState {
   medal: Won | null
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
+  /** 正在和誰一起滑；自己滑的時候是 null */
+  mate: string | null
   /** 在更衣室試穿、還沒買的造型 */
   fitting: string | null
   /** 用手指玩：滑行時畫面上有按鈕，說明也不提按鍵 */
@@ -262,10 +268,11 @@ export class Engine {
     const kept = loadSave(), today = dayOf(new Date())
     const save = { ...kept, races: forget(kept.races, today), ghosts: forget(kept.ghosts, today) }
     this.atmosphere = new Atmosphere(scene, materials)
-    this.stage = { scene, materials, spray: new SnowSpray(scene, materials), audio: new GameAudio(save.muted), ghost: new GhostView(scene) }
+    const spray = new SnowSpray(scene, materials)
+    this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -546,18 +553,19 @@ export class Engine {
   }
   /** 網址留著分享的雪道，滑到一半重新載入才回得來；去別的地方就清掉。 */
   private clearInvite() {
-    if (findInvite(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (findInvite(location.hash) || findTogether(location.hash)) history.replaceState(null, '', location.pathname + location.search)
   }
   /** 雪山準備好了：人直接從分享的雪道滑出去，不用按任何按鈕。 */
-  private slideIn(ready: ResortMode, invite: RunInvite) {
-    const run = runOf(invite, ready.resort)
-    if (!run) {
+  private slideIn(ready: ResortMode, invite: Invite) {
+    const entry = this.entryFor(invite, ready.resort)
+    if (!entry) {
       this.set({ trouble: 'lost' })
       this.forgetInvite()
       this.goHome()
       return
     }
-    const entry = ready.resort.entryTo(run), { save } = this.state
+    const { save } = this.state
+    this.company = invite.mate ? { run: invite.mate, entry } : null
     // 第一次玩的人先不要遇到人潮
     this.depart(entry.start, true, Object.keys(save.times).length ? this.usualTerms : { ...this.usualTerms, crowd: 'empty' }, entry)
     if (!isUndecided(save)) {
@@ -580,10 +588,10 @@ export class Engine {
     this.setSport(sport)
     this.saveWith({ picked: true, hud: 'pro' })
     resort.rider.pick(this.stance)
-    this.glideOff(invite, resort.resort.entryTo(runOf(invite, resort.resort)!))
+    this.glideOff(invite, resort.entry!)
   }
   /** 從分享的雪道滑出去：時間慢慢變快，畫面上的東西一樣一樣出現。 */
-  private glideOff(invite: RunInvite, entry: Entry) {
+  private glideOff(invite: Invite, entry: Entry) {
     // 才剛從別人那裡收到這一條，滑到下一條再提醒
     this.shareSign.skip(this.signOf(entry.way.run))
     this.gliding = new GlideIn()
@@ -594,6 +602,42 @@ export class Engine {
     this.advance(0)
     this.draw()
     this.set({ screen: 'playing', scenic: true, invite: null, arriving: this.gliding.state, ride: this.resort!.snapshot() })
+  }
+
+  /** 朋友分享的要站在哪裡：一條雪道的入口，或朋友那一趟開始的地方；已經沒有了是 null。 */
+  private entryFor(invite: Invite, place: Resort): Entry | null {
+    if (!invite.mate) {
+      const run = runOf(invite, place)
+      return run && place.entryTo(run)
+    }
+    const start = startOf(invite.mate, place)
+    return start && entryOf(invite.mate.route, start, place)
+  }
+
+  // ---- 一起滑 ----
+  /** 正在和誰一起滑，以及從哪裡開始；換別的地方滑就結束 */
+  private company: { run: Challenge; entry: Entry } | null = null
+  /** 剛滑完的這一趟，可以揪朋友一起滑；滑太久沒有留下路線是 null */
+  private tour: Challenge | null = null
+  get canInvite() { return !!this.tour }
+  /** 打開分享視窗，揪朋友一起滑剛剛那一趟。 */
+  inviteAlong = () => {
+    if (!this.tour) return
+    this.stage.audio.ambience(0, 0, 0)
+    this.skiers.forEach((r) => r.release())
+    this.set({ sharing: { ...this.tour, name: this.state.save.name } })
+  }
+  /** 剛剛那一趟滑過哪些有名字的雪道，照順序；寫在傳給朋友的訊息裡。 */
+  get toured(): string[] {
+    const { place, freeRide } = this
+    return place && freeRide ? [...new Set(freeRide.visited.filter((r) => place.shareable(r)).map((r) => r.name))] : []
+  }
+  /** 收到朋友揪的一起滑：和分享的雪道一樣，不經過首頁，直接滑出去。 */
+  private joinFriend(mate: Challenge) {
+    this.set({ invite: { name: mate.name, resort: resortOf(mate), run: 0, mate }, trouble: null })
+    this.toMenu()
+    // 網址留著，重新載入還在這裡
+    history.replaceState(null, '', location.pathname + location.search + LINK + writeChallenge(mate))
   }
 
   // ---- 分享練習的賽道 ----
@@ -626,7 +670,7 @@ export class Engine {
     this.toCourse(findEvent(rival.course.event)!, null, rival)
   }
   private forgetRival() {
-    if (findChallenge(location.hash)) history.replaceState(null, '', location.pathname + location.search)
+    if (!this.state.invite?.mate && findChallenge(location.hash)) history.replaceState(null, '', location.pathname + location.search)
   }
   /** 首頁要顯示的挑戰。 */
   get invitation() { return this.state.invite || this.postponed || this.state.save.shelved ? null : this.state.challenge }
@@ -666,6 +710,10 @@ export class Engine {
     }
     const found = findChallenge(text)
     if (!found) return
+    if (typeof found === 'object' && isTogether(found)) {
+      this.joinFriend(found)
+      return
+    }
     this.forgetInvite()
     this.postponed = this.reopened = false
     if (typeof found === 'string') this.set({ trouble: found })
@@ -726,8 +774,8 @@ export class Engine {
     }
     const direct = isDuelPage(hash), dare = findChallenge(hash)
     if (!direct && !dare) return
-    // 競速的挑戰也留在網址上，離開才清掉
-    if (dare && typeof dare === 'object' && 'event' in dare.course) {
+    // 競速的挑戰和一起滑也留在網址上，離開才清掉
+    if (dare && typeof dare === 'object' && ('event' in dare.course || isTogether(dare))) {
       if (this.duel) history.replaceState(null, '', pathname + search + ROOM_LINK + this.duel.code)
       else this.receive(hash)
       return
@@ -1398,6 +1446,11 @@ export class Engine {
   /** fresh 代表從地圖或首頁出發，雪場裡換一批人；搭車上山接著滑則還是同一批。entry 是指定站在哪條雪道的入口；從中途開始的沒有紀錄可以比。 */
   private depart(start: Start, fresh: boolean, { stance, crowd, rival }: Terms = this.usualTerms, entry: Entry | null = null) {
     const { jumpMode, traces, times, farthest, finds } = this.state.save, { resort } = this.resort!
+    if (!entry || entry !== this.company?.entry) this.company = null
+    const mate = this.company?.run ?? null
+    this.tour = null
+    // 一起滑時不放人，朋友才不會從別人身上穿過去
+    if (mate) crowd = 'empty'
     const key = recordKey(start.id, crowd !== 'empty'), own = !entry?.midway, trace = own ? traces[key] : undefined
     // 舊存檔只有最佳時間、沒有分段時間，這時先和上一趟比
     const other: Rival | null = rival ? { trace: traceOf(rival.route, rival.time, resort), name: rival.name }
@@ -1407,10 +1460,10 @@ export class Engine {
     this.endGlide()
     if (!entry || entry.into) this.clearInvite()
     this.resort!.entry = entry
-    this.resort!.begin(start, stance, jumpMode, crowd, fresh, other, rival)
+    this.resort!.begin(start, stance, jumpMode, crowd, fresh, other, mate ? { ...mate, together: true } : rival)
     this.resort!.rider.farthest = farthest
     this.resort!.rider.finds = finds
-    this.set({ rival, stamped: null })
+    this.set({ rival, mate: mate?.name ?? null, stamped: null })
   }
   /** 滑到一半打開或收起大地圖。 */
   toggleAtlas = () => {
@@ -1505,7 +1558,10 @@ export class Engine {
     const { start, crowd, log, natural, midway } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id], this.state.rival)
     if (result) this.achieve({ run: 1 })
-    if (!result || midway) return
+    if (!result) return
+    const { route } = log.recorder
+    if (route && !this.resort!.lesson) this.tour = { name: '', outfit: this.state.save.outfit, board: null, stance: natural, course: { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: false, together: true }, time: result.time, missed: 0, splits: [], marks: '', route }
+    if (midway) return
     this.settleDuel(result.time)
     const fresh = !Object.keys(times).some((key) => key.split('+')[0] === start.id)
     if (this.resort!.lesson) this.saveWith({ taught: true })
