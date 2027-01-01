@@ -1382,7 +1382,7 @@ export class Engine {
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
     const { wood } = this.state, into = this.place!.special(wood), way = into && this.place!.wayInto(into)
-    if (way) this.launchRide(way.start, this.usualTerms, { ...way, midway: false, into })
+    if (way) this.launchRide(way.start, this.usualTerms, { ...way, into })
     else this.launchRide(start)
   }
   /** 平常照玩家的設定。 */

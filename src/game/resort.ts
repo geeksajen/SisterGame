@@ -122,8 +122,8 @@ export interface Start {
 export interface Way { run: Run; along: number; heading: number }
 /** 直接去滑一條雪道時站在哪裡。into 是從纜車站出發、路上要轉進去的樹林區或 PARK 的雪道。 */
 export interface Entry { start: Start; way: Way; midway: boolean; into?: Run }
-/** 從纜車站到一片樹林區的入口最近怎麼走：從哪個起點的哪條雪道，中間多遠，以及經過的路。 */
-export interface Approach { start: Start; way: Way; far: number; path: Point[] }
+/** 從纜車站到一片樹林區的入口最近怎麼走：從哪個起點的哪條雪道，中間多遠，以及經過的路。midway 是直接站在入口前面的雪道上。 */
+export interface Approach { start: Start; way: Way; far: number; path: Point[]; midway: boolean }
 /** 地圖上的路線每隔幾公尺一點 */
 const LEG_STEP = 30
 /** 地圖上畫出來的一段路線。 */
@@ -228,6 +228,8 @@ const propKey = (x: number, z: number) => Math.floor(x / PROP_CELL) * 8192 + Mat
 const DENSE = 0.93
 /** 滑過樹林區的入口這麼近（公尺），就算路上會經過 */
 const DOORWAY = 40
+/** 直接站在樹林區入口附近的雪道上時，離入口多遠 */
+const RUN_UP = 110
 /** 樹林區小路兩旁這麼遠以內，每一格有樹的機率；再遠一點疏一些 */
 const GROVE_SIDE = 13
 const GROVE_DENSE = [0.95, 0.75]
@@ -1054,10 +1056,10 @@ export class Resort {
   }
   /** 選起點時可以直接挑的：樹林區，或有 PARK 的雪道；用 ja 找。 */
   special(ja: string | null): Run | null { return this.groves.find((g) => g.ja === ja) ?? this.parks.find((p) => p.run.ja === ja)?.run ?? null }
-  /** 要滑一片樹林區或一條 PARK，從哪裡過去最近，一樣近就從那條雪道自己的入口出發；沒有起點到得了就是 null。 */
+  /** 要滑一片樹林區或一條 PARK，從哪裡過去最近，一樣近就從那條雪道自己的入口出發；從哪一站直直滑都不會經過的，站在入口前面一點的雪道上；都沒有就是 null。 */
   wayInto(grove: Run): Approach | null {
     const mouth = this.pointOn(grove, 0)
-    let best: Approach | null = null
+    let best: Approach | null = null, closest = Infinity
     for (const start of this.starts) for (const way of this.waysFrom(start)) {
       const path = this.wayDown(way.run, way.along).flatMap((l) => l.path)
       let gone = 0, near = { gap: DOORWAY, far: 0, upTo: 0, spot: mouth as { x: number; z: number } }
@@ -1066,9 +1068,20 @@ export class Resort {
         if (gap < near.gap) near = { gap, far: gone + long * t, upTo: i, spot: { x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t) } }
         gone += long
       }
-      if (near.gap < DOORWAY && (!best || near.far < best.far || (near.far === best.far && way.run === grove))) best = { start, way, far: near.far, path: [...path.slice(0, near.upTo), [near.spot.x, near.spot.z]] }
+      if (near.gap < DOORWAY && (!best || near.far + near.gap < closest || (near.far === best.far && way.run === grove))) {
+        closest = near.far + near.gap
+        best = { start, way, far: near.far, path: [...path.slice(0, near.upTo), [near.spot.x, near.spot.z]], midway: false }
+      }
     }
-    return best
+    return best ?? this.wayBeside(mouth)
+  }
+  /** 入口在纜車站直直滑不會經過的雪道上時，站在那條雪道、入口前面 RUN_UP 公尺的地方。 */
+  private wayBeside(mouth: { x: number; z: number }): Approach | null {
+    const near = this.near(mouth.x, mouth.z).filter((n) => n.run.name && n.gap < DOORWAY).sort((a, b) => a.gap - b.gap)[0]
+    if (!near) return null
+    const { run } = near, along = Math.max(0, near.along - RUN_UP), { heading } = this.pointOn(run, along), { start } = this.entryTo(run)
+    const path = Array.from({ length: Math.ceil((near.along - along) / LEG_STEP) + 1 }, (_, i) => this.pointOn(run, Math.min(near.along, along + i * LEG_STEP))).map((p): Point => [p.x, p.z])
+    return { start, way: { run, along, heading }, far: near.along - along, path, midway: true }
   }
   /** 選起點時可以分享哪些：從這裡出發的雪道，以及路上的樹林區。 */
   sharedFrom(start: Start): Run[] { return [...this.waysFrom(start).map((w) => w.run), ...this.grovesFrom(start)].filter((r) => this.shareable(r)) }
