@@ -785,6 +785,8 @@ export const zh = {
     profile: '滑雪護照　PASSPORT',
     race: '競速　START',
     woods: (ja: string) => `${ja}・樹林區`,
+    merge: '合流注意',
+    mergeSmall: '合流注意',
     park: (ja: string) => `${ja}・スノーパーク`,
     hotel: '歡迎光臨　HOTEL',
     lobby: 'ロビー　LOBBY',

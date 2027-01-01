@@ -59,11 +59,15 @@ export class GhostView {
   /** 換一個影子，或是不要影子。站在起點，等 update 才開始動。 */
   begin(shade: Shade | null) {
     this.hide()
+    this.below = false
     this.shade = shade
     this.ghost = shade && ('live' in shade ? shade.live : new Ghost(shade.route))
     this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
     if (shade) this.skier.wear(findOutfit(shade.outfit))
   }
+
+  /** 正在橋底下的隧道裡 */
+  private below = false
 
   /** 還沒出發，站在 place 等；turned 是身體轉過來面對鏡頭多少。 */
   wait(dt: number, time: number, resort: Resort, place: { x: number; z: number; heading: number }, turned: number, night: number) {
@@ -94,7 +98,9 @@ export class GhostView {
     aside.x = damp(aside.x, 0, 1.6, dt)
     aside.z = damp(aside.z, 0, 1.6, dt)
     this.present = damp(this.present, 0, 1.6, dt)
-    const x = now.x + aside.x, z = now.z + aside.z, y = resort.heightAt(x, z) + now.lift
+    const x = now.x + aside.x, z = now.z + aside.z, high = () => resort.heightAt(x, z) + now.lift
+    this.below = resort.dips(this.below, x, z, resort.level(this.below, high))
+    const y = resort.level(this.below, high), tilt = (way: number, span?: number) => resort.level(this.below, () => resort.tiltAt(x, z, way, span))
     this.spot = { x, z }
     const near = clamp((Math.hypot(x - me.x, y - me.y, z - me.z) - GONE) / (CLEAR - GONE), 0, 1)
     this.opacity = Math.max(SOLID * near, this.present)
@@ -102,8 +108,8 @@ export class GhostView {
 
     const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
-    this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(resort.tiltAt(x, z, heading)), 16, dt)
-    this.roll = damp(this.roll, airborne ? 0 : -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1)), 12, dt)
+    this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
+    this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
     // 沒有記下有沒有蹲低，直直往前又快的時候就當作有
     const tuck = shade.board ? clamp((speed - 13) / 8, 0, 1) * clamp(1 - Math.abs(this.lean) * 3, 0, 1) : 0
     skier.update({

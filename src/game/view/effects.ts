@@ -299,7 +299,7 @@ const SNOW_BOX = 44
 /** 飄雪：在著色器內以鏡頭為中心循環，永遠圍繞著玩家。 */
 export class Snowfall {
   private readonly uniforms = {
-    time: { value: 0 }, center: { value: new THREE.Vector3() }, scale: { value: 1 },
+    time: { value: 0 }, center: { value: new THREE.Vector3() }, scale: { value: 1 }, open: { value: 1 },
   }
 
   constructor(scene: THREE.Scene) {
@@ -319,17 +319,20 @@ export class Snowfall {
           gl_PointSize = view.z > -1.5 ? 0.0 : scale * (0.05 + fract(position.x * 7.3) * 0.06) / -view.z;
         }`,
       fragmentShader: /* glsl */ `
+        uniform float open;
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          gl_FragColor = vec4(1.0, 1.0, 1.0, 0.85 * smoothstep(0.5, 0.35, d));
+          gl_FragColor = vec4(1.0, 1.0, 1.0, 0.85 * open * smoothstep(0.5, 0.35, d));
         }`,
     }))
     points.frustumCulled = false
     scene.add(points)
   }
 
-  update(time: number, camera: THREE.PerspectiveCamera, pixelHeight: number) {
+  /** roofed 是頭上有東西遮著多少 0..1，在隧道裡看不到飄雪。 */
+  update(time: number, camera: THREE.PerspectiveCamera, pixelHeight: number, roofed = 0) {
+    this.uniforms.open.value = 1 - roofed
     this.uniforms.time.value = time
     this.uniforms.center.value.copy(camera.position)
     this.uniforms.scale.value = pixelHeight / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))

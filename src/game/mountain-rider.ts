@@ -3,6 +3,7 @@ import { snowSwell } from './drift'
 import { SEAT, type Alight } from './alight'
 import { NEAR, type Ascent } from './ascent'
 import { Body, SUNKEN } from './body'
+import { BORE } from './bridge'
 import type { FreeRide, Hint } from './freeride'
 import type { LessonState } from './lesson'
 import type { Lobby } from './lobby'
@@ -23,6 +24,9 @@ import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
 import { SPECIES } from './wildlife'
 import { say } from '../text'
+
+/** 在隧道裡，鏡頭比人高多少 */
+const STOOPED = 2
 
 /** 介面需要知道的自由滑狀態。 */
 export interface RideState {
@@ -809,6 +813,29 @@ export class MountainRider extends Rider {
     return clamp((curve * sim.speed ** 2) / 9.8, -0.6, 0.8)
   }
 
+  /** 隧道裡鏡頭放低、靠近一點，而且不會跑到牆和屋頂外面。dx、dz 是鏡頭看的方向，rx、rz 是它的右邊。 */
+  private duck(dx: number, dz: number, rx: number, rz: number, distance: number, dt: number) {
+    const { sim, resort, eye } = this, bridge = sim.below ? resort.bridges.find((b) => b.covers(sim.x, sim.z)) : undefined
+    this.stoop = damp(this.stoop, bridge ? 1 : 0, 5, dt)
+    this.roofed = 0
+    if (this.stoop < 0.01) return
+    const back = distance * 0.8, aside = (sim.x - dx * back - eye.x) * rx + (sim.z - dz * back - eye.z) * rz
+    eye.x = lerp(eye.x, eye.x + rx * aside + dx * distance * 0.2, this.stoop)
+    eye.z = lerp(eye.z, eye.z + rz * aside + dz * distance * 0.2, this.stoop)
+    eye.y = Math.max(lerp(eye.y, this.focusY + STOOPED + this.slope * back * 0.5, this.stoop), resort.heightAt(eye.x, eye.z) + 1)
+    this.look.y = lerp(this.look.y, this.focusY + 1.1 - this.slope * 8, this.stoop)
+    const at = bridge?.spot(eye.x, eye.z)
+    this.roofed = at ? clamp(-at.past / 3, 0, 1) : 0
+    if (!bridge || !at || at.past > 0.5) return
+    const over = Math.sign(at.v) * Math.max(0, Math.abs(at.v) - (BORE - 1.2)), way = resort.pointOn(bridge.under, at.t).heading
+    eye.x -= Math.cos(way) * over
+    eye.z -= Math.sin(way) * over
+    eye.y = Math.min(eye.y, bridge.roofAt(at.t, at.v - over) - 0.5)
+  }
+  private stoop = 0
+  /** 鏡頭在隧道裡多深 0..1 */
+  roofed = 0
+
   private moveCamera(dt: number, time: number) {
     const { sim, camera, resort, body } = this
     this.high = damp(this.high, sim.rhythm ? 1 : 0, 2.5, dt)
@@ -853,6 +880,7 @@ export class MountainRider extends Rider {
       moving: !sim.finished && !this.waiting, close: behind * (1 - pose) * (1 - this.high), high: behind, front: facing,
       floor: (x, z) => resort.heightAt(x, z),
     })
+    this.duck(dx, dz, rx, rz, distance, dt)
     if (this.swoop > 0) body.rushing.strength = 0
     const rattle = this.shake * 0.28 + this.skidding * 0.035, t = time * 38
     camera.position.set(this.eye.x + Math.sin(t) * rattle, this.eye.y + Math.sin(t * 1.3 + 1) * rattle, this.eye.z)

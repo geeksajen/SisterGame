@@ -1,3 +1,4 @@
+import { NET_TALL } from './bridge'
 import type { Crowd } from './crowd'
 import { LIE_TIME, Tumble, type Knock } from './knock'
 import type { MogulSpot } from './moguls'
@@ -280,6 +281,10 @@ export class FreeRide extends Skater {
   private away = 0
   /** 正從哪棵樹旁邊擦過 */
   private graze: number | null = null
+  /** 在橋底下的隧道裡（或隧道口前面）；同一個地方有上下兩層雪面 */
+  below = false
+  /** 這一小步從哪裡開始 */
+  private came = { x: 0, z: 0 }
 
   /** lead 是站在起點往前幾公尺。 */
   constructor(resort: Resort, start: Start, jumpMode: JumpMode, lead = 8) {
@@ -336,6 +341,9 @@ export class FreeRide extends Skater {
     const p = this.finished ? this.resort.nearestDock(this.x, this.z).dock : this.resort.pointOn(this.safe.run, this.safe.along)
     this.x = p.x
     this.z = p.z
+    // 在隧道裡摔倒，就回到隧道裡
+    this.below = this.resort.below = !this.finished && !!this.resort.bridges.find((b) => b.under === this.safe.run && b.spot(p.x, p.z).past < 0)
+    this.came = { x: p.x, z: p.z }
     this.y = this.resort.heightAt(p.x, p.z)
     this.heading = p.heading
     this.run = this.candidate = this.safe.run
@@ -388,6 +396,7 @@ export class FreeRide extends Skater {
     this.invulnerable = Math.max(0, this.invulnerable - dt)
     this.addBoost(0.045 * dt)
     this.feel()
+    this.came = { x: this.x, z: this.z }
     if (this.crash > 0) this.stepCrashed(dt)
     else {
       if (this.pivoting) this.pivot(dt, input)
@@ -404,12 +413,16 @@ export class FreeRide extends Skater {
   }
 
   update(dt: number, input: Input) {
-    if (dt > 0) this.crowd?.update(dt, this, this)
+    const { resort } = this
+    // 別人和動物都在上面那層
+    if (dt > 0) resort.level(false, () => this.crowd?.update(dt, this, this))
+    resort.below = this.below
     super.update(dt, input)
     if (dt <= 0) return
     this.keepTrack(dt)
-    if (this.crowd && !this.finished) this.greet(this.crowd)
-    if (this.wildlife) this.watch(this.wildlife, dt)
+    if (this.crowd && !this.finished && !this.below) this.greet(this.crowd)
+    const { wildlife } = this
+    if (wildlife) resort.level(false, () => this.watch(wildlife, dt))
   }
 
   /** 是不是在樹林區裡；整理過的滑道優先。 */
@@ -533,7 +546,7 @@ export class FreeRide extends Skater {
     // 兩條雪道的開頭疊在一起時，照出發前選的那條走
     if (steering || this.travelled > CHOSEN_REACH) this.chosen = null
     for (const n of this.resort.near(this.x, this.z)) {
-      if (n.left < 18 || n.gap > n.width + 20) continue
+      if (n.left < 18 || n.gap > n.width + 20 || this.levelled(n.run)) continue
       const deadEnd = n.run.through - n.along < 22
       const turn = 1 - Math.cos(wrap(this.resort.pointOn(n.run, n.along + 12).heading - this.heading))
       // 轉向時誰的方向比較像就換誰；沒轉向就盡量留在原本的滑道
@@ -544,6 +557,34 @@ export class FreeRide extends Skater {
       }
     }
     return best
+  }
+
+  /** 在橋上和隧道裡時，另一層的那條滑道碰不到。 */
+  private levelled(run: Run) {
+    return this.resort.bridges.some((b) => (this.below ? run === b.over : run === b.under && b.covers(this.x, this.z) && b.spot(this.x, this.z).past <= 0))
+  }
+
+  /** 經過小橋：決定在哪一層，不穿過隧道的牆和橋邊的網子。 */
+  private cross() {
+    const { resort } = this, bridge = resort.bridges.find((b) => b.covers(this.x, this.z))
+    if (!bridge) {
+      this.below = resort.below = false
+      return
+    }
+    this.below = resort.below = bridge.dips(this.below, this, this.y)
+    const wall = this.below ? bridge.keep(this.x, this.z, this.heading) : null
+    if (wall && this.y > wall.ceiling) {
+      this.y = Math.max(wall.ceiling, resort.heightAt(wall.x, wall.z))
+      this.vy = Math.min(this.vy, 0)
+    }
+    const met = wall ?? (this.y < resort.heightAt(this.x, this.z) + NET_TALL ? bridge.brush(this.came, this, this.heading) : null)
+    if (!met) return
+    this.x = met.x
+    this.z = met.z
+    if (met.heading === null || this.crash > 0) return
+    // 擦著牆滑，撞得愈正慢得愈多
+    this.speed *= 1 - 0.35 * Math.abs(Math.sin(wrap(met.heading - this.heading)))
+    this.heading += wrap(met.heading - this.heading)
   }
 
   /** 窄路前方不遠有沒有髮夾彎 0..1；一般的滑道都是 0。 */
@@ -810,6 +851,7 @@ export class FreeRide extends Skater {
 
   /** 往前移動之後，依雪面起伏決定是貼著滑、飛出去還是落地。before 是移動前的雪面高度，不算雪包：膝蓋會吸收。 */
   protected contour(dt: number, input: Input, before: number) {
+    this.cross()
     const ground = this.resort.heightAt(this.x, this.z)
     const groundVy = (this.resort.slopeHeight(this.x, this.z) - before) / dt
     const kick = this.airborne ? null : this.lip(dt)
@@ -982,7 +1024,7 @@ export class FreeRide extends Skater {
     if (post && above < post.height) this.doCrash('tower')
     else if (above < 12 && resort.buildingAt(x, z)) this.touchBuilding()
     else if (!this.finished) {
-      const knock = this.crowd?.hit(this, above)
+      const knock = this.below ? null : this.crowd?.hit(this, above)
       if (knock) this.runInto(knock)
     }
   }
@@ -1143,6 +1185,7 @@ export class FreeRide extends Skater {
     this.move(dt)
     this.shove(dt)
     if (this.resort.postAt(this.x, this.z, 0.35) || this.resort.buildingAt(this.x, this.z)) [this.x, this.z] = [x, z]
+    this.cross()
     for (const k of ['steer', 'spin', 'flip'] as const) this[k] = damp(this[k], 0, 9, dt)
     const ground = this.resort.heightAt(this.x, this.z)
     this.vy -= GRAVITY * dt
@@ -1172,6 +1215,7 @@ export class FreeRide extends Skater {
       this.speed = damp(this.speed, 0, 3.5, dt)
       this.move(dt)
     }
+    this.cross()
     const ground = this.resort.heightAt(this.x, this.z)
     if (this.tumble) this.y = ground + this.tumble.height
     else {

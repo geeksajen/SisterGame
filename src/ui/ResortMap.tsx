@@ -258,7 +258,7 @@ export function ResortMap({ engine, save, wood: ja }: { engine: Engine; save: Sa
                 <b>{name}</b>
                 <span className="levels"><em className={g.level} title={LEVEL_NAMES[g.level]} /></span>
                 <small>{say.map.length(Math.round(length / 10) * 10)}</small>
-                {g === aim && to && <span className="way"><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em>{to.way.run !== g && <>{to.way.run.name}<em>›</em></>}{grove ? say.map.woods : name}</span>}
+                {g === aim && to && <span className="way">{!to.midway && <><i>{place.starts.indexOf(to.start) + 1}</i>{to.start.name}<em>›</em></>}{to.way.run !== g && <>{to.way.run.name}<em>›</em></>}{grove ? say.map.woods : name}</span>}
               </label>
             )
           })}

@@ -6,14 +6,14 @@ import { FreeRide } from './freeride'
 import { loadResort } from './resorts/local'
 
 /** 選起點時挑一片樹林：從最近的纜車站出發，放著不動也會自己轉進去。 */
-const nekoma = loadResort('nekoma')
+const nekoma = loadResort('nekoma'), kiroro = loadResort('kiroro')
 const idle = { steer: 0, up: false, down: false, jump: false }
 const DT = 1 / 60
 const RIGS = ['放鬆', ...BOARDS.map((b) => b.id)]
 
-function setOff(rig: string, name: string) {
-  const grove = nekoma.groves.find((g) => g.name === name)!, { start, way } = nekoma.wayInto(grove)!, board = BOARDS.find((b) => b.id === rig)
-  const f = board ? new CarveRide(nekoma, start, board.id, 'instant') : new FreeRide(nekoma, start, 'instant')
+function setOff(rig: string, name: string, place = nekoma) {
+  const grove = place.groves.find((g) => g.name === name)!, { start, way } = place.wayInto(grove)!, board = BOARDS.find((b) => b.id === rig)
+  const f = board ? new CarveRide(place, start, board.id, 'instant') : new FreeRide(place, start, 'instant')
   f.standAt(way)
   f.leave()
   f.bound = grove
@@ -21,21 +21,27 @@ function setOff(rig: string, name: string) {
 }
 
 describe.each([
-  ['霧冰樹林 A', '霧冰纜椅', '霧冰 1', 212],
-  ['霧冰樹林 B', '霧冰纜椅', '霧冰 1', 62],
-  ['霧冰樹林 C', '霧冰纜椅', '霧冰 3', 170],
-  ['黑樹林 D', '岩石纜椅', '黑谷 3', 90],
-  ['白樹林 E', '白谷纜椅', '白谷 1', 72],
-])('%s', (name, station, run, far) => {
+  // 中央連接道從哪一站直直滑都不會經過，所以站在入口前面
+  ['粉雪稜線 1', '朝里 2 號纜椅', '朝里 2-C', 46, kiroro],
+  ['橘光樹林 2', '朝里 2 號纜椅', '朝里 2-A', 113, kiroro],
+  ['雪鋸樹林 3', '余市 2 號纜椅', '余市 2-B', 0, kiroro],
+  ['閃光樹林 4', null, '中央連接道', 110, kiroro],
+  ['條碼樹林 5', '長峰 2 號纜椅', '長峰 2-C', 446, kiroro],
+  ['霧冰樹林 A', '霧冰纜椅', '霧冰 1', 212, nekoma],
+  ['霧冰樹林 B', '霧冰纜椅', '霧冰 1', 62, nekoma],
+  ['霧冰樹林 C', '霧冰纜椅', '霧冰 3', 170, nekoma],
+  ['黑樹林 D', '岩石纜椅', '黑谷 3', 90, nekoma],
+  ['白樹林 E', '白谷纜椅', '白谷 1', 72, nekoma],
+] as const)('%s', (name, station, run, far, place) => {
   it(`最近的走法是從${station}滑${run}`, () => {
-    const way = nekoma.wayInto(nekoma.groves.find((g) => g.name === name)!)!
-    expect([way.start.name, way.way.run.name]).toEqual([station, run])
+    const way = place.wayInto(place.groves.find((g) => g.name === name)!)!
+    expect([way.midway ? null : way.start.name, way.way.run.name]).toEqual([station, run])
     expect(Math.abs(way.far - far)).toBeLessThan(20)
   })
 
   // 進去以後怎麼滑出來，由 grove.test.ts 和 grove-rides.test.ts 檢查
   it.each(RIGS)('%s：放著不動會自己轉進樹林，不會摔倒', (rig) => {
-    const { f, grove } = setOff(rig, name), events = []
+    const { f, grove } = setOff(rig, name, place), events = []
     for (let inside = 0; inside < 4 && f.time < 60; inside += f.grove ? DT : 0) {
       f.update(DT, idle)
       events.push(...f.events)

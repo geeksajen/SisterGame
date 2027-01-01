@@ -135,8 +135,9 @@ const distant = () => merged([
 ])
 
 /** 第 n 台車坐了幾個人，第 i 個人長什麼樣子；上車和下車時才會是同一批人。 */
-function partyOf(n: number, busy: boolean) {
+function partyOf(n: number, busy: boolean, seats = 2) {
   const luck = hash2(n, 71) + (busy ? 0.22 : 0)
+  if (seats > 3 && luck > 0.97) return 4
   return luck < 0.3 ? 0 : luck < 0.55 ? 1 : luck < 0.86 ? 2 : 3
 }
 const guestOf = (n: number, i: number) => ({ look: 4 + Math.floor(hash2(n * 3 + i, 17) * (LOOKS.length - 4)), scale: hash2(n * 3 + i, 29) < 0.25 ? 0.86 : 1.12 })
@@ -286,9 +287,9 @@ export class PeopleView {
   }
 
   /** 坐在纜椅或車廂裡的人；car 是纜繩上的位置，n 決定這一台坐了誰。 */
-  riders(kind: 'gondola' | 'chair', car: { x: number; y: number; z: number; heading: number }, n: number, busy: boolean) {
+  riders(kind: 'gondola' | 'chair', car: { x: number; y: number; z: number; heading: number }, n: number, busy: boolean, seats: number) {
     if (Math.hypot(car.x - this.eye.x, car.z - this.eye.z) > RIDER_RANGE) return
-    const count = partyOf(n, busy)
+    const count = partyOf(n, busy, seats)
     const { root, waist, time } = this, sway = Math.sin(time * 1.3 + n) * 0.07
     root.position.set(car.x, car.y, car.z)
     root.rotation.set(0, -car.heading, 0)
@@ -318,7 +319,7 @@ export class PeopleView {
 
   /** 剛下車的人，沿著 path 滑到小木屋；off 是那台車過了下車的地方多遠。纜車的人扛著雪板用走的。 */
   arrivals(lift: Lift, path: Trail, off: number, n: number, busy: boolean) {
-    const [from] = path.points, count = partyOf(n, busy), cabin = lift.kind === 'gondola'
+    const [from] = path.points, count = partyOf(n, busy, lift.seats), cabin = lift.kind === 'gondola'
     if (!count || Math.hypot(from[0] - this.eye.x, from[1] - this.eye.z) > RIDER_RANGE) return
     const { root, waist, resort, time } = this, seat = onLift(lift, lift.length - GET_OFF).y - (cabin ? 3.86 : 3.4)
     for (let i = 0; i < count; i++) {
