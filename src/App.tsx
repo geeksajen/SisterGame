@@ -11,6 +11,7 @@ import { Closet } from './ui/Closet'
 import { Home } from './ui/Home'
 import { Hud } from './ui/Hud'
 import { PausePanel, RaceResultPanel, ResultPanel } from './ui/Panels'
+import { LeagueBoards, LeagueResultPanel } from './ui/League'
 import { RaceHud } from './ui/RaceHud'
 import { ResortHud } from './ui/ResortHud'
 import { ResortMap } from './ui/ResortMap'
@@ -57,7 +58,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   // 雪山還在準備：坐纜椅上山的畫面蓋住整個視窗，它在 React 外面
   const { stranded, invite, goal, rival } = state, waiting = state.screen === 'loading' || (state.screen === 'menu' && !state.scenic)
   const { name: place } = RESORTS.find((r) => r.id === (state.screen === 'loading' ? state.bound : engine.home))!
-  const { invitation } = engine, title = invite ? opening.invited(invite.name) : goal ? opening.course(goal.name) : rival ? opening.challenged(rival.name) : invitation && state.screen === 'menu' ? opening.challenged(invitation.name) : undefined
+  const { invitation } = engine, title = state.league ? opening.weekly : invite ? opening.invited(invite.name) : goal ? opening.course(goal.name) : rival ? opening.challenged(rival.name) : invitation && state.screen === 'menu' ? opening.challenged(invitation.name) : undefined
   useLayoutEffect(() => {
     if (stranded) abandon()
     else if (waiting) {
@@ -77,7 +78,8 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'resorts' && <ResortList engine={engine} save={state.save} />}
       {state.screen === 'loading' && stranded && <StrandedAt id={state.bound} />}
       {state.screen === 'map' && <ResortMap engine={engine} save={state.save} wood={state.wood} />}
-      {state.screen === 'boards' && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
+      {state.screen === 'boards' && state.league && <LeagueBoards engine={engine} save={state.save} scene={state.league} rival={rival} />}
+      {state.screen === 'boards' && !state.league && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
       {state.screen === 'sport' && invite && <FirstSport engine={engine} name={invite.name} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
       {pads && <Touch engine={engine} state={state} />}
@@ -90,7 +92,7 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}
       {state.screen === 'over' && state.result && <ResultPanel engine={engine} result={state.result} save={state.save} />}
       {state.screen === 'over' && state.gateResult && room && <DuelResultPanel engine={engine} result={state.gateResult} room={room.room} />}
-      {state.screen === 'over' && state.gateResult && !room && (rival ? <RivalResultPanel engine={engine} result={state.gateResult} rival={rival} tries={state.tries} />
+      {state.screen === 'over' && state.gateResult && !room && (engine.league ? <LeagueResultPanel engine={engine} result={state.gateResult} league={engine.league} rival={rival} /> : rival ? <RivalResultPanel engine={engine} result={state.gateResult} rival={rival} tries={state.tries} />
         : <GateResultPanel engine={engine} result={state.gateResult} save={state.save} goal={state.goal} leaving={state.leaving} />)}
       {state.screen === 'over' && state.raceResult && <RaceResultPanel engine={engine} result={state.raceResult} />}
       {state.medal && !state.sharing && (state.screen === 'playing' || state.screen === 'over') && <MedalWon won={state.medal} />}

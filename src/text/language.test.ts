@@ -86,6 +86,6 @@ describe('每種語言的網址', () => {
       if (id !== 'zh') expect(head).not.toMatch(/雪崩快遞|滑雪/)
       titles.add(/property="og:title" content="([^"]+)"/.exec(head)![1])
     }
-    expect(titles.size).toBe(15)
+    expect(titles.size).toBe(18)
   })
 })

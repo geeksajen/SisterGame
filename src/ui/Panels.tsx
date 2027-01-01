@@ -43,7 +43,7 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
               {resort && !beginner && (!aside || rival) && <button className="small" onClick={engine.restart}><Icon name="again" size={28} />{say.panels.restart}</button>}
               {resort && !rival && <button className="small" onClick={engine.openMap}><Icon name="mountain" size={28} />{say.panels.changeStart}</button>}
               {gates && <button className="small" onClick={engine.launch}><Icon name="again" size={28} />{say.panels.restart}</button>}
-              {gates && <button className="small" onClick={engine.openBoards}><Icon name={rival ? 'swap' : 'flag'} size={28} />{rival ? say.common.changeBoard : say.common.changeCourse}</button>}
+              {gates && <button className="small" onClick={engine.openBoards}><Icon name={rival || engine.league ? 'swap' : 'flag'} size={28} />{rival || engine.league ? say.common.changeBoard : say.common.changeCourse}</button>}
             </div>
           </Bank>
         </div>

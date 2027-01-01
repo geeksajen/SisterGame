@@ -3,7 +3,7 @@
  * 畫面都是遊戲裡的樣子，沒有外部圖片。
  * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- climb、npm run portraits -- share
  * 日文和英文的分享預覽圖是 share-ja、share-en，上面的字在 pages.json 和 src/text/opening.ts。
- * 每一種分享的小圖是 share-dare、share-dare-ja 這樣的名字（怎麼拍寫在 share-scenes.mjs）；全部 15 張是 npm run portraits -- scenes
+ * 每一種分享的小圖是 share-dare、share-dare-ja 這樣的名字（怎麼拍寫在 share-scenes.mjs）；全部 18 張是 npm run portraits -- scenes
  */
 import { app, BrowserWindow } from 'electron'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

@@ -36,7 +36,7 @@ export interface GateResult {
 }
 
 /** 這一趟要跟誰比：自己用這塊雪板的最佳成績、正在挑戰的朋友，以及自己的影子。沒有的都是 null。對戰時只看 duel。 */
-export interface Against { best: RaceRecord | null; rival: Challenge | null; shadow: Challenge | null; duel?: Opponent | null }
+export interface Against { best: RaceRecord | null; rival: Challenge | null; shadow: Challenge | null; duel?: Opponent | null; /** 影子的名牌要寫別的，例如第幾名 */ tag?: string }
 /** 正在對戰的朋友：樣子、即時的位置，以及到目前為止過每一門的時間。 */
 export type Opponent = Gear & { live: Live; splits: () => readonly number[] }
 
@@ -98,7 +98,8 @@ export class GateMode {
   private face(against: Against) {
     this.against = against
     this.rider.accompanied = !!against.rival
-    this.stage.ghost.begin(against.duel ?? against.rival ?? against.shadow)
+    const shade = against.duel ?? against.rival ?? against.shadow
+    this.stage.ghost.begin(shade && against.tag ? { ...shade, name: against.tag } : shade)
   }
   go() { this.rider.sim.go() }
 
@@ -110,6 +111,18 @@ export class GateMode {
     this.clearStage()
     this.podium = new PodiumView(stage.scene, stage.materials, track.resort, stage.spray, podiumOf(track), winner, story && loser, story && story.sulk)
     this.me = me
+    rider.offstage = true
+    rider.skier.root.visible = false
+    stage.ghost.begin(null)
+    stage.audio.podium()
+    this.film()
+  }
+  /** 群組一週的頒獎：前三名一起上台，照名次排。還站在起點就先頒。 */
+  crown(top: Gear[]) {
+    const { stage, track, rider } = this
+    this.clearStage()
+    this.podium = new PodiumView(stage.scene, stage.materials, track.resort, stage.spray, podiumOf(track), top[0], null, null, top.slice(1, 3))
+    this.me = null
     rider.offstage = true
     rider.skier.root.visible = false
     stage.ghost.begin(null)

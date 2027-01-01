@@ -12,6 +12,8 @@ import { GateMode, type Against, type GateResult, type Opponent } from './gate-m
 import { COUNT_IN } from './gate-ride'
 import type { GateState } from './gate-rider'
 import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
+import { addRun, climbOf, faster, joined, targetOf, type Climb, type Group, type Member } from './league'
+import { daysLeft, findGroup, LEAGUE_LINK, weeklyEvent, weekOf, type Week } from './league-link'
 import { courseOf, homeOf, isDuelPage, LESSON } from './lesson'
 import { GlideIn, type Arriving } from './glide-in'
 import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
@@ -127,6 +129,8 @@ export interface GameState {
   leaving: boolean
   /** 雙人對戰：正在連線、朋友找我、在房間裡，或連不上；沒有在對戰是 null */
   duel: DuelScene | null
+  /** 朋友群組每週排名：正在開群組、正在看排名，或已經站在這一週的起點；沒有在比是 null */
+  league: LeagueScene | null
   /** 先去學一分鐘，學完要去比的房間 */
   promised: { code: string; name: string } | null
   /** 從 LINE 帶過來、還沒決定要不要收下的進度 */
@@ -153,6 +157,11 @@ export type Notice = 'copied' | { message: string }
 
 /** 剛蓋的章：哪個起點、這座雪場蓋了幾個，以及下一個去哪裡蓋（全部蓋滿是 null）。 */
 export interface Stamped { name: string; resort: string; done: number; total: number; next: { resort: ResortId; start: string; place: string } | null }
+
+/** 群組的排名。me 是自己的身分；crowned 有值是上一週的前幾名，還沒看過頒獎，先看完才開始滑。climb 是剛滑完那一趟名次怎麼變；saved 是那一趟存進去了沒。 */
+export interface League { group: Group; week: Week; me: string; rows: Member[]; crowned: Member[] | null; climb: Climb | null; saved: 'yes' | 'sending' | 'failed' }
+/** new 是正在取名字開群組，failed 是剛剛沒開成；reading 是正在連線；lost 是找不到或連不上。 */
+export type LeagueScene = { phase: 'new'; failed: boolean } | { phase: 'reading' } | { phase: 'lost'; id: string; missing: boolean } | ({ phase: 'open' } & League)
 
 /** joining 是正在連線；invited 是打開了朋友的房間連結，還沒加入；room 是在房間裡。 */
 export type DuelScene =
@@ -286,7 +295,7 @@ export class Engine {
     this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, league: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -732,6 +741,11 @@ export class Engine {
       if (room !== this.duel?.code) this.knock(room)
       return
     }
+    const group = findGroup(text)
+    if (group && DUELS) {
+      if (group !== this.league?.group.id) void this.enterLeague(group)
+      return
+    }
     const invite = findInvite(text)
     if (invite) {
       if (invite === 'lost') this.forgetInvite()
@@ -798,6 +812,12 @@ export class Engine {
     // 房間的連結留在網址上：手機切去傳訊息時，網頁可能會重新載入，這樣才回得來
     if (findRoom(hash) && DUELS) {
       this.receive(hash)
+      return
+    }
+    // 群組也留在網址上，離開才清掉
+    if (findGroup(hash) && DUELS) {
+      if (this.duel) putLink(ROOM_LINK + this.duel.code)
+      else this.receive(hash)
       return
     }
     // 分享的雪道也留在網址上，去別的地方才清掉，重新整理還回得來
@@ -898,13 +918,146 @@ export class Engine {
     const { rival } = this.state
     // 和朋友比完一趟，輸贏都算
     if (rival || this.opponent) this.achieve({ duel: 1 })
-    if (!rival) return
+    if (!rival || this.league) return
     const { challenge, tries } = this.state.save, won = outcome(time, rival.time) === 'won'
     this.set({ tries: challenge ? tries + 1 : null })
     if (challenge) this.saveWith({ tries: tries + 1 })
     if (!won) return
     this.saveWith({ challenge: '', shelved: false, tries: 0 })
     this.set({ challenge: null })
+  }
+
+  // ---- 群組每週排名 ----
+  /** 正在哪個群組比；還在連線或開群組時是 null。 */
+  get league(): League | null { return this.state.league?.phase === 'open' ? this.state.league : null }
+  /** 每次換群組或離開就加一，晚到的結果才不會算進來 */
+  private leagueVisit = 0
+  /** 站上這一週的起點，從哪裡來都一樣。 */
+  private toLeague(league: LeagueScene, hash = '') {
+    this.toMenu()
+    if (hash) putLink(hash)
+    this.set({ league, trouble: null })
+    this.toCourse(weeklyEvent(weekOf(Date.now())), null)
+  }
+  /** 打開群組排名：去過的直接去最近那一個，沒有就開新的。 */
+  openLeague = () => {
+    const [latest] = this.state.save.groups
+    if (latest) void this.enterLeague(latest.id)
+    else this.newLeague()
+  }
+  newLeague = () => this.toLeague({ phase: 'new', failed: false })
+  /** 開一個群組，接著就站在起點等著揪人。 */
+  createLeague = async (name: string) => {
+    const clean = cleanName(name), visit = ++this.leagueVisit
+    if (!clean) return
+    this.set({ league: { phase: 'reading' } })
+    try {
+      const { found } = await import('../ledger'), group = await within(found(clean), DIAL)
+      if (visit === this.leagueVisit) await this.enterLeague(group.id)
+    } catch (error) {
+      console.error(error)
+      if (visit === this.leagueVisit) this.set({ league: { phase: 'new', failed: true } })
+    }
+  }
+  /** 進一個群組：先站上這一週的起點，排名讀到了再出現。 */
+  enterLeague = async (id: string) => {
+    this.toLeague({ phase: 'reading' }, LEAGUE_LINK + id)
+    const visit = ++this.leagueVisit
+    try {
+      const { visit: look } = await import('../ledger'), found = await within(look(id), DIAL)
+      if (visit !== this.leagueVisit) return
+      if (!found) {
+        this.saveWith({ groups: this.state.save.groups.filter((g) => g.id !== id) })
+        this.set({ league: { phase: 'lost', id, missing: true } })
+        return
+      }
+      const { group, week, me, rows, past } = found, before = this.state.save.groups.find((g) => g.id === id)
+      // 上一週的頒獎只看一次；第一次來、上一週又沒滑的人不用看
+      const crowned = past.length && (before ? before.seen < week - 1 : past.some((m) => m.uid === me)) ? past : null
+      this.saveWith({ groups: joined(this.state.save.groups, group, crowned ? before?.seen ?? 0 : week - 1) })
+      this.set({ league: { phase: 'open', group, week, me, rows, crowned, climb: null, saved: 'yes' } })
+      if (this.state.screen === 'boards') this.greetLeague()
+    } catch (error) {
+      console.error(error)
+      if (visit === this.leagueVisit) this.set({ league: { phase: 'lost', id, missing: false } })
+    }
+  }
+  /** 已經站在起點，排名也讀到了：要追的人站到旁邊，或先頒上一週的獎。 */
+  private greetLeague() {
+    const { league, gates } = this
+    if (!league || !gates) return
+    if (league.crowned) {
+      gates.crown(league.crowned.slice(0, 3).map(({ run }) => ({ ...run, board: run.board! })))
+      return
+    }
+    this.set({ rival: targetOf(league.rows, league.me)?.run ?? null })
+    this.equip()
+  }
+  /** 看完上一週的頒獎，開始滑這一週的。 */
+  leaveCrown = () => {
+    const { league } = this
+    if (!league?.crowned) return
+    this.saveWith({ groups: joined(this.state.save.groups, league.group, league.week - 1) })
+    this.patchLeague({ crowned: null })
+    this.lineUp(false)
+    this.greetLeague()
+  }
+  private patchLeague(patch: Partial<League>) { if (this.league) this.set({ league: { ...this.league, phase: 'open', ...patch } }) }
+  /** 追的是第幾名，寫在影子的名牌上。 */
+  private get targetTag() {
+    const { league } = this, target = league && this.state.rival && targetOf(league.rows, league.me)
+    return target ? say.league.tag(league.rows.indexOf(target) + 1, target.run.name) : undefined
+  }
+  /** 剛滑完一趟：名次馬上算好，再存進資料庫。 */
+  private rankRun() {
+    const { league, thisRun: run } = this
+    if (!league) return
+    if (!run) {
+      this.patchLeague({ climb: null })
+      return
+    }
+    const before = league.rows, rows = addRun(before, league.me, run)
+    this.patchLeague({ rows, climb: climbOf(before, rows, league.me), saved: 'sending' })
+    this.before = before
+    void this.postRun(before)
+  }
+  /** 滑這一趟以前的排名 */
+  private before: Member[] = []
+  /** 存進群組，再看一次最新的排名：滑的時候別人可能也滑了。 */
+  private async postRun(before: Member[]) {
+    const { league } = this, visit = this.leagueVisit
+    if (!league) return
+    const { group: { id }, week, me, rows } = league, mine = rows.find((m) => m.uid === me)!
+    try {
+      const { post, visit: look } = await import('../ledger')
+      await within(post(id, week, mine), DIAL)
+      if (visit !== this.leagueVisit || this.league?.week !== week) return
+      // 存的時候又滑完一趟的話，由那一趟接著更新
+      if (this.league.rows.find((m) => m.uid === me) !== mine) return
+      this.patchLeague({ saved: 'yes' })
+      const fresh = await within(look(id), DIAL)
+      if (visit !== this.leagueVisit || !this.league || this.league.rows.find((m) => m.uid === me) !== mine || fresh?.week !== week) return
+      const now = [...fresh.rows.filter((m) => m.uid !== me), mine].sort(faster)
+      this.patchLeague({ rows: now, climb: this.league.climb && climbOf(before, now, me) })
+    } catch (error) {
+      console.error(error)
+      if (visit === this.leagueVisit && this.league?.saved === 'sending') this.patchLeague({ saved: 'failed' })
+    }
+  }
+  /** 剛剛沒存進去，再試一次。 */
+  repost = () => {
+    if (!this.league) return
+    this.patchLeague({ saved: 'sending' })
+    void this.postRun(this.before)
+  }
+  /** 換星期了：剛剛的排名已經結束，重新打開就會看到頒獎和新的賽道。 */
+  private get overdue() { return !!this.league && this.league.week !== weekOf(Date.now()) }
+  /** 這一週還剩幾天，今天也算。 */
+  get daysLeft() { return daysLeft(Date.now()) }
+  private leaveLeague() {
+    this.leagueVisit++
+    if (findGroup(location.hash)) putLink()
+    if (this.state.league) this.set({ league: null })
   }
 
   // ---- 雙人對戰 ----
@@ -1060,6 +1213,8 @@ export class Engine {
     const { duel, gates } = this, { rival, tries } = this.state
     if (!gates || gates.awarding || !gates.lastResult) return
     if (!duel) {
+      // 群組裡沒有人可以追（第一個滑，或已經是第一名）：自己站上台
+      if (!rival && this.league?.climb) gates.award(this.gear, this.gear, null, this.gear)
       if (!rival) return
       const { record } = gates.lastResult, won = record.time <= rival.time, me = this.gear, friend: Gear = { ...rival, board: rival.board! }
       gates.award(won ? me : friend, won ? friend : me, storyOf(record, rival, tries ?? 0), me)
@@ -1235,6 +1390,7 @@ export class Engine {
     const { promised } = this.state
     this.announce('menu')
     this.hangUp()
+    this.leaveLeague()
     this.set({ promised: null, sign: false, wood: null })
     this.dropGoal()
     this.forgetRival()
@@ -1740,10 +1896,12 @@ export class Engine {
       this.enter(ready)
     }
     this.opponent = null
+    this.chaseNext()
     this.lineUp(false)
     this.saveWith({ mode: 'gates' })
     // 暫停或滑完再來是為了換雪板，直接給全部的選項
     this.set({ screen: 'boards', brief: brief && screen !== 'paused' && screen !== 'over' })
+    if (this.league?.crowned) this.greetLeague()
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
     this.advance(0)
     this.draw()
@@ -1782,9 +1940,20 @@ export class Engine {
   /** 從起點出發；滑到一半或滑完時呼叫就是重來一趟。對戰要兩個人一起出發，不能自己重來。 */
   launch = () => {
     if (!this.gates || this.duel) return
+    if (this.overdue) {
+      void this.enterLeague(this.league!.group.id)
+      return
+    }
+    if (this.league?.crowned) return
+    if (this.state.screen === 'over') this.chaseNext()
     if (this.state.screen === 'boards') this.gates.go()
     else this.lineUp(true)
     this.set({ screen: 'playing', gate: this.gates.snapshot(), gateResult: null, banter: null, tries: null })
+  }
+  /** 在群組裡比：下一趟追現在的前一名。 */
+  private chaseNext() {
+    const { league } = this
+    if (league) this.set({ rival: targetOf(league.rows, league.me)?.run ?? null })
   }
   private lineUp(go: boolean) {
     const { board, stance, jumpMode } = this.state.save
@@ -1806,7 +1975,7 @@ export class Engine {
   /** 這條賽道、這塊雪板的紀錄存在哪裡。 */
   private get course() { return raceKey(this.gates!.track.event.id, this.state.save.board) }
   /** 競速練習這一趟要跟誰比。 */
-  private get against(): Against { return { best: this.fastest, rival: this.state.rival, shadow: this.state.save.shadow && !this.duel ? this.recall(this.course) : null, duel: this.opponent } }
+  private get against(): Against { return { best: this.fastest, rival: this.state.rival, shadow: this.state.save.shadow && !this.duel ? this.recall(this.course) : null, duel: this.opponent, tag: this.targetTag } }
 
   private advanceGates(gates: GateMode, dt: number) {
     const { rider } = gates, { audio, spray } = this.stage
@@ -1826,6 +1995,7 @@ export class Engine {
       })
       if (!record.missed) this.achieve({ clean: 1 })
       this.settleDuel(record.time)
+      this.rankRun()
     }
     this.achieve(deedsOf(rider.sim))
     if (this.state.screen !== 'playing') return

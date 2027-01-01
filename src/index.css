@@ -1988,9 +1988,114 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .home.cramped .hub:has(.remind) .remind { grid-column: 1 / -1; }
 }
 
+/* ---- 群組每週排名（League.tsx）----
+   排名表只能看，所以是深藍色平的；自己那一列是金色。 */
+.courses .club { display: grid; justify-items: center; gap: 2px; width: 92px; min-height: 58px; padding: 7px 4px; border-radius: 18px; background: var(--paper); font-size: 15px; line-height: 1.2; }
+.standings { --row: 42px; margin: 0 var(--side) 26px; padding: 8px 8px 8px; border-radius: 20px; background: var(--read); color: #fff; font-weight: 900; }
+.league:has(.waiting-friend) .pit-foot { padding-top: 30px; }
+p.standings { padding: 14px 18px; font-size: 17px; }
+.standings h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 8px 6px; font-size: 18px; line-height: 1.3; }
+.standings h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.standings h2 small { flex: none; font-size: 14px; }
+.standings ol { max-height: calc(3.5 * var(--row)); margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: none; position: relative; }
+.standings li { display: flex; align-items: center; gap: 9px; height: var(--row); padding: 0 12px 0 6px; border-radius: 13px; font-size: 17px; }
+.standings li > b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 17px; font-variant-numeric: tabular-nums; }
+.standings li > .top { background: var(--gold); color: var(--ink); }
+.standings li > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.standings strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.standings .mine { background: var(--gold); color: var(--ink); }
+.standings .mine > .top { background: var(--ink); color: var(--gold); }
+.standings .face { display: block; width: 30px; height: 30px; }
+.standings .head { flex: none; }
+.head .hat { fill: var(--hat); }
+.standings > p { padding: 6px 8px 8px; font-size: 18px; }
+.standings > p small { display: block; font-size: 15px; font-weight: 500; }
+.naming, .founding { display: grid; gap: 10px; margin: 0 var(--side) 10px; }
+.founding { margin-bottom: 28px; }
+:is(.naming, .founding) .name { padding: 9px 14px; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); }
+.founding p { padding: 9px 16px; border-radius: 16px; background: var(--read); color: #fff; font-size: 15px; font-weight: 900; text-wrap: balance; }
+.league .start .primary { overflow-wrap: anywhere; line-height: 1.15; }
+.league p.named-board { margin: 0; }
+.to-copy { width: 100%; min-height: 44px; margin-bottom: 10px; padding: 7px 12px; border: 2px solid #14284a55; border-radius: 11px; font: inherit; font-size: 16px; }
+.pit-card.groups { top: calc(var(--arch, 110px) + 10px); left: auto; width: min(320px, calc(100% - 2 * var(--side))); display: grid; gap: 11px; background: #fff; }
+.groups > button:not(.shut) { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 16px; border-radius: 16px; background: #dfe8f7; font-size: 18px; text-align: left; }
+.groups > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groups > .more:not(.shut) { justify-content: center; }
+.pit-card.ranking { top: calc(max(12px, var(--safe-top)) + 60px); }
+.ranking .standings { margin: 12px 0 0; background: var(--ink); }
+.ranking .standings ol { max-height: min(50dvh, 420px); }
+.award .news button { min-height: 44px; margin-left: 10px; padding: 4px 16px; background: #dfe8f7; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ceremony .name-tag { min-width: 84px; max-width: min(118px, 30vw); padding-inline: 8px; }
+.ceremony .name-tag span { font-size: 18px; }
+.prizes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 auto 12px; }
+.prizes > :only-child { grid-column: 1 / -1; }
+.prizes div { min-width: 0; padding: 7px 12px; border-radius: 15px; background: var(--ink); color: #fff; }
+.prizes dt { color: var(--gold); font-size: 14px; font-weight: 900; }
+.prizes dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 17px; font-weight: 900; line-height: 1.3; }
+.prizes small { font-size: 14px; font-weight: 500; }
+@media (orientation: portrait) and (max-height: 640px) {
+  .standings { --row: 36px; margin-bottom: 22px; }
+  .standings ol { max-height: calc(2.5 * var(--row)); }
+  /* 左邊放不下三個，移到右上角的圓按鈕下面 */
+  .courses .club { position: absolute; top: 28px; left: calc(100vw - 2 * 18px - 66px); width: 70px; min-height: 50px; padding: 4px 2px; font-size: 13px; }
+}
+@media (orientation: portrait) and (min-height: 641px) and (max-height: 770px) {
+  .courses .course-map { height: 48px; }
+  .pit .courses { gap: 9px; }
+  .courses .club { min-height: 50px; padding-block: 3px; font-size: 14px; }
+}
+@media (orientation: portrait) { .climbed .headline p { margin-inline: 52px; text-wrap: balance; } }
+@media (orientation: landscape) {
+  .league:has(.waiting-friend) .pit-foot { padding-top: 0; }
+  .pit-foot > :is(.standings, .founding) { grid-area: 1 / 1; align-self: end; width: min(400px, calc(var(--left) - var(--side))); margin: 0 0 26px max(var(--side), var(--safe-left)); }
+  .standings ol { max-height: calc(5.5 * var(--row)); }
+  .naming { z-index: 1; grid-area: 2 / 1; align-self: start; width: min(400px, calc(var(--left) - var(--side))); margin: 14px 0 0 max(var(--side), var(--safe-left)); }
+  .pit-foot > .naming .name { background: #eef3fb; }
+  .league .start { width: min(440px, 50vw); }
+  .pit-card.groups { top: 84px; right: max(92px, calc(var(--safe-right) + 60px)); }
+  .pit-card.ranking { left: max(92px, calc(var(--safe-left) + 60px)); right: auto; width: 360px; }
+  .prizes { width: min(560px, 100%); }
+}
+@media (orientation: landscape) and (max-height: 640px) { .standings ol { max-height: calc(3.5 * var(--row)); } }
+@media (orientation: landscape) and (max-height: 480px) {
+  .courses .club { align-self: stretch; width: 82px; font-size: 13px; }
+  .pit-foot > :is(.standings, .founding) { margin-bottom: 20px; }
+  .standings { --row: 36px; }
+  .standings ol { max-height: calc(3.5 * var(--row)); }
+  .pit-foot > .naming { margin-top: 8px; }
+  .naming .name { padding: 4px 12px; }
+  .pit-card.groups, .pit-card.ranking { top: 8px; }
+  .ceremony .pit-bank { display: flex; gap: 12px; }
+  .ceremony .start { flex: 1; width: auto; }
+  .prizes { flex: none; width: 44%; margin: 0; }
+  .prizes div { display: grid; align-content: center; padding: 2px 10px; }
+  .prizes dt { font-size: 13px; line-height: 1.2; }
+  .prizes dd { flex-wrap: nowrap; overflow: hidden; font-size: 14px; line-height: 1.25; white-space: nowrap; }
+  .prizes small { font-size: 13px; }
+  .ceremony .name-tag { justify-content: center; max-width: 118px; }
+  .ceremony .name-tag span { display: none; }
+  .home .hub:has(.club) .remind { display: none; }
+}
+/* 直拿手機打字時只留輸入框和主要的按鈕 */
+@media (max-width: 500px) and (max-height: 480px) {
+  .league .pit-foot { display: block; }
+  .league :is(.pit-tools, .standings, .credits, .founding p, .start .small) { display: none; }
+  .pit-foot > :is(.naming, .founding) { width: auto; margin: 0 var(--side) 22px; }
+  .league .start { width: auto; margin: 0; }
+}
+@media (max-width: 480px) and (orientation: portrait) {
+  .home .hub:has(.club):not(:has(.remind)) :is(.tool:not(.spare), .club) { grid-column: span 3; }
+  .home.cramped .hub:has(.club):not(:has(.remind)) .spare { grid-column: 1 / -1; }
+  .home:not(.cramped) .hub:has(.club):has(.remind) .remind { grid-column: 1 / -1; }
+  .home.cramped .hub:has(.club):has(.remind) .remind { grid-column: span 3; }
+}
+
 /* ---- 日文和英文 ----
    字比中文長。按鈕寫短一點還放不下的，才在這裡調；中文的排法不變。 */
 :root:lang(ja) .home .hub .tool { font-size: 16px; }
+:root:lang(en) .home .hub .club { font-size: 16px; }
+:root:lang(ja) .courses .club { padding-inline: 2px; font-size: 12px; overflow-wrap: anywhere; }
 :root:lang(ja) { word-break: auto-phrase; line-break: strict; }
 :root:not(:lang(zh)) :is(.intro, #climb) h1 { font-size: clamp(38px, 5.2vw, 68px); white-space: pre; }
 :root:not(:lang(zh)) .tune .row { grid-template-columns: 82px 1fr; }

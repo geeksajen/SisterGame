@@ -1,5 +1,5 @@
 /**
- * 五種分享的小圖（src/page.ts），由 portraits.mjs 拍。這裡的函式都是變成字串，在遊戲頁面裡執行的，不能用到外面的東西。
+ * 六種分享的小圖（src/page.ts），由 portraits.mjs 拍。這裡的函式都是變成字串，在遊戲頁面裡執行的，不能用到外面的東西。
  * 聊天軟體有時只留中間的正方形，所以標題和人都放在中間 630 像素裡。
  */
 
@@ -169,6 +169,16 @@ export const SCENES = {
     for (let i = 0; i < 40; i++) podium.update(1 / 30, 0)
     podium.strike(0)
     return film({ ...beside(at, 9.6, -0.05), up: 1.1 }, { x: at.x, z: at.z, up: 3.75 }, 43, at)
+  },
+  /** 三個人的頒獎台：冠軍在中間跳起來 */
+  week: async ({ toGates, film }) => {
+    await toGates('dawn')
+    const { engine } = window, { scene, materials, spray } = engine.stage
+    const [{ PodiumView }, { podiumOf, beside }] = await Promise.all([import('/src/game/view/podium.ts'), import('/src/game/podium.ts')]), at = podiumOf(engine.track), gear = (outfit, stance = null) => ({ outfit, board: stance ? 'all' : 'gs', stance })
+    const podium = new PodiumView(scene, materials, engine.place, spray, at, gear('courier'), null, null, [gear('bear'), gear('sakura')])
+    for (let i = 0; i < 40; i++) podium.update(1 / 30, 0)
+    podium.strike(0)
+    return film({ ...beside(at, 11.6, 0), up: 1.1 }, { x: at.x, z: at.z, up: 3.7 }, 43, at)
   },
   /** 兩個人在起點面對面 */
   duel: async ({ off, toGates, person, film }) => {

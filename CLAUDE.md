@@ -28,7 +28,7 @@ npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu，Kiroro 是 kiroro
-npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）；五種分享的小圖是 -- scenes
+npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）；六種分享的小圖是 -- scenes
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -39,7 +39,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`stretch`、`company`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`moving`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`stretch`、`company`、`course-link`、`nudge`、`duel`、`league`、`league-link`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`moving`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -170,6 +170,16 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 沒玩過的人從對戰連結來，`learnFirst` 把房間記在 `GameState.promised`，網址留著 `#d=`；學完按 `keepPromise`，或回到首頁，就再去敲同一間房。
 - 分段比較：競速練習用對方的 `splits`；自由滑用 `traceOf` 從對方的路線算。
 - 文字和連結都由 `ui/invite.ts` 產生，它不用 React。
+
+### 群組每週排名
+
+- 使用者要的是「**不同時間滑但有排名**」。規則在 `league.ts`（純函式），連結和每週賽道在 `league-link.ts`（`main.ts` 會 import，要保持很小），資料庫在 `src/ledger.ts`，介面是 `ui/League.tsx`，流程在 `Engine` 的「群組每週排名」那一段。
+- 每週賽道就是前一個星期日的每日賽道（`weeklyEvent`），只有名字不同，所以挑戰碼、影子、旗門的檢查都沿用。換週固定是台灣時間星期一 0:00，`DAWN` 和 `database.rules.json` 裡的 `946828800000` 是同一個時刻，要一起改。
+- `GameState.league` 是 `LeagueScene`；`Engine.league` 有值代表正在群組裡。要追的人就放進 `rival`，所以影子、嗆聲、頒獎台都和挑戰朋友共用；這時 `settleDuel` 不動 `save.challenge` 和次數。一趟只追一位（`targetOf`），每次出發前由 `chaseNext` 換。
+- 滑完先在這台算好名次（`rankRun`），再存、再讀最新的。存不進去是 `saved: 'failed'`，要能再試，不能擋住繼續滑。
+- 資料庫裡的成績是別人寫的，`readWeek` 逐筆檢查，讀不出來就跳過那一筆。每個人只能寫自己這一週的。多寫一個欄位要改規則、跑 `npm run test:rules`，並請使用者重新貼上。
+- 一週的頒獎是 `GateMode.crown`，三個人的台子在 `PodiumView` 的 `others`；看過哪一週記在 `save.groups` 的 `seen`（每台裝置自己的）。
+- 網址的 `#w=` 留到離開才清掉。和其他挑戰一樣不經過首頁、不改 `taught`。
 
 ### 雙人即時對戰
 
@@ -408,7 +418,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 語言寫在 `<html>` 的 `lang`：`tools/language.js` 在網頁一打開時選好（選過的優先，不然看瀏覽器的語言），`language.ts` 只讀它。換語言要重新載入，所以滑到一半不能換。
 - 打包或開發時加 `LANGUAGES=1` 才能換語言，沒加就固定是中文、設定裡也沒有選項。公開的網頁版有加（`pages.yml`），桌面版沒有。
 - 日文和英文各有一個網址 `ja/`、`en/`，聊天軟體才讀得到那種語言的標題和預覽圖：`scenePages` 打包時照 `index.html` 各做一頁，文字在 `tools/pages.json`，所以改 `index.html` 的標題和說明時三種都要改。傳給朋友的連結是自己的語言的那一頁（`pageIn`），朋友打開看到的是自己手機的語言；直接打開 `ja/` 才是日文。`language.test.ts` 會檢查。
-- 五種分享（`page.ts` 的 `PAGES`）各有一頁，例如 `dare/`、`ja/dare/`，小圖、標題和說明才能不同：分享的按鈕用 `address('dare')` 拿網址，文字和圖上的字在 `tools/pages.json` 的 `scenes`，圖由 `tools/share-scenes.mjs` 拍。名字已經傳出去了，不能改；這幾頁不能寫 `og:url`，不然 Facebook 會拿掉 `#` 後面的東西。換掉或清掉網址後面的 `#` 一律用 `putLink`，離開時才會回到首頁的網址。
+- 六種分享（`page.ts` 的 `PAGES`）各有一頁，例如 `dare/`、`ja/dare/`，小圖、標題和說明才能不同：分享的按鈕用 `address('dare')` 拿網址，文字和圖上的字在 `tools/pages.json` 的 `scenes`，圖由 `tools/share-scenes.mjs` 拍。名字已經傳出去了，不能改；這幾頁不能寫 `og:url`，不然 Facebook 會拿掉 `#` 後面的東西。換掉或清掉網址後面的 `#` 一律用 `putLink`，離開時才會回到首頁的網址。
 - 日文版和英文版都用 Noto Sans JP（路牌上有日文），`slimFonts` 分開抽字，每種語言只下載自己的。
 - 只有日文或英文要調的版面，寫在 `index.css` 最後面「日文和英文」那一段，用 `:lang`。
 - `banter`、`grumbles` 每種語言的句數要一樣，對戰的兩支手機才會說同一句。

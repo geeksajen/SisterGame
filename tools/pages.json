@@ -36,6 +36,13 @@
         "picture": "兩個滑雪的人面對面，中間寫著 VS",
         "big": "快來對戰！",
         "small": "同時出發，看誰先到"
+      },
+      "week": {
+        "headline": "這週誰最快？｜雪崩快遞",
+        "pitch": "群組裡每週比一條賽道，有空再滑，看你第幾名。手機、電腦點開就滑，免安裝。",
+        "picture": "三個滑雪的人站在頒獎台上，冠軍在中間跳起來",
+        "big": "這週誰最快？",
+        "small": "有空就滑，看你第幾名"
       }
     }
   },
@@ -82,6 +89,13 @@
         "picture": "向かい合う 2 人のスキーヤーと VS の文字",
         "big": "対戦しよう！",
         "small": "先に着くのはどっち？"
+      },
+      "week": {
+        "headline": "今週の最速は？｜雪崩エクスプレス",
+        "pitch": "グループで毎週ひとつのコースを競うよ。好きな時間に滑って、何位かな？インストール不要。",
+        "picture": "表彰台に立つ 3 人のスキーヤー。真ん中の優勝者がジャンプしている",
+        "big": "今週の最速は？",
+        "small": "一本滑って、何位かな？"
       }
     }
   },
@@ -128,6 +142,13 @@
         "picture": "Two skiers face to face with VS between them",
         "big": "Duel me!",
         "small": "Who gets there first?"
+      },
+      "week": {
+        "headline": "Who's fastest this week? | Avalanche Express",
+        "pitch": "One course a week for the whole group. Ride any time and see where you rank. Nothing to install.",
+        "picture": "Three skiers on the podium, the winner jumping in the middle",
+        "big": "Who's fastest?",
+        "small": "Ride any time this week"
       }
     }
   }

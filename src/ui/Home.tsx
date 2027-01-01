@@ -202,6 +202,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
         {/* 一次只提醒一件事，小視窗才放得下 */}
         {!duel && !engine.shelved && engine.nudging && <button className="tool remind" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
         {taught && !duel && <button className={unseen(save).length ? 'tool spare fresh' : 'tool spare'} onClick={engine.openCloset}><Icon name="hanger" />{say.profile.changeOutfit}</button>}
+        {taught && !duel && save.groups.length > 0 && <button className="tool club" onClick={engine.openLeague}><Icon name="friends" />{say.league.title}</button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁；設定在右上角 */}
         {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="passport" />{say.common.me}</button>}
       </nav>}

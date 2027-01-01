@@ -170,7 +170,7 @@ export const shareCard = (site: string): Plugin => ({
 })
 
 /**
- * 日文和英文各有一個網址：ja/ 和 en/；五種分享也各有一個，例如 dare/、ja/dare/（src/page.ts）。內容和 index.html 一樣，只換標題、說明和預覽圖（文字在 pages.json）。
+ * 日文和英文各有一個網址：ja/ 和 en/；六種分享也各有一個，例如 dare/、ja/dare/（src/page.ts）。內容和 index.html 一樣，只換標題、說明和預覽圖（文字在 pages.json）。
  * 聊天軟體不會執行遊戲，只讀網頁裡寫好的字，所以要分開。<base> 讓其他檔案都還是從最上面那一層拿，不用放好幾份。
  */
 export function scenePages(site: string): Plugin {

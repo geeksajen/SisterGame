@@ -4,6 +4,7 @@ import type { CrowdLevel } from './crowd'
 import type { Streak } from './daily'
 import type { Earned } from './medals'
 import { OUTFITS } from './outfits'
+import { readJoined, type Joined } from './league'
 import { RESORTS, type ResortId } from './resorts'
 import type { JumpMode, Stance } from './skater'
 import { THEMES, type ThemeId } from './themes'
@@ -104,6 +105,8 @@ export interface SaveData {
   mapHints: number
   /** 在更衣室看過的新造型，看過就不再提醒。每台裝置各自記 */
   viewed: string[]
+  /** 去過的群組（每週排名），最近的在前面；群組在資料庫裡的人是這個瀏覽器，所以每台裝置各記各的 */
+  groups: Joined[]
 }
 export type Purse = readonly [earned: number, spent: number]
 
@@ -129,7 +132,7 @@ const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
   taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
   board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0,
-  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, mapHints: 0, medals: {}, deeds: {}, admired: 0, viewed: [],
+  purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, mapHints: 0, medals: {}, deeds: {}, admired: 0, viewed: [], groups: [],
 }
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
@@ -235,6 +238,7 @@ export function parseSave(raw: string | null): SaveData {
     deeds: entriesOf(data.deeds, (v): v is number => typeof v === 'number' && v > 0 && v === count(v)),
     admired: count(data.admired),
     viewed: OUTFITS.filter((o) => Array.isArray(data.viewed) && data.viewed.includes(o.id)).map((o) => o.id),
+    groups: readJoined(data.groups),
   }
 }
 

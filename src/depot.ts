@@ -11,9 +11,10 @@ export const DEPOT = DUELS
 /** 朋友打開連結時最多等幾毫秒 */
 const PATIENCE = 8000
 
-function place(id: string, token = '') {
+/** 資料庫裡的一個位置；token 有值就是要寫。 */
+export function place(path: string, token = '') {
   const url = new URL((EMULATED ? LOCAL : PROJECT!).databaseURL)
-  url.pathname = `/dares/${id}.json`
+  url.pathname = `/${path}.json`
   if (token) {
     url.searchParams.set('auth', token)
     url.searchParams.set('print', 'silent')
@@ -21,7 +22,7 @@ function place(id: string, token = '') {
   return url
 }
 /** 等太久就放棄 */
-async function ask<T>(url: URL, init: RequestInit, read: (answer: Response) => Promise<T>) {
+export async function ask<T>(url: URL, init: RequestInit, read: (answer: Response) => Promise<T>) {
   const stop = new AbortController(), id = setTimeout(() => stop.abort(), PATIENCE)
   try {
     const answer = await fetch(url, { ...init, signal: stop.signal })
@@ -36,23 +37,27 @@ async function ask<T>(url: URL, init: RequestInit, read: (answer: Response) => P
 export async function unfold(id: string): Promise<{ code: string } | 'missing' | 'unreached'> {
   if (!DEPOT) return 'missing'
   try {
-    const code: unknown = await ask(place(id), {}, (answer) => answer.json())
+    const code: unknown = await ask(place(`dares/${id}`), {}, (answer) => answer.json())
     return isCode(code) ? { code } : 'missing'
   } catch {
     return 'unreached'
   }
 }
 
-const stranger = () => import('./stranger').then((it) => it.stranger())
+/** 這個瀏覽器的匿名身分，用到時才下載。 */
+export const stranger = () => import('./stranger').then((it) => it.stranger())
 /** 等一下可能會分享，先登入好，打開分享時才快。 */
 export function warm() { if (DEPOT) stranger().catch(() => {}) }
+
+/** 隨便一個新的代號。 */
+export const anyShort = () => newShort(() => crypto.getRandomValues(new Uint8Array(1))[0])
 
 /** 存過的不用再存一次 */
 const stored = new Map<string, Promise<string>>()
 async function put(code: string) {
   if (!DEPOT || code.length > LONGEST) return ''
-  const { user } = await stranger(), id = newShort(() => crypto.getRandomValues(new Uint8Array(1))[0])
-  await ask(place(id, await user.getIdToken()), { method: 'PUT', body: JSON.stringify(code) }, async () => {})
+  const { user } = await stranger(), id = anyShort()
+  await ask(place(`dares/${id}`, await user.getIdToken()), { method: 'PUT', body: JSON.stringify(code) }, async () => {})
   return id
 }
 /** 把挑戰碼存起來，得到代號；存不了是空字串，就用原本的長網址。 */
