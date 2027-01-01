@@ -104,17 +104,21 @@ export class GateMode {
 
   // ---- 頒獎台：和朋友對戰，或挑戰朋友的紀錄 ----
   get awarding() { return !!this.podium }
-  /** 開始頒獎。story 是 null 就是另一個人棄權，只有贏的人上台。 */
-  award(winner: Gear, loser: Gear, story: Story | null) {
+  /** 開始頒獎。story 是 null 就是另一個人棄權，只有贏的人上台。me 是兩個人裡的自己。 */
+  award(winner: Gear, loser: Gear, story: Story | null, me: Gear) {
     const { stage, track, rider } = this
     this.clearStage()
     this.podium = new PodiumView(stage.scene, stage.materials, track.resort, stage.spray, podiumOf(track), winner, story && loser, story && story.sulk)
+    this.me = me
     rider.offstage = true
     rider.skier.root.visible = false
     stage.ghost.begin(null)
     stage.audio.podium()
     this.film()
   }
+  private me: Gear | null = null
+  /** 自己在台上換一套衣服；trying 是還在試穿。 */
+  dress(outfit: string, trying: boolean) { if (this.me) this.podium?.dress(this.me, outfit, trying) }
   private clearStage() {
     this.podium?.dispose()
     this.podium = null

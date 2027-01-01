@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import type { BoardId } from '../carve'
 import type { Outfit } from '../outfits'
 import { clamp, damp, lerp } from '../terrain'
+import { COSTUMES, type Costume } from './costumes'
 import { merged, placed, type Place } from './models'
 import { deckParts, mountOf, SOLE } from './snowboard'
 
-type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark' | 'blush'
-type Vec3 = [number, number, number]
+export type Slot = 'jacket' | 'pants' | 'hat' | 'trim' | 'accent' | 'lens' | 'skin' | 'hair' | 'box' | 'tape' | 'paper' | 'dark' | 'blush' | 'horn' | 'glow'
+export type Vec3 = [number, number, number]
 
 /** 競速的姿勢：立起雪板、把身體倒向彎內來轉彎。角度是弧度，往右為正。 */
 export interface RacePose {
@@ -66,7 +67,7 @@ export interface Pose {
 }
 
 const FIXED: Partial<Record<Slot, string>> = {
-  skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d', blush: '#f08a78',
+  skin: '#f2b48c', hair: '#a8542f', box: '#cf955c', tape: '#e8402f', paper: '#ffffff', dark: '#26324d', blush: '#f08a78', horn: '#fff1cf',
 }
 /** 雪板照這個長度（公分）畫，其他長度再縮放 */
 export const USUAL_LENGTH = 193
@@ -120,15 +121,19 @@ export class SkierView {
   private readonly eyes: THREE.Object3D
   private readonly scarf: THREE.Mesh[] = []
   private readonly collar: THREE.Mesh
+  /** 整張臉，不含眼睛和雪鏡 */
+  private readonly features: THREE.Mesh[] = []
+  private readonly hair: THREE.Mesh
   private readonly jacket: THREE.Mesh
   /** 泡湯時的頭髮、毛巾和浴衣下襬；第一次泡湯才做 */
   private spa: THREE.Object3D[] | null = null
   /** 圍巾掛在這裡，側著身體滑時才會往後飄 */
   private readonly wake = new THREE.Group()
-  /** 整套造型身上多的東西；第一次穿到才做。tails 坐下和躺著時收起來 */
-  private gown: { parts: THREE.Object3D[]; tails: THREE.Group; tail: THREE.Group[] } | null = null
-  private set: Outfit['set']
-  private readonly hats: Record<Outfit['hatShape'], THREE.Group>
+  /** 穿過的整套造型，以及現在身上這套 */
+  private readonly gowns = new Map<NonNullable<Outfit['set']>, Costume>()
+  private gown: Costume | null = null
+  private bathing = false
+  private readonly hats: Partial<Record<Outfit['hatShape'], THREE.Group>>
   private readonly materials: Record<Slot, THREE.MeshStandardMaterial>
   private crouch = 0
   private air = 0
@@ -153,7 +158,7 @@ export class SkierView {
   private readonly angles = new THREE.Euler(0, 0, 0, 'YXZ')
 
   constructor() {
-    const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark', 'blush']
+    const slots: Slot[] = ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens', 'skin', 'hair', 'box', 'tape', 'paper', 'dark', 'blush', 'horn', 'glow']
     this.materials = Object.fromEntries(slots.map((s) => [s, new THREE.MeshStandardMaterial({
       flatShading: true, roughness: s === 'lens' ? 0.15 : 0.9, color: FIXED[s] ?? '#ffffff',
     })])) as Record<Slot, THREE.MeshStandardMaterial>
@@ -177,15 +182,15 @@ export class SkierView {
     const { head } = this
     head.position.set(0, 0.97, -0.3)
     this.upper.add(head)
-    this.add(head, 'skin', [placed(new THREE.SphereGeometry(0.27, 14, 10)), ball(0.05, [0, -0.1, -0.27], 0)])
+    this.features.push(this.add(head, 'skin', [placed(new THREE.SphereGeometry(0.27, 14, 10)), ball(0.05, [0, -0.1, -0.27], 0)]))
     // 笑臉露在雪鏡和圍巾中間
-    this.add(head, 'dark', [placed(new THREE.TorusGeometry(0.05, 0.012, 5, 10, Math.PI * 0.8), { at: [0, -0.125, -0.246], turn: [0.45, 0, Math.PI * 1.1] })])
-    this.add(head, 'blush', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.05, 8, 6), { at: [s * 0.14, -0.13, -0.2], size: [1, 0.75, 0.5] })))
+    this.features.push(this.add(head, 'dark', [placed(new THREE.TorusGeometry(0.05, 0.012, 5, 10, Math.PI * 0.8), { at: [0, -0.125, -0.246], turn: [0.45, 0, Math.PI * 1.1] })]))
+    this.features.push(this.add(head, 'blush', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.05, 8, 6), { at: [s * 0.14, -0.13, -0.2], size: [1, 0.75, 0.5] }))))
     head.add(this.goggles)
     this.add(this.goggles, 'accent', [box(0.42, 0.17, 0.12, [0, -0.01, -0.23]), ringAt(0.275, 0.03, [0, 0, 0])])
     this.add(this.goggles, 'lens', [box(0.35, 0.125, 0.13, [0, -0.01, -0.24])])
     this.eyes = this.add(head, 'dark', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.036, 8, 6), { at: [s * 0.095, 0, -0.25], size: [1, 1.35, 0.6] })))
-    this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.1, [s * 0.255, -0.15, 0.05]), ball(0.088, [s * 0.285, -0.28, 0.04]), ball(0.07, [s * 0.3, -0.39, 0.03])]))
+    this.hair = this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.1, [s * 0.255, -0.15, 0.05]), ball(0.088, [s * 0.285, -0.28, 0.04]), ball(0.07, [s * 0.3, -0.39, 0.03])]))
     this.hats = { beanie: new THREE.Group(), bear: new THREE.Group(), bunny: new THREE.Group(), fox: new THREE.Group() }
     for (const [shape, g] of Object.entries(this.hats) as [Outfit['hatShape'], THREE.Group][]) {
       head.add(g)
@@ -275,37 +280,21 @@ export class SkierView {
   /** 正在送貨：背上換成大紙箱。 */
   set delivering(yes: boolean) {
     this.parcel.visible = yes
-    this.rucksack.visible = !yes && !this.set
+    this.rucksack.visible = !yes && !this.gown
     this.spread()
   }
 
-  /** 狐狸祭典：法被的領子、下襬和背後的圓、三條大尾巴、雪板上的花紋。 */
-  private dressUp() {
-    const { upper } = this, tails = new THREE.Group(), round = (r: number, z: number) => placed(new THREE.CylinderGeometry(r, r, 0.045, 14), { at: [0, 0.332, z], turn: [Math.PI / 2 - 0.4, 0, 0] })
-    upper.add(tails)
-    const tail = [-1, 0, 1].map((s) => {
-      const g = new THREE.Group()
-      g.position.set(s * 0.08, 0, 0)
-      tails.add(g)
-      this.add(g, 'hat', [0, 0.15, 0.3, 0.45, 0.6, 0.72].map((t, i) => placed(new THREE.IcosahedronGeometry([0.09, 0.135, 0.175, 0.2, 0.195, 0.17][i], 1), { at: [0, t * 0.92, 0.12 + Math.sin(t * 2.5) * 0.42], size: [1, 1.15, 1] })))
-      this.add(g, 'paper', [ball(0.15, [0, 0.78, 0.47]), placed(new THREE.ConeGeometry(0.125, 0.28, 6), { at: [0, 0.96, 0.3], turn: [-0.55, 0, 0] })])
-      return g
-    })
-    return {
-      tails, tail,
-      parts: [
-        this.add(upper, 'trim', [placed(new THREE.CylinderGeometry(0.385, 0.4, 0.09, 12), { at: [0, -0.1, 0.02] }), ...[-1, 1].map((s) => box(0.09, 0.55, 0.05, [s * 0.1, 0.2, -0.42], [-0.28, 0, s * 0.16])), round(0.1, 0.243)]),
-        this.add(upper, 'paper', [...Array.from({ length: 12 }, (_, i) => placed(new THREE.ConeGeometry(0.1, 0.13, 4), { at: [Math.sin(i * 0.5236) * 0.365, 0, 0.02 + Math.cos(i * 0.5236) * 0.34], turn: [0, i * 0.5236, 0], size: [1, 1, 0.4] })), round(0.16, 0.235)]),
-        this.add(upper, 'accent', [ball(0.075, [0.28, -0.14, -0.27]), ball(0.06, [-0.28, -0.14, -0.27])]),
-        ...this.legs.flatMap(({ ski }) => [this.add(ski, 'trim', [box(0.18, 0.055, 1.2, [0, 0.053, 0])]), this.add(ski, 'paper', [0.35, 0, -0.35].map((z) => box(0.185, 0.06, 0.09, [0, 0.053, z])))]),
-      ],
-    }
+  /** 換上這一套身上多的東西；第一次穿到才做。 */
+  private dressUp(set: NonNullable<Outfit['set']>) {
+    let gown = this.gowns.get(set)
+    if (!gown) this.gowns.set(set, gown = COSTUMES[set]({ upper: this.upper, head: this.head, arms: this.arms, legs: this.legs, add: this.add.bind(this) }))
+    return gown
   }
   /** 尾巴張多開；背著大紙箱時往下、往兩邊讓開。 */
   private spread() {
-    if (!this.gown) return
-    const { tails, tail } = this.gown, loaded = this.parcel.visible
-    tails.position.set(0, loaded ? -0.14 : -0.02, loaded ? 0.24 : 0.3)
+    if (!this.gown?.tail) return
+    const { back, tail } = this.gown, loaded = this.parcel.visible
+    back.position.set(0, loaded ? -0.14 : -0.02, loaded ? 0.24 : 0.3)
     tail.forEach((g, i) => {
       const s = i - 1
       g.scale.setScalar(loaded ? 0.72 : 0.8)
@@ -345,8 +334,9 @@ export class SkierView {
     for (const slot of ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens'] as const) this.materials[slot].color.set(o[slot])
     for (const m of Object.values(this.materials)) m.emissive.copy(m.color)
     for (const [shape, g] of Object.entries(this.hats)) g.visible = shape === o.hatShape
-    this.set = o.set
-    if (o.set) this.gown ??= this.dressUp()
+    this.materials.glow.color.set(o.glow ?? o.accent)
+    this.materials.glow.emissive.copy(this.materials.glow.color)
+    this.gown = o.set ? this.dressUp(o.set) : null
     this.delivering = this.parcel.visible
     this.undress(false)
   }
@@ -368,9 +358,15 @@ export class SkierView {
   }
   private undress(bathing: boolean) {
     for (const o of this.spa ?? []) o.visible = bathing
-    this.goggles.visible = this.jacket.visible = this.collar.visible = !bathing
-    this.wake.visible = !bathing && !this.set
-    for (const o of this.gown ? [...this.gown.parts, this.gown.tails] : []) o.visible = !bathing && !!this.set
+    this.bathing = bathing
+    const hides = bathing ? [] : this.gown?.hides ?? [], face = !hides.includes('face')
+    for (const o of this.features) o.visible = face
+    this.hair.visible = !hides.includes('hair')
+    this.jacket.visible = !bathing
+    this.goggles.visible = !bathing && face
+    this.collar.visible = !bathing && !hides.includes('collar')
+    this.wake.visible = !bathing && !this.gown
+    for (const gown of this.gowns.values()) for (const o of [...gown.parts, gown.back]) o.visible = !bathing && gown === this.gown
   }
 
   /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
@@ -420,6 +416,7 @@ export class SkierView {
 
   update(p: Pose, time: number, dt: number, night: number) {
     for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + this.glow + night * 0.26
+    this.materials.glow.emissiveIntensity += 0.4
     this.root.visible = p.visible
     this.root.position.copy(p.position)
     // 身體傾斜多、雪板傾斜少，板子才不會插進雪裡
@@ -430,7 +427,7 @@ export class SkierView {
     this.pack.visible = !walk || !!carry
     this.mount(carry === 'skis' ? undefined : carry ?? board)
     this.shoulder(carry)
-    this.eyes.visible = !!walk
+    this.eyes.visible = !!walk && this.features[0].visible
     this.eyes.scale.y = p.rest?.asleep ? 0.16 : 1
     this.goggles.position.set(0, walk ? 0.2 : 0.045, walk ? -0.03 : 0)
 
@@ -460,10 +457,15 @@ export class SkierView {
     this.pack.scale.setScalar(Math.max(0.001, this.packScale))
 
     const wind = clamp(p.speed / 22, 0.12, 1.2)
-    if (this.gown && this.set) {
-      this.gown.tails.visible = !p.rest && this.goggles.visible
+    if (this.gown) {
+      const { back, tail, flames } = this.gown
+      back.visible = !p.rest && !this.bathing && (!!tail || !this.parcel.visible)
       // 尾巴輕輕搖，滑得愈快搖得愈快
-      this.gown.tail.forEach((g, i) => { g.rotation.y = (i - 1) * 0.3 + Math.sin(time * (2 + wind * 5) - i * 1.1) * 0.13 })
+      tail?.forEach((g, i) => { g.rotation.y = (i - 1) * 0.3 + Math.sin(time * (2 + wind * 5) - i * 1.1) * 0.13 })
+      if (flames) {
+        flames.visible = !walk
+        flames.scale.y = 0.3 + wind * 0.8 + Math.sin(time * 31) * 0.07
+      }
     }
     this.scarf.forEach((m, i) => {
       const wave = Math.sin(time * (4 + wind * 6) - i * 0.9) * 0.022 * i

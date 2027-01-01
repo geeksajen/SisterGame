@@ -1516,6 +1516,13 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .tally-score.words { display: grid; place-items: center; box-sizing: border-box; width: 84px; min-height: 48px; padding: 4px 6px; font-size: 15px; line-height: 1.25; text-align: center; white-space: normal; text-wrap: balance; }
 .award.rival .start .primary { overflow-wrap: anywhere; font-size: 22px; line-height: 1.15; }
 .bubble.grumble:not(.follow) { translate: -50% -100%; animation: rise .3s .5s backwards; }
+.borrow { position: absolute; bottom: calc(100% + 6px); translate: -50% 0; }
+/* 讓開名牌上的皇冠 */
+.borrow.crowned { bottom: calc(100% + 20px); }
+/* 朋友的整個人都點得到；按鈕放在腳邊 */
+.borrow .who { position: absolute; bottom: 0; left: 50%; width: min(150px, 34vw); height: min(250px, 32dvh); translate: -50% 0; padding: 0; background: none; box-shadow: none; }
+.borrow .try { position: relative; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 16px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 17px; font-weight: 900; white-space: nowrap; }
+.award .news small { margin-left: 10px; font-size: 15px; }
 .award .veil { z-index: 6; }
 .award button:disabled { cursor: default; opacity: .6; }
 .award .news { margin-bottom: 8px; font-weight: 900; text-align: center; }

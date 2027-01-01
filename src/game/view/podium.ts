@@ -56,6 +56,9 @@ const HEAPS: Record<Sulk, [number, number, number][]> = {
   sit: Array.from({ length: 5 }, (_, i): [number, number, number] => [Math.cos(i * 1.3) * 1.1, 0.5 + Math.sin(i * 1.3) * 0.5, 0.16 + 0.05 * (i % 3)]),
 }
 
+/** 試穿時從雪裡站起來，要踩在雪堆上多高 */
+const RISE: Record<Sulk, number> = { dive: 0.56, flat: 0.05, sit: 0.05 }
+
 /** 其中一個人。scale 和動作都由 PodiumView 決定。 */
 interface Actor { view: SkierView; gear: Gear; x: number; y: number; z: number }
 
@@ -74,6 +77,9 @@ export class PodiumView {
   private readonly dummy = new THREE.Object3D()
   private readonly point = new THREE.Vector3()
   private clock = 0
+  /** 正在試穿的人，以及從什麼時候開始 */
+  private model: Actor | null = null
+  private since = 0
 
   constructor(scene: THREE.Scene, materials: Materials, resort: Resort, spray: SnowSpray, spot: PodiumSpot, winner: Gear, loser: Gear | null, sulk: Sulk | null) {
     this.materials = materials
@@ -134,6 +140,18 @@ export class PodiumView {
     this.root.add(mesh)
   }
 
+  /** 其中一個人原地換一套衣服；who 是上台時的那一份資料。trying 是還在試穿：從雪裡站起來慢慢轉一圈，才看得到整套。 */
+  dress(who: Gear, outfit: string, trying: boolean) {
+    const actor = [this.winner, this.loser].find((a) => a?.gear === who)
+    if (!actor) return
+    actor.view.wear(findOutfit(outfit))
+    actor.view.popPack()
+    this.model = trying ? actor : null
+    this.since = this.clock
+    const at = beside(this.spot, -actor.z, actor.x)
+    this.spray.burst(at.x, this.base + actor.y + 0.6, at.z, 26, 3, 0)
+  }
+
   update(dt: number, night: number) {
     const before = this.clock
     this.clock += dt
@@ -147,9 +165,11 @@ export class PodiumView {
   /** 擺出第 t 秒的樣子。 */
   private pose(t: number, dt: number, night: number) {
     const { winner, loser, sulk } = this
-    this.cheer(winner, 0.35, t, dt, night)
-    if (loser && !sulk) this.cheer(loser, -0.35, t + 0.5 / HOPS, dt, night)
-    if (loser && sulk) {
+    const { model } = this
+    if (model) this.stand(model, { yaw: 0.35 + (t - this.since) * 0.9 }, model === loser && sulk ? RISE[sulk] : 0.02, t, dt, night)
+    if (winner !== model) this.cheer(winner, 0.35, t, dt, night)
+    if (loser && loser !== model && !sulk) this.cheer(loser, -0.35, t + 0.5 / HOPS, dt, night)
+    if (loser && loser !== model && sulk) {
       const air = clamp(1 - t / DROP, 0, 1), { sink, turn, ...pose } = SULKING[sulk](Math.sin(t * 6.5) * clamp(1.4 - ((t * 0.5) % 2), 0, 1))
       this.stand(loser, { ...pose, yaw: turn }, sink + (dt ? FALL * (1 - (1 - air) ** 2) : 0), t, dt, night)
     }

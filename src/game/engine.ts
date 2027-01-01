@@ -359,6 +359,8 @@ export class Engine {
   }
   private set(patch: Partial<GameState>) {
     if (patch.screen) this.announce(patch.screen)
+    // 在頒獎台試穿到一半就去別的地方，當作沒有換
+    if (patch.screen && patch.screen !== 'over' && this.state.screen === 'over' && this.state.fitting) patch = { fitting: null, ...patch }
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((fn) => fn())
   }
@@ -1025,7 +1027,7 @@ export class Engine {
     if (!duel) {
       if (!rival) return
       const { record } = gates.lastResult, won = record.time <= rival.time, me = this.gear, friend: Gear = { ...rival, board: rival.board! }
-      gates.award(won ? me : friend, won ? friend : me, storyOf(record, rival, tries ?? 0))
+      gates.award(won ? me : friend, won ? friend : me, storyOf(record, rival, tries ?? 0), me)
       return
     }
     const { match } = duel.snapshot()
@@ -1034,7 +1036,24 @@ export class Engine {
     const me = this.gear, winner = won ? me : friend, loser = won ? friend : me
     // 平手時兩支手機都把房主放在右邊，畫面才會一樣
     const flip = theirs?.time === mine.time && !duel.snapshot().hosting
-    gates.award(flip ? loser : winner, flip ? winner : loser, theirs && storyOf(mine, theirs, match.n))
+    gates.award(flip ? loser : winner, flip ? winner : loser, theirs && storyOf(mine, theirs, match.n), me)
+  }
+  /** 在頒獎台上原地試穿朋友那一套；沒有離開，所以房間還在。null 是換回自己的。 */
+  tryHere = (outfit: string | null) => {
+    if (!this.gates?.awarding) return
+    this.stage.audio.unlock()
+    this.set({ fitting: outfit && findOutfit(outfit).id })
+    this.gates.dress(outfit ?? this.state.save.outfit, !!outfit)
+  }
+  /** 就穿頒獎台上試的這一套；還沒有的用金幣買。 */
+  keepHere = () => {
+    const { fitting, save } = this.state
+    if (!fitting || !save.owned.includes(fitting) && save.coins < findOutfit(fitting).price) return
+    this.set({ fitting: null })
+    this.chooseOutfit(fitting)
+    this.gates?.dress(fitting, false)
+    // 房間裡的朋友，下一場會看到新的樣子
+    this.duel?.dress(this.gear)
   }
   /** 介面量好剩下的地方，頒獎台就放進去。回傳兩個人在畫面上的哪裡；還沒開始頒獎是 null。 */
   frameStage = (frame: Frame) => this.gates?.frameStage(frame) ?? null
