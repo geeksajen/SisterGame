@@ -16,6 +16,7 @@ import { Flame, Icon, Star, Through } from './icons'
 import { manner } from './invite'
 import { Bank, Card, SportSwitch } from './pit'
 import { useCard, usePit } from './use-pit'
+import { Records } from './Records'
 import { say } from '../text'
 
 /** 去過的賽道畫真正的樣子，換到別條時還留著 */
@@ -94,7 +95,7 @@ function Waiting({ engine, rival }: { engine: Engine; rival: Challenge }) {
 /** 即時對戰和競速練習：站在起點選賽道和雪板。主要的按鈕是找朋友對戰，自己練習是旁邊的小按鈕；沒有設定對戰，或正在接受挑戰時，主要的按鈕是出發。畫面主要留給雪山，說明點 i 才出現。rival 是接受挑戰後正在比的朋友；goal 是朋友分享了這條賽道，要超過他的成績；brief 是第一次來，先不用選；duel 有值是正在和朋友對戰。 */
 export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Engine; save: SaveData; rival: Challenge | null; goal: CourseInvite | null; duel: DuelScene | null; brief: boolean }) {
   const go = useRef<HTMLButtonElement>(null)
-  const { card, setCard, toggle, close } = useCard<'course' | 'board'>()
+  const { card, setCard, toggle, close } = useCard<'course' | 'board' | 'records'>()
   const { event } = engine.track!, { streak, today } = engine
   const board = findBoard(save.board), natural = NATURAL[board.sport][event.kind], best = save.races[raceKey(event.id, board.id)]
   const root = usePit(engine, `${event.id} ${brief} ${!!duel} ${!!rival} ${!!goal}`)
@@ -160,15 +161,16 @@ export function Boards({ engine, save, rival, goal, duel, brief }: { engine: Eng
         )}
         <Bank>
           <div className="start">
-            {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? say.common.again : say.boards.ownRoom}</button> : duel ? <DuelStart engine={engine} duel={duel} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>{say.common.findFriend}</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>{say.common.go}</button>}
+            {stuck ? <button className="primary" onClick={() => { engine.leaveDuel(); engine.openDuel() }}>{duel.phase === 'trouble' && duel.trouble === 'offline' && !engine.visiting ? say.common.again : say.boards.ownRoom}</button> : duel ? <DuelStart engine={engine} duel={duel} onRecords={() => toggle('records')} /> : versus ? <button className="primary" autoFocus ref={go} onClick={() => { setCard(null); engine.openDuel() }}>{say.common.findFriend}</button> : <button className="primary" autoFocus ref={go} onClick={engine.launch}>{say.common.go}</button>}
             {(versus || stuck) && <button className="small" aria-label={say.boards.practiseAlone} onClick={stuck ? alone : engine.launch}><Icon name="flag" size={26} />{say.boards.practise}</button>}
             {rival && !brief && <button className="small" onClick={engine.decline}><Icon name="close" size={26} />{say.home.giveUp}</button>}
             {brief && <button className="small" aria-label={say.boards.moreOptions} onClick={() => { setCard(null); engine.showChoices(); go.current?.focus() }}><Icon name="more" size={26} />{say.boards.more}</button>}
-            {engine.canShare && !rival && !goal && !duel && <button className="small" aria-label={say.common.dare} onClick={engine.share}><Icon name="send" size={26} />{say.boards.dare}</button>}
+            {!rival && !goal && !duel && !brief && <button className="small" onClick={() => toggle('records')}><Icon name="watch" size={26} />紀錄</button>}
           </div>
           <Credits />
         </Bank>
       </div>
+      {card === 'records' && <Records engine={engine} save={save} first={duel ? event.id : null} onClose={close} />}
       {card === 'course' && <CourseCard engine={engine} onClose={close} />}
       {card === 'board' && <BoardCard engine={engine} save={save} onClose={close} />}
     </main>

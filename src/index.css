@@ -1916,3 +1916,37 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   :root:not(:lang(zh)) .players.sky label { font-size: 14px; }
 }
 :root:lang(ja) .stamped b { word-break: normal; }
+
+/* 示意圖：我的紀錄 */
+.records { position: relative; display: flex; flex-direction: column; max-height: 78dvh; overflow: hidden; }
+.records-veil { z-index: 6; }
+.records h2 { font-size: 24px; }
+.records ul { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 -14px; padding: 6px 14px 14px; list-style: none; overflow-y: auto; }
+.records label { position: relative; display: flex; align-items: center; gap: 8px; height: 112px; padding: 8px 8px 8px 6px; border-radius: 18px; background: #eef3fb; box-shadow: 0 4px 0 #14284a33; }
+.records label:has(:checked) { background: var(--ink); color: #fff; box-shadow: 0 0 0 4px var(--gold); }
+.records input { position: absolute; opacity: 0; }
+.records .course-map { flex: none; height: 84px; }
+.records label div { flex: 1; min-width: 0; display: grid; justify-items: start; line-height: 1.25; }
+.records label b { font-size: 16px; white-space: nowrap; }
+.records label strong { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.records label small { font-size: 13px; font-weight: 500; white-space: nowrap; }
+.records label em { margin-top: 3px; padding: 0 7px; border-radius: 9px; background: #cfdaec; color: var(--ink); font-size: 12px; font-style: normal; font-weight: 900; }
+.records label span { position: absolute; right: 8px; top: 8px; }
+.records .board-art { height: 46px; width: 12px; rotate: 14deg; }
+.records > .primary { flex: none; min-height: 68px; margin-top: 4px; border-radius: 20px; font-size: 26px; line-height: 1.15; }
+.records > .primary small { display: block; font-size: 14px; font-weight: 500; }
+
+.home-gear { position: fixed; z-index: 2; top: max(12px, calc(var(--safe-top) + 6px)); right: max(18px, var(--safe-right)); }
+
+.home .hub .icon { display: none; }
+@media (max-width: 480px) and (orientation: portrait) {
+  .home .where { width: 100%; }
+  .home nav.hub { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .home .hub button { grid-column: span 3; }
+  .home .hub .dared { order: -1; grid-column: 1 / -1; background: var(--gold); }
+  .home .hub .from { max-width: none; }
+  .home .hub .tool { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; }
+  .home .hub .icon { display: block; }
+  .home .hub .tool small { display: none; }
+  .home .hub:has(.tool:nth-of-type(5):last-child):not(:has(.dared)) .tool { flex-direction: column; grid-column: span 2; gap: 2px; min-height: 66px; padding: 6px 4px; font-size: 16px; }
+}

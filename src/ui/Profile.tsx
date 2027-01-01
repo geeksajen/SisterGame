@@ -13,6 +13,7 @@ import { MedalChip, MedalCloth } from './Medals'
 import { Back, Bank } from './pit'
 import { portraitOf } from './portraits'
 import { useEscape } from './ready'
+import { Records } from './Records'
 import { Settings } from './Settings'
 import { useCard, usePit } from './use-pit'
 import { say } from '../text'
@@ -90,7 +91,7 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
 
 /** 「我的」：角色、滑雪護照和成績；右上角是設定和帳號。 */
 export function Profile({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
-  const { card, setCard, toggle, close } = useCard<ResortId | 'medals' | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
+  const { card, setCard, toggle, close } = useCard<ResortId | 'records' | 'medals' | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
   const pages = passport(save.times, save.finds), next = nextStamp(pages, save.resort), open = pages.find((p) => p.resort.id === card)
   const total = (of: (p: Page) => number) => pages.reduce((sum, p) => sum + of(p), 0)
   return (
@@ -114,6 +115,7 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
           <Bank>
             <div className="start">
               <button className="small" onClick={engine.openCloset}><Icon name="hanger" />{say.profile.changeOutfit}</button>
+              <button className="small" onClick={() => toggle('records')}><Icon name="watch" />紀錄</button>
               {next ? <button className="primary" autoFocus onClick={() => engine.rideFrom(next.resort.id, next.stamp.start)}>{say.profile.nextStamp}<small>{next.resort.name}{say.common.dot}{next.stamp.name}</small></button>
                 : <button className="primary" autoFocus onClick={engine.toMenu}>{say.profile.again}</button>}
             </div>
@@ -121,6 +123,7 @@ export function Profile({ engine, save, account }: { engine: Engine; save: SaveD
         </div>
       </main>
       {card === 'medals' && <MedalCloth engine={engine} save={save} onClose={close} />}
+      {card === 'records' && <Records engine={engine} save={save} first={null} onClose={close} />}
       {open && <Log page={open} onRide={(start) => engine.rideFrom(open.resort.id, start)} onClose={close} />}
       {card === 'settings' && (
         <Settings

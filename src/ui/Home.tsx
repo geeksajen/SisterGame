@@ -10,6 +10,7 @@ import { AccountPanel } from './Account'
 import { About, Credits } from './About'
 import { LEVEL_NAMES, number, stopwatch, summary } from './format'
 import { DuelInvitation, NameField } from './Duel'
+import { Icon } from './icons'
 import { Kit } from './Kit'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
@@ -117,6 +118,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
   return (
     <main className="menu home">
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
+      <button className="round home-gear" aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="gear" /></button>
       <section className="intro">
         <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>
         {trouble && <p className="trouble" role="alert">{TROUBLES[trouble]}<button onClick={engine.clearTrouble}>{say.common.gotIt}</button></p>}
@@ -139,26 +141,26 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
           </>}
         </div>
       </section>
-      <nav aria-label={say.home.more}>
+      <nav aria-label={say.home.more} className={taught && !duel ? 'hub' : ''}>
         {duel ? learnable && <button onClick={engine.leaveDuel}>{say.home.noDuel}</button> : taught ? (
           <>
             <button onClick={engine.practise}><span>{engine.duels ? say.common.duel : say.common.race}{engine.fresh && <em>{say.home.fresh}</em>}</span><small>{engine.duels ? say.home.duelHint : say.home.raceHint}</small></button>
             <button onClick={engine.openRoad}>{say.common.road}<small>{say.home.roadHint}</small></button>
-            <button onClick={engine.openCloset}>{say.common.closet}</button>
+            <button className="tool" onClick={engine.openCloset}><Icon name="hanger" />{say.common.closet}</button>
           </>
         ) : invitation ? <button onClick={engine.reconsidering ? engine.decline : engine.shelve}>{engine.reconsidering ? say.home.giveUp : say.home.noDare}</button> : <button onClick={() => engine.setTaught(true)}>{say.home.skipLesson}</button>}
-        {!duel && engine.shelved && <button onClick={engine.unshelve}><span className="from">{say.home.dareFrom(engine.shelved.name)}</span><small>{say.home.notYet}</small></button>}
+        {!duel && engine.shelved && <button className="dared" onClick={engine.unshelve}><span className="from">{say.home.dareFrom(engine.shelved.name)}</span><small>{say.home.notYet}</small></button>}
         {/* 一次只提醒一件事，小視窗才放得下 */}
-        {!duel && !engine.shelved && engine.nudging && <button onClick={() => setSaving(true)}>{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
+        {!duel && !engine.shelved && engine.nudging && <button className="tool" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁 */}
-        {taught && !duel ? <button className={engine.unseen ? 'fresh' : ''} onClick={engine.openProfile}>{say.common.me}</button> : <button onClick={() => setSettings(true)}>{say.common.settings}</button>}
+        {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="person" />{say.common.me}</button>}
       </nav>
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
       {parcel && <Parcel engine={engine} parcel={parcel} onTake={() => { engine.unpackParcel(); setSaving(engine.accounts && !save.owner) }} />}
       {about && <About onClose={() => setAbout(false)} />}
       {saving && <AccountPanel engine={engine} save={save} account={account} onClose={() => setSaving(false)} />}
-      {settings && <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} />}
+      {settings && <Settings engine={engine} save={save} account={account} onClose={() => setSettings(false)} onAccount={() => { setSettings(false); setSaving(true) }} onAbout={() => { setSettings(false); setAbout(true) }} onTeach={taught ? () => { engine.setTaught(false); engine.toMenu() } : undefined} />}
     </main>
   )
 }
