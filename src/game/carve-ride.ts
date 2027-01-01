@@ -74,6 +74,8 @@ export class CarveRide extends FreeRide implements Glide {
   protected get pop() { return this.board.pop }
   /** 競速借用雪場時，PARK 的道具收起來，整條都是平的。 */
   protected get playground() { return false }
+  /** 競速放開左右一定順著滑道。 */
+  roams = false
   /** 刃自己有深淺，不用再加輕重。 */
   protected get weighted() { return false }
   protected get tuning() { return RACE }

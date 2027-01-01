@@ -41,6 +41,8 @@ const FINISH_GAP = 3
 /** 離滑道這麼遠就提示可以回去，再遠就直接帶回去 */
 const FAR_HINT = 90
 const FAR_LIMIT = 330
+/** 自己去探索的人可以滑得更遠 */
+const ROAM_LIMIT = 900
 /** 離搭車處這麼近就能上車 */
 const BOARD_RANGE = 20
 /** 離飯店大門這麼近就能進去；再遠一點放開方向鍵會自動滑過去 */
@@ -70,6 +72,20 @@ const PATH_HALF = 7
 const SKIRT_FROM = 10
 const SKIRT_SECONDS = 1.6
 
+/** 按著左右往滑道外面滑：斜著（弧度）離開邊緣一點點，或不管方向已經離這麼遠（公尺），就是自己想去探索 */
+const LEAVE_ANGLE = 0.5
+const LEAVE_NEAR = 1.5
+const LEAVE_FAR = 6
+/** 在探索時放開左右，每秒往下坡轉多少成；太橫、快往上坡滑時（弧度）才轉得快 */
+const DRIFT_DOWN = 0.18
+const DRIFT_BACK = 3
+const DRIFT_WIDE = 1.1
+const DRIFT_SLOW = 5
+/** 探索時在開闊的地方，離終點線這麼近（公尺）就照常帶過去 */
+const HOME_NEAR = 60
+/** 樹有多密（0..1）才算在樹林裡 */
+const WOODED = 0.4
+
 /** 樹林區的雪沒有壓過，但比旁邊的密林好滑：速度打這個折扣 */
 const GROVE_DRAG = 0.46
 /** 離小發現這麼近就算找到 */
@@ -89,6 +105,9 @@ const GROVE_NIMBLE = 1.3
 const SHY = 0.8
 const SHY_FAR = 8
 const SHY_WIDE = 1.1
+/** 樹林區外的樹比較粗，放開左右時要偏得多一點、看寬一點；自己在轉就不多幫 */
+const SHY_WOODS = 1.6
+const SHY_WOODS_WIDE = 1.6
 /** 樹林裡的樹幹多粗（一般大小的樹，公尺）；樹枝在這外面多遠還會擦到 */
 const TRUNK = 0.26
 const TWIGS = 0.6
@@ -213,6 +232,12 @@ export class FreeRide extends Skater {
   midway: Run | null = null
   /** 正在哪個樹林區裡，滑到哪裡 */
   grove: { grove: Grove; along: number } | null = null
+  /** 自己滑出滑道去探索了；這時放開左右不會被拉回去，滑回滑道上才變回 false */
+  roaming = false
+  /** 能不能自己離開滑道去探索；教學和競速時不行，放開左右一定會帶回滑道 */
+  roams = true
+  /** 在探索時滑進了密林；和樹林區一樣轉得靈活、快撞到樹時會偏開一點 */
+  woods = false
   /** 選起點時挑好要滑的樹林區；放開左右會自己轉進去，滑進去或滑過頭以後是 null */
   bound: Grove | null = null
   /** 離要去的入口最近到多近，以及正看著小路的哪裡 */
@@ -357,7 +382,7 @@ export class FreeRide extends Skater {
     this.unsettle()
     this.pivoting = false
     this.graze = this.hint = this.grove = this.rhythm = this.spot = this.powder = null
-    this.tossed = this.launched = this.playing = false
+    this.tossed = this.launched = this.playing = this.roaming = this.woods = false
     this.park = this.grind = this.lipIn = null
     this.primed = 0
     this.carrot = 0
@@ -437,6 +462,19 @@ export class FreeRide extends Skater {
     if (was && !at && was.along - this.entered.along > was.grove.length * CROSSED) this.events.push({ type: 'grove', name: was.grove.name, clean: this.entered.clean, best: this.weave.best })
     this.grove = at
     this.seek()
+  }
+
+  /** 是不是自己滑出滑道去探索：按著左右往外滑才算，沒按或只是轉彎超出一點點不算。 */
+  private wander(steering: boolean) {
+    const { clearance } = this
+    if (!this.roams || this.finished || this.grove || this.goal || this.turningIn || this.below || clearance <= 0) this.roaming = false
+    else if (!this.roaming && steering && !this.airborne) {
+      const ahead = this.resort.clearance(this.x + Math.sin(this.heading) * 2, this.z - Math.cos(this.heading) * 2)
+      this.roaming = clearance > LEAVE_FAR || (clearance > LEAVE_NEAR && ahead - clearance > 2 * Math.sin(LEAVE_ANGLE))
+    }
+    const forest = this.roaming ? this.resort.forestAt(this.x, this.z) : 0
+    this.woods = forest > WOODED
+    if (this.roaming && !steering && !this.woods && this.resort.toFinish(this.x, this.z).gap < HOME_NEAR) this.roaming = false
   }
 
   /** 要去的樹林區還有多遠；滑進去或滑過頭了就不用再帶。 */
@@ -528,7 +566,7 @@ export class FreeRide extends Skater {
     }
     this.slow = this.speed < 2.2 && this.crash <= 0 && !this.braking && !this.airborne ? this.slow + dt : 0
     this.hint = this.dock || this.atHotel ? null : this.slow > 1.6 ? 'stuck' : this.away > FAR_HINT ? 'far' : null
-    if (this.away > FAR_LIMIT || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
+    if (this.away > (this.roaming ? ROAM_LIMIT : FAR_LIMIT) || this.resort.outside(this.x, this.z) > -25) this.returnToRun(true)
   }
 
   private seeHotel() {
@@ -599,7 +637,7 @@ export class FreeRide extends Skater {
   /** 放開方向鍵時慢慢轉向的目標與力道；大雪坡上有東西擋著就繞過去。 */
   protected guide(here: Nearby | null) {
     const { heading, pull } = this.course(here)
-    const around = this.resort.skirt(this.x, this.z, heading, SKIRT_FROM + this.speed * SKIRT_SECONDS, !this.goal && (!here || here.gap > here.width))
+    const around = this.resort.skirt(this.x, this.z, heading, SKIRT_FROM + this.speed * SKIRT_SECONDS, !this.goal && !this.roaming && (!here || here.gap > here.width))
     return around === heading ? { heading, pull: pull * (1 - clamp(this.swerve / 0.5, 0, 1)) } : { heading: around, pull: Math.max(pull, 2.4) }
   }
 
@@ -610,6 +648,12 @@ export class FreeRide extends Skater {
     if (this.turningIn) {
       const p = this.resort.laneAt(this.bound!, this.carrot)
       return { heading: Math.atan2(p.x - this.x, -(p.z - this.z)), pull: 4 }
+    }
+    if (this.roaming) {
+      // 大致照原本的方向滑，只慢慢偏向下坡
+      const { heading } = this.resort.fallLine(this.x, this.z, 16), wide = (Math.abs(wrap(heading - this.heading)) - DRIFT_WIDE) / 0.5
+      // 快停下來時也轉快一點，才不會卡在平的地方
+      return { heading, pull: lerp(DRIFT_DOWN, DRIFT_BACK, clamp(Math.max(wide, (DRIFT_SLOW - this.speed) / 2), 0, 1)) }
     }
     const strip = here && (this.strip() ?? this.lane(here) ?? this.line(here))
     if (strip) return strip
@@ -795,7 +839,7 @@ export class FreeRide extends Skater {
 
   get arrived() { return this.finished }
   /** 雪包、樹林和山腳照原本的，左右才換得快。 */
-  protected get weighted() { return !this.spot && !this.grove && !this.finished }
+  protected get weighted() { return !this.spot && !this.grove && !this.woods && !this.finished }
   /** 斜著落地後還有多久不幫忙轉回滑道（秒），才真的會往那個方向滑出去；前面有東西擋著時照樣繞開 */
   private swerve = 0
   protected straighten(dt: number) {
@@ -819,12 +863,13 @@ export class FreeRide extends Skater {
     const steering = Math.abs(input.steer) > 0.1
     this.explore()
     this.visit(steering && !this.airborne)
-    const here = this.finished || this.grove ? null : this.follow(steering)
+    this.wander(steering)
+    const here = this.finished || this.grove || this.roaming ? null : this.follow(steering)
     this.run = here?.run ?? null
     this.tight = this.hairpin(here)
     const { spot, rhythm } = this
 
-    const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1) * (this.grove ? GROVE_NIMBLE : 1)
+    const nimble = lerp(2.5, 1.5, clamp(this.speed / 32, 0, 1)) * (this.braking ? 1.45 : 1) * (this.grove || this.woods ? GROVE_NIMBLE : 1)
     if (this.airborne) {
       if (!this.spinning) this.heading += this.steer * (this.jumpMode === 'instant' ? 0.95 : 0.45) * dt
       if (spot) rhythm!.skip(spot)
@@ -836,7 +881,7 @@ export class FreeRide extends Skater {
       const off = wrap(heading - this.heading)
       // 已經快橫過來時越轉越慢，按住不放會變成斜滑，而不是原地打轉
       const across = this.finished ? 0 : clamp((-off * Math.sign(this.steer) - 0.85) / 0.55, 0, 1)
-      if (this.grove) this.heading += this.shy() * dt
+      if (this.grove || this.woods) this.heading += this.shy(steering) * dt
       if (lead && lead.heading !== null) this.heading += clamp(wrap(lead.heading - this.heading) * HOP, -HOP_RATE, HOP_RATE) * dt
       else this.heading += this.steer * nimble * lerp(1, this.braking ? 0.5 : 0.14, across) * dt
       if (!steering && !lead) this.heading += clamp(off * pull, -1.5 - this.tight, 1.5 + this.tight) * (1 - Math.min(1, Math.abs(this.steer))) * dt
@@ -1042,17 +1087,18 @@ export class FreeRide extends Skater {
   private rustle({ x, z, scale, tall }: Tree, side: number, brush: boolean) { this.events.push({ type: 'tree', x, z, scale, tall, side, brush }) }
 
   /** 前面最近的一棵樹快要正面撞上時，往旁邊讓一點；只幫一點忙，要過哪道縫還是自己轉。 */
-  private shy() {
+  private shy(steering: boolean) {
     const sin = Math.sin(this.heading), cos = Math.cos(this.heading)
+    const [push, wide] = this.grove || steering ? [SHY, SHY_WIDE] : [SHY_WOODS * clamp((this.speed - 2) / 4, 0, 1), SHY_WOODS_WIDE]
     let near = SHY_FAR, turn = 0
     const i = Math.floor((this.x + sin * 4) / TREE_CELL), j = Math.floor((this.z - cos * 4) / TREE_CELL)
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
       const tree = this.resort.treeAt(a, b)
       if (!tree) continue
       const dx = tree.x - this.x, dz = tree.z - this.z, ahead = dx * sin - dz * cos, across = dx * cos + dz * sin
-      if (ahead < 0 || ahead > near || Math.abs(across) > SHY_WIDE) continue
+      if (ahead < 0 || ahead > near || Math.abs(across) > wide) continue
       near = ahead
-      turn = across > 0 ? -SHY : SHY
+      turn = across > 0 ? -push : push
     }
     return turn
   }
