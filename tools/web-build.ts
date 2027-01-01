@@ -4,7 +4,8 @@ import path from 'node:path'
 import fonteditor, { type FontEditor } from 'fonteditor-core'
 import type { Plugin } from 'vite'
 import { tightResort } from '../src/game/resorts/tight'
-import PAGES from './pages.json'
+import { PAGES as SCENES, pageIn, type Page } from '../src/page'
+import WORDS from './pages.json'
 
 /** 打包時用的 Vite 外掛：讓第一次打開要下載的東西愈少愈好。 */
 
@@ -169,45 +170,61 @@ export const shareCard = (site: string): Plugin => ({
 })
 
 /**
- * 日文和英文各有一個網址：ja/ 和 en/，內容和 index.html 一樣，只換標題、說明和預覽圖（文字在 pages.json）。
- * 聊天軟體不會執行遊戲，只讀網頁裡寫好的字，所以要分開。<base> 讓其他檔案都還是從上一層拿，不用放好幾份。
+ * 日文和英文各有一個網址：ja/ 和 en/；五種分享也各有一個，例如 dare/、ja/dare/（src/page.ts）。內容和 index.html 一樣，只換標題、說明和預覽圖（文字在 pages.json）。
+ * 聊天軟體不會執行遊戲，只讀網頁裡寫好的字，所以要分開。<base> 讓其他檔案都還是從最上面那一層拿，不用放好幾份。
  */
-export function languagePages(site: string): Plugin {
+export function scenePages(site: string): Plugin {
   let out = ''
   return {
-    name: 'language-pages',
+    name: 'scene-pages',
     apply: 'build',
     configResolved(config) { out = path.resolve(config.root, config.build.outDir) },
     transformIndexHtml: () => (MANY && site ? [['zh-Hant', ''], ['ja', 'ja/'], ['en', 'en/'], ['x-default', 'en/']] : [])
       .map(([hreflang, page]) => ({ tag: 'link', attrs: { rel: 'alternate', hreflang, href: site + page }, injectTo: 'head' as const })),
     closeBundle() {
       const root = path.join(out, 'index.html')
-      if (!MANY || !existsSync(root)) return
-      for (const id of ['ja', 'en'] as const) {
-        mkdirSync(path.join(out, id), { recursive: true })
-        writeFileSync(path.join(out, id, 'index.html'), pageOf(readFileSync(root, 'utf8'), id, site))
+      if (!existsSync(root)) return
+      const html = readFileSync(root, 'utf8')
+      for (const id of MANY ? LANGUAGES : LANGUAGES.slice(0, 1)) for (const scene of [undefined, ...SCENES]) {
+        const folder = folderOf(id, scene)
+        if (!folder) continue
+        mkdirSync(path.join(out, folder), { recursive: true })
+        writeFileSync(path.join(out, folder, 'index.html'), pageOf(html, id, site, scene))
       }
     },
   }
 }
-/** 把打包好的 index.html 換成那一種語言。 */
-export function pageOf(html: string, id: 'ja' | 'en', site: string) {
-  const page = PAGES[id]
+const LANGUAGES = ['zh', 'ja', 'en'] as const
+type Language = (typeof LANGUAGES)[number]
+const folderOf = (id: Language, scene?: Page) => pageIn('/', id, scene).slice(1)
+/** 預覽圖的檔名 */
+export const pictureFile = (id: Language, scene?: Page) => `${['share', scene, id === 'zh' ? null : id].filter(Boolean).join('-')}.jpg`
+/** 把打包好的 index.html 換成那一種語言、那一種分享。 */
+export function pageOf(html: string, id: Language, site: string, scene?: Page) {
   const swap = (from: RegExp, to: string) => {
     if (!from.test(html)) throw new Error(`index.html 裡找不到 ${from}`)
     html = html.replace(from, () => to)
   }
   const meta = (name: string, content: string) => swap(new RegExp(`<meta (name|property)="${name}" content="[^"]*"`), `<meta ${name.includes(':') ? 'property' : 'name'}="${name}" content="${content}"`)
-  swap(/<html lang="zh-Hant">\s*<head>/, `<html lang="${id}">\n  <head>\n    <base href="../" />`)
-  swap(/<title>[^<]*<\/title>/, `<title>${page.title}</title>`)
-  meta('description', page.description)
-  meta('og:locale', page.locale)
-  meta('og:title', page.headline)
-  meta('og:description', page.pitch)
-  if (site) {
-    meta('og:url', `${site}${id}/`)
-    meta('og:image', pictureOf(site, `share-${id}.jpg`))
-    meta('og:image:alt', page.picture)
+  const folder = folderOf(id, scene), card = scene ? WORDS[id].scenes[scene] : id === 'zh' ? null : WORDS[id]
+  swap(/<html lang="zh-Hant">\s*<head>/, `<html lang="${id === 'zh' ? 'zh-Hant' : id}">\n  <head>\n    <base href="${folder.replace(/[^/]+/g, '..')}" />`)
+  if (id !== 'zh') {
+    swap(/<title>[^<]*<\/title>/, `<title>${WORDS[id].title}</title>`)
+    meta('description', WORDS[id].description)
+    meta('og:locale', WORDS[id].locale)
+  }
+  if (card) {
+    meta('og:title', card.headline)
+    meta('og:description', card.pitch)
+  }
+  // 搜尋只要找得到首頁
+  if (scene) swap(/<\/head>/, '  <meta name="robots" content="noindex" />\n  </head>')
+  if (site && card) {
+    // Facebook 會把連結換成 og:url，分享的內容寫在 # 後面，換掉就不見了，所以分享的頁面不寫
+    if (scene) swap(/<meta property="og:url"[^>]*>\s*/, '')
+    else meta('og:url', site + folder)
+    meta('og:image', pictureOf(site, pictureFile(id, scene)))
+    meta('og:image:alt', card.picture)
   }
   return html
 }

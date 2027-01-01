@@ -3,7 +3,7 @@ import { copyText } from '../copy'
 import { cleanName, isTogether, NAME_LENGTH, startOf, type Challenge } from '../game/challenge'
 import type { Engine } from '../game/engine'
 import { stopwatch } from './format'
-import { address, messageFor, PHONE, sendToLine, togetherFor } from './invite'
+import { address, darePage, messageFor, PHONE, sendToLine, togetherFor } from './invite'
 import { useEscape } from './ready'
 import { useShort } from './use-short'
 import { say } from '../text'
@@ -16,7 +16,7 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
   const [typed, setTyped] = useState(name)
   const [copied, setCopied] = useState<Copied | null>(null)
   useEscape(engine.closeShare)
-  const site = address(), together = isTogether(run), title = together ? say.share.together : say.common.dare, start = startOf(run, engine.place!)?.name
+  const together = isTogether(run), site = address(together ? 'together' : darePage(run, rival)), title = together ? say.share.together : say.common.dare, start = startOf(run, engine.place!)?.name
   const mine = { ...run, name: cleanName(typed) }, { short, waiting } = useShort(mine), { words, tail } = together ? togetherFor(mine, engine.toured, { site, short }) : messageFor(mine, { site, short, start, beaten: rival })
   const message = `${words}\n${tail}`, line = PHONE && !!site
   const copy = async (what: 'all' | 'link') => setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')

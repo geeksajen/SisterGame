@@ -489,6 +489,8 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 
 ## 分享雪道
 
+每一種分享在什麼時候出現、傳什麼文字和圖，整理在 [docs/share.md](docs/share.md)。
+
 把一條雪道傳給朋友，朋友點開連結，人已經在那條雪道上慢慢往下滑。
 
 - **選起點時**：按「分享雪道」，起點有好幾條雪道時先選哪一條。路上會經過的樹林區也在裡面（例如貓魔的霧冰纜椅有「霧冰樹林 A」）。
@@ -640,7 +642,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 | `npm run test:rules` | 檢查雙人對戰的資料庫權限（要有 Java，會下載 Firebase 的模擬器） |
 | `npm run lint` | 程式碼檢查 |
 | `npm run resort -- naeba` | 用地圖資料重新產生 `src/game/resorts/naeba.json`；貓魔是 `nekoma`，留壽都是 `rusutsu`，Kiroro 是 `kiroro` |
-| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）、載入畫面的雪山和坐纜椅的人（`src/ui/climb/`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一種就加 `-- nekoma`、`-- climb` 或 `-- share`；日文和英文的分享預覽圖是 `share-ja`、`share-en` |
+| `npm run portraits` | 重拍雪場列表的縮圖（`src/game/resorts/*.jpg`）、載入畫面的雪山和坐纜椅的人（`src/ui/climb/`）和分享預覽圖（`public/share.jpg`），畫面就是遊戲裡的樣子；只拍一種就加 `-- nekoma`、`-- climb` 或 `-- share`；日文和英文的分享預覽圖是 `share-ja`、`share-en`；五種分享的小圖（各三種語言）是 `scenes` |
 
 ### 一邊玩一邊開發
 
@@ -731,6 +733,8 @@ Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網�
 
 公開的網頁版（打包時加 `LANGUAGES=1`）另外有 `ja/` 和 `en/` 兩個網址，標題和說明寫在 `tools/pages.json`，圖是 `public/share-ja.jpg` 和 `share-en.jpg`。直接打開是那種語言；朋友傳來的連結不管是哪一個網址，打開都是自己手機的語言。
 
+揪朋友一起滑、分享雪道、挑戰、換你接招、即時對戰各有一個網址（`together/`、`run/`、`dare/`、`beat/`、`duel/`，前面也可以加 `ja/`、`en/`），聊天室裡的小圖、標題和說明才能不同，見 [docs/share.md](docs/share.md)。
+
 1. 把網址填進 `src/site.ts` 的 `SITE`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
 3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
@@ -754,7 +758,8 @@ tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍載入畫面的圖和分享預覽圖
 ├── web-build.ts      打包時整理字型、附上雪場原檔和授權全文、加上分享預覽和版本，做出日文和英文的網頁
-├── pages.json        日文和英文網頁的標題、說明，以及每種語言預覽圖上的字
+├── share-scenes.mjs  五種分享的小圖怎麼拍，由 portraits.mjs 執行
+├── pages.json        日文和英文網頁、每一種分享的標題、說明，以及每種語言預覽圖上的字
 ├── language.js       網頁一打開時選語言
 ├── overture.mjs     連不上 OpenStreetMap 時，改從 Overture Maps 下載同樣的滑道、纜車和建築
 ├── resort-sources.mjs  下載地形、滑道、樹林資料，並存進 resorts/source/
@@ -769,6 +774,8 @@ src/
 ├── text/             遊戲裡全部的文字，一種語言一個檔案（zh、ja、en），雪道的名稱在 places-ja、places-en；language.ts 是現在用哪一種；opening.ts 是下載遊戲時就要用到的幾句
 ├── main.ts           最先執行：放上雪場照片，同時下載文字、遊戲和雪場資料
 ├── play.tsx          建立引擎和介面
+├── page.ts           五種分享各自的網址
+├── put-link.ts       換掉或清掉網址後面的連結
 ├── site.ts           新舊兩個網址和搬家的開關，預覽圖和挑戰連結要用
 ├── move.ts           從舊網址帶著進度搬到新網址；寫法和檢查在 game/moving.ts
 ├── firebase.ts       雙人對戰用哪個 Firebase 專案

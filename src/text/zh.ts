@@ -284,18 +284,22 @@ export const zh = {
     faster: (name: string, seconds: string) => `比${name}快 ${seconds} 秒`,
     slower: (name: string, seconds: string) => `比${name}慢 ${seconds} 秒`,
     /** 傳給朋友的訊息。linked 是後面接得上連結；不然請對方在遊戲裡貼上 */
-    run: (resort: string, run: string, linked: boolean) => `來《雪崩快遞》滑${resort}的${run}！${linked ? '點開就直接滑' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    run: (resort: string, run: string, linked: boolean) => `${resort}的${run}超好滑，你一定要試！\n${linked ? '點開就直接滑' : '打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     /** 揪朋友一起滑自己剛剛那一趟；runs 是照順序滑過的雪道，可能是空的 */
-    together: (resort: string, runs: string, linked: boolean) => `我在《雪崩快遞》滑了${resort}${runs && `的${runs}`}，來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    together: (resort: string, runs: string, linked: boolean) => `${resort}${runs && `的${runs}`}好好滑，一起來！\n${linked ? '點開就出發，我在前面等你' : '打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
     /** 自己鑽過樹林的一段，從哪條雪道到哪條；to 是空的就是鑽回同一條 */
-    wild: (resort: string, from: string, to: string, linked: boolean) => `我在《雪崩快遞》的${resort}發現一條路，${to ? `從${from.replace(/\w$/, '$& ')}鑽樹林到${to}` : `就在${from.replace(/\w$/, '$& ')}旁邊的樹林`}！來和我一起滑！${linked ? '點開就出發，我會等你' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
-    course: (course: string, time: string, linked: boolean) => `來《雪崩快遞》滑${course}！我滑 ${time}，換你試試。${linked ? '' : '打開遊戲，在主畫面按 Ctrl+V 貼上這整段訊息。'}`,
-    beat: (seconds: string) => `我贏你 ${seconds} 秒！`,
-    /** squares 是每一門的方塊，自己占幾行 */
-    dare: (beat: string, time: string, place: string, manner: string, squares: string) => `${beat}我在《雪崩快遞》滑出 ${time}。${place}，${manner}。${squares}換你來挑戰！`,
+    wild: (resort: string, from: string, to: string, linked: boolean) => `我在${resort}發現一條秘密路線！\n${to ? `從${from.replace(/\w$/, '$& ')}鑽樹林到${to}` : `就在${from.replace(/\w$/, '$& ')}旁邊的樹林`}\n${linked ? '點開就出發，我在前面等你' : '打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    /** 沒有留下影子的一趟，只傳賽道和時間 */
+    course: (course: string, time: string, linked: boolean) => `我滑 ${time}，敢來比嗎？\n${course}${linked ? '' : '\n打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
+    /** 後面會接每一門的方塊，自己占幾行 */
+    dare: (time: string, place: string) => `我滑 ${time}，敢來比嗎？\n${place}`,
+    /** 接在方塊後面，有連結時才寫 */
+    waits: '我的影子在起點等你',
+    /** 贏了朋友的紀錄，換對方接招 */
+    beat: (seconds: string, time: string, place: string) => `我贏你 ${seconds} 秒！不服？再來！\n${place} ${time}`,
     paste: '打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息，就能和我的影子比賽。',
-    duel: '來《雪崩快遞》和我對戰！兩個人同時出發，看誰先到。\n',
-    duelPaste: '來《雪崩快遞》和我對戰！打開遊戲，在主畫面按 Ctrl+V 貼上這段訊息。',
+    /** 邀請朋友進對戰的房間 */
+    duel: (course: string, linked: boolean) => `現在有空嗎？來比一場！\n${course}\n${linked ? '我在房間等你，快進來' : '打開《雪崩快遞》，在主畫面按 Ctrl+V 貼上這整段訊息'}`,
   },
   picture: {
     label: '成績的圖',

@@ -13,7 +13,7 @@ import { BoardArt } from './board-art'
 import { FaceArt } from './faces'
 import { DISCIPLINES, gear } from './format'
 import { Icon } from './icons'
-import { address, PHONE, sendToLine } from './invite'
+import { address, duelMessage, PHONE, sendToLine } from './invite'
 import { tapped } from './taps'
 import { placeName, say } from '../text'
 
@@ -61,10 +61,10 @@ export function NameField({ engine, name }: { engine: Engine; name: string }) {
 }
 
 /** 傳連結給朋友：手機直接打開 LINE 選人，電腦版的 LINE 不支援，所以用複製的。 */
-function Invite({ code }: { code: string }) {
+function Invite({ engine, code }: { engine: Engine; code: string }) {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
-  const site = address(), link = `${site}${ROOM_LINK}${code}`
-  const message = (site ? say.invite.duel : say.invite.duelPaste) + link
+  const site = address('duel'), link = `${site}${ROOM_LINK}${code}`
+  const message = duelMessage(engine.track!.event.id, `${ROOM_LINK}${code}`, site)
   const line = PHONE && site, copy = async () => setCopied(await copyText(message) ? 'yes' : 'failed')
   return (
     <>
@@ -113,7 +113,7 @@ export function DuelStart({ engine, duel, onRecords }: { engine: Engine; duel: D
   const { code, friend, ready } = duel.room
   if (!friend) return (
     <>
-      <Invite code={code} />
+      <Invite engine={engine} code={code} />
       {!engine.visiting && (onRecords ? <button className="small" aria-haspopup="dialog" onClick={onRecords}><Icon name="watch" size={26} />{say.records.send}</button>
         : <button className="small" aria-label={say.duel.goAhead} title={say.duel.goAhead} onClick={engine.goAhead}><Icon name="flag" size={26} />{say.duel.goFirst}</button>)}
     </>

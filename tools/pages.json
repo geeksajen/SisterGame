@@ -1,6 +1,43 @@
 {
   "zh": {
-    "call": "點開就能滑！"
+    "call": "點開就能滑！",
+    "scenes": {
+      "together": {
+        "headline": "來和我一起滑！｜雪崩快遞",
+        "pitch": "我在前面帶路，也會等你。手機、電腦點開就滑，免安裝。",
+        "picture": "滑雪的人在前面揮手，朋友跟在後面",
+        "big": "一起滑！",
+        "small": "我在前面等你"
+      },
+      "run": {
+        "headline": "這條雪道超好滑！｜雪崩快遞",
+        "pitch": "照日本雪場的真實地形做的，點開就從這條雪道出發，免安裝。",
+        "picture": "滑單板的人從雪坡上跳起來",
+        "big": "超好滑！",
+        "small": "點開就直接滑"
+      },
+      "dare": {
+        "headline": "敢來和我比嗎？｜雪崩快遞",
+        "pitch": "我的影子在起點等你，什麼時候打開都能比。",
+        "picture": "滑雪的人站在旗門旁邊，半透明的影子正在過彎",
+        "big": "敢來比嗎？",
+        "small": "我的影子等你"
+      },
+      "beat": {
+        "headline": "我贏你了，換你！｜雪崩快遞",
+        "pitch": "打開就能追我的影子，看你要幾次才贏回來。",
+        "picture": "贏的人在頒獎台上跳起來，輸的人倒插在雪裡",
+        "big": "我贏你了！",
+        "small": "不服？再來"
+      },
+      "duel": {
+        "headline": "快來和我對戰！｜雪崩快遞",
+        "pitch": "兩個人同時出發，看誰先到。手機、電腦都能比，免安裝。",
+        "picture": "兩個滑雪的人面對面，中間寫著 VS",
+        "big": "快來對戰！",
+        "small": "同時出發，看誰先到"
+      }
+    }
   },
   "ja": {
     "title": "雪崩エクスプレス",
@@ -9,7 +46,44 @@
     "headline": "雪崩エクスプレス｜3D スキーゲーム",
     "pitch": "苗場、猫魔、ルスツ、キロロの本物の地形へ！スキーでもスノーボードでも、スマホやパソコンですぐに遊べます。インストール不要。",
     "picture": "雪崩エクスプレス：旗門を通過するスノーボーダー",
-    "call": "開けばすぐ滑れる！"
+    "call": "開けばすぐ滑れる！",
+    "scenes": {
+      "together": {
+        "headline": "一緒に滑ろう！｜雪崩エクスプレス",
+        "pitch": "先を滑って、ちゃんと待ってるよ。スマホでもパソコンでも、開けばすぐ滑れる。インストール不要。",
+        "picture": "前で手を振るスキーヤーと、後ろを滑る友だち",
+        "big": "一緒に滑ろう！",
+        "small": "先で待ってるよ"
+      },
+      "run": {
+        "headline": "このコース、最高！｜雪崩エクスプレス",
+        "pitch": "日本のスキー場の本物の地形。開けばこのコースからすぐ滑れる。インストール不要。",
+        "picture": "雪の斜面でジャンプするスノーボーダー",
+        "big": "ここ、最高！",
+        "small": "開けばすぐ滑れる"
+      },
+      "dare": {
+        "headline": "勝負しない？｜雪崩エクスプレス",
+        "pitch": "スタートでゴーストが待ってるよ。いつ開いても勝負できる。",
+        "picture": "旗門の横に立つスキーヤーと、ターンする半透明のゴースト",
+        "big": "勝負する？",
+        "small": "ゴーストが待ってるよ"
+      },
+      "beat": {
+        "headline": "私の勝ち！次はきみの番｜雪崩エクスプレス",
+        "pitch": "開けばゴーストを追いかけられるよ。何回で勝てるかな？",
+        "picture": "表彰台でジャンプする勝者と、雪に頭から埋まった敗者",
+        "big": "私の勝ち！",
+        "small": "くやしい？もう一回"
+      },
+      "duel": {
+        "headline": "対戦しよう！｜雪崩エクスプレス",
+        "pitch": "同時にスタートして、先に着いた方の勝ち。スマホでもパソコンでも遊べる。インストール不要。",
+        "picture": "向かい合う 2 人のスキーヤーと VS の文字",
+        "big": "対戦しよう！",
+        "small": "先に着くのはどっち？"
+      }
+    }
   },
   "en": {
     "title": "Avalanche Express",
@@ -18,6 +92,43 @@
     "headline": "Avalanche Express | 3D skiing game",
     "pitch": "Ride the real terrain of Naeba, Nekoma, Rusutsu and Kiroro in Japan! On skis or a snowboard, on your phone or computer. Nothing to install.",
     "picture": "Avalanche Express: a snowboarder racing through the gates",
-    "call": "Tap and ride!"
+    "call": "Tap and ride!",
+    "scenes": {
+      "together": {
+        "headline": "Ride with me! | Avalanche Express",
+        "pitch": "I'll lead the way and wait for you. Opens right on your phone or computer. Nothing to install.",
+        "picture": "A skier waving up ahead while a friend follows",
+        "big": "Ride with me!",
+        "small": "I'll wait up ahead"
+      },
+      "run": {
+        "headline": "You have to try this run! | Avalanche Express",
+        "pitch": "Real terrain from a ski resort in Japan. Tap and you're riding this run. Nothing to install.",
+        "picture": "A snowboarder jumping off a snowy slope",
+        "big": "So good!",
+        "small": "Tap and ride"
+      },
+      "dare": {
+        "headline": "Want to race me? | Avalanche Express",
+        "pitch": "My ghost is waiting at the start. Open it any time and race.",
+        "picture": "A skier beside a gate and a see-through ghost carving past",
+        "big": "Race me?",
+        "small": "My ghost is waiting"
+      },
+      "beat": {
+        "headline": "I beat you! Your turn | Avalanche Express",
+        "pitch": "Open it and chase my ghost. How many tries will you need?",
+        "picture": "The winner jumping on the podium, the loser head down in the snow",
+        "big": "I beat you!",
+        "small": "Want a rematch?"
+      },
+      "duel": {
+        "headline": "Duel me! | Avalanche Express",
+        "pitch": "We start together. First one down wins. On your phone or computer, nothing to install.",
+        "picture": "Two skiers face to face with VS between them",
+        "big": "Duel me!",
+        "small": "Who gets there first?"
+      }
+    }
   }
 }
