@@ -244,6 +244,8 @@ export class ResortMode {
   /** 站在起點等著，當首頁的背景；setOff 之後直接從這裡出發。要先 begin。 */
   wait(lesson: boolean) {
     this.lesson = lesson ? new Lesson() : null
+    // 第一次玩的人還在學轉彎，滑出去了就帶回來
+    this.rider.sim.roams = !lesson
     this.rider.wait()
     // 出發時鏡頭是接著轉過去的，不用閃白
     this.cut = 0
