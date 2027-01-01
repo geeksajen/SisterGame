@@ -38,7 +38,7 @@ export const zh = {
     race: '競速練習',
     road: '雪崩山路',
     closet: '更衣室',
-    me: '我的',
+    me: '滑雪護照',
     saveProgress: '保存進度',
     yourName: '你的名字',
     friendsSee: '朋友會看到這個名字',
@@ -812,7 +812,7 @@ export const zh = {
   signs: {
     road: '送貨快遞　START',
     closet: '造型　STYLE',
-    profile: '滑雪護照　PASSPORT',
+    profile: 'SKI PASSPORT',
     race: '競速　START',
     woods: (ja: string) => `${ja}・樹林區`,
     merge: '合流注意',

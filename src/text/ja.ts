@@ -36,7 +36,7 @@ export const ja: Words = {
     race: '旗門練習',
     road: '雪崩ロード',
     closet: '更衣室',
-    me: 'マイページ',
+    me: 'スキーパスポート',
     saveProgress: 'データを保存',
     yourName: 'あなたの名前',
     friendsSee: '友だちに表示',
@@ -788,7 +788,7 @@ export const ja: Words = {
   signs: {
     road: '配達　START',
     closet: 'ウェア　STYLE',
-    profile: 'スキーパスポート　PASSPORT',
+    profile: 'SKI PASSPORT',
     race: 'レース　START',
     woods: (ja) => `${ja}・ツリーラン`,
     merge: '合流注意',

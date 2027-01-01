@@ -96,7 +96,7 @@ export interface SaveData {
   medals: Record<string, Earned>
   /** 徽章要看、成績裡看不出來的事，各記最好的一次 */
   deeds: Record<string, number>
-  /** 看過幾級徽章了；拿到的比較多，「我的」就有紅點。每台裝置各自記 */
+  /** 看過幾級徽章了；拿到的比較多，「滑雪護照」就有紅點。每台裝置各自記 */
   admired: number
   /** 看過幾次暫停選單裡的「分享雪道」；看夠了紅點就不再出現 */
   glances: number

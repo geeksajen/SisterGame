@@ -90,7 +90,7 @@ function Log({ page: { resort, stamps, done, finds }, onRide, onClose }: { page:
   )
 }
 
-/** 「我的」：角色、滑雪護照和成績；右上角是設定和帳號。 */
+/** 「滑雪護照」：角色、滑雪護照和成績；右上角是設定和帳號。 */
 export function Profile({ engine, save, account }: { engine: Engine; save: SaveData; account: AccountState }) {
   const { card, setCard, toggle, close } = useCard<ResortId | 'records' | 'medals' | 'settings' | 'account' | 'about'>(), root = usePit(engine, '')
   const pages = passport(save.times, save.finds), next = nextStamp(pages, save.resort), open = pages.find((p) => p.resort.id === card)

@@ -13,6 +13,7 @@ import { MOGUL } from './moguls'
 import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
+import { RackView } from './view/rack'
 import { PowderTrail, SOFT_GROOVE } from './view/effects'
 import { Loose } from './view/loose'
 import { discard } from './view/discard'
@@ -175,6 +176,9 @@ const VISTAS: Record<string, { x: number; z: number; wide: Frame; tall: Frame }>
   'naeba-第8高速リフト': { x: 1130, z: 297, wide: { turn: 0.03, aside: 2.3, away: 9, fov: 36 }, tall: { turn: -0.13, aside: -1, away: 13.5, fov: 46 } },
 }
 
+/** 首頁的衣架放在人的右邊、往前幾公尺，稍微轉向人；room 是人的右邊要留幾公尺，整個衣架才在畫面裡；斜坡上最多比人低 drop 公尺 */
+const STALL = { right: 2.05, ahead: 0.2, turn: 0.12, room: 3.4, drop: 0.25 }
+
 /** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
 const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
 
@@ -225,6 +229,11 @@ export class MountainRider extends Rider {
   private pace = 0
   /** 首頁的鏡頭要看哪裡；null 是照平常看坡下 */
   private vista: (typeof VISTAS)[string] | null = null
+  /** 首頁人旁邊的衣架；第一次站上首頁才做。beside 是這一趟有擺 */
+  private rack: RackView | null = null
+  private beside = false
+  private small = false
+  private goods: readonly Outfit[] = []
   /** 鏡頭有多像首頁的構圖 0..1 */
   private posing = 0
   /** 選雙板或單板時站在旁邊的另一個人，選好以後留在原地；沒有的話是 null */
@@ -274,6 +283,7 @@ export class MountainRider extends Rider {
   dispose() {
     super.dispose()
     this.body.dispose()
+    this.rack?.dispose()
     discard(this.trench.mesh, this.stage.materials)
   }
 
@@ -281,7 +291,8 @@ export class MountainRider extends Rider {
     super.clear()
     this.dismiss()
     this.side = 0
-    this.lined = false
+    this.lined = this.beside = false
+    this.rack?.stow()
     this.facedBy = 0.82
     this.loose.clear()
     this.trench.clear()
@@ -317,9 +328,14 @@ export class MountainRider extends Rider {
     this.mist = this.resort.wildAt(sim.x, sim.z)
     this.loose.clear()
   }
-  /** 半側身站在起點，山谷在身後。 */
-  wait() {
+  /** 半側身站在起點，山谷在身後。beside 是旁邊要留位置給衣架。 */
+  wait(beside = false) {
     this.waiting = true
+    this.beside = beside
+    if (beside && !this.rack) {
+      this.rack = new RackView(this.stage.scene, this.stage.materials)
+      this.rack.show(this.goods)
+    }
     this.vista = VISTAS[this.sim.start.id] ?? null
     this.posing = this.turnAround = 1
     this.pace = this.sim.speed
@@ -335,6 +351,19 @@ export class MountainRider extends Rider {
     this.outfit = outfit
     this.mate?.view.wear(outfit)
   }
+  /** 衣架上掛哪幾套。 */
+  stock(goods: readonly Outfit[]) {
+    this.goods = goods
+    this.rack?.show(goods)
+  }
+  /** 擺出衣架，或縮回雪裡。small 是面板佔掉半個畫面的小視窗，鏡頭退遠一點，人才不會被蓋住。 */
+  hang(out: boolean, small: boolean) {
+    if (this.rack) this.rack.out = out && this.beside
+    // 出發時不動，鏡頭才不會跳一下
+    if (out) this.small = small
+  }
+  /** 衣架在哪裡；沒有擺出來是 null。 */
+  get stall() { return this.rack?.out ? this.rack.root : null }
   /** 兩個人一起站在起點：左邊滑雙板、右邊滑單板，等玩家選。 */
   line(stance: Stance) {
     const { sim } = this, view = new SkierView()
@@ -681,6 +710,7 @@ export class MountainRider extends Rider {
     // 動物跑過時踢起的雪
     for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
     this.moveCamera(dt, time)
+    this.rack?.update(dt, nightOf(look))
   }
 
   /** 樹上的雪被風帶下來：一塊一塊往下掉，旁邊揚起細細的雪霧。 */
@@ -851,11 +881,13 @@ export class MountainRider extends Rider {
     const facing = (1 - Math.cos(this.orbit)) / 2, wide = camera.aspect >= 1, pose = this.posing
     // 首頁的面板在左邊，角色移到右邊
     const { vista } = this, frame = (this.lined ? LINED : vista)?.[wide ? 'wide' : 'tall']
-    const shift = pose * (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
+    const away = (frame?.away ?? (wide ? 5.8 : 7.6)) * (this.beside && this.small ? 1.28 : 1), fov = frame?.fov ?? (wide ? 52 : 74), usual = (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
+    // 旁邊有衣架時往左讓，右邊才放得下
+    const shift = pose * (this.beside ? Math.min(usual, Math.tan((fov * Math.PI) / 360) * camera.aspect * away - STALL.room) : usual)
     const gaze = vista && frame ? wrap(Math.atan2(vista.x - sim.x, sim.z - vista.z) + frame.turn - this.aim) * pose : 0
     const yaw = this.aim + this.orbit + gaze
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
-    const distance = lerp(lerp(7.4, 6.2, facing), frame?.away ?? (wide ? 5.8 : 7.6), pose) + this.chase * CHASE
+    const distance = lerp(lerp(7.4, 6.2, facing), away, pose) + this.chase * CHASE
     // 在背後時沿著坡面抬高；繞到正面時人在上坡側，鏡頭要放低
     const rise = lerp(this.slope * distance + lerp(2.9, 1.7, pose) + this.high * OVERLOOK, -this.slope * distance + 1.9, facing)
     this.eye.set(sim.x - dx * distance - rx * shift, this.focusY + rise, sim.z - dz * distance - rz * shift)
@@ -897,6 +929,10 @@ export class MountainRider extends Rider {
       position.y = Math.max(position.y, resort.heightAt(position.x, position.z) + 1.4)
       camera.lookAt(this.look.lerp(this.at.set(sim.x, sim.y + 1.6, sim.z), Math.min(1, keep * 2.5)))
     }
-    this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, frame?.fov ?? (wide ? 52 : 74), pose) + Math.max(rush * 10, body.wider) + (sim.boosting ? 7 : 0) + this.chase * 6 + (sim.grove?.grove.relief ? clamp((sim.speed - 8) / 4.5, 0, 1) * HEFT_FOV : 0), 5, dt))
+    if (this.waiting && this.beside) {
+      const x = sim.x + rx * STALL.right + dx * STALL.ahead, z = sim.z + rz * STALL.right + dz * STALL.ahead
+      this.rack!.place(x, resort.heightAt(x, z), z, Math.atan2(this.eye.x - x, this.eye.z - z) - STALL.turn, ground - STALL.drop)
+    }
+    this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, fov, pose) + Math.max(rush * 10, body.wider) + (sim.boosting ? 7 : 0) + this.chase * 6 + (sim.grove?.grove.relief ? clamp((sim.speed - 8) / 4.5, 0, 1) * HEFT_FOV : 0), 5, dt))
   }
 }

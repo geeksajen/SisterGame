@@ -9,7 +9,7 @@ import { useEscape } from './ready'
 import { say } from '../text'
 import { Rich } from './Rich'
 
-/** 登入、登出和刪除帳號。更衣室、首頁和「我的」共用。 */
+/** 登入、登出和刪除帳號。更衣室、首頁和「滑雪護照」共用。 */
 
 const TROUBLES: Record<Exclude<VaultTrouble, 'closed'>, string> = {
   offline: say.account.offline,
@@ -76,7 +76,7 @@ export function AccountBox({ engine, save, account }: { engine: Engine; save: Sa
   )
 }
 
-/** 首頁和「我的」打開的視窗。 */
+/** 首頁和「滑雪護照」打開的視窗。 */
 export function AccountPanel({ engine, save, account, onClose }: { engine: Engine; save: SaveData; account: AccountState; onClose: () => void }) {
   useEscape(onClose)
   return (
