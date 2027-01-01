@@ -32,11 +32,12 @@ button {
   background: #e3ebf8; color: var(--ink); font: inherit; font-weight: 900; cursor: pointer;
   box-shadow: 0 3px 0 #14284a33; transition: transform .08s, background .12s;
 }
-button:hover:not(:disabled) { background: #d3e0f5; }
+/* 手機點過的按鈕會一直停在 hover，所以只有真的能用滑鼠指著時才變色 */
+@media (hover: hover) { button:hover:not(:disabled) { background: #d3e0f5; } }
 button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #14284a33; }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 button.primary { background: var(--red); color: #fff; font-size: 22px; min-height: 58px; padding: 10px 34px; box-shadow: 0 5px 0 #8f1d11; }
-button.primary:hover { background: #e8402f; }
+@media (hover: hover) { button.primary:hover { background: #e8402f; } }
 button.secondary { background: var(--paper); font-size: 18px; min-height: 58px; padding: 10px 24px; }
 
 kbd {
@@ -1940,7 +1941,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .home :is(.change, .my-figure)[hidden] { display: none; }
 .change::before { content: ''; position: absolute; left: -9px; top: 14px; border: 10px solid transparent; border-left: 0; border-right-color: var(--paper); }
 .change em { top: -11px; right: -8px; }
-.home .my-figure { min-height: 0; padding: 0; background: none; box-shadow: none; }
+/* 蓋在人身上的透明按鈕，指著或按下去也不能有底色（:not 是為了蓋過 button:hover） */
+.home .my-figure:not(:disabled) { min-height: 0; padding: 0; background: none; box-shadow: none; }
 /* 人旁邊放不下時才用的按鈕 */
 .home:not(.cramped) .spare { display: none !important; }
 /* 直拿手機：玩法一排，「我的」自己一整排；多了提醒就兩顆一樣寬 */
