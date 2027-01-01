@@ -6,6 +6,7 @@ import { tier } from './flow'
 import type { Sparks } from './outfits'
 import type { SimEvent, Skater } from './skater'
 import { clamp, damp, lerp } from './terrain'
+import { float, splash } from './view/deep-snow'
 import { discard } from './view/discard'
 import { RushingSnow } from './view/effects'
 import type { Pose, RacePose } from './view/skier'
@@ -14,11 +15,6 @@ import type { Pose, RacePose } from './view/skier'
 const BODY = { easy: { pull: 55, drag: 11 }, race: { pull: 260, drag: 27 } }
 /** 速度感：衝得最快時鏡頭靠近、放低幾公尺，視野多寬幾度 */
 const RUSH = { closer: 2.3, lower: 1.15, wider: 13 }
-/** 鬆雪浮沉：press 壓著轉彎多陷多少（公尺），pop 換邊時往上浮多快（公尺／秒） */
-const FLOAT = { press: 0.2, pop: 1.7 }
-/** 在鬆雪裡慢的時候陷多深、有速度浮起來以後還陷多深（公尺） */
-export const SUNKEN = 0.5
-const AFLOAT = 0.36
 /** 飛久一點時鏡頭往後退、抬高多少（公尺） */
 const LOFT = { back: 1.7, up: 0.55 }
 
@@ -75,7 +71,7 @@ export class Body {
   private air = 0
   private wasAir = false
   /** 上一次壓在哪一邊：浮沉用的，和聲音用的 */
-  private leaned = 0
+  leaned = 0
   private pressed = 0
 
   constructor(stage: Stage, parent: THREE.Object3D = stage.scene, brisk = MOUNTAIN) {
@@ -236,27 +232,7 @@ export class Body {
 
   /** 鬆雪裡浮沉：壓下去陷得深，換邊時浮起來。loose 是雪多鬆，swell 是雪面往上推多少（公尺）。只有樣子，速度不變。 */
   float(dt: number, sim: Skater, loose: number, edge: number, swell = 0) {
-    const going = clamp((sim.speed - 4) / 10, 0, 1)
-    const want = loose * (lerp(SUNKEN, AFLOAT, going) + (Math.min(1, Math.abs(edge)) - 0.35) * FLOAT.press - swell * going + Math.max(0, this.dip) * 0.8)
-    const side = Math.abs(edge) > 0.3 ? Math.sign(edge) : 0
-    if (side && side !== this.leaned) {
-      if (this.leaned) this.sinking -= FLOAT.pop * loose * going
-      this.leaned = side
-    } else if (Math.abs(edge) < 0.05) this.leaned = 0
-    const before = this.sinking
-    for (let i = 0; i < 4; i++) {
-      this.sinking += ((want - this.sunk) * 70 - this.sinking * 9) * (dt / 4)
-      this.sunk = clamp(this.sunk + this.sinking * (dt / 4), 0, 0.8)
-    }
-    if (this.sunk <= 0) this.sinking = Math.max(0, this.sinking)
-    // 沉到底的那一下，雪往兩邊撲上來
-    if (before > 0.35 && this.sinking <= 0.35 && loose > 0.3 && sim.crash <= 0) {
-      const { mist } = this.stage.spray, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
-      for (let i = 0; i < 14; i++) {
-        const out = (i % 2 ? 1 : -1) * (0.4 + Math.random() * 1.8), keep = sim.speed * (0.5 + Math.random() * 0.3)
-        mist.emit(sim.x + cos * out * 0.4 + sin * 0.6, sim.y + 0.2, sim.z + sin * out * 0.4 - cos * 0.6, cos * out + sin * keep, 1.2 + Math.random() * 2, sin * out - cos * keep, 0.6 + Math.random() * 0.8, 0.5 + Math.random() * 0.5)
-      }
-    }
+    if (float(this, dt, sim.speed, loose, edge, swell, this.dip) && sim.crash <= 0) splash(this.stage.spray, sim)
   }
 
   /** 腳下的聲音：壓雪和鬆雪各有各的，壓得愈深愈大聲。 */

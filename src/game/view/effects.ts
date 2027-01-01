@@ -349,12 +349,8 @@ export class PowderTrail {
 
   constructor(scene: THREE.Scene, materials: Materials, ground: Ground, groove = GROOVE) {
     this.ground = ground
-    const wide = TRENCH.length, count = this.positions.length / 3, colors = new Float32Array(count * 3), normals = new Float32Array(count * 3), index: number[] = []
-    for (let v = 0; v < count; v++) {
-      normals[v * 3 + 1] = 1
-      const blue = TRENCH[v % wide][2]
-      RIM.forEach((c, k) => { colors[v * 3 + k] = lerp(c, groove[k], blue) })
-    }
+    const wide = TRENCH.length, count = this.positions.length / 3, normals = new Float32Array(count * 3), index: number[] = []
+    for (let v = 0; v < count; v++) normals[v * 3 + 1] = 1
     for (let s = 0; s < PowderTrail.SEGMENTS; s++) {
       for (let i = 0; i < wide - 1; i++) {
         const a = s * wide * 2 + i, b = a + 1, c = a + wide, d = c + 1
@@ -363,7 +359,8 @@ export class PowderTrail {
     }
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
     this.geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-    this.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+    this.dye(groove)
     this.geometry.setIndex(index)
     // 和雪坡用同一種材質，不用多編譯著色器
     this.mesh = new THREE.Mesh(this.geometry, materials.slope)
@@ -378,6 +375,16 @@ export class PowderTrail {
     this.last = null
   }
   lift() { this.last = null }
+
+  private dyed: number[] | null = null
+  /** 換溝底的顏色。 */
+  dye(groove: number[]) {
+    if (this.dyed === groove) return
+    this.dyed = groove
+    const { color } = this.geometry.attributes
+    for (let v = 0; v < color.count; v++) RIM.forEach((c, k) => { color.array[v * 3 + k] = lerp(c, groove[k], TRENCH[v % TRENCH.length][2]) })
+    color.needsUpdate = true
+  }
 
   /** depth 是雪有多鬆 0..1，愈鬆溝愈寬、兩邊推得愈高。 */
   mark(x: number, z: number, depth: number) {
