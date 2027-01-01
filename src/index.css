@@ -108,7 +108,7 @@ kbd {
 .start { display: flex; gap: 14px; }
 .settings.panel { width: min(760px, 100%); }
 
-/* ---- 設定 ---- 直拿從下面升上來，橫的放在中間；從「我的」打開時放在左邊 */
+/* ---- 設定 ---- 直拿從下面升上來，橫的放在中間；從「滑雪護照」打開時放在左邊 */
 .tune { background: #14284a40; overflow: hidden; animation: fade .2s ease-out; }
 .tune.leaving { opacity: 0; transition: opacity .2s ease-in; pointer-events: none; }
 .tune .panel { display: grid; gap: 12px; width: min(430px, 100%); max-height: 100%; padding: 16px 20px 20px; border-radius: 26px; overflow-y: auto; overscroll-behavior: contain; }
@@ -1819,7 +1819,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 }
 
 /* ---- 徽章 ----
-   「我的」名字旁邊的一格、掛在桿子上的徽章布、點一枚的說明，以及滑到一半拿到時跳出來的。圖案在 ui/medal-art.ts。 */
+   「滑雪護照」名字旁邊的一格、掛在桿子上的徽章布、點一枚的說明，以及滑到一半拿到時跳出來的。圖案在 ui/medal-art.ts。 */
 .medal { display: block; overflow: visible; }
 .medal .faint { opacity: .4; filter: grayscale(1) brightness(1.5); }
 .medal text { font-family: inherit; }
@@ -1935,17 +1935,13 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 /* ---- 首頁的設定和按鈕 ---- */
 .home-gear { position: fixed; top: max(12px, calc(var(--safe-top) + 6px)); right: max(18px, var(--safe-right)); }
 .home .hub .icon { display: none; }
-/* 人旁邊的「換造型」，位置由 Home.tsx 的 Change 決定 */
-.home :is(.change, .my-figure) { position: fixed; top: 0; left: 0; z-index: 1; }
-.home .change { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 16px 0 12px; border-radius: 17px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 18px; font-weight: 900; white-space: nowrap; }
+/* 蓋在人和衣架身上的透明按鈕，位置由 Home.tsx 的 Change 決定；指著或按下去也不能有底色（:not 是為了蓋過 button:hover） */
+.home :is(.change, .my-figure):not(:disabled) { position: fixed; top: 0; left: 0; z-index: 1; min-height: 0; padding: 0; background: none; box-shadow: none; }
 .home :is(.change, .my-figure)[hidden] { display: none; }
-.change::before { content: ''; position: absolute; left: -9px; top: 14px; border: 10px solid transparent; border-left: 0; border-right-color: var(--paper); }
-.change em { top: -11px; right: -8px; }
-/* 蓋在人身上的透明按鈕，指著或按下去也不能有底色（:not 是為了蓋過 button:hover） */
-.home .my-figure:not(:disabled) { min-height: 0; padding: 0; background: none; box-shadow: none; }
+.change em { top: -6px; right: -4px; }
 /* 人旁邊放不下時才用的按鈕 */
 .home:not(.cramped) .spare { display: none !important; }
-/* 直拿手機：玩法一排，「我的」自己一整排；多了提醒就兩顆一樣寬 */
+/* 直拿手機：玩法一排，「滑雪護照」自己一整排；多了提醒就兩顆一樣寬 */
 @media (max-width: 480px) and (orientation: portrait) {
   .home .where { width: 100%; }
   .home nav:not(.hub) button { flex: 1; }
@@ -1962,6 +1958,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 
 /* ---- 日文和英文 ----
    字比中文長。按鈕寫短一點還放不下的，才在這裡調；中文的排法不變。 */
+:root:lang(ja) .home .hub .tool { font-size: 16px; }
 :root:lang(ja) { word-break: auto-phrase; line-break: strict; }
 :root:not(:lang(zh)) :is(.intro, #climb) h1 { font-size: clamp(38px, 5.2vw, 68px); white-space: pre; }
 :root:not(:lang(zh)) .tune .row { grid-template-columns: 82px 1fr; }

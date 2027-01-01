@@ -15,5 +15,7 @@ describe('更衣室的造型', () => {
       if (o.id !== 'space') expect(two).not.toContain('space')
     }
     expect(onDisplay(OUTFITS.map((o) => o.id), 'courier')).toHaveLength(2)
+    // 首頁的衣架掛三套
+    expect(onDisplay(['courier'], 'courier', 3).map((o) => o.id)).toEqual(['space', 'fox', 'yeti'])
   })
 })

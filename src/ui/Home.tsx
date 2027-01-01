@@ -92,34 +92,40 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
 /** 卡片和「開始滑」之間至少要多高，才放得下「換造型」（像素） */
 const ROOM = 84
 
-/** 人旁邊的「換造型」，點人也可以；有還沒看過的新造型時亮著「新」。位置跟著畫面上的人，每一幀直接改；
-    畫面太矮、卡片和「開始滑」之間放不下時，<main> 加上 cramped，改用下面那排的按鈕。 */
+/** 人旁邊的衣架，點衣架或點人都去換造型；有還沒看過的新造型時亮著「新」。衣架畫在雪山上（view/rack.ts），
+    這裡只放透明的按鈕，位置跟著畫面，每一幀直接改；畫面太矮、卡片和「開始滑」之間放不下時，<main> 加上 cramped，改用下面那排的按鈕。 */
 function Change({ engine, fresh }: { engine: Engine; fresh: boolean }) {
-  const bubble = useRef<HTMLButtonElement>(null), body = useRef<HTMLButtonElement>(null)
+  const rack = useRef<HTMLButtonElement>(null), body = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let frame = 0
+    const cover = (button: HTMLButtonElement, left: number, right: number, top: number, bottom: number) => {
+      button.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`
+      button.style.width = `${(right - left).toFixed(1)}px`
+      button.style.height = `${Math.max(0, bottom - top).toFixed(1)}px`
+    }
     const follow = () => {
       frame = requestAnimationFrame(follow)
-      const { figure } = engine, at = bubble.current!, self = body.current!
+      const { figure } = engine, at = rack.current!, self = body.current!
       const home = at.closest('main')!, card = home.querySelector('.where')!.getBoundingClientRect(), go = home.querySelector('.start')!.getBoundingClientRect()
       const between = (figure?.x ?? 0) < card.right, roof = between ? card.bottom : 0, floor = between ? go.top : innerHeight, cramped = floor - roof < ROOM
       home.classList.toggle('cramped', cramped)
-      at.hidden = self.hidden = !figure || cramped
-      if (!figure || cramped) return
-      const { x, half } = figure, top = Math.max(figure.top, roof), bottom = Math.max(top, Math.min(figure.bottom, floor)), left = Math.min(x + half + 16, innerWidth - at.offsetWidth - 14)
-      const high = Math.max(roof + 14, Math.min(figure.top + (figure.bottom - figure.top) * 0.1, floor - at.offsetHeight - 14))
-      at.style.transform = `translate(${left.toFixed(1)}px, ${high.toFixed(1)}px)`
-      self.style.transform = `translate(${(x - half).toFixed(1)}px, ${top.toFixed(1)}px)`
-      self.style.width = `${(half * 2).toFixed(1)}px`
-      self.style.height = `${(bottom - top).toFixed(1)}px`
+      engine.hangRack(!cramped, innerWidth > innerHeight && innerWidth < innerHeight * 2 && card.right > innerWidth / 2)
+      const { stall } = engine
+      self.hidden = !figure || cramped
+      at.hidden = !stall
+      if (figure && !cramped) cover(self, figure.x - figure.half, figure.x + figure.half, Math.max(figure.top, roof), Math.min(figure.bottom, floor))
+      if (stall) cover(at, stall.left, Math.min(stall.right, innerWidth - 6), Math.max(stall.top, roof + 8), Math.min(stall.bottom, floor))
     }
     follow()
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      engine.hangRack(false)
+    }
   }, [engine])
   return (
     <>
       <button className="my-figure" ref={body} hidden tabIndex={-1} aria-hidden="true" onClick={engine.openCloset} />
-      <button className="change" ref={bubble} hidden onClick={engine.openCloset}><Icon name="hanger" size={26} />{say.profile.changeOutfit}{fresh && <em>{say.closet.fresh}</em>}</button>
+      <button className="change" ref={rack} hidden aria-label={say.profile.changeOutfit} title={say.profile.changeOutfit} onClick={engine.openCloset}>{fresh && <em>{say.closet.fresh}</em>}</button>
     </>
   )
 }
@@ -190,7 +196,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
         {!duel && !engine.shelved && engine.nudging && <button className="tool remind" onClick={() => setSaving(true)}><Icon name="cloud" />{say.common.saveProgress}<small>{say.account.pitch}</small></button>}
         {taught && !duel && <button className={unseen(save).length ? 'tool spare fresh' : 'tool spare'} onClick={engine.openCloset}><Icon name="hanger" />{say.profile.changeOutfit}</button>}
         {/* 還在教學，或正要和朋友對戰時，不離開首頁；設定在右上角 */}
-        {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="person" />{say.common.me}</button>}
+        {taught && !duel && <button className={engine.unseen ? 'tool fresh' : 'tool'} onClick={engine.openProfile}><Icon name="passport" />{say.common.me}</button>}
       </nav>}
       <Credits onOpen={() => setAbout(true)} updater={updater} />
       {kit && <Kit engine={engine} save={save} onClose={closeKit} />}
