@@ -1,11 +1,11 @@
 import { clamp } from './terrain'
 
 /**
- * 雪場裡的 PARK：跳台、箱子、鐵桿、波浪和小雪牆。擺在原本的雪道上，其中一側留一條平的路，不想玩的人從那裡滑下去。
+ * 雪場裡的 PARK：跳台、箱子、鐵桿、波浪、小雪牆和彎道雪牆。擺在原本的雪道上，其中一側留一條平的路，不想玩的人從那裡滑下去。
  * at 是滑道上的長度，side 是在中線右邊幾公尺。每個道具自己的座標裡，s 是順著滑多遠，u 是往右多遠（公尺）。
  */
 
-export type PropKind = 'small' | 'medium' | 'big' | 'box' | 'rail' | 'wave' | 'wall'
+export type PropKind = 'small' | 'medium' | 'big' | 'giant' | 'box' | 'rail' | 'wave' | 'wall' | 'bankL' | 'bankR'
 
 /** 設定檔寫的：在 run 的 from 到 to 之間（公尺）；flat 是哪一邊留一條平的，1 是往下看的右邊 */
 export interface ParkData { run: number; from: number; to: number; flat: 1 | -1; props: [kind: PropKind, at: number, side: number][] }
@@ -25,13 +25,19 @@ const SHAPES: Record<PropKind, Shape> = {
   small: { long: 7, tall: 1.05, half: 2.4, table: 3, down: 7 },
   medium: { long: 10, tall: 1.9, half: 2.8, table: 6, down: 11 },
   big: { long: 12, tall: 2.7, half: 3.2, table: 9, down: 14 },
+  giant: { long: 16, tall: 3.5, half: 3.6, table: 14, down: 19 },
   box: { long: 5, tall: 0.5, half: 0.75, deck: 12 },
   rail: { long: 5, tall: 0.7, half: 0.16, deck: 13 },
   wave: { long: 40, tall: 0.95, half: 4.4 },
   wall: { long: 14, tall: 2.8, half: 3.4 },
+  // 彎道雪牆：愈往外側愈高，L 是左邊高、往右轉，R 相反
+  bankL: { long: 28, tall: 2.6, half: 3.2 },
+  bankR: { long: 28, tall: 2.6, half: 3.2 },
 }
 /** 波浪每顆多長 */
 const WAVE = 10
+/** 彎道雪牆的頭尾各用多長慢慢升起、降下 */
+const EASE = 9
 /** 兩側多寬慢慢降下去；小雪牆的邊緣後面多長降回雪面；檯面後面的小雪坡多長降回去 */
 const FLANK = 1.5, BACK = 2.4, TAIL = 0.5
 /** 上坡愈後面愈陡，邊緣才會往上翹 */
@@ -55,6 +61,8 @@ export function onProp({ x, z, sin, cos }: Prop, px: number, pz: number) {
   const dx = px - x, dz = pz - z
   return { s: dx * sin - dz * cos, u: dx * cos + dz * sin }
 }
+/** 彎道雪牆哪一邊高：1 是右邊，-1 是左邊，不是彎道雪牆就是 0。 */
+export const bankOf = ({ kind }: Prop) => (kind === 'bankR' ? 1 : kind === 'bankL' ? -1 : 0)
 /** 道具上的位置換回座標。 */
 export const spotOf = ({ x, z, sin, cos }: Prop, s: number, u: number) => ({ x: x + sin * s + cos * u, z: z - cos * s + sin * u })
 /** 雪堆的部分有多寬（中間到一邊），包含兩側降下去的。 */
@@ -66,6 +74,7 @@ export function riseOf(p: Prop, s: number, u: number) {
   if (s <= 0 || s >= p.whole || aside >= reachOf(p)) return 0
   const across = smooth((reachOf(p) - aside) / FLANK)
   if (kind === 'wave') return (tall * across * (1 - Math.cos((s / WAVE) * Math.PI * 2))) / 2
+  if (bankOf(p)) return tall * across * smooth((u * bankOf(p) + p.half) / (p.half * 1.9)) * smooth(s / EASE) * smooth((long - s) / EASE)
   if (p.deck) return s <= long ? tall * across * (s / long) : tall * across * smooth(1 - (s - long) / TAIL)
   const up = Math.min(1, s / long) ** CURVE
   if (kind === 'wall') {
@@ -80,7 +89,7 @@ export function riseOf(p: Prop, s: number, u: number) {
 }
 
 /** 會讓人飛起來的邊緣；沒有的是 null。 */
-export const lipOf = (p: Prop) => (p.deck || p.kind === 'wave' ? null : p.long)
+export const lipOf = (p: Prop) => (p.deck || p.kind === 'wave' || bankOf(p) ? null : p.long)
 
 /** 這一步從 a 滑到 b，有沒有滑過邊緣。 */
 export function overLip(p: Prop, a: { x: number; z: number }, b: { x: number; z: number }) {

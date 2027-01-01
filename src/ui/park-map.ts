@@ -13,12 +13,12 @@ export const ARC = 'M15.5 9.5C19.5 5 25.5 7.5 26.5 15.5M22.8 13.2L26.6 17.2L29.4
 const STEP = 15
 const PLACES = [0.5, 0.4, 0.6, 0.28, 0.72, 0.15, 0.88]
 
-/** 地圖上的一條 PARK：雪道的哪一段，以及標記可以放的地方。 */
-export interface ParkMap extends Marked { run: Run; path: Point[] }
+/** 地圖上的一條 PARK：雪道的哪一段、從雪道的入口滑到那裡的路、有多長，以及標記可以放的地方。 */
+export interface ParkMap extends Marked { run: Run; path: Point[]; lead: Point[]; length: number }
 export const parkName = (run: Run) => `${run.name} PARK`
 export const parksOf = (resort: Resort): ParkMap[] => resort.parks.map(({ run, from, to }) => {
   const at = (s: number): Point => { const { x, z } = resort.pointOn(run, s); return [x, z] }
-  return { run, path: [...Array.from({ length: Math.ceil((to - from) / STEP) }, (_, i) => at(from + i * STEP)), at(to)], places: PLACES.map((k) => at(from + (to - from) * k)) }
+  return { run, length: to - from, lead: Array.from({ length: Math.ceil(from / STEP) }, (_, i) => at(i * STEP)), path: [...Array.from({ length: Math.ceil((to - from) / STEP) }, (_, i) => at(from + i * STEP)), at(to)], places: PLACES.map((k) => at(from + (to - from) * k)) }
 })
 
 /** 一公尺畫成幾像素時，橘色是一般的寬度；看整座山時細一點，才不會糊成一團 */
