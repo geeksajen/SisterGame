@@ -174,7 +174,7 @@ const drawn = keepMap ? [...kept, ...added] : join(pistes.map((w) => {
   const path = w.geometry.map(toLocal)
   if (heightAt(...path[0]) < heightAt(...path.at(-1))) path.reverse()
   return { own, tag, name: own.name ?? '', ja, was: own.was, stages: own.stages, level: own.level ?? LEVELS[w.tags['piste:difficulty']] ?? 'easy', width: own.width ?? (ja ? WIDTH : 9), path }
-}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: retraced(resample(smooth(r.path, own.trace ? SMOOTH : own.smooth ?? SMOOTH), 10), own) }))
+}).filter((r) => !r.own.skip)).map(({ own, ...r }) => ({ ...r, own, path: retraced(resample(smooth([...r.path, ...(own.tail ?? []).map(([lat, lon]) => toLocal({ lat, lon }))], own.trace ? SMOOTH : own.smooth ?? SMOOTH), 10), own) }))
   .map(({ own, ...r }) => ({ ...r, widths: widthsOf(r.path, own.trace, r.width) }))
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 
