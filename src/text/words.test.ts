@@ -67,8 +67,8 @@ describe('遊戲裡的文字', () => {
   it.each([['日文', ja], ['英文', en]] as const)('每條雪道、纜車和起點都有%s名稱', async (_, words) => {
     const names = [...Object.values(STARTS).flat().map(([, name]) => name), ...Object.values(FINDS).flat().flatMap(([, name, grove]) => [name, grove]), ...Object.values(VENUES).flat().map(([, run]) => run)]
     for (const { id } of RESORTS) {
-      const { runs, groves = [], lifts, starts, hotel } = await readResort(id)
-      names.push(...[...runs, ...groves, ...lifts, ...starts].map((x) => x.name), ...(hotel ? [hotel.name] : []))
+      const { runs, groves = [], lifts, starts, hotel, cafe } = await readResort(id)
+      names.push(...[...runs, ...groves, ...lifts, ...starts].map((x) => x.name), ...[hotel, cafe].flatMap((x) => (x ? [x.name] : [])))
     }
     expect([...new Set(names)].filter((name) => name && !words.places[name])).toEqual([])
   })

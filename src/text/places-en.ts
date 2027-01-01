@@ -194,6 +194,8 @@ export const places: Record<string, string> = {
   '余市 1 號纜椅': 'Yoichi No. 1 Express',
   '中央纜椅': 'Center Express',
   '長峰 1 號纜椅': 'Nagamine No. 1 Express',
+  'Café Crest': 'Café Crest',
+  '朝里 1-A 捷徑': 'Asari 1-A Shortcut',
   '家庭纜椅': 'Family Lift',
   'Gateway 纜車': 'Gateway Express',
 }

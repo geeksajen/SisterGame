@@ -287,6 +287,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `bridges` 是小橋（Kiroro 的長峰 1）：`over` 從上面過，`under` 從底下的隧道鑽過去，同一個地方有上下兩層雪面，形狀在 `bridge.ts`。問高度的都一樣呼叫 `heightAt`，拿到哪一層看 `Resort.below`；它跟著正在滑的人（`FreeRide.below`，只有從隧道口滑進去才是 `true`），所以別人、動物、影子要自己用 `Resort.level` 指定是哪一層。`groundAt` 是沒有橋的原本的山。放開方向鍵一定走橋上，靠右才進隧道；牆和網子只會讓人順著滑，不會摔。飄雪和鏡頭在隧道裡另外處理（`MountainRider.duck`）。畫面在 `view/bridge.ts`。`bridge.test.ts` 會檢查。
 
+`lights` 是晚上開燈的雪道（Kiroro 的中央 A、中央 B、家庭滑道）：燈桿的位置由 `Resort.lampsOn` 算，也會擋人，都在滑道外面。`view/lamps.ts` 不加真的燈（會讓著色器重編），雪面上的光是疊上去的一層亮色，強弱跟著 `atmosphere.lamps`。纜椅的 `seats` 和 `hood` 寫在設定檔的 `lifts`，樣子在 `models.ts` 的 `chairGeometry`、`chairHoodGeometry`；`cafe` 是山腰的木屋餐廳（`view/cafe.ts`），佔地由 `resort.ts` 的 `footprint` 決定，只有外觀。`kiroro-extras.test.ts` 會檢查。
+
 雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然每座都會被包進去。
 
 苗場王子每一棟的位置、高度和窗戶寫在 `view/prince.ts` 的 `WINGS`，只有畫面；碰撞還是看雪場檔的建築外圍，所以每一棟都不能超出外圍（`prince.test.ts` 會檢查）。

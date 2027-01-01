@@ -179,7 +179,7 @@ const drawn = keepMap ? [...kept, ...added] : join(pistes.map((w) => {
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 
 // ---- 纜車 ----
-const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both, share: l.share, side: l.side } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
+const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both, share: l.share, side: l.side, ...Object.values(config.lifts).filter((own) => own.name === l.name).map(({ seats, hood }) => ({ seats, hood }))[0] } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
   const own = lookup(config.lifts, w.tags.name)
   let path = w.geometry.map(toLocal)
   // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
@@ -490,6 +490,14 @@ if (parks.some((p) => p.run < 0)) throw new Error('設定檔的 parks 找不到�
 /** 小橋：over 從上面過，under 從底下的隧道鑽過去；形狀在 src/game/bridge.ts。 */
 const bridges = (config.bridges ?? []).map(({ over, under }) => ({ over: runs.findIndex((r) => r.ja === over), under: runs.findIndex((r) => r.ja === under) }))
 if (bridges.some((b) => b.over < 0 || b.under < 0)) throw new Error('設定檔的 bridges 找不到滑道')
+/** 晚上開燈的雪道，燈桿由 src/game/resort.ts 立。 */
+const lights = (config.lights ?? []).map((ja) => runs.findIndex((r) => r.ja === ja))
+if (lights.some((i) => i < 0)) throw new Error('設定檔的 lights 找不到滑道')
+/** 山腰的小木屋餐廳，大小照空拍圖量。 */
+const cafeOf = ({ at: [lat, lon], ...rest }) => {
+  const [x, z] = toLocal({ lat, lon }).map(Math.round)
+  return { ...rest, x, z }
+}
 /** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
 const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
@@ -503,10 +511,11 @@ const data = {
   ...(powder.length && { powder }),
   ...(parks.length && { parks }),
   ...(bridges.length && { bridges }),
-  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
+  ...(lights.length && { lights }),
+  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.seats && { seats: own.seats }), ...(own.hood && { hood: true }), ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
   ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
-  finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }),
+  finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }), ...(config.cafe && { cafe: cafeOf(config.cafe) }),
 }
 const text = JSON.stringify(data)
 await writeFile(out, text + '\n')

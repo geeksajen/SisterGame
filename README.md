@@ -225,6 +225,10 @@ npm run dev
   - 汽船谷和天堂谷的谷底只能搭纜椅離開。
 - Kiroro 有官網的 24 條雪道和三條終點線，朝里、余市、長峰三區共用一個山腳，飯店在再往下一點的地方。
   - 從飯店上山：搭 Gateway 纜車，到滑雪場的山腳會自動轉乘 Kiroro 纜車。滑回飯店：搭家庭纜椅，滑家庭滑道接 Gateway 滑道。
+  - 夜滑：天色選黃昏或「夜滑」時，官方地圖上有夜間標示的中央 A、中央 B 和家庭滑道會開燈。燈桿立在滑道外面，位置是遊戲自己排的。
+  - 纜椅照官方地圖分三種：長峰 1、長峰 2、余市 1、中央是有罩子的四人座，朝里 2 是有罩子的雙人座，余市 2 和家庭是普通的雙人座。罩子快到站時會掀起來。
+  - 長峰 1 號纜椅下車處旁邊是木屋餐廳 Café Crest，目前只能從外面看。大小和位置照空拍圖，外觀是示意。
+  - 朝里 1-A 中間有一條短岔路，照空拍圖上的空地描，接回朝里 1-A 的下半段；官方沒有給名字，「捷徑」是遊戲取的。
   - 往長峰 2 號纜椅：滑長峰 1，看路牌左轉。
   - 長峰 1 過了長峰 2 號纜椅，會遇到一座**小橋**：直走從橋上過，和以前一樣；看到路牌靠右，就鑽進橋底下的**隧道**，繞一圈林間路再接回長峰 1，約 600 公尺。橋兩邊有橘色網子，不會掉下去；隧道裡碰到牆只會順著滑。
   - 朝里 1、2 號那一側和余市 2 滑到的谷底，只能搭余市 2 號纜椅離開；到山上再滑余市 1-A 或 1-B 回山腳。
@@ -857,6 +861,7 @@ src/
 | 饅頭道的速度、連續時快多少、多快會彈起來 | `rhythm.ts` 開頭的常數；彈多高是 `freeride.ts` 的 `KICK` |
 | 饅頭道鋪在哪一段、平的留在哪一邊 | `tools/resorts/naeba.mjs` 的 `moguls`，改完執行 `npm run resort -- naeba --keep-map`；Kiroro 是 `kiroro.mjs`，執行 `npm run resort -- kiroro` |
 | 小橋多寬、隧道多大、上下坡多長 | `bridge.ts` 開頭的常數；在哪兩條滑道交叉是 `tools/resorts/kiroro.mjs` 的 `bridges` |
+| 哪些雪道晚上開燈、纜椅幾人座、有沒有罩子、Café Crest 的位置和大小 | `tools/resorts/kiroro.mjs` 的 `lights`、`lifts`、`cafe`；燈桿高度和間距是 `resort.ts` 的 `LAMP_TALL`、`LAMP_GAP`，亮度在 `view/lamps.ts` |
 | 鬆雪滑道有多慢 | `freeride.ts` 的 `FLUFFY` |
 | 鬆雪滑道陷多深、壓平的那條多寬 | `body.ts` 的 `SUNKEN`、`AFLOAT`；`powder.ts` 的 `PACKED` |
 | 鬆雪鋪在哪一段、壓平的留在哪一邊 | `tools/resorts/rusutsu.mjs` 的 `powder`，改完執行 `npm run resort -- rusutsu --keep-map`；Kiroro 是 `kiroro.mjs` |

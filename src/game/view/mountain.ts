@@ -11,6 +11,8 @@ import type { Wildlife } from '../wildlife'
 import { AnimalsView } from './animals'
 import { BridgeView } from './bridge'
 import type { Materials } from './atmosphere'
+import { cafeGeometry } from './cafe'
+import { LampsView } from './lamps'
 import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
 import { PINE_KINDS, pineTree } from './pine'
@@ -77,7 +79,7 @@ interface Tile { group: THREE.Group; detail: Detail; owned: { dispose(): void }[
 type Look = [THREE.BufferGeometry, THREE.Material]
 interface Block { x: number; z: number; far: Tile; parts: Map<number, Tile>; split: boolean; distant: boolean }
 /** 一條纜車的纜繩，以及上面移動的車廂。 */
-interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
+interface Line { lift: Lift; mesh: THREE.InstancedMesh; moving: THREE.InstancedMesh; hood: THREE.InstancedMesh | null; first: number; count: number; gap: number; phase: number; own: boolean; lodge: Station | undefined }
 /** 蓋一大塊山大約是蓋其他東西的幾倍時間，算進度用 */
 const BLOCK_COST = 3
 /** 纜車平常多快；玩家在車站旁邊時慢下來，門才來得及開 */
@@ -115,6 +117,8 @@ export class MountainView {
   /** 兩頭的車站；蓋好以前沒有 */
   private terminals: StationsView | null = null
   private readonly parks: ParkView
+  /** 夜間照明；沒有開燈的雪道就沒有 */
+  private readonly lamps: LampsView | null
   private readonly animals: AnimalsView
   private lastTime = 0
   private thin = false
@@ -134,7 +138,8 @@ export class MountainView {
     this.people = new PeopleView(this.root, resort)
     this.animals = new AnimalsView(this.root, resort)
     this.parks = new ParkView(materials, resort)
-    this.root.add(this.routes, this.parks.root)
+    this.lamps = resort.lamps.length ? new LampsView(materials, resort) : null
+    this.root.add(this.routes, this.parks.root, ...(this.lamps ? [this.lamps.root] : []))
     this.root.visible = false
     scene.add(this.root)
   }
@@ -151,6 +156,8 @@ export class MountainView {
       ...this.parks.steps(), ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)))
     for (const bridge of resort.bridges) add(1, ...new BridgeView(this.mat, bridge, resort, (x, z) => this.colorAt(x, z, 'fine'), this.root).steps())
     for (const grove of resort.groves) this.drifts(grove)
+    if (resort.cafe) add(1, () => this.root.add(this.cafe(resort.cafe!)))
+    if (this.lamps) add(1, ...this.lamps.steps())
     add(1, () => this.addLifts(), () => this.addLiftRoutes())
     const total = corners.length * BLOCK_COST + rest.reduce((sum, { cost }) => sum + cost, 0)
     let spent = 0
@@ -230,6 +237,7 @@ export class MountainView {
   ) {
     const dt = clamp(time - this.lastTime, 0, 0.1)
     this.lastTime = time
+    this.lamps?.update(lamps)
     for (const wall of this.walls) wall.emissiveIntensity = lamps * 0.9
     this.arrows.forEach((a, i) => {
       a.position.y = a.userData.y + Math.sin(time * 2.6 + i) * 0.55
@@ -261,6 +269,8 @@ export class MountainView {
           // 快到站時掀起安全桿，下山的空椅子也開著，上車後再放下來
           const open = p.up ? clamp(Math.max((14 - s) / 8, (s - length + 13) / 7), 0, 1) : 1
           l.moving.setMatrixAt(car, part.makeRotationX(open * 1.9).setPosition(...models.BAR_HINGE).premultiply(dummy.matrix))
+          // 罩子比安全桿晚一點蓋下來，掀起來時停在椅背上面
+          l.hood?.setMatrixAt(car, part.makeRotationX(Math.min(1, open * 1.3) * 1.45).setPosition(...models.BAR_HINGE).premultiply(dummy.matrix))
         } else {
           const near = Math.min(Math.abs(s - length), Math.abs(s - loop / 2), s, loop - s)
           const open = clamp((DOORWAY - (s > length && s < loop / 2 ? 0 : near)) / 3, 0, 1) * models.DOOR
@@ -269,10 +279,11 @@ export class MountainView {
         // 只有上山的才坐人；玩家自己那一台留給玩家
         if (!guests || (l.own && i === 0)) continue
         const n = line * 997 + i, busy = guests.level === 'busy', off = s - (length - GET_OFF)
-        if (p.up && (off < 0 || !lodge)) people.riders(kind, p, n, busy)
+        if (p.up && (off < 0 || !lodge)) people.riders(kind, p, n, busy, lift.seats)
         // 到站的人下了車，滑去旁邊的小木屋休息
         else if (lodge && off >= 0) people.arrivals(lift, lodge.path, off, n, busy)
       }
+      if (l.hood) l.hood.instanceMatrix.needsUpdate = true
       l.mesh.instanceMatrix.needsUpdate = l.moving.instanceMatrix.needsUpdate = true
     })
     this.terminals?.turn((lift) => this.lines.find((l) => l.lift === lift)!.phase)
@@ -868,7 +879,9 @@ export class MountainView {
     const { resort } = this
     const towers: { x: number; y: number; z: number; tall: number; heading: number }[] = []
     const ropes: THREE.BufferGeometry[] = []
-    const counts = { gondola: 0, chair: 0 }
+    /** 長得一樣的椅子放在一起畫：雙人、四人，有沒有罩子 */
+    const styleOf = ({ kind, seats, hood }: Lift) => (kind === 'gondola' ? kind : `${seats > 2 ? 'wide' : 'chair'}${hood ? '+hood' : ''}`)
+    const counts = new Map<string, number>()
     const plans = resort.lifts.map((lift) => {
       lift.supports.forEach((s, i) => {
         const b = lift.supports[i + 1] ?? s, a = lift.supports[i + 1] ? s : lift.supports[i - 1]
@@ -881,8 +894,8 @@ export class MountainView {
         }
       })
       const gap = lift.kind === 'gondola' ? 95 : 34
-      const loop = loopOf(lift), count = Math.floor(loop / gap), first = counts[lift.kind]
-      counts[lift.kind] += count
+      const loop = loopOf(lift), count = Math.floor(loop / gap), first = counts.get(styleOf(lift)) ?? 0
+      counts.set(styleOf(lift), first + count)
       return { lift, first, count, gap: loop / count, phase: 0, own: false, lodge: resort.stations.find((s) => s.lift === lift) }
     })
 
@@ -899,22 +912,37 @@ export class MountainView {
       this.dummy.updateMatrix()
       arms.setMatrixAt(i, this.dummy.matrix)
     })
-    const cars = {
-      gondola: new THREE.InstancedMesh(models.gondolaGeometry(), this.mat.painted, counts.gondola),
-      chair: new THREE.InstancedMesh(models.chairGeometry(), this.mat.painted, counts.chair),
-    }
-    const moving = {
-      gondola: new THREE.InstancedMesh(models.cabinDoorGeometry(), this.mat.painted, counts.gondola * 2),
-      chair: new THREE.InstancedMesh(models.chairBarGeometry(), this.mat.painted, counts.chair),
-    }
-    for (const m of [posts, arms, cars.gondola, cars.chair, moving.gondola, moving.chair]) {
+    const cars = new Map([...counts].map(([style, count]) => {
+      const cabin = style === 'gondola', wide = style.startsWith('wide') ? 3.3 : models.CHAIR
+      const make = (geometry: THREE.BufferGeometry, material: THREE.Material, many: number) => new THREE.InstancedMesh(geometry, material, many)
+      const mesh = make(cabin ? models.gondolaGeometry() : models.chairGeometry(wide), this.mat.painted, count)
+      const moving = make(cabin ? models.cabinDoorGeometry() : models.chairBarGeometry(wide), this.mat.painted, cabin ? count * 2 : count)
+      const hood = style.endsWith('+hood') ? make(models.chairHoodGeometry(wide), this.mat.hood, count) : null
+      return [style, { mesh, moving, hood }]
+    }))
+    for (const m of [posts, arms, ...[...cars.values()].flatMap((c) => [c.mesh, c.moving, ...(c.hood ? [c.hood] : [])])]) {
       m.frustumCulled = false
-      m.castShadow = true
+      m.castShadow = m.material !== this.mat.hood
       this.root.add(m)
     }
     const rope = new THREE.Mesh(models.merged(ropes), this.mat.painted)
     this.root.add(rope)
-    this.lines.push(...plans.map((p) => ({ ...p, mesh: cars[p.lift.kind], moving: moving[p.lift.kind] })))
+    this.lines.push(...plans.map((p) => ({ ...p, ...cars.get(styleOf(p.lift))! })))
+  }
+
+  /** 山腰的木屋餐廳：南邊和靠滑道那一側的山牆掛著招牌。 */
+  private cafe(cafe: NonNullable<Resort['cafe']>) {
+    const ground = cafe.building.path.map(([x, z]) => this.resort.heightAt(x, z)), floor = Math.max(...ground) + 0.15, group = new THREE.Group()
+    const { solid, snow, glass, smoke, sign } = cafeGeometry(cafe, floor - Math.min(...ground) + 1.5), face = new THREE.MeshBasicMaterial({ map: signTexture(cafe.name, cafe.ja, '#8a4b24') })
+    group.add(this.mesh(solid, this.mat.painted), this.mesh(snow, this.mat.snow), new THREE.Mesh(glass, this.mat.window), new THREE.Mesh(smoke, this.mat.smoke))
+    for (const [x, z, turn] of [[0, sign.south, 0], [sign.east, 0, Math.PI / 2]]) {
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.1), face)
+      board.position.set(x, sign.high, z)
+      board.rotation.y = turn
+      group.add(board)
+    }
+    group.position.set(cafe.x, floor, cafe.z)
+    return group
   }
 
   /** 山腳的飯店與房子，形狀和位置來自真實地圖。 */
@@ -923,7 +951,7 @@ export class MountainView {
     const prince = resort.id === PRINCE.resort ? resort.buildings.filter((b) => b.height > PRINCE.taller) : []
     const walls = new Wall(), roof: number[] = []
     for (const b of resort.buildings) {
-      if (prince.includes(b)) continue
+      if (prince.includes(b) || b === resort.cafe?.building) continue
       const ground = b.path.map(([x, z]) => resort.heightAt(x, z)), low = Math.min(...ground) - 2, top = Math.max(...ground) + b.height
       let walked = 0
       for (const [p, q, length] of sides(b.path)) {
