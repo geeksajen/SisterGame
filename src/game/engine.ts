@@ -4,6 +4,7 @@ import { boardsOf, findBoard, sportOf, type BoardId, type Sport } from './carve'
 import { cleanName, SOMEONE, findChallenge, findTogether, isTogether, LINK, markOf, outcome, pending, readChallenge, resortOf, startOf, writeChallenge, type Challenge, type Trouble } from './challenge'
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { unfold } from '../depot'
+import { takeUnsure } from '../move'
 import { ACCOUNTS, DUELS } from '../firebase'
 import { banterOf, lastOvertake, type Banter } from './banter'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
@@ -769,7 +770,9 @@ export class Engine {
   }
   /** 網址裡有挑戰就收下來，是「即時對戰」的網址就直接過去；再把網址清乾淨，重新整理時才不會又跳出來。 */
   private openLink = () => {
-    const { hash, pathname, search } = location
+    const { hash, pathname, search } = location, unsure = takeUnsure()
+    // 像是從舊網址帶來的，但是看不出來：先問過玩家
+    if (unsure) this.set({ parcel: unsure })
     if (isParcel(hash)) {
       history.replaceState(null, '', pathname)
       void unpack(hash).then((parcel) => { if (parcel) this.set({ parcel }) })

@@ -14,6 +14,7 @@ import { fetchResort, RESORTS } from './game/resorts'
 import { findInvite } from './game/run-link'
 import { loadSave } from './game/save'
 import { findShort } from './game/short-link'
+import { moving, mustMove } from './move'
 import { loadWords } from './text'
 import { watchUpdates } from './update'
 import { opening } from './text/opening'
@@ -21,11 +22,18 @@ import { opening } from './text/opening'
 // 這個檔案很小，會先跑起來：寫上要去哪裡，再下載遊戲。
 download()
 // 短網址先換成整串的挑戰，才知道要去哪裡；拿不到就留著，由遊戲再試一次、說明原因
-const words = loadWords(), short = findShort(location.hash)
-if (short) void unfold(short).then((found) => {
-  if (typeof found === 'object' && findShort(location.hash) === short) history.replaceState(null, '', location.pathname + location.search + LINK + found.code)
-}).finally(begin)
-else begin()
+const words = loadWords()
+// 從舊網址搬過來時，先把進度收好再讀存檔
+if (mustMove()) void moving().then(start)
+else start()
+
+function start() {
+  const short = findShort(location.hash)
+  if (short) void unfold(short).then((found) => {
+    if (typeof found === 'object' && findShort(location.hash) === short) history.replaceState(null, '', location.pathname + location.search + LINK + found.code)
+  }).finally(begin)
+  else begin()
+}
 
 function begin() {
   // 從朋友的連結打開時，先說是誰邀請的
