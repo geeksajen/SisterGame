@@ -18,6 +18,7 @@ import type { Rider, Stage } from './rider'
 import type { JumpMode, Stance } from './skater'
 import { clamp, lerp } from './terrain'
 import { lookOf, nightOf, type ThemeId } from './themes'
+import { rideCoins } from './wages'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
 import { LobbyView } from './view/lobby'
@@ -27,6 +28,8 @@ import { Wildlife, type Species } from './wildlife'
 export interface RideResult {
   startId: string
   start: string
+  /** 賺到幾枚金幣 */
+  coins: number
   time: number
   best: number
   isBest: boolean
@@ -627,7 +630,7 @@ export class ResortMode {
     if (sim.finishTime === null || this.lastResult) return null
     const time = sim.finishTime, { log } = sim
     this.lastResult = {
-      startId: sim.start.id, start: sim.midway?.name ?? sim.start.name, time, best: Math.min(best ?? Infinity, time), isBest: !sim.midway && (best === undefined || time < best), midway: !!sim.midway,
+      startId: sim.start.id, coins: rideCoins(log.track[0].altitude - log.track.at(-1)!.altitude), start: sim.midway?.name ?? sim.start.name, time, best: Math.min(best ?? Infinity, time), isBest: !sim.midway && (best === undefined || time < best), midway: !!sim.midway,
       topSpeed: Math.round(log.fastest.speed * 3.6), topSpeedAt: log.fastest.at, average: Math.round((sim.travelled / time) * 3.6), distance: Math.round(sim.travelled),
       runs: [...new Set(sim.visited.map((r) => r.name))], tricks: sim.tricks, track: log.track,
       steepest: { degrees: Math.round(THREE.MathUtils.radToDeg(Math.atan(log.steepest.grade))), at: log.steepest.at },

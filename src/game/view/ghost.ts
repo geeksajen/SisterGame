@@ -42,6 +42,8 @@ export class GhostView {
   private readonly trail: SkiTrail
   private readonly spray: SnowSpray
   private shade: Shade | null = null
+  /** 他的造型會留下狐火 */
+  private embers = false
   /** 出發後幾秒 */
   private clock = 0
   private opacity = 0
@@ -80,7 +82,10 @@ export class GhostView {
     this.looking = 0
     this.skier.solid = !!this.mate
     this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
-    if (shade) this.skier.wear(findOutfit(shade.outfit))
+    if (!shade) return
+    const outfit = findOutfit(shade.outfit)
+    this.skier.wear(outfit)
+    this.embers = !!outfit.embers
   }
 
   /** 正在橋底下的隧道裡 */
@@ -178,6 +183,7 @@ export class GhostView {
     if (airborne || this.below || speed < 0.5) trail.lift()
     else trail.mark(x - sin * 0.4, z + cos * 0.4, 0.11, shade!.stance ? 0.11 : 0.28)
     if (airborne || speed < 2) return
+    if (this.embers) spray.embers.follow(dt, x, y, z, heading, speed, Math.tan(this.pitch))
     const edge = Math.min(1, Math.abs(this.lean) * 2.5), side = -Math.sign(this.lean) || 1
     for (let n = Math.floor((1 + edge * speed * 4) * dt + Math.random()); n > 0; n--) {
       const r = Math.random(), out = side * (0.25 + r * 0.3), push = side * (1.5 + r * 4), back = 0.5 + r, along = speed * (0.35 + Math.random() * 0.3)

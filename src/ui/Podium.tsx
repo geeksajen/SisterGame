@@ -91,14 +91,14 @@ export function DuelResultPanel({ engine, result, room }: { engine: Engine; resu
           </div>
         </Bank>
       </div>
-      {card === 'details' && <Details record={record} theirs={theirs} name={name} isBest={result.isBest} onClose={close} />}
+      {card === 'details' && <Details record={record} theirs={theirs} name={name} isBest={result.isBest} coins={result.coins} onClose={close} />}
       {picture && <Picture url={picture} name={FILE} touch={engine.touch} onClose={() => setPicture(null)} />}
     </main>
   )
 }
 
 /** 和朋友留下的紀錄比完：朋友不在線上，所以沒有房間，贏了就把這一趟傳回去換他挑戰。tries 是第幾次挑戰，以前就贏過是 null。 */
-export function RivalResultPanel({ engine, result: { record, isBest }, rival, tries }: { engine: Engine; result: GateResult; rival: Challenge; tries: number | null }) {
+export function RivalResultPanel({ engine, result: { record, isBest, coins }, rival, tries }: { engine: Engine; result: GateResult; rival: Challenge; tries: number | null }) {
   const { first, ready: awake } = useReady(), { card, toggle, close } = useCard<'details'>(), [picture, setPicture] = useState<string | null>(null)
   const { name } = engine.getState().save, verdict = outcome(record.time, rival.time), won = verdict === 'won', run = engine.thisRun
   // 贏了就先存好；第一次用的人還沒取名字，打開分享視窗才存
@@ -142,7 +142,7 @@ export function RivalResultPanel({ engine, result: { record, isBest }, rival, tr
           </div>
         </Bank>
       </div>
-      {card === 'details' && <Details record={record} theirs={rival} name={rival.name} isBest={isBest} onClose={close} />}
+      {card === 'details' && <Details record={record} theirs={rival} name={rival.name} isBest={isBest} coins={coins} onClose={close} />}
       {picture && <Picture url={picture} name={FILE} touch={engine.touch} onClose={() => setPicture(null)} />}
     </main>
   )
@@ -159,7 +159,7 @@ const Grumble = ({ story: { words, face }, places: { left, head } }: { story: St
 )
 
 /** 兩個人每一門過得怎樣，以及輸在哪裡。 */
-function Details({ record, theirs, name, isBest, onClose }: { record: End; theirs: End | null; name: string; isBest: boolean; onClose: () => void }) {
+function Details({ record, theirs, name, isBest, coins, onClose }: { record: End; theirs: End | null; name: string; isBest: boolean; coins: number; onClose: () => void }) {
   const behind = theirs && ['lost', 'close'].includes(outcome(record.time, theirs.time)), spot = behind && weakest(record.splits, theirs.splits)
   return (
     <Card name="about-duel" label={say.common.records} onClose={onClose}>
@@ -174,6 +174,7 @@ function Details({ record, theirs, name, isBest, onClose }: { record: End; their
       </ol>
       {spot && <p>{say.common.gateRange(spot.from, spot.to > record.splits.length - 1 ? null : spot.to, spot.seconds.toFixed(2))}</p>}
       {isBest && <p>{say.podium.newRecord}</p>}
+      <p className="earned"><i className="coin" />{say.common.earned(coins)}</p>
     </Card>
   )
 }

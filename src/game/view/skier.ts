@@ -125,6 +125,9 @@ export class SkierView {
   private spa: THREE.Object3D[] | null = null
   /** 圍巾掛在這裡，側著身體滑時才會往後飄 */
   private readonly wake = new THREE.Group()
+  /** 整套造型身上多的東西；第一次穿到才做。tails 坐下和躺著時收起來 */
+  private gown: { parts: THREE.Object3D[]; tails: THREE.Group; tail: THREE.Group[] } | null = null
+  private set: Outfit['set']
   private readonly hats: Record<Outfit['hatShape'], THREE.Group>
   private readonly materials: Record<Slot, THREE.MeshStandardMaterial>
   private crouch = 0
@@ -183,7 +186,7 @@ export class SkierView {
     this.add(this.goggles, 'lens', [box(0.35, 0.125, 0.13, [0, -0.01, -0.24])])
     this.eyes = this.add(head, 'dark', [-1, 1].map((s) => placed(new THREE.SphereGeometry(0.036, 8, 6), { at: [s * 0.095, 0, -0.25], size: [1, 1.35, 0.6] })))
     this.add(head, 'hair', [-1, 1].flatMap((s) => [ball(0.1, [s * 0.255, -0.15, 0.05]), ball(0.088, [s * 0.285, -0.28, 0.04]), ball(0.07, [s * 0.3, -0.39, 0.03])]))
-    this.hats = { beanie: new THREE.Group(), bear: new THREE.Group(), bunny: new THREE.Group() }
+    this.hats = { beanie: new THREE.Group(), bear: new THREE.Group(), bunny: new THREE.Group(), fox: new THREE.Group() }
     for (const [shape, g] of Object.entries(this.hats) as [Outfit['hatShape'], THREE.Group][]) {
       head.add(g)
       const cap = placed(new THREE.SphereGeometry(0.3, 14, 7, 0, Math.PI * 2, 0, 1.45), { at: [0, 0.05, 0] })
@@ -194,6 +197,21 @@ export class SkierView {
       } else if (shape === 'bear') {
         this.add(g, 'hat', [cap, ...[-1, 1].map((s) => placed(new THREE.SphereGeometry(0.115, 10, 8), { at: [s * 0.21, 0.3, 0], size: [1, 1, 0.6] }))])
         this.add(g, 'trim', [band, ...[-1, 1].flatMap((s) => [-0.05, 0.05].map((z) => placed(new THREE.SphereGeometry(0.065, 8, 6), { at: [s * 0.21, 0.3, z], size: [1, 1, 0.5] })))])
+      } else if (shape === 'fox') {
+        const ear = (s: number, r: number, h: number, at: Vec3, deep: number) => placed(new THREE.ConeGeometry(r, h, 4), { at, turn: [0, Math.PI / 4, -s * 0.28], size: [1, 1, deep] })
+        this.add(g, 'hat', [placed(new THREE.SphereGeometry(0.315, 14, 7, 0, Math.PI * 2, 0, 1.6), { at: [0, 0.05, 0.01] }), ...[-1, 1].map((s) => ear(s, 0.15, 0.36, [s * 0.19, 0.42, 0.02], 0.65))])
+        this.add(g, 'paper', [-1, 1].map((s) => ear(s, 0.09, 0.24, [s * 0.185, 0.4, -0.045], 0.5)))
+        this.add(g, 'dark', [-1, 1].map((s) => ear(s, 0.062, 0.14, [s * 0.222, 0.535, 0.02], 0.7)))
+        // 斜掛在頭側的狐狸面具
+        const mask = new THREE.Group()
+        mask.position.set(0.25, 0.2, -0.19)
+        mask.rotation.set(-0.35, -0.75, -0.25)
+        g.add(mask)
+        this.add(mask, 'paper', [
+          placed(new THREE.IcosahedronGeometry(0.17, 1), { size: [1, 1.05, 0.45] }), placed(new THREE.ConeGeometry(0.085, 0.2, 5), { at: [0, -0.06, -0.1], turn: [-Math.PI / 2, 0, 0] }),
+          ...[-1, 1].map((s) => placed(new THREE.ConeGeometry(0.07, 0.17, 4), { at: [s * 0.1, 0.19, 0], turn: [0, 0, -s * 0.25], size: [1, 1, 0.5] })),
+        ])
+        this.add(mask, 'trim', [...[-1, 1].map((s) => box(0.085, 0.026, 0.03, [s * 0.075, 0.03, -0.075], [0, 0, s * 0.45])), ball(0.022, [0, 0.1, -0.085]), ball(0.028, [0, -0.065, -0.2])])
       } else {
         this.add(g, 'hat', [cap, band, ...[-1, 1].map((s) => placed(new THREE.CapsuleGeometry(0.085, 0.34, 3, 8), { at: [s * 0.13, 0.52, 0.05], turn: [0.25, 0, -s * 0.18], size: [1, 1, 0.6] }))])
         this.add(g, 'trim', [-1, 1].flatMap((s) => [-0.045, 0.045].map((z) => placed(new THREE.CapsuleGeometry(0.045, 0.28, 3, 6), { at: [s * 0.13, 0.52, 0.05 + z], turn: [0.25, 0, -s * 0.18], size: [1, 1, 0.5] }))))
@@ -257,7 +275,42 @@ export class SkierView {
   /** 正在送貨：背上換成大紙箱。 */
   set delivering(yes: boolean) {
     this.parcel.visible = yes
-    this.rucksack.visible = !yes
+    this.rucksack.visible = !yes && !this.set
+    this.spread()
+  }
+
+  /** 狐狸祭典：法被的領子、下襬和背後的圓、三條大尾巴、雪板上的花紋。 */
+  private dressUp() {
+    const { upper } = this, tails = new THREE.Group(), round = (r: number, z: number) => placed(new THREE.CylinderGeometry(r, r, 0.045, 14), { at: [0, 0.332, z], turn: [Math.PI / 2 - 0.4, 0, 0] })
+    upper.add(tails)
+    const tail = [-1, 0, 1].map((s) => {
+      const g = new THREE.Group()
+      g.position.set(s * 0.08, 0, 0)
+      tails.add(g)
+      this.add(g, 'hat', [0, 0.15, 0.3, 0.45, 0.6, 0.72].map((t, i) => placed(new THREE.IcosahedronGeometry([0.09, 0.135, 0.175, 0.2, 0.195, 0.17][i], 1), { at: [0, t * 0.92, 0.12 + Math.sin(t * 2.5) * 0.42], size: [1, 1.15, 1] })))
+      this.add(g, 'paper', [ball(0.15, [0, 0.78, 0.47]), placed(new THREE.ConeGeometry(0.125, 0.28, 6), { at: [0, 0.96, 0.3], turn: [-0.55, 0, 0] })])
+      return g
+    })
+    return {
+      tails, tail,
+      parts: [
+        this.add(upper, 'trim', [placed(new THREE.CylinderGeometry(0.385, 0.4, 0.09, 12), { at: [0, -0.1, 0.02] }), ...[-1, 1].map((s) => box(0.09, 0.55, 0.05, [s * 0.1, 0.2, -0.42], [-0.28, 0, s * 0.16])), round(0.1, 0.243)]),
+        this.add(upper, 'paper', [...Array.from({ length: 12 }, (_, i) => placed(new THREE.ConeGeometry(0.1, 0.13, 4), { at: [Math.sin(i * 0.5236) * 0.365, 0, 0.02 + Math.cos(i * 0.5236) * 0.34], turn: [0, i * 0.5236, 0], size: [1, 1, 0.4] })), round(0.16, 0.235)]),
+        this.add(upper, 'accent', [ball(0.075, [0.28, -0.14, -0.27]), ball(0.06, [-0.28, -0.14, -0.27])]),
+        ...this.legs.flatMap(({ ski }) => [this.add(ski, 'trim', [box(0.18, 0.055, 1.2, [0, 0.053, 0])]), this.add(ski, 'paper', [0.35, 0, -0.35].map((z) => box(0.185, 0.06, 0.09, [0, 0.053, z])))]),
+      ],
+    }
+  }
+  /** 尾巴張多開；背著大紙箱時往下、往兩邊讓開。 */
+  private spread() {
+    if (!this.gown) return
+    const { tails, tail } = this.gown, loaded = this.parcel.visible
+    tails.position.set(0, loaded ? -0.14 : -0.02, loaded ? 0.24 : 0.3)
+    tail.forEach((g, i) => {
+      const s = i - 1
+      g.scale.setScalar(loaded ? 0.72 : 0.8)
+      g.rotation.set(loaded ? 1.15 : 0.62, s * 0.3, -s * (loaded ? 1.15 : 0.8))
+    })
   }
 
   private add(parent: THREE.Object3D, slot: Slot, parts: THREE.BufferGeometry[]) {
@@ -292,6 +345,9 @@ export class SkierView {
     for (const slot of ['jacket', 'pants', 'hat', 'trim', 'accent', 'lens'] as const) this.materials[slot].color.set(o[slot])
     for (const m of Object.values(this.materials)) m.emissive.copy(m.color)
     for (const [shape, g] of Object.entries(this.hats)) g.visible = shape === o.hatShape
+    this.set = o.set
+    if (o.set) this.gown ??= this.dressUp()
+    this.delivering = this.parcel.visible
     this.undress(false)
   }
 
@@ -312,7 +368,9 @@ export class SkierView {
   }
   private undress(bathing: boolean) {
     for (const o of this.spa ?? []) o.visible = bathing
-    this.goggles.visible = this.jacket.visible = this.collar.visible = this.wake.visible = !bathing
+    this.goggles.visible = this.jacket.visible = this.collar.visible = !bathing
+    this.wake.visible = !bathing && !this.set
+    for (const o of this.gown ? [...this.gown.parts, this.gown.tails] : []) o.visible = !bathing && !!this.set
   }
 
   /** 變成半透明的影子。先畫一遍只記深度，身體裡面的零件才不會透出來。 */
@@ -402,6 +460,11 @@ export class SkierView {
     this.pack.scale.setScalar(Math.max(0.001, this.packScale))
 
     const wind = clamp(p.speed / 22, 0.12, 1.2)
+    if (this.gown && this.set) {
+      this.gown.tails.visible = !p.rest && this.goggles.visible
+      // 尾巴輕輕搖，滑得愈快搖得愈快
+      this.gown.tail.forEach((g, i) => { g.rotation.y = (i - 1) * 0.3 + Math.sin(time * (2 + wind * 5) - i * 1.1) * 0.13 })
+    }
     this.scarf.forEach((m, i) => {
       const wave = Math.sin(time * (4 + wind * 6) - i * 0.9) * 0.022 * i
       // 靜止時垂下，加速後往後飄

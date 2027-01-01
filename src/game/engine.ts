@@ -14,7 +14,7 @@ import { EVENTS, findEvent, NATURAL, type RaceEvent } from './gates'
 import { courseOf, homeOf, isDuelPage, LESSON } from './lesson'
 import { GlideIn, type Arriving } from './glide-in'
 import { Keeper, NOBODY, VaultError, type AccountState } from './keeper'
-import { findOutfit } from './outfits'
+import { findOutfit, onDisplay, OUTFITS, unseen } from './outfits'
 import { isParcel, labelled, pack, unpack } from './parcel'
 import { nextStamp, passport } from './passport'
 import { SHRINE } from './resorts/finds'
@@ -45,6 +45,7 @@ import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { award, deedsOf, gained, MEDALS, outdo, prized, progress, type Deed, type MedalId, type Won } from './medals'
 import { AvalancheView } from './view/avalanche'
+import type { ClosetView } from './view/closet'
 import type { Pit } from './view/pit'
 import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
@@ -161,6 +162,8 @@ const SOLO_KEYS: Record<string, Action>[] = [{ ...WASD, ...ARROWS, Space: 'jump'
 const DUO_KEYS: Record<string, Action>[] = [{ ...WASD, Space: 'jump' }, { ...ARROWS, Enter: 'jump', NumpadEnter: 'jump' }]
 
 const HUD_INTERVAL = 0.08
+/** 更衣室一張卡片的照片多大（像素，拍的時候放大兩倍） */
+const FACE = { width: 120, height: 150 }
 /** 離開滑道幾公尺以後，暫停時會有「回到滑道」 */
 const STRAY = 4
 /** 螢幕是不是直的 */
@@ -1289,7 +1292,46 @@ export class Engine {
     const { screen } = this.state
     // 滑完雪崩山路來換衣服的，穿好了接著滑
     this.closetFrom = screen === 'profile' ? 'profile' : screen === 'over' ? 'road' : 'menu'
+    this.novel = unseen(this.state.save).map((o) => o.id)
     this.toRoad('closet')
+    if (this.novel.length) this.saveWith({ viewed: [...this.state.save.viewed, ...this.novel] })
+  }
+  /** 更衣室裡還沒看過的新造型，這次打開時標著「新」 */
+  novel: readonly string[] = []
+  /** 更衣室的卡片用的照片：每一套各拍一張，由左到右排成一排。拍過就留著。 */
+  faces = ''
+  private photographFaces(room: ClosetView) {
+    const { renderer, stage: { scene }, atmosphere, riders: [rider] } = this, { width, height } = FACE
+    const camera = new THREE.PerspectiveCamera(25, width / height, 0.1, 60)
+    rider.skier.root.visible = rider.world.visible = this.avalanche.visible = this.snowfall.visible = false
+    this.at.set(rider.sim.x, rider.sim.y, rider.sim.z)
+    atmosphere.update(themeAt(0), this.at, camera, this.time, 0)
+    this.faces = this.develop({ width: width * OUTFITS.length, height }, 2, () => {
+      renderer.setScissorTest(true)
+      room.portraits(OUTFITS, camera, (i) => {
+        renderer.setViewport(i * width, 0, width, height)
+        renderer.setScissor(i * width, 0, width, height)
+        renderer.render(scene, camera)
+      })
+    }).toDataURL('image/jpeg', 0.86)
+    rider.skier.root.visible = true
+    this.dress()
+  }
+  /** 在更衣室轉身；by 是多少弧度。 */
+  turnFigure = (by: number) => this.riders[0].turn(by)
+  /** 點了更衣室的哪裡（像素）：點到站在後面的人，就試穿他那一套。 */
+  tapCloset = (x: number, y: number) => {
+    const { room, camera } = this.riders[0], id = room?.hit(camera, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2)
+    if (id) this.tryOn(id)
+  }
+  /** 首頁的人在畫面上的哪裡（像素）：正中間、頭頂、腳底和半個身體寬。看不到時是 null。 */
+  get figure() {
+    if (!this.away || !this.resort || !this.state.scenic) return null
+    const { camera, skier: { root } } = this.resort.rider, seen = (y: number) => this.at.copy(root.position).setY(root.position.y + y).project(camera).clone()
+    const feet = seen(0), head = seen(2.5)
+    if (feet.z > 1 || Math.abs(feet.x) > 1) return null
+    const px = (v: number) => ((v + 1) / 2) * innerWidth, py = (v: number) => ((1 - v) / 2) * innerHeight
+    return { x: px(feet.x), top: py(head.y), bottom: py(feet.y), half: (py(feet.y) - py(head.y)) * 0.3 }
   }
   leaveCloset = () => (this.closetFrom === 'profile' ? this.openProfile() : this.closetFrom === 'road' ? this.openRoad() : this.toMenu())
   /** 「我的」：滑雪護照、成績、帳號和設定。 */
@@ -1304,6 +1346,8 @@ export class Engine {
     this.set({ fitting: null })
     this.staged = screen
     this.prepare()
+    const { room } = this.riders[0]
+    if (room && !this.faces) this.photographFaces(room)
     this.set({ screen, result: null, raceResult: null, ride: null, gate: null, gateResult: null, rival: null })
     // 第一次畫會久一點，趁前一個畫面還在時先畫好
     this.advance(0)
@@ -1557,8 +1601,9 @@ export class Engine {
     if (rider.finds.some((id) => !finds.includes(id))) this.saveWith({ finds: [...new Set([...finds, ...rider.finds])] })
     const { start, crowd, log, natural, midway } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id], this.state.rival)
-    if (result) this.achieve({ run: 1 })
     if (!result) return
+    this.achieve({ run: 1 })
+    this.saveWith(earn(this.state.save, result.coins))
     const { route } = log.recorder
     if (route && !this.resort!.lesson) this.tour = { name: '', outfit: this.state.save.outfit, board: null, stance: natural, course: { resort: this.place!.id as ResortId, start: markOf(start.id), crowded: false, together: true }, time: result.time, missed: 0, splits: [], marks: '', route }
     if (midway) return
@@ -1706,7 +1751,7 @@ export class Engine {
       this.lastRun = route && { ...run, route, name: '', outfit: this.state.save.outfit }
       this.saveWith({
         races: isBest ? { ...races, [key]: record } : races, streak: day === null ? streak : extend(streak, day, this.today),
-        ghosts: this.withGhost(key, run, route),
+        ghosts: this.withGhost(key, run, route), ...earn(this.state.save, result.coins),
       })
       if (!record.missed) this.achieve({ clean: 1 })
       this.settleDuel(record.time)
@@ -1806,6 +1851,7 @@ export class Engine {
   private dress() {
     const { fitting, save: { outfit: worn, board } } = this.state, outfit = fitting ?? worn
     this.riders[0].wear(findOutfit(outfit))
+    this.riders[0].room?.show(onDisplay(this.state.save.owned, outfit))
     this.resort?.wear(findOutfit(outfit), board)
     this.gates?.rider.wear(findOutfit(outfit))
     this.riders[1]?.wear(findOutfit(outfit === 'courier' || outfit === 'sakura' ? 'mint' : 'courier'))
@@ -2139,6 +2185,7 @@ export class Engine {
   private draw() {
     const { renderer, riders, atmosphere } = this
     const { scene } = this.stage
+    this.snowfall.visible = this.away || !riders[0].room
     if (this.gates) {
       this.gates.draw(renderer, scene, atmosphere, this.snowfall, this.time)
       return
@@ -2159,7 +2206,7 @@ export class Engine {
       const left = split ? half * i : 0
       const width = split ? (i ? innerWidth - half : half) : innerWidth
       r.setAspect(width / Math.max(1, innerHeight))
-      for (const other of riders) other.world.visible = other === r
+      for (const other of riders) other.world.visible = other === r && !r.room
       this.at.set(r.sim.x, r.sim.y, r.sim.z)
       atmosphere.update(themeAt(r.sim.distance), this.at, r.camera, this.time, r.sim.distance)
       r.world.update(r.sim.distance, this.time, this.step, atmosphere.lamps)
