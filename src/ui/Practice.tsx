@@ -84,6 +84,7 @@ function Details({ engine, result, save, friend, onClose }: { engine: Engine; re
     [say.practice.gates, missed ? say.common.missedTime(missed, missed * MISS_PENALTY) : say.common.clean],
     [say.practice.topSpeed, say.practice.kilometers(result.topSpeed)],
     [say.practice.carving, say.practice.cleanness(Math.round(result.clean * 100), result.falls)],
+    [say.common.coins, `+${result.coins}`],
     ...(daily ? [[say.practice.daily, say.common.streakDays(engine.streak)] as [string, string]] : []),
   ]
   return (

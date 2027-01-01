@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { sportOf } from '../game/carve'
 import type { Engine } from '../game/engine'
 import { findOutfit, OUTFITS, type Outfit } from '../game/outfits'
@@ -12,22 +13,67 @@ import { useCard, usePit } from './use-pit'
 import { say } from '../text'
 import { Rich } from './Rich'
 
-/** 掛在衣架上的一整套：帽子、外套、褲子，顏色和角色身上的一樣。 */
-const Hanger = ({ o }: { o: Outfit }) => (
-  <svg className="hanger" aria-hidden="true" viewBox="0 0 60 120">
-    <path className="hook" d="M30 -3V6" />
-    {o.hatShape === 'bear' && [17, 43].map((x) => <g key={x}><circle className="edge" cx={x} cy="13" r="6.5" fill={o.hat} /><circle cx={x} cy="13" r="3" fill={o.trim} /></g>)}
-    {o.hatShape === 'bunny' && [22, 38].map((x) => <g key={x}><rect className="edge" x={x - 4.5} y="-2" width="9" height="24" rx="4.5" fill={o.hat} /><rect x={x - 1.8} y="3" width="3.6" height="15" rx="1.8" fill={o.trim} /></g>)}
-    {o.hatShape === 'beanie' && <circle className="edge" cx="30" cy="9" r="5" fill={o.trim} />}
-    <path className="edge" d="M15 30a15 17 0 0 1 30 0z" fill={o.hat} />
-    <rect className="edge" x="13" y="27" width="34" height="7" rx="3.5" fill={o.trim} />
-    <path className="edge" d="M18 78h24l2 36H32.5l-2.5-24l-2.5 24H16z" fill={o.pants} />
-    <path className="edge" d="M21 41L9 47L3 74l9 3l4-14v21h28V63l4 14l9-3L51 47L39 41z" fill={o.jacket} />
-    <path d="M20 56h20M20 65h20M20 74h20" stroke="var(--ink)" strokeOpacity="0.22" strokeWidth="1.8" />
-    <path d="M30 46v37" stroke={o.trim} strokeWidth="2.4" />
-    <rect className="edge" x="19" y="37" width="22" height="9" rx="4.5" fill={o.accent} />
-  </svg>
-)
+/** 滑過幾個像素以內算是點一下 */
+const TAP = 8
+/** 手指滑過一個像素，人轉多少弧度 */
+const TWIST = 0.012
+
+/** 整個房間：左右滑轉身，點後面的人試穿他那一套。轉身也有按鈕，造型也有卡片，所以不用讓鍵盤選到。 */
+function Room({ engine }: { engine: Engine }) {
+  const from = useRef<{ id: number; x: number; y: number; last: number; far: boolean } | null>(null)
+  return (
+    <div className="closet-room" aria-hidden="true"
+      onPointerDown={(e) => {
+        if (from.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        from.current = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, far: false }
+      }}
+      onPointerMove={(e) => {
+        const at = from.current
+        if (at?.id !== e.pointerId) return
+        at.far ||= Math.hypot(e.clientX - at.x, e.clientY - at.y) > TAP
+        if (at.far) engine.turnFigure((e.clientX - at.last) * TWIST)
+        at.last = e.clientX
+      }}
+      onPointerUp={(e) => {
+        const at = from.current
+        if (at?.id !== e.pointerId) return
+        from.current = null
+        if (!at.far) engine.tapCloset(e.clientX, e.clientY)
+      }}
+      onPointerCancel={() => { from.current = null }} />
+  )
+}
+
+/** 一排可以左右滑的卡片：每一套穿在身上的樣子、價錢，還沒看過的標著「新」。 */
+function Shelf({ engine, save, shown, onPick }: { engine: Engine; save: SaveData; shown: Outfit; onPick: () => void }) {
+  const shelf = useRef<HTMLFieldSetElement>(null), { faces, novel } = engine
+  // 選到的那張要看得到整張
+  useEffect(() => {
+    const list = shelf.current!, card = list.querySelector<HTMLElement>('label:has(:checked)')
+    if (!card) return
+    const left = card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2
+    list.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [shown])
+  return (
+    <fieldset className="rack shelf" ref={shelf}>
+      <legend>{say.common.outfit}</legend>
+      {OUTFITS.map((o, i) => {
+        const owned = save.owned.includes(o.id)
+        return (
+          <label key={o.id} title={o.name}>
+            <input type="radio" name="outfit" aria-label={owned ? o.name : say.closet.priced(o.name, o.price)} checked={o === shown} onChange={() => { onPick(); engine.tryOn(o.id) }} />
+            <span className="look">
+              <i className="face" style={{ backgroundImage: `url(${faces})`, backgroundSize: `${OUTFITS.length * 100}% 100%`, backgroundPosition: `${(i / (OUTFITS.length - 1)) * 100}% 0` }} />
+              {novel.includes(o.id) && <u>{say.closet.fresh}</u>}
+              <em>{owned ? o.id === save.outfit ? say.closet.worn : say.closet.owned : <><i className="coin" />{number(o.price)}</>}</em>
+            </span>
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
 
 /** 從上面看單板：哪隻腳在前面。 */
 const Feet = ({ stance }: { stance: Stance }) => (
@@ -37,12 +83,13 @@ const Feet = ({ stance }: { stance: Stance }) => (
   </svg>
 )
 
-/** 更衣室：選雙板或單板，用在雪崩山路撿到的金幣換造型，每種玩法都跟著換。還沒買的點一下就能試穿，fitting 是正在試穿的。 */
+/** 更衣室：山上的木屋，人站在展示台上。選雙板或單板，用滑雪賺到的金幣換造型，每種玩法都跟著換。還沒買的點一下就能試穿，fitting 是正在試穿的。 */
 export function Closet({ engine, save, account, fitting }: { engine: Engine; save: SaveData; account: AccountState; fitting: string | null }) {
   const solo = sportOf(save.board) === 'board', shown = findOutfit(fitting ?? save.outfit), short = shown.price - save.coins
   const { card, setCard, toggle, close } = useCard<'how' | 'account'>(), root = usePit(engine, `${solo}`)
   return (
     <main className="map pit closet" ref={root}>
+      <Room engine={engine} />
       <h1>{say.common.closet}</h1>
       <Back engine={engine} leave={engine.leaveCloset} />
       <div className="pit-tools">
@@ -62,23 +109,13 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
           ))}
         </fieldset>
       )}
+      <button className="round spin" aria-label={say.closet.turn} title={say.closet.turn} onClick={() => engine.turnFigure(Math.PI)}><Icon name="turn" size={28} /></button>
       <div className="pit-foot">
         <div className="which">
           <p className="named-board" aria-live="polite"><span><b>{shown.name}</b>{fitting && <small>{short > 0 ? say.closet.short(number(short)) : say.closet.trying}</small>}</span></p>
           <SportSwitch engine={engine} sport={solo ? 'board' : 'ski'} onPick={() => setCard(null)} />
         </div>
-        <fieldset className="rack clothes">
-          <legend>{say.common.outfit}</legend>
-          {OUTFITS.map((o) => {
-            const owned = save.owned.includes(o.id)
-            return (
-              <label key={o.id} title={o.name}>
-                <input type="radio" name="outfit" aria-label={owned ? o.name : say.closet.priced(o.name, o.price)} checked={o === shown} onChange={() => { setCard(null); engine.tryOn(o.id) }} />
-                <span><Hanger o={o} />{!owned && <em><i className="coin" />{o.price}</em>}</span>
-              </label>
-            )
-          })}
-        </fieldset>
+        <Shelf engine={engine} save={save} shown={shown} onPick={() => setCard(null)} />
         <Bank>
           <div className="start">
             {!fitting ? <button className="primary" autoFocus onClick={engine.leaveCloset}>{say.closet.done}</button>
@@ -90,7 +127,8 @@ export function Closet({ engine, save, account, fitting }: { engine: Engine; sav
       {card === 'account' && <Card name="about-closet" label={say.common.saveProgress} onClose={close}><AccountBox engine={engine} save={save} account={account} /></Card>}
       {card === 'how' && (
         <Card name="about-closet" label={say.closet.about} onClose={close}>
-          <h2>{say.closet.how}<small>{say.closet.tryOn}</small></h2>
+          <h2>{say.closet.how}<small>{say.closet.ways}</small></h2>
+          <p>{say.closet.tryOn}{say.closet.turnBy}</p>
           {solo && <p><Rich text={say.closet.whichFoot} /></p>}
         </Card>
       )}

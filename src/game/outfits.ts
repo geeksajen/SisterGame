@@ -4,7 +4,7 @@ export interface Outfit {
   id: string
   name: string
   price: number
-  hatShape: 'beanie' | 'bear' | 'bunny'
+  hatShape: 'beanie' | 'bear' | 'bunny' | 'fox'
   jacket: string
   pants: string
   hat: string
@@ -13,10 +13,17 @@ export interface Outfit {
   /** 雪板、圍巾、雪鏡框 */
   accent: string
   lens: string
+  /** 整套的造型：身上和雪板上多的東西，形狀在 view/skier.ts 的 dressUp；這時不背小背包、不圍圍巾 */
+  set?: 'fox'
+  /** 滑過的地方留下狐火 */
+  embers?: true
+  /** 新上架的：還沒進更衣室看過的人，首頁會提醒。下次上新的時拿掉 */
+  fresh?: true
 }
 
 export const OUTFITS: Outfit[] = [
   { id: 'courier', get name() { return say.names.outfits.courier }, price: 0, hatShape: 'beanie', jacket: '#e8402f', pants: '#1d355f', hat: '#1d355f', trim: '#fff1d6', accent: '#ffc531', lens: '#39c0e8' },
+  { id: 'fox', get name() { return say.names.outfits.fox }, price: 1500, hatShape: 'fox', jacket: '#2b3a78', pants: '#f4ead6', hat: '#f08a2c', trim: '#d93424', accent: '#ffc531', lens: '#ff9a3c', set: 'fox', embers: true, fresh: true },
   { id: 'mint', get name() { return say.names.outfits.mint }, price: 150, hatShape: 'beanie', jacket: '#45b8a2', pants: '#f3ede0', hat: '#f7a58f', trim: '#fffaf0', accent: '#ff7d5c', lens: '#ffd257' },
   { id: 'sakura', get name() { return say.names.outfits.sakura }, price: 300, hatShape: 'beanie', jacket: '#f58fae', pants: '#5b4a86', hat: '#fff4f7', trim: '#ffffff', accent: '#79c8f2', lens: '#b58cff' },
   { id: 'aurora', get name() { return say.names.outfits.aurora }, price: 500, hatShape: 'beanie', jacket: '#4a50d0', pants: '#1c2150', hat: '#1c2150', trim: '#c9d4ff', accent: '#35e0a6', lens: '#7dffd4' },
@@ -25,3 +32,9 @@ export const OUTFITS: Outfit[] = [
 ]
 
 export const findOutfit = (id: string) => OUTFITS.find((o) => o.id === id) ?? OUTFITS[0]
+
+/** 新上架、還沒看過也還沒有的造型。 */
+export const unseen = ({ owned, viewed }: { owned: readonly string[]; viewed: readonly string[] }) => OUTFITS.filter((o) => o.fresh && !owned.includes(o.id) && !viewed.includes(o.id))
+/** 更衣室裡站在後面的兩套：不是身上這套，還沒有的先、貴的先。 */
+export const onDisplay = (owned: readonly string[], shown: string) =>
+  OUTFITS.filter((o) => o.id !== shown).sort((a, b) => Number(owned.includes(a.id)) - Number(owned.includes(b.id)) || b.price - a.price).slice(0, 2)

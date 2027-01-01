@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { groundHeight, lerp } from '../terrain'
+import { merged, placed } from './models'
 import type { Materials } from './atmosphere'
 
 export type Ground = (x: number, z: number) => number
@@ -95,9 +96,12 @@ export class SnowSpray {
   private next = 0
   /** 鬆雪揚起的雪霧 */
   readonly mist: SnowMist
+  /** 狐狸祭典留下的狐火 */
+  readonly embers: Embers
 
   constructor(scene: THREE.Scene, materials: Materials, size = 1100) {
     this.mist = new SnowMist(scene, materials)
+    this.embers = new Embers(scene)
     const material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#dfe9ff', emissiveIntensity: 0.22, flatShading: true })
     materials.smoke.emissive.set('#ffffff')
     materials.smoke.emissiveIntensity = 0.12
@@ -129,10 +133,12 @@ export class SnowSpray {
   clear() {
     for (const f of this.pool) f.life = 0
     this.mist.clear()
+    this.embers.clear()
   }
 
   update(dt: number) {
     this.mist.update(dt)
+    this.embers.update(dt)
     this.pool.forEach((f, i) => {
       if (f.life > 0) {
         f.life -= dt
@@ -145,6 +151,56 @@ export class SnowSpray {
       this.dummy.position.copy(f.p)
       this.dummy.rotation.set(i, i * 2, f.life * 5)
       this.dummy.scale.setScalar(k)
+      this.dummy.updateMatrix()
+      this.mesh.setMatrixAt(i, this.dummy.matrix)
+    })
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+/** 狐火：滑過的地方飄起來的小火苗，慢慢往上、愈來愈小。和雪霧一樣一直在場景裡，著色器才會先編譯好。 */
+class Embers {
+  private static readonly SIZE = 90
+  private readonly pool: Puff[] = Array.from({ length: Embers.SIZE }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0, span: 1 }))
+  private readonly mesh: THREE.InstancedMesh
+  private readonly dummy = new THREE.Object3D()
+  private next = 0
+
+  constructor(scene: THREE.Scene) {
+    const flame = merged([placed(new THREE.IcosahedronGeometry(1, 0), { size: [0.8, 0.9, 0.8] }), placed(new THREE.ConeGeometry(0.66, 1.7, 5), { at: [0.1, 0.95, 0], turn: [0, 0, -0.2] })])
+    this.mesh = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial(), Embers.SIZE)
+    this.mesh.frustumCulled = false
+    const colors = ['#ff8a24', '#ffd34d', '#ff6a2b'].map((c) => new THREE.Color(c))
+    for (let i = 0; i < Embers.SIZE; i++) this.mesh.setColorAt(i, colors[i % colors.length])
+    this.update(0)
+    scene.add(this.mesh)
+  }
+  /** 從板尾留下來。slope 是往前的坡度。 */
+  follow(dt: number, x: number, y: number, z: number, heading: number, speed: number, slope: number) {
+    if (speed < 2) return
+    const sin = Math.sin(heading), cos = Math.cos(heading)
+    for (let n = Math.floor(Math.min(32, 6 + speed) * dt + Math.random()); n > 0; n--) {
+      const side = (Math.random() - 0.5) * 1.1, back = 1 + Math.random() * 0.6, e = this.pool[this.next]
+      this.next = (this.next + 1) % Embers.SIZE
+      e.p.set(x + cos * side - sin * back, y + 0.15 + slope * back, z + sin * side + cos * back)
+      e.v.set(cos * side * 0.8 + sin * speed * 0.3, 0.5 + Math.random() * 0.9, sin * side * 0.8 - cos * speed * 0.3)
+      e.size = 0.07 + Math.random() * 0.08
+      e.life = e.span = 0.9 + Math.random() * 0.9
+    }
+  }
+  clear() { for (const e of this.pool) e.life = 0 }
+  update(dt: number) {
+    this.pool.forEach((e, i) => {
+      if (e.life > 0) {
+        e.life -= dt
+        e.v.x *= 1 - 2 * dt
+        e.v.z *= 1 - 2 * dt
+        e.p.addScaledVector(e.v, dt)
+      }
+      const k = e.life > 0 ? e.size * Math.min(1, (e.life / e.span) * 1.6) : 0
+      this.dummy.position.copy(e.p)
+      this.dummy.rotation.set(0, i, Math.sin(e.life * 7 + i) * 0.25)
+      this.dummy.scale.set(k, k * 1.15, k)
       this.dummy.updateMatrix()
       this.mesh.setMatrixAt(i, this.dummy.matrix)
     })
@@ -298,6 +354,7 @@ export class PowderTrail {
 const SNOW_BOX = 44
 /** 飄雪：在著色器內以鏡頭為中心循環，永遠圍繞著玩家。 */
 export class Snowfall {
+  private readonly points: THREE.Points
   private readonly uniforms = {
     time: { value: 0 }, center: { value: new THREE.Vector3() }, scale: { value: 1 }, open: { value: 1 },
   }
@@ -307,7 +364,7 @@ export class Snowfall {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * SNOW_BOX
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(data, 3))
-    const points = new THREE.Points(g, new THREE.ShaderMaterial({
+    const points = this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.uniforms,
       vertexShader: /* glsl */ `
         uniform float time; uniform vec3 center; uniform float scale;
@@ -330,6 +387,8 @@ export class Snowfall {
     scene.add(points)
   }
 
+  /** 在室內就不下雪。 */
+  set visible(v: boolean) { this.points.visible = v }
   /** roofed 是頭上有東西遮著多少 0..1，在隧道裡看不到飄雪。 */
   update(time: number, camera: THREE.PerspectiveCamera, pixelHeight: number, roofed = 0) {
     this.uniforms.open.value = 1 - roofed

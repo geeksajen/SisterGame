@@ -335,6 +335,7 @@ kbd {
 
 .timer { top: calc(20 * var(--u)); right: calc(22 * var(--u)); min-width: calc(170 * var(--u)); text-align: right; font-size: calc(18 * var(--u)); }
 .timer b { font-size: calc(42 * var(--u)); }
+.timer .coin { width: 12px; height: 12px; margin-right: 4px; border-width: 3px; vertical-align: -1px; }
 .timer em { display: block; margin: calc(5 * var(--u)) calc(-6 * var(--u)) 0; padding: calc(2 * var(--u)) calc(9 * var(--u)); border-radius: calc(9 * var(--u)); background: #e3ebf8; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .timer .faster { background: #0b6b3a; color: #fff; }
 .timer .slower { background: #a3271a; color: #fff; }
@@ -971,6 +972,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .timer { top: var(--top); right: calc(var(--right) + 90px); min-width: 0; padding: 4px 13px; border-radius: 14px; }
 .touch .timer > span { display: none; }
 .touch .timer b { font-size: 24px; line-height: 36px; }
+.touch .timer em + .earned { top: calc(100% + 34px); }
 .touch .timer em { position: absolute; top: calc(100% + 7px); right: 0; margin: 0; padding: 1px 10px; border-radius: 9px; font-size: 13px; }
 .touch .minimap { top: var(--top); right: var(--right); bottom: auto; width: 78px; height: 78px; }
 .touch .minimap canvas { border-width: 3px; box-shadow: 0 0 0 2px var(--ink); }
@@ -1574,21 +1576,26 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .feet { fill: #7f9bcb; }
 .feet rect { fill: #dfe8f7; stroke: var(--ink); stroke-width: 2; }
 .feet .front { fill: var(--red); }
-.clothes { position: relative; margin-top: 12px; }
-.clothes::before { content: ''; position: absolute; top: 8px; left: 8px; right: 8px; height: 9px; border-radius: 5px; background: #a8703f; box-shadow: 0 3px 0 #14284a33; }
-.clothes span { top: 13px; width: auto; height: calc(var(--rack) - 22px); aspect-ratio: 60 / 120; margin-left: 0; translate: -50% 0; transform: none; transform-origin: 50% 0; }
-.clothes label:nth-of-type(even) span { transform: none; }
-.clothes label:hover span { top: 13px; transform: rotate(3deg); }
-.clothes label:has(:checked) span { top: 13px; z-index: 1; transform: scale(1.16); }
-.hanger { display: block; height: 100%; margin: auto; overflow: visible; }
-.hanger .edge { stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
-.hanger .hook { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
-.clothes label:has(:checked) .edge { stroke-width: 2.4; paint-order: stroke; }
-.clothes label:has(:checked) .hanger { filter: drop-shadow(0 0 0 var(--gold)) drop-shadow(3px 0 0 var(--gold)) drop-shadow(-3px 0 0 var(--gold)) drop-shadow(0 3px 0 var(--gold)); }
-.clothes label:has(:focus-visible) .edge { stroke: var(--red); }
-.clothes em { top: auto; bottom: 8px; left: 50%; display: flex; width: auto; height: 24px; margin: 0; padding: 0 7px 0 5px; translate: -50% 0; border-radius: 8px; background: #fff; color: var(--ink); box-shadow: 0 2px 0 #14284a40; font-size: 14px; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
-.clothes label:has(:checked) em { bottom: 24px; }
-.clothes em .coin { width: 12px; height: 12px; margin-right: 3px; border-width: 3px; }
+.closet-room { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.closet-room:active { cursor: grabbing; }
+.spin { position: absolute; z-index: 2; right: max(var(--side), var(--safe-right)); bottom: calc(var(--foot, 330px) + 12px); box-shadow: 0 4px 0 #14284a33; }
+.pit .shelf { gap: 9px; margin-top: 2px; padding: 10px var(--side) 0 !important; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; clip-path: none; touch-action: pan-x; }
+.shelf label { flex: 0 0 max(76px, (var(--rack) - 24px) * .78); height: calc(var(--rack) - 24px); }
+.shelf label:last-child { margin-right: var(--side); }
+.pit .shelf label > span.look { inset: 0; top: 0; display: flex; flex-direction: column; width: auto; margin: 0; transform: none; border: 3px solid #fff; border-radius: 17px; background: #fff; box-shadow: 0 4px 0 #14284a33; }
+.pit .shelf label:has(:checked) > span.look { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 4px 0 2px #14284a33; }
+.pit .shelf label:has(:focus-visible) > span.look { border-color: var(--red); }
+.shelf .face { flex: 1; min-height: 0; border-radius: 13px 13px 0 0; background-repeat: no-repeat; }
+.shelf em { position: static; display: flex; align-items: center; justify-content: center; width: auto; height: 26px; margin: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); font-size: 15px; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+.shelf em .coin { width: 13px; height: 13px; margin-right: 4px; border-width: 4px; }
+.shelf u, .change em { position: absolute; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--red); color: #fff; font-size: 14px; font-style: normal; font-weight: 900; line-height: 1; text-decoration: none; }
+.shelf u { top: -8px; right: -6px; }
+@media (orientation: landscape) {
+  .spin { bottom: calc(var(--bank, 90px) + 14px); }
+  .pit-foot > .shelf { margin-left: 0; padding-left: max(var(--side), var(--safe-left)) !important; mask-image: linear-gradient(to left, transparent, #000 26px); }
+}
+/* 用滑鼠的人才需要捲軸 */
+@media (hover: hover) and (pointer: fine) { .pit .shelf { scrollbar-width: thin; scrollbar-color: #7f9bcb transparent; } }
 .about-closet { bottom: calc(var(--foot, 330px) + 10px); display: grid; gap: 12px; }
 .about-closet p b { display: block; }
 
@@ -1663,6 +1670,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .tally { gap: 7px; }
   .tally div { min-width: 104px; padding-block: 3px; }
   .profile { --rack: 96px; }
+  .closet { --rack: 108px; }
   .dueling .side { min-height: 66px; }
   .side > i { height: 50px; }
   .courses label { width: 78px; padding-block: 5px; font-size: 14px; }
@@ -1919,7 +1927,16 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 /* ---- 首頁的設定和按鈕 ---- */
 .home-gear { position: fixed; top: max(12px, calc(var(--safe-top) + 6px)); right: max(18px, var(--safe-right)); }
 .home .hub .icon { display: none; }
-/* 直拿手機：玩法一排，更衣室和「我的」一排；多了提醒也要左右對齊 */
+/* 人旁邊的「換造型」，位置由 Home.tsx 的 Change 決定 */
+.home :is(.change, .my-figure) { position: fixed; top: 0; left: 0; z-index: 1; }
+.home .change { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 16px 0 12px; border-radius: 17px; background: var(--paper); box-shadow: 0 4px 0 #14284a33; font-size: 18px; font-weight: 900; white-space: nowrap; }
+.home :is(.change, .my-figure)[hidden] { display: none; }
+.change::before { content: ''; position: absolute; left: -9px; top: 14px; border: 10px solid transparent; border-left: 0; border-right-color: var(--paper); }
+.change em { top: -11px; right: -8px; }
+.home .my-figure { min-height: 0; padding: 0; background: none; box-shadow: none; }
+/* 人旁邊放不下時才用的按鈕 */
+.home:not(.cramped) .spare { display: none !important; }
+/* 直拿手機：玩法一排，「我的」自己一整排；多了提醒就兩顆一樣寬 */
 @media (max-width: 480px) and (orientation: portrait) {
   .home .where { width: 100%; }
   .home nav:not(.hub) button { flex: 1; }
@@ -1927,10 +1944,11 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .home .hub button { grid-column: span 3; padding-inline: 6px; }
   .home .hub .dared { order: -1; grid-column: 1 / -1; background: var(--gold); }
   .home .hub .from { max-width: none; }
-  .home .hub .tool { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; }
+  .home .hub .tool { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 9px; min-height: 54px; }
   .home .hub .icon { display: block; }
   .home .hub .tool small { display: none; }
-  .home .hub:has(.remind) .tool { flex-direction: column; grid-column: span 2; gap: 2px; min-height: 66px; padding: 6px 4px; font-size: 16px; }
+  .home .hub:has(.remind) .tool, .home.cramped .hub .tool { grid-column: span 3; }
+  .home.cramped .hub:has(.remind) .remind { grid-column: 1 / -1; }
 }
 
 /* ---- 日文和英文 ----
@@ -1938,6 +1956,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 :root:lang(ja) { word-break: auto-phrase; line-break: strict; }
 :root:not(:lang(zh)) :is(.intro, #climb) h1 { font-size: clamp(38px, 5.2vw, 68px); white-space: pre; }
 :root:not(:lang(zh)) .tune .row { grid-template-columns: 82px 1fr; }
+:root:lang(en) .stances label { white-space: normal; }
 :root:lang(en) .players.filter { gap: 4px; }
 :root:lang(en) .players.filter label { gap: 4px; padding-inline: 2px; }
 :root:lang(en) .filter label:not(.all)::before { flex: none; }

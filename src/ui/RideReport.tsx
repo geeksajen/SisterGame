@@ -85,6 +85,7 @@ export function RideReport({ engine, result, mate }: { engine: Engine; result: R
           <span key={p.id} style={{ flex: p.part, background: p.color }}>{p.part > 0.16 && `${p.name} ${Math.round(p.part * 100)}%`}</span>
         ))}
       </div>
+      <p className="route earned"><i className="coin" />{say.common.earned(result.coins)}</p>
       {result.manners && (
         <p className="route">
           {say.report.manners(result.manners.passed, result.manners.bumps)}
