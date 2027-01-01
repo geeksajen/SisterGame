@@ -5,7 +5,7 @@ import '@fontsource/noto-sans-tc/900.css'
 import './index.css'
 import { abandon, download, greet } from './climb'
 import { unfold } from './depot'
-import { LINK, pending } from './game/challenge'
+import { findTogether, LINK, pending, resortOf } from './game/challenge'
 import { findCourse } from './game/course-link'
 import { dayOf } from './game/daily'
 import { findEvent } from './game/gates'
@@ -31,7 +31,8 @@ function begin() {
   // 從朋友的連結打開時，先說是誰邀請的
   const save = loadSave(), challenge = pending(location.hash, save.shelved ? '' : save.challenge)
   // 朋友分享的雪道最優先
-  const found = findInvite(location.hash), invite = found === 'lost' ? null : found
+  const found = findInvite(location.hash), mate = findTogether(location.hash)
+  const invite = mate ? { name: mate.name, resort: resortOf(mate) } : found === 'lost' ? null : found
   // 朋友分享的賽道，直接去那條的起點
   const sent = findCourse(location.hash), course = sent && typeof sent === 'object' ? sent : null
   // 從「即時對戰」的網址打開時不經過首頁，所以先下載比賽的那座

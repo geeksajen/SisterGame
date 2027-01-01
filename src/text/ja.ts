@@ -273,6 +273,7 @@ export const ja: Words = {
     faster: (name, seconds) => `${name}より ${seconds} 秒速い`,
     slower: (name, seconds) => `${name}より ${seconds} 秒遅い`,
     run: (resort, run, linked) => `『雪崩エクスプレス』で${resort}の${run}を滑ろう！${linked ? '開くだけですぐ滑れるよ' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね'}`,
+    together: (resort, runs, linked) => `『雪崩エクスプレス』で${resort}${runs && `の${runs}`}を滑ったよ。一緒に滑ろう！${linked ? '開くとすぐ出発。待ってるからね' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね'}`,
     course: (course, time, linked) => `『雪崩エクスプレス』で${course}を滑ろう！タイムは ${time}。次はきみの番！${linked ? '' : 'ゲームを開いて、ホーム画面で Ctrl+V を押し、このメッセージを全部貼り付けてね。'}`,
     beat: (seconds) => `${seconds} 秒差で勝ったよ！`,
     dare: (beat, time, place, manner, squares) => `${beat}『雪崩エクスプレス』で ${time} を出したよ。${place}、${manner}。${squares}次はきみの番！`,
@@ -290,6 +291,10 @@ export const ja: Words = {
     save: '画像を保存',
   },
   share: {
+    together: '友だちと滑る',
+    pass: '友だちを誘う',
+    togetherPitch: '友だちがリンクを開くと、今の滑りを一緒に滑れます。あなたが前を滑り、友だちを待ちます。',
+    togetherPaste: '友だちがこのメッセージをゲームに貼り付けると、今の滑りを一緒に滑れます。あなたが前を滑り、友だちを待ちます。',
     pitch: '友だちがリンクを開くと、あなたの {time} に挑戦できます。あなたのゴーストも一緒に滑ります。',
     pitchPaste: '友だちがこのメッセージをゲームに貼り付けると、あなたの {time} に挑戦できます。あなたのゴーストも一緒に滑ります。',
     blocked: 'ブラウザーがコピーを許可していません。',
@@ -591,6 +596,7 @@ export const ja: Words = {
     lesson: 'もう一度練習する',
   },
   report: {
+    together: (name) => `${name}と完走！`,
     offRun: 'コース外',
     drop: '標高差',
     topSpeed: '最高速度',

@@ -47,7 +47,7 @@ function Curve({ points, height, room, pins, area }: { points: [number, number][
 }
 
 /** 坐纜車時看的成績單。 */
-export function RideReport({ engine, result }: { engine: Engine; result: RideResult }) {
+export function RideReport({ engine, result, mate }: { engine: Engine; result: RideResult; /** 和誰一起滑的，不比時間 */ mate: string | null }) {
   const { track, farthest, share, steepest, rival } = result, verdict = rival && outcome(result.time, rival.time)
   const top = Math.round(track[0].altitude), foot = Math.round(track.at(-1)!.altitude)
   const total = Math.max(1, PARTS.reduce((sum, p) => sum + share[p.id], 0))
@@ -65,6 +65,8 @@ export function RideReport({ engine, result }: { engine: Engine; result: RideRes
           <div><span>{VERDICTS[verdict!](rival.name)}</span><b>{stopwatch(result.time)}</b></div>
           <p>{rival.name} {stopwatch(rival.time)}<br />{margin(result.time, rival.time, rival.name)}</p>
         </header>
+      ) : mate ? (
+        <header><div><span>{result.start}</span><b className="words">{say.report.together(mate)}</b></div></header>
       ) : (
         <header>
           <div><span>{result.isBest ? say.report.bestTime : say.report.justNow}</span><b>{clock(result.time)}</b></div>
@@ -93,7 +95,8 @@ export function RideReport({ engine, result }: { engine: Engine; result: RideRes
       {result.runs.length > 0 && <p className="route">{say.report.skied(result.runs.join(say.common.and), result.tricks)}</p>}
       <div className="acts">
         {rival && <button onClick={engine.rematch}><kbd>R</kbd> {say.report.rematch}</button>}
-        {engine.canShare && <button onClick={engine.share}>{verdict === 'won' ? say.report.sendBack : say.common.dare}</button>}
+        {engine.canInvite && <button className="invite" onClick={engine.inviteAlong}>{mate ? say.share.pass : say.share.together}</button>}
+        {!mate && engine.canShare && <button onClick={engine.share}>{verdict === 'won' ? say.report.sendBack : say.common.dare}</button>}
       </div>
     </section>
   )

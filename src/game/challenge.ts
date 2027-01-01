@@ -15,7 +15,8 @@ import { opening } from '../text/opening'
  */
 
 /** 在哪裡滑：競速練習的賽道（每日賽道也是），或雪場的一個起點。start 是起點 id 的記號，要有雪場資料才知道是哪一個。 */
-export type Course = { event: string } | { resort: ResortId; start: number; crowded: boolean }
+/** together 是揪朋友一起滑，不比快慢：朋友從這條路線開始的地方滑，會互相等。 */
+export type Course = { event: string } | { resort: ResortId; start: number; crowded: boolean; together?: true }
 
 export interface Challenge {
   /** 誰滑的 */
@@ -36,8 +37,8 @@ export interface Challenge {
   route: Route
 }
 
-/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新。2：加上單板；3：加上每一門過得怎樣 */
-const VERSION = 3
+/** 寫法改了就加一，舊的遊戲看到新的寫法才知道要更新。2：加上單板；3：加上每一門過得怎樣；4：加上一起滑。沒有用到新東西的還是寫 3，舊的遊戲也讀得懂 */
+const VERSION = 4
 const MARKS = ['c', 's', 'm']
 /** 名字最多幾個字 */
 export const NAME_LENGTH = 12
@@ -46,7 +47,7 @@ export const SOMEONE = opening.someone
 /** 網址裡放挑戰的地方。# 後面的字不會傳給網站，所以只有收到連結的人看得到 */
 export const LINK = '#c='
 
-const EVENT = 0, DAILY = 1, RIDE = 2
+const EVENT = 0, DAILY = 1, RIDE = 2, TOGETHER = 3
 const MARK = 16
 const CHECK = 18
 /** 腳下踩什麼，依序是雙板、左腳在前的單板、右腳在前的單板 */
@@ -67,8 +68,8 @@ export const cleanName = (text: string) => [...text.normalize('NFC').replace(/\p
 const hundredths = (t: number) => Math.round(t * 100)
 
 export function writeChallenge({ name, outfit, board, stance, course, time, missed, splits, marks, route }: Challenge) {
-  const to = new BitWriter()
-  to.raw(VERSION, 6)
+  const to = new BitWriter(), together = !('event' in course) && !!course.together
+  to.raw(together ? VERSION : 3, 6)
   if ('event' in course) {
     const day = dayIn(course.event)
     if (day === null) {
@@ -81,7 +82,7 @@ export function writeChallenge({ name, outfit, board, stance, course, time, miss
       to.raw(day, MARK)
     }
   } else {
-    to.raw(RIDE, 2)
+    to.raw(together ? TOGETHER : RIDE, 2)
     to.raw(markOf(course.resort), MARK)
     to.raw(course.start, MARK)
     to.raw(course.crowded ? 1 : 0, 1)
@@ -125,10 +126,10 @@ export function readChallenge(code: string): Challenge | Trouble {
       const edition = from.raw(4), day = from.raw(MARK)
       if (edition > EDITION) return 'newer'
       course = edition === EDITION ? { event: dailyEvent(day).id } : null
-    } else if (kind === RIDE) {
+    } else {
       const resort = known(RESORTS, from.raw(MARK)), start = from.raw(MARK), crowded = from.raw(1) === 1
-      course = resort ? { resort: resort.id, start, crowded } : null
-    } else return 'broken'
+      course = resort ? { resort: resort.id, start, crowded, ...(kind === TOGETHER ? { together: true } : {}) } : null
+    }
     const boardMark = from.raw(MARK), board = known(BOARDS, boardMark)?.id ?? null
     // 最早的寫法還沒有單板
     const stance = version < 2 ? null : STANCES[from.raw(2)]
@@ -172,9 +173,17 @@ export function findChallenge(text: string): Challenge | Trouble | null {
   return trouble
 }
 
+/** 是揪朋友一起滑，不是挑戰。 */
+export const isTogether = ({ course }: Challenge) => 'together' in course && !!course.together
+/** 從網址或貼上的一段文字裡找「一起滑」；沒有或讀不出來是 null。 */
+export function findTogether(text: string): Challenge | null {
+  const found = findChallenge(text)
+  return found && typeof found === 'object' && isTogether(found) ? found : null
+}
+
 /** 還沒比完的挑戰：剛打開的連結優先，再來是上次留下來的。 */
 export function pending(hash: string, kept: string): Challenge | null {
-  for (const found of [findChallenge(hash), kept ? readChallenge(kept) : null]) if (found && typeof found === 'object') return found
+  for (const found of [findChallenge(hash), kept ? readChallenge(kept) : null]) if (found && typeof found === 'object' && !isTogether(found)) return found
   return null
 }
 

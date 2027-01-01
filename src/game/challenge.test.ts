@@ -206,7 +206,7 @@ describe('挑戰', () => {
   })
 
   it('新版遊戲做的、或賽道已經拿掉的，會分開說明', () => {
-    expect(readChallenge('E' + code.slice(1))).toBe('newer')
+    expect(readChallenge('F' + code.slice(1))).toBe('newer')
     expect(readChallenge(writeChallenge({ ...sample, course: { event: 'moon-gs' } }))).toBe('gone')
     expect(readChallenge(writeChallenge({ ...sample, board: 'tray' as 'gs' }))).toBe('gone')
     // 造型不認得沒關係，換成預設的

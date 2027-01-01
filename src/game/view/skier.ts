@@ -135,6 +135,7 @@ export class SkierView {
   private glow = 0
   /** 影子才有：只記深度的材質 */
   private depth: THREE.Material | null = null
+  private cast = false
   /** 滑單板時腳尖朝哪一邊（0 是還沒站上單板）、是不是倒著滑，以及身體從板頭往左轉了多少 */
   private toe = 0
   private switched = false
@@ -323,11 +324,18 @@ export class SkierView {
     for (const m of Object.values(this.materials)) m.transparent = true
     this.glow = 0.3
   }
+  /** 影子畫得像真的人一樣：不發亮，雪地上也有影子。要先 haunt。 */
+  set solid(v: boolean) {
+    this.cast = v
+    this.glow = v ? 0 : 0.3
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== this.depth) o.castShadow = v })
+  }
   private shade(part: THREE.Mesh, depth: THREE.Material) {
     const under = new THREE.Mesh(part.geometry, depth)
     under.renderOrder = 20
     part.renderOrder = 21
-    part.castShadow = part.receiveShadow = false
+    part.castShadow = this.cast
+    part.receiveShadow = false
     part.add(under)
   }
   set opacity(v: number) { for (const m of Object.values(this.materials)) m.opacity = v }

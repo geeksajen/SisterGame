@@ -575,6 +575,8 @@ kbd {
 .acts { display: flex; gap: 10px; margin-top: calc(14 * var(--u)); }
 .acts button { pointer-events: auto; min-height: 38px; padding: 5px 16px; font-size: max(14px, 1em); }
 .acts kbd { margin-right: 4px; }
+.acts .invite { background: var(--red); color: #fff; }
+.report header b.words { font-size: calc(40 * var(--u)); line-height: 1.2; }
 
 /* 滑到一半打開的大地圖 */
 .atlas .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1002,6 +1004,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 @media (max-height: 430px) {
   .touch .report { padding-block: 9px; }
   .touch .report header b { font-size: 34px; }
+  .touch .report header b.words { font-size: 22px; }
   .touch .report dl { margin: 5px 0 2px; padding: 5px 0; }
 }
 .touch .ride .boost { bottom: var(--bottom); width: 330px; padding: 10px 12px; font-size: 14px; }

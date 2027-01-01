@@ -9,6 +9,7 @@ import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
 import type { Route } from './ghost'
+import type { Shade } from './view/ghost'
 import { LEVEL_RANK, type Dock, type Entry, type Level, type Resort, type Run, type Start, type Way } from './resort'
 import type { Outfit } from './outfits'
 import type { Leap, Spot } from './ride-log'
@@ -206,7 +207,7 @@ export class ResortMode {
   }
 
   /** stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
-  begin(start: Start, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Challenge | null = null) {
+  begin(start: Start, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Shade | null = null) {
     this.view.visible = true
     this.view.mapped = false
     this.view.greet(null)

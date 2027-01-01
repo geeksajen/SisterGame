@@ -276,6 +276,7 @@ export const en: Words = {
     faster: (name, seconds) => `${seconds} s faster than ${name}`,
     slower: (name, seconds) => `${seconds} s slower than ${name}`,
     run: (resort, run, linked) => `Come ride ${run} at ${resort} in Avalanche Express! ${linked ? 'Open the link and go' : 'Open the game and press Ctrl+V on the home screen to paste this whole message'}`,
+    together: (resort, runs, linked) => `I rode ${runs ? `${runs} at ${resort}` : resort} in Avalanche Express. Ride it with me! ${linked ? "Tap to drop in. I'll wait for you" : 'Open the game and press Ctrl+V on the home screen to paste this whole message'}`,
     course: (course, time, linked) => `Come ride ${course} in Avalanche Express! I did it in ${time}. Your turn.${linked ? '' : ' Open the game and press Ctrl+V on the home screen to paste this whole message.'}`,
     beat: (seconds) => `I beat you by ${seconds} s! `,
     dare: (beat, time, place, manner, squares) => `${beat}I got ${time} in Avalanche Express. ${place}, ${manner}. ${squares}Can you beat it?`,
@@ -293,6 +294,10 @@ export const en: Words = {
     save: 'Save picture',
   },
   share: {
+    together: 'Ride together',
+    pass: 'Invite a friend',
+    togetherPitch: 'Your friend opens the link and rides this run with you. You lead the way and wait for them.',
+    togetherPaste: 'Your friend pastes this message in the game and rides this run with you. You lead the way and wait for them.',
     pitch: 'Your friend opens the link and races your {time}, with your ghost alongside.',
     pitchPaste: 'Your friend pastes this message in the game and races your {time}, with your ghost alongside.',
     blocked: 'Your browser blocked copying. ',
@@ -594,6 +599,7 @@ export const en: Words = {
     lesson: 'Replay the lesson',
   },
   report: {
+    together: (name) => `You rode with ${name}!`,
     offRun: 'Off the runs',
     drop: 'Drop',
     topSpeed: 'Top speed',
