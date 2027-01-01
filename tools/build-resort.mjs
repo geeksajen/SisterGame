@@ -179,7 +179,7 @@ const drawn = keepMap ? [...kept, ...added] : join(pistes.map((w) => {
   .filter((r) => r.path.every(inside) && length(r.path) > (r.name ? 60 : 100))
 
 // ---- 纜車 ----
-const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both, share: l.share, side: l.side, ...Object.values(config.lifts).filter((own) => own.name === l.name).map(({ seats, hood }) => ({ seats, hood }))[0] } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
+const lifts = keepMap ? before.lifts.filter((l) => !Object.values(config.lifts).some((own) => own.skip && own.name === l.name)).map((l) => ({ ...l, own: { both: l.both, share: l.share, side: l.side, ...Object.values(config.lifts).filter((own) => own.name === l.name).map(({ seats, hood, pass }) => ({ seats, hood, pass }))[0] } })) : osm.filter((w) => /^(gondola|chair_lift)$/.test(w.tags.aerialway) && !config.lifts[w.tags.name]?.skip).map((w) => {
   const own = lookup(config.lifts, w.tags.name)
   let path = w.geometry.map(toLocal)
   // 起點在山下、終點在山上；開到範圍外的只留下範圍內的一段
@@ -512,7 +512,7 @@ const data = {
   ...(parks.length && { parks }),
   ...(bridges.length && { bridges }),
   ...(lights.length && { lights }),
-  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.seats && { seats: own.seats }), ...(own.hood && { hood: true }), ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
+  lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.seats && { seats: own.seats }), ...(own.hood && { hood: true }), ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), ...(own.pass && { pass: true }), path: whole(path) })),
   ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),
   finishes: finishes.map(whole), buildings, ...(config.hotel && { hotel: doorOf(config.hotel) }), ...(config.cafe && { cafe: cafeOf(config.cafe) }),
