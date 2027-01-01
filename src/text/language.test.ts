@@ -31,6 +31,10 @@ describe('打開時用哪種語言', () => {
     expect(first.lang).toBe('zh')
     expect(open({ page: 'ja', kept: first.kept }).lang).toBe('zh')
   })
+  it('從舊網址搬過來時照那邊的語言，這裡選過的還是優先', () => {
+    expect(open({ hash: '#m=ja.zabc' })).toEqual({ lang: 'ja', kept: 'ja' })
+    expect(open({ hash: '#m=ja.zabc#d=xyz', kept: 'en' })).toEqual({ lang: 'en', kept: 'en' })
+  })
 })
 
 describe('每種語言的網址', () => {

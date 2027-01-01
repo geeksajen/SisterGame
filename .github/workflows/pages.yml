@@ -1,4 +1,4 @@
-# 把網頁版放上 GitHub Pages。master 有新的 commit 就自動執行，也可以自己在 Actions 按下執行。
+# 把網頁版放上 https://powshi.com（Cloudflare）和原本的 GitHub Pages，兩邊內容一樣。master 有新的 commit 就自動執行，也可以自己在 Actions 按下執行。
 # 步驟寫在 README 的「放上網路」。
 name: 放上網頁版
 
@@ -9,19 +9,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,9 +33,44 @@ jobs:
         env:
           # 能換成日文和英文，並做出 ja/ 和 en/ 兩頁
           LANGUAGES: 1
-      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: web
+          retention-days: 1
+
+  # 兩邊分開發布，其中一邊失敗，另一邊照樣更新
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
       - uses: actions/deploy-pages@v5
         id: deployment
+
+  cloudflare:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      # 要用到 wrangler.jsonc
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: web
+      - run: npx --yes wrangler@4.177.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

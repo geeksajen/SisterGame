@@ -693,7 +693,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 要在下面的 Firebase 專案多設定三件事：
 
 1. **Authentication** → 登入方式 → 啟用「Google」。
-2. **Authentication** → 設定 → 授權網域，加入遊戲的網域（`geeksajen.github.io`）。
+2. **Authentication** → 設定 → 授權網域，加入遊戲的網域（`powshi.com` 和 `geeksajen.github.io`）。
 3. 把 [firebase/database.rules.json](firebase/database.rules.json) 重新貼到 Realtime Database 的「規則」並發布。
 
 ### 雙人對戰的 Firebase
@@ -712,7 +712,16 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 
 ### 放上網路
 
-網頁版已經放在 GitHub Pages：<https://geeksajen.github.io/SisterGame/>。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本。
+網頁版放在兩個網址，內容一樣：新的 <https://powshi.com/>（Cloudflare）和原本的 <https://geeksajen.github.io/SisterGame/>（GitHub Pages）。master 有新的 commit（包括合併 PR）就會兩邊一起更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本；其中一邊發布失敗，另一邊照樣更新。
+
+**搬到 powshi.com**：`src/site.ts` 的 `MOVED` 是開關。
+
+- `false`：兩個網址各玩各的，進度也分開；預覽圖和桌面版的連結還是用舊網址。
+- `true`：打開舊網址會自動到新網址，朋友的連結、成績、金幣、造型、影子和設定一起帶過去，兩邊都玩過就合在一起。新網址連不上時留在舊的照常玩；舊網址的進度不會刪掉。登入過 Google 的人要在新網址再登入一次。對戰的連戰比分不會帶過去。
+
+先讓 `powshi.com` 上線，試過登入、對戰和分享，再改成 `true`。改了以後舊網址也要繼續放著，以前傳出去的連結才打得開。
+
+Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網域。GitHub 的 Settings → Secrets and variables → Actions 要有 `CLOUDFLARE_API_TOKEN`（用「Edit Cloudflare Workers」範本，區域要包含 `powshi.com`）和 `CLOUDFLARE_ACCOUNT_ID`。單一檔案不能超過 25 MiB。
 
 要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量。
 
@@ -722,7 +731,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 
 公開的網頁版（打包時加 `LANGUAGES=1`）另外有 `ja/` 和 `en/` 兩個網址，標題和說明寫在 `tools/pages.json`，圖是 `public/share-ja.jpg` 和 `share-en.jpg`。直接打開是那種語言；朋友傳來的連結不管是哪一個網址，打開都是自己手機的語言。
 
-1. 把網址填進 `src/site.ts`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
+1. 把網址填進 `src/site.ts` 的 `SITE`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
 2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
 3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
 
@@ -739,7 +748,8 @@ itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋
 
 ```text
 electron/main.ts      桌面視窗
-.github/workflows/    把網頁版放上 GitHub Pages，master 有新的 commit 就自動執行
+.github/workflows/    把網頁版放上 powshi.com 和 GitHub Pages，master 有新的 commit 就自動執行
+wrangler.jsonc        放上 Cloudflare 的設定
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍載入畫面的圖和分享預覽圖
@@ -755,7 +765,8 @@ src/
 ├── text/             遊戲裡全部的文字，一種語言一個檔案（zh、ja、en），雪道的名稱在 places-ja、places-en；language.ts 是現在用哪一種；opening.ts 是下載遊戲時就要用到的幾句
 ├── main.ts           最先執行：放上雪場照片，同時下載文字、遊戲和雪場資料
 ├── play.tsx          建立引擎和介面
-├── site.ts           網頁版放在哪個網址，預覽圖和挑戰連結要用
+├── site.ts           新舊兩個網址和搬家的開關，預覽圖和挑戰連結要用
+├── move.ts           從舊網址帶著進度搬到新網址；寫法和檢查在 game/moving.ts
 ├── firebase.ts       雙人對戰用哪個 Firebase 專案
 ├── line.ts           雙人對戰的線路：連上 Firebase，按下對戰時才下載
 ├── depot.ts          短網址：把挑戰存進 Firebase，或用代號拿回來

@@ -39,11 +39,15 @@ async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream
   return all
 }
 
+export const deflate = (bytes: Uint8Array<ArrayBuffer>, limit: number) => through(bytes, new CompressionStream('deflate-raw'), limit)
+/** 展開以後超過 limit 就不讀 */
+export const inflate = (bytes: Uint8Array<ArrayBuffer>, limit: number) => through(bytes, new DecompressionStream('deflate-raw'), limit)
+
 /** 寫成網址 # 後面的那一段；瀏覽器太舊或進度太長就是空字串，只好不帶。 */
 export async function pack(save: SaveData): Promise<string> {
   try {
     const json = JSON.stringify(Object.fromEntries(CARRIED.map((key) => [key, save[key]])))
-    const bytes = await through(new TextEncoder().encode(json), new CompressionStream('deflate-raw'), WIDEST)
+    const bytes = await deflate(new TextEncoder().encode(json), WIDEST)
     const code = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
     return code.length > LONGEST ? '' : PARCEL_LINK + code
   } catch {
@@ -59,7 +63,7 @@ export async function unpack(hash: string): Promise<SaveData | null> {
   if (!isParcel(hash) || code.length > LONGEST || !/^[\w-]+$/.test(code)) return null
   try {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
-    const found: unknown = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'), WIDEST)))
+    const found: unknown = JSON.parse(new TextDecoder().decode(await inflate(bytes, WIDEST)))
     if (!found || typeof found !== 'object' || Array.isArray(found)) return null
     // 只收會帶過來的那幾欄，其他的不管寫了什麼都當作沒有
     const known = Object.fromEntries(CARRIED.map((key) => [key, (found as Record<string, unknown>)[key]]))

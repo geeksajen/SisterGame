@@ -5,6 +5,12 @@
 (function (fonts) {
   var html = document.documentElement, kept = null
   try { kept = localStorage.getItem('avalanche-express/language') } catch (e) { /* 不能存的瀏覽器每次都看它的語言 */ }
+  // 從舊網址搬過來的，照那邊用的語言
+  var moved = /^#m=(zh|ja|en)\./.exec(location.hash)
+  if (moved && !kept) {
+    kept = moved[1]
+    try { localStorage.setItem('avalanche-express/language', kept) } catch (e) { /* 不能存就算了 */ }
+  }
   var id = /^(zh|ja|en)$/.test(kept) ? kept : (/^(zh|ja)/.exec((navigator.language || '').toLowerCase()) || ['en'])[0]
   if (id !== kept && /^(ja|en)$/.test(html.lang)) {
     if (location.hash.length < 2) id = html.lang
