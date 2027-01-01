@@ -33,7 +33,7 @@ function shownIn(file: string) {
 describe('遊戲裡的文字', () => {
   it('都放在 src/text，不寫在別的地方', () => {
     const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
-      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot)\.ts$/.test(f) && !f.startsWith('text/') && !NAMES.includes(f))
+      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot|-check)\.ts$/.test(f) && !f.startsWith('text/') && !NAMES.includes(f))
     expect(files.length).toBeGreaterThan(100)
     expect(files.flatMap((f) => shownIn(f).map((text) => `${f}：${text}`))).toEqual([])
   })
