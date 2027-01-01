@@ -770,6 +770,8 @@ export const en: Words = {
     profile: 'SKI PASSPORT',
     race: 'RACE　START',
     woods: (ja) => `${ja}・WOODS`,
+    merge: 'Merge Ahead',
+    mergeSmall: '合流注意',
     park: (ja) => `${ja}・SNOW PARK`,
     hotel: 'WELCOME　HOTEL',
     lobby: 'ロビー　LOBBY',

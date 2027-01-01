@@ -30,7 +30,7 @@ export const RESORTS: ResortCard[] = [
   { id: 'naeba', name: opening.resorts.naeba, get region() { return say.names.regions.naeba }, drop: 888, runs: 24, starts: 11 },
   { id: 'nekoma', name: opening.resorts.nekoma, get region() { return say.names.regions.nekoma }, drop: 459, runs: 36, starts: 13 },
   { id: 'rusutsu', name: opening.resorts.rusutsu, get region() { return say.names.regions.rusutsu }, drop: 532, runs: 37, starts: 14 },
-  { id: 'kiroro', name: opening.resorts.kiroro, get region() { return say.names.regions.kiroro }, drop: 609, runs: 24, starts: 8 },
+  { id: 'kiroro', name: opening.resorts.kiroro, get region() { return say.names.regions.kiroro }, drop: 609, runs: 25, starts: 8 },
 ]
 
 export const readResort = async (id: ResortId) => (await DATA[id]()).default as ResortData

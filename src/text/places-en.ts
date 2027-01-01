@@ -180,6 +180,7 @@ export const places: Record<string, string> = {
   '朝里 1-A': 'Asari 1-A',
   'Gateway 滑道': 'Gateway Course',
   '往長峰 2 號纜椅': 'To Nagamine No. 2 Express',
+  '長峰 1 隧道': 'Nagamine Tunnel',
   '中央 C': 'Center C',
   '朝里 2 號纜椅': 'Asari No. 2 Express',
   'Kiroro 纜車': 'Kiroro Gondola',

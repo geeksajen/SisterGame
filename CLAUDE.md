@@ -35,7 +35,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`short-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`run-link`、`short-link`、`glide-in`、`course-link`、`nudge`、`duel`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`keeper`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -283,7 +283,9 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 `moguls` 是鋪雪包的路段（苗場的世界盃饅頭道，Kiroro 的朝里 2-B、2-C）：`moguls.ts` 沿著一條直線排雪包，`Resort.heightAt` 包含雪包，`slopeHeight` 不包含。算坡度、速度和起跳都用不含雪包的（`gradeAlong`、`slopeAt`、`fallLine`），貼著雪面的樣子用 `tiltAt`。`FreeRide.rhythm` 有值代表人在雪包上，怎麼滑由 `rhythm.ts` 決定。畫面上雪包另外用細格子畫（`MountainView.addMoguls`），底下的地形往下沉，兩邊要一起改。鋪了雪包的滑道不放人。`moguls.test.ts` 會檢查：放開方向鍵不會彈起來、跟上節奏最快、直直衝不會摔。
 
-`powder` 是沒壓過的鬆雪路段（留壽都的天堂峽谷）：`Resort.powderAt` 的 `depth` 是雪多鬆，`flat` 那一側留一條壓平的（`PACKED`），滑道和高度都不變，只影響速度和抓地。`FreeRide.powder` 有值代表在這段路上；壓平的那條上放開方向鍵由 `lane` 留在上面。人陷進雪裡、深溝（`PowderTrail`）和雪霧（`SnowSpray.mist`）都只是畫面。壓平的那條要和以前一樣快，舊紀錄才比得下去；粉雪板要最快。鋪了鬆雪的滑道不放人；太平的路段不要鋪，會慢到快停住。`powder.test.ts` 會檢查每一段。
+`powder` 是沒壓過的鬆雪路段（留壽都的天堂峽谷）：`Resort.powderAt` 的 `depth` 是雪多鬆，`flat` 那一側留一條壓平的（`PACKED`），滑道和高度都不變，只影響速度和抓地。`FreeRide.powder` 有值代表在這段路上；壓平的那條上放開方向鍵由 `lane` 留在上面。人陷進雪裡、深溝（`PowderTrail`）和雪霧（`SnowSpray.mist`）都只是畫面。壓平的那條要和以前一樣快，舊紀錄才比得下去；粉雪板要最快。鋪了鬆雪的滑道不放人；太平的路段不要鋪，會慢到快停住。`powder-check.ts` 寫了每一段要檢查什麼，由 `powder*.test.ts` 分開跑。Kiroro 的粉雪滑道中間有單獨的樹（`slopes` 的 `lone`），要離壓平的那條夠遠。
+
+`bridges` 是小橋（Kiroro 的長峰 1）：`over` 從上面過，`under` 從底下的隧道鑽過去，同一個地方有上下兩層雪面，形狀在 `bridge.ts`。問高度的都一樣呼叫 `heightAt`，拿到哪一層看 `Resort.below`；它跟著正在滑的人（`FreeRide.below`，只有從隧道口滑進去才是 `true`），所以別人、動物、影子要自己用 `Resort.level` 指定是哪一層。`groundAt` 是沒有橋的原本的山。放開方向鍵一定走橋上，靠右才進隧道；牆和網子只會讓人順著滑，不會摔。飄雪和鏡頭在隧道裡另外處理（`MountainRider.duck`）。畫面在 `view/bridge.ts`。`bridge.test.ts` 會檢查。
 
 雪場檔是動態 `import`，去那座時才下載，所以遊戲裡只能用 `fetchResort`（非同步）。測試和假人用 `resorts/local.ts` 的 `loadResort`，不用等；遊戲的程式不要 import 它，不然每座都會被包進去。
 

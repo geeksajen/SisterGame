@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Crowd } from '../crowd'
+import { BORE } from '../bridge'
 import { MOGUL, mogulAt, pointOf } from '../moguls'
 import { billow, LOWEST } from '../drift'
 import { PACKED } from '../powder'
@@ -8,6 +9,7 @@ import { GET_OFF, ROPE_SIDE } from '../terminal'
 import { clamp, hash2, lerp } from '../terrain'
 import type { Wildlife } from '../wildlife'
 import { AnimalsView } from './animals'
+import { BridgeView } from './bridge'
 import type { Materials } from './atmosphere'
 import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
@@ -147,6 +149,7 @@ export class MountainView {
     add(1, () => this.root.add(this.backdrop()), () => this.root.add(this.poles()), () => this.root.add(...this.town()),
       () => this.root.add(...this.finishLine(), ...this.stations()), () => this.root.add(...this.gates(), ...this.entrance()), () => this.root.add((this.terminals = new StationsView(this.mat, resort, LIFT_COLORS)).root),
       ...this.parks.steps(), ...resort.moguls.map((_, i) => () => this.addMoguls(i)), ...resort.runs.map((run) => () => this.addRun(run)), ...resort.groves.map((grove) => () => this.addGrove(grove)))
+    for (const bridge of resort.bridges) add(1, ...new BridgeView(this.mat, bridge, resort, (x, z) => this.colorAt(x, z, 'fine'), this.root).steps())
     for (const grove of resort.groves) this.drifts(grove)
     add(1, () => this.addLifts(), () => this.addLiftRoutes())
     const total = corners.length * BLOCK_COST + rest.reduce((sum, { cost }) => sum + cost, 0)
@@ -367,7 +370,12 @@ export class MountainView {
 
   /** 地形畫多高。雪包由 addMoguls、樹林區的鬆雪由 drifts 另外畫，底下的往下沉；PARK 的跳台由 ParkView 畫。 */
   private bedAt(x: number, z: number, detail: Detail) {
-    const { resort } = this, spot = resort.mogulsAt(x, z)
+    const { resort } = this, spot = resort.mogulsAt(x, z), bridge = resort.bridges.find((b) => b.covers(x, z))
+    // 橋、隧道和兩頭的路由 BridgeView 畫
+    if (bridge) {
+      const ground = resort.groundAt(x, z), top = resort.level(false, () => resort.bareHeight(x, z)), at = bridge.spot(x, z), off = Math.max(Math.abs(top - ground), at.past <= 0 && Math.abs(at.v) < BORE + 1 ? 1 : 0)
+      return Math.min(ground, top, off ? bridge.floorAt(at.t) + Math.max(0, at.gap - BORE) : Infinity) - SINK[detail] * clamp(off * 4, 0, 1)
+    }
     if (!spot) {
       const loose = resort.looseAt(x, z)
       return resort.bareHeight(x, z) - (loose ? (SINK[detail] + LOWEST) * clamp(loose.inside / DRIFT_EDGE, 0, 1) : 0)
@@ -563,7 +571,7 @@ export class MountainView {
         for (const side of [-1, 1]) {
           const d = side * (this.resort.widthAt(run, s) + 0.6)
           const x = p.x + Math.cos(p.heading) * d, z = p.z + Math.sin(p.heading) * d
-          if (this.resort.clearance(x, z) > 0.3) spots.push({ x, z, color })
+          if (this.resort.clearance(x, z) > 0.3 && !this.resort.bridges.some((b) => Math.hypot(b.x - x, b.z - z) < 30)) spots.push({ x, z, color })
         }
       }
     }

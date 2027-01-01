@@ -487,6 +487,9 @@ if (powder.some((p) => p.run < 0)) throw new Error('設定檔的 powder 找不�
 /** PARK：flat 是哪一邊留一條平的；道具寫 [種類, 從幾公尺開始, 在中線右邊幾公尺]，形狀在 src/game/park.ts。 */
 const parks = (config.parks ?? []).map(({ run, from, to, flat, props }) => ({ run: runs.findIndex((r) => r.ja === run), from, to, flat: flat === 'right' ? 1 : -1, props }))
 if (parks.some((p) => p.run < 0)) throw new Error('設定檔的 parks 找不到滑道')
+/** 小橋：over 從上面過，under 從底下的隧道鑽過去；形狀在 src/game/bridge.ts。 */
+const bridges = (config.bridges ?? []).map(({ over, under }) => ({ over: runs.findIndex((r) => r.ja === over), under: runs.findIndex((r) => r.ja === under) }))
+if (bridges.some((b) => b.over < 0 || b.under < 0)) throw new Error('設定檔的 bridges 找不到滑道')
 /** 點很密的急彎取到 0.1 公尺，方向才不會跳。 */
 const fine = (path) => (length(path) / (path.length - 1) < 9 ? path.map((p) => p.map((v) => +v.toFixed(1))) : whole(path))
 const data = {
@@ -499,6 +502,7 @@ const data = {
   ...(moguls.length && { moguls }),
   ...(powder.length && { powder }),
   ...(parks.length && { parks }),
+  ...(bridges.length && { bridges }),
   lifts: lifts.map(({ name, kind, own, path }) => ({ name, kind, ...(own.both && { both: true }), ...(own.share && { share: true }), ...(own.side && { side: own.side }), path: whole(path) })),
   ...(transfers.length && { transfers }),
   starts: starts.map((s) => ({ ...s, x: Math.round(s.x), z: Math.round(s.z) })),

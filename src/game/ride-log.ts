@@ -15,7 +15,12 @@ export interface Leap { seconds: number; distance: number; height: number; at: n
 
 /** 從影子的路線算出分段時間，寫法和 RideLog.marks 一樣，最後一項是抵達終點的時間。 */
 export function traceOf({ gap, x, z, lift }: Route, time: number, resort: Resort) {
-  const marks = [0], heights = x.map((_, i) => resort.heightAt(x[i], z[i]) + lift[i])
+  let below = false
+  const marks = [0], heights = x.map((_, i) => {
+    const high = () => resort.heightAt(x[i], z[i]) + lift[i]
+    below = resort.dips(below, x[i], z[i], resort.level(below, high))
+    return resort.level(below, high)
+  })
   heights.forEach((y, i) => {
     while (heights[0] - y >= marks.length * MARK_DROP) {
       const above = heights[i - 1], goal = heights[0] - marks.length * MARK_DROP

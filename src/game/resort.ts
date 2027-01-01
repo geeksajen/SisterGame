@@ -1,3 +1,4 @@
+import { Bridge, type BridgeData } from './bridge'
 import { driftHeight, wildness } from './drift'
 import { layMoguls, mogulAt, spotOn, type MogulData, type MogulField } from './moguls'
 import { onProp, reachOf, riseOf, setProp, type ParkData, type Prop } from './park'
@@ -56,6 +57,8 @@ export interface ResortData extends Grid {
   powder?: PowderData[]
   /** 擺了跳台、箱子和鐵桿的路段 */
   parks?: ParkData[]
+  /** 一條從上面過、一條從底下鑽過去的小橋 */
+  bridges?: BridgeData[]
   /** both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
   lifts: { name: string; kind: 'gondola' | 'chair'; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
   /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
@@ -90,6 +93,9 @@ export interface Grove extends Run {
   minZ: number
   maxZ: number
 }
+/** 離橋多近不長樹 */
+const BRIDGE_ROOM = 24
+const BRIDGE_VIEW = 15
 /** 順著雪坡上的線滑時，至少看前面幾公尺 */
 const LEAD = 30
 /** 一條雪道上的 PARK；flat 是哪一邊留一條平的 */
@@ -361,6 +367,9 @@ export class Resort {
   readonly parks: Park[]
   /** 道具擺出來了沒有；競速借用雪場時整條都是平的 */
   parkOpen = true
+  readonly bridges: Bridge<Run>[]
+  /** 現在問的是橋底下那層雪面；由正在滑的人決定，見 FreeRide.below */
+  below = false
   /** 每一格附近的道具 */
   private readonly propped = new Map<number, Prop[]>()
   readonly lifts: Lift[]
@@ -440,6 +449,9 @@ export class Resort {
       return { ...rest, run, props: props.map(([kind, at, side]) => setProp(kind, at, side, this.pointOn(run, at))) }
     })
     for (const { props } of this.parks) for (const p of props) this.setDown(p)
+    const laid: Bridge<Run>[] = []
+    this.bridges = laid
+    for (const { over, under } of data.bridges ?? []) laid.push(new Bridge(this.runs[over], this.runs[under], (run, s) => this.pointOn(run, s), (x, z) => this.groundAt(x, z)))
 
     this.finishes = data.finishes
     for (const grove of this.groves) if (grove.relief) this.raise(grove, grove.relief)
@@ -513,6 +525,13 @@ export class Resort {
     for (const { lift: { ends: [, t] }, start: { run, along } } of this.docks) {
       const { x, z } = this.pointOn(run, along + 8)
       if (t) this.keepOut([t.x, t.z], [x, z], 6)
+    }
+    // 橋和隧道上面不長樹
+    for (const b of this.bridges) {
+      this.keepOut([b.x, b.z], [b.x, b.z], BRIDGE_ROOM)
+      // 從路口看得到隧道口和路牌
+      const [p, q] = [8, 46].map((s) => this.pointOn(b.under, s))
+      this.keepOut([p.x, p.z], [q.x, q.z], BRIDGE_VIEW)
     }
     if (this.hotel) this.keepOut([this.hotel.x, this.hotel.z], [this.hotel.x, this.hotel.z], 16)
     for (const { supports: s } of this.lifts) this.keepOut([s[0].x, s[0].z], [s.at(-1)!.x, s.at(-1)!.z], LIFT_SWATH)
@@ -657,8 +676,25 @@ export class Resort {
     return this.bareHeight(x, z) + high
   }
 
-  /** 沒有跳台的雪面高度。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  /** 沒有跳台的雪面高度。橋那裡有上下兩層，照 below 決定是哪一層。 */
   bareHeight(x: number, z: number) {
+    for (const b of this.bridges) if (b.covers(x, z)) return b.heightAt(x, z, this.below)
+    return this.groundAt(x, z)
+  }
+
+  /** 在橋底下那層（或上面那層）做一件事，做完換回來。 */
+  level<T>(below: boolean, act: () => T) {
+    const was = this.below
+    this.below = below
+    const result = act()
+    this.below = was
+    return result
+  }
+  /** 從別的地方滑到 (x, z) 以後，是不是在橋底下那層。 */
+  dips(was: boolean, x: number, z: number, y: number) { return !!this.bridges.find((b) => b.covers(x, z))?.dips(was, { x, z }, y) }
+
+  /** 原本的山，沒有跳台也沒有橋。以三次 B-spline 平滑內插，坡度連續，滑起來不會一格一格。 */
+  groundAt(x: number, z: number) {
     const { cols, rows, heights } = this
     const u = clamp((x + this.halfX) / this.cell, 0, cols - 1.001), v = clamp((z + this.halfZ) / this.cell, 0, rows - 1.001)
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
@@ -818,7 +854,7 @@ export class Resort {
       const leg = Math.min(reach - before, (end?.at ?? run.length) - from)
       while (heights.length * AHEAD_STEP <= before + leg) {
         const p = this.pointOn(run, from + heights.length * AHEAD_STEP - before)
-        heights.push(this.heightAt(p.x, p.z))
+        heights.push(this.level(this.bridges.some((b) => b.under === run), () => this.heightAt(p.x, p.z)))
       }
       const meet = ({ at, side, run: other, along: onto }: Junction) => {
         const { x, z } = this.pointOn(run, at)
