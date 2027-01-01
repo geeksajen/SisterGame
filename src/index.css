@@ -1939,6 +1939,12 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .home :is(.change, .my-figure):not(:disabled) { position: fixed; top: 0; left: 0; z-index: 1; min-height: 0; padding: 0; background: none; box-shadow: none; }
 .home :is(.change, .my-figure)[hidden] { display: none; }
 .change em { top: -6px; right: -4px; }
+/* 掛在衣架下面橫桿上的按鈕，和其他按鈕一樣有厚邊、按下去會沉 */
+.change span { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 6px 16px 6px 12px; border-radius: 15px; background: #fff; box-shadow: 0 5px 0 #14284a55; font-size: 18px; font-weight: 900; line-height: 1.2; white-space: nowrap; }
+.change .icon { width: 22px; height: 22px; }
+@media (min-width: 1000px) and (min-height: 600px) { .change span { min-height: 54px; padding: 8px 20px 8px 16px; border-radius: 17px; font-size: 22px; } .change .icon { width: 26px; height: 26px; } }
+@media (hover: hover) { .change:hover span { background: #e7eefa; } }
+.change:active span { top: 3px; box-shadow: 0 2px 0 #14284a55; }
 /* 人旁邊放不下時才用的按鈕 */
 .home:not(.cramped) .spare { display: none !important; }
 /* 直拿手機：玩法一排，「滑雪護照」自己一整排；多了提醒就兩顆一樣寬 */

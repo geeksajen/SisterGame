@@ -93,9 +93,9 @@ function Parcel({ engine, parcel, onTake }: { engine: Engine; parcel: SaveData; 
 const ROOM = 84
 
 /** 人旁邊的衣架，點衣架或點人都去換造型；有還沒看過的新造型時亮著「新」。衣架畫在雪山上（view/rack.ts），
-    這裡只放透明的按鈕，位置跟著畫面，每一幀直接改；畫面太矮、卡片和「開始滑」之間放不下時，<main> 加上 cramped，改用下面那排的按鈕。 */
+    這裡放蓋住衣架的透明按鈕，以及掛在下面橫桿上、看得出能按的「換造型」。位置跟著畫面，每一幀直接改；畫面太矮、卡片和「開始滑」之間放不下時，<main> 加上 cramped，改用下面那排的按鈕。 */
 function Change({ engine, fresh }: { engine: Engine; fresh: boolean }) {
-  const rack = useRef<HTMLButtonElement>(null), body = useRef<HTMLButtonElement>(null)
+  const rack = useRef<HTMLButtonElement>(null), body = useRef<HTMLButtonElement>(null), label = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     let frame = 0
     const cover = (button: HTMLButtonElement, left: number, right: number, top: number, bottom: number) => {
@@ -114,7 +114,14 @@ function Change({ engine, fresh }: { engine: Engine; fresh: boolean }) {
       self.hidden = !figure || cramped
       at.hidden = !stall
       if (figure && !cramped) cover(self, figure.x - figure.half, figure.x + figure.half, Math.max(figure.top, roof), Math.min(figure.bottom, floor))
-      if (stall) cover(at, stall.left, Math.min(stall.right, innerWidth - 6), Math.max(stall.top, roof + 8), Math.min(stall.bottom, floor))
+      if (stall) {
+        const top = Math.max(stall.top, roof + 8), bottom = Math.min(stall.bottom, floor)
+        cover(at, stall.left, Math.min(stall.right, innerWidth - 6), top, bottom)
+        // 字比衣架寬時往右靠，少擋住人；不能超出畫面，也不能壓到「開始滑」
+        const tag = label.current!, { offsetWidth: w, offsetHeight: h } = tag
+        const x = Math.min(Math.max(stall.x - w / 2, stall.left - 4), innerWidth - 14 - w), y = Math.min(stall.rail - h / 2, floor - h - 14)
+        tag.style.translate = `${(x - stall.left).toFixed(1)}px ${(y - top).toFixed(1)}px`
+      }
     }
     follow()
     return () => {
@@ -125,7 +132,7 @@ function Change({ engine, fresh }: { engine: Engine; fresh: boolean }) {
   return (
     <>
       <button className="my-figure" ref={body} hidden tabIndex={-1} aria-hidden="true" onClick={engine.openCloset} />
-      <button className="change" ref={rack} hidden aria-label={say.profile.changeOutfit} title={say.profile.changeOutfit} onClick={engine.openCloset}>{fresh && <em>{say.closet.fresh}</em>}</button>
+      <button className="change" ref={rack} hidden aria-label={say.profile.changeOutfit} title={say.profile.changeOutfit} onClick={engine.openCloset}><span ref={label}><Icon name="hanger" />{say.profile.changeOutfit}</span>{fresh && <em>{say.closet.fresh}</em>}</button>
     </>
   )
 }
