@@ -424,5 +424,6 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 搬家在 `src/move.ts`：`MOVED` 是 `true` 時，舊網址把整份存檔寫成 `#m=`（`game/moving.ts`）帶到 `powshi.com`，後面接著原本的 `#`。它在 `main.ts` 讀存檔以前跑，只有真的從舊網址過來（看 `document.referrer`）才直接收下，其他的走 `GameState.parcel` 先問玩家。存檔在兩個網址是分開的，舊的不能刪；舊網址要一直放著，以前的連結才打得開。
 - `.github/workflows/pages.yml` 會把網頁版公開到 `powshi.com` 和 GitHub Pages：master 有新的 commit 就自動執行，測試通過才發布，所以推送或合併到 master 等於公開發布，沒被要求就不要做。也可以手動觸發，但沒被要求就不要自己觸發。
 - 人物、松樹（`view/pine.ts`）和霧冰樹（`view/frost.ts`）是同一種風格，使用者選的：大塊面、不規則、積著厚雪；不要改成針狀的細枝或整齊的錐體。山上有好幾萬棵樹，`trees.test.ts` 會檢查每種細緻度畫幾片。
+- 主角叫「快遞」，她的樣子、顏色、個性和素材都在 [docs/kuaidi/README.md](docs/kuaidi/README.md)，做圖示、宣傳圖或寫到她的文字以前先讀。她的故事還沒定，不要自己編。
 - 角色平常背小背包，才看得到身體怎麼傾斜；大紙箱只有雪崩山路送貨時背（`SkierView.delivering`）。
 - 畫很多個相同形狀時用 `InstancedMesh`；人和動物共用 `view/batch.ts` 的 `Batch`。
