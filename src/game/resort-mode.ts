@@ -250,7 +250,7 @@ export class ResortMode {
     this.lesson = lesson ? new Lesson() : null
     // 第一次玩的人還在學轉彎，滑出去了就帶回來
     this.rider.sim.roams = !lesson
-    this.rider.wait()
+    this.rider.wait(!lesson)
     // 出發時鏡頭是接著轉過去的，不用閃白
     this.cut = 0
   }

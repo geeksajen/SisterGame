@@ -41,6 +41,6 @@ export const findOutfit = (id: string) => OUTFITS.find((o) => o.id === id) ?? OU
 
 /** 新上架、還沒看過也還沒有的造型。 */
 export const unseen = ({ owned, viewed }: { owned: readonly string[]; viewed: readonly string[] }) => OUTFITS.filter((o) => o.fresh && !owned.includes(o.id) && !viewed.includes(o.id))
-/** 更衣室裡站在後面的兩套：不是身上這套，還沒有的先、貴的先。 */
-export const onDisplay = (owned: readonly string[], shown: string) =>
-  OUTFITS.filter((o) => o.id !== shown).sort((a, b) => Number(owned.includes(a.id)) - Number(owned.includes(b.id)) || b.price - a.price).slice(0, 2)
+/** 更衣室裡站在後面的兩套，或首頁衣架上的三套：不是身上這套，還沒有的先、貴的先。 */
+export const onDisplay = (owned: readonly string[], shown: string, count = 2) =>
+  OUTFITS.filter((o) => o.id !== shown).sort((a, b) => Number(owned.includes(a.id)) - Number(owned.includes(b.id)) || b.price - a.price).slice(0, count)

@@ -39,7 +39,7 @@ export const en: Words = {
     race: 'Gate Practice',
     road: 'Avalanche Road',
     closet: 'Wardrobe',
-    me: 'Profile',
+    me: 'Ski passport',
     saveProgress: 'Save progress',
     yourName: 'Your name',
     friendsSee: 'Shown to friends',
@@ -791,7 +791,7 @@ export const en: Words = {
   signs: {
     road: 'DELIVERY　START',
     closet: 'STYLE',
-    profile: 'SKI PASSPORT',
+    profile: 'Ski passport',
     race: 'RACE　START',
     woods: (ja) => `${ja}・WOODS`,
     merge: 'Merge Ahead',

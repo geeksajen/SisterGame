@@ -49,12 +49,15 @@ import { award, deedsOf, gained, MEDALS, outdo, prized, progress, type Deed, typ
 import { AvalancheView } from './view/avalanche'
 import type { ClosetView } from './view/closet'
 import type { Pit } from './view/pit'
+import { RACK } from './view/rack'
 import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
 import { say } from '../text'
 
-/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「我的」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板；sport 是第一次從分享的雪道進來，選雙板或單板 */
+const UP = new THREE.Vector3(0, 1, 0)
+
+/** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「滑雪護照」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板；sport 是第一次從分享的雪道進來，選雙板或單板 */
 export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'sport' | 'playing' | 'paused' | 'atlas' | 'over'
 export interface Result {
   score: number; distance: number; coins: number; deliveries: number; tricks: number; bestCombo: number; isBest: boolean
@@ -383,7 +386,7 @@ export class Engine {
   private won: Won[] = []
   /** 這一枚還要顯示幾秒；負的是等前面的畫面收起來 */
   private shine = 0
-  /** 補發以前就達成的；一次很多枚，所以不跳出來，「我的」會有紅點。 */
+  /** 補發以前就達成的；一次很多枚，所以不跳出來，「滑雪護照」會有紅點。 */
   private backfill() {
     const waiting = [...this.won]
     if (award(this.state.save, 0).won.length) this.saveWith({})
@@ -402,7 +405,7 @@ export class Engine {
   private showMedals(dt: number) {
     const { screen, medal, ride, arriving, sharing } = this.state
     if (screen !== 'playing' && screen !== 'over') {
-      // 離開滑行就不再跳，「我的」的紅點還在
+      // 離開滑行就不再跳，「滑雪護照」的紅點還在
       if (!['paused', 'atlas'].includes(screen)) {
         this.won = []
         if (medal) this.set({ medal: null })
@@ -1370,8 +1373,20 @@ export class Engine {
     const px = (v: number) => ((v + 1) / 2) * innerWidth, py = (v: number) => ((1 - v) / 2) * innerHeight
     return { x: px(feet.x), top: py(head.y), bottom: py(feet.y), half: (py(feet.y) - py(head.y)) * 0.3 }
   }
+  /** 首頁的衣架在畫面上哪裡（像素）；沒有擺出來是 null。 */
+  get stall() {
+    const rack = this.state.scenic ? this.resort?.rider.stall : null
+    if (!rack) return null
+    const { camera } = this.resort!.rider
+    const ends = [[-RACK.half, 0], [RACK.half, 0], [-RACK.half, RACK.high], [RACK.half, RACK.high]].map(([x, y]) => this.at.set(x, y, 0).applyAxisAngle(UP, rack.rotation.y).add(rack.position).project(camera).clone())
+    if (ends.some((p) => p.z > 1)) return null
+    const xs = ends.map((p) => ((p.x + 1) / 2) * innerWidth), ys = ends.map((p) => ((1 - p.y) / 2) * innerHeight)
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  }
+  /** 擺出首頁的衣架，或縮回雪裡。 */
+  hangRack = (out: boolean, small = false) => this.resort?.rider.hang(out, small)
   leaveCloset = () => (this.closetFrom === 'profile' ? this.openProfile() : this.closetFrom === 'road' ? this.openRoad() : this.toMenu())
-  /** 「我的」：滑雪護照、成績、帳號和設定。 */
+  /** 「滑雪護照」：滑雪護照、成績、帳號和設定。 */
   openProfile = () => this.toRoad('profile')
   /** 回到山路的起點，站在拱門前面。 */
   private toRoad(screen: Scene) {
@@ -1410,7 +1425,7 @@ export class Engine {
     this.saveWith({ resort: id })
     this.travel(id, this.openMap)
   }
-  /** 從「我的」，或剛蓋完章的時候，直接去滑一個起點。 */
+  /** 從「滑雪護照」，或剛蓋完章的時候，直接去滑一個起點。 */
   rideFrom = (resort: ResortId, start: string) => {
     const { screen, stamped } = this.state
     if (screen !== 'profile' && !(screen === 'playing' && stamped)) return
@@ -1423,7 +1438,7 @@ export class Engine {
       this.ride()
     })
   }
-  /** 從「我的」去拿一枚徽章：到最容易拿到的地方。 */
+  /** 從「滑雪護照」去拿一枚徽章：到最容易拿到的地方。 */
   goFor = (id: MedalId) => {
     if (this.state.screen !== 'profile') return
     const { save } = this.state, pages = passport(save.times)
@@ -1893,6 +1908,7 @@ export class Engine {
     this.riders[0].wear(findOutfit(outfit))
     this.riders[0].room?.show(onDisplay(this.state.save.owned, outfit))
     this.resort?.wear(findOutfit(outfit), board)
+    this.resort?.rider.stock(onDisplay(this.state.save.owned, outfit, 3))
     this.gates?.rider.wear(findOutfit(outfit))
     this.riders[1]?.wear(findOutfit(outfit === 'courier' || outfit === 'sakura' ? 'mint' : 'courier'))
     for (const r of this.riders) r.deck = board

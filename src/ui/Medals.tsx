@@ -16,7 +16,7 @@ export function MedalMark({ id, level }: { id: MedalId; level: number }) {
 const count = (save: SaveData) => MEDALS.filter((m) => levelOf(save, m)).length
 const Count = ({ save }: { save: SaveData }) => <>{count(save)}<small>{say.common.slash}{MEDALS.length}</small></>
 
-/** 「我的」名字旁邊的那一格：最近拿到的幾枚（放不下的收起來），以及一共幾枚。 */
+/** 「滑雪護照」名字旁邊的那一格：最近拿到的幾枚（放不下的收起來），以及一共幾枚。 */
 export const MedalChip = ({ save, fresh, onOpen }: { save: SaveData; fresh: boolean; onOpen: () => void }) => {
   const got = latest(save)
   return (
