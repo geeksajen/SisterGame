@@ -61,8 +61,8 @@ export interface ResortData extends Grid {
   bridges?: BridgeData[]
   /** 晚上開燈的雪道，寫的是 runs 的編號 */
   lights?: number[]
-  /** seats 是 4 代表四人座，沒寫就是雙人；hood 是有沒有擋風的罩子。both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算 */
-  lifts: { name: string; kind: 'gondola' | 'chair'; seats?: number; hood?: boolean; both?: boolean; share?: boolean; side?: 1 | -1; path: Point[] }[]
+  /** seats 是 4 代表四人座，沒寫就是雙人；hood 是有沒有擋風的罩子。both 代表山上也能搭下來；share 代表到站後從旁邊那條纜車的起點出發；side 是指定從哪一側下車，沒寫就自己算；pass 代表搭車處在半路上，雖然離終點線近，不搭的人還要繼續往下滑 */
+  lifts: { name: string; kind: 'gondola' | 'chair'; seats?: number; hood?: boolean; both?: boolean; share?: boolean; side?: 1 | -1; pass?: boolean; path: Point[] }[]
   /** 到站後接著轉乘另一條，寫的是 lifts 的編號；back 代表第一條反過來坐 */
   transfers?: { first: number; back?: boolean; second: number }[]
   starts: { id: string; name: string; ja: string; x: number; z: number; run: number; index: number; choices: number[]; height: number }[]
@@ -528,7 +528,7 @@ export class Resort {
       const { both, share } = data.lifts[i]
       if (!both && !share) {
         const start = startAt(this.tip(data, i, true), 5)
-        if (start && !this.docks.some((d) => d.start === start)) this.docks.push(this.dock(lift, start, this.tip(data, i, false)))
+        if (start && !this.docks.some((d) => d.start === start)) this.docks.push(this.dock(lift, start, this.tip(data, i, false), start, data.lifts[i].pass))
         return
       }
       // 雙向的纜椅兩頭都能上車；山上那頭可以和旁邊的纜椅共用起點
@@ -1202,8 +1202,8 @@ export class Resort {
    * 在纜車的山下端（bottom）附近，找最近一塊空地當搭車處。山腳的要在終點線外側，才會先抵達再搭車。
    * uphill 是這裡的山上在哪一邊；轉乘的纜車去的是別座山，不能用 start 判斷。
    */
-  private dock(lift: Lift, start: Start, bottom: { x: number; z: number }, uphill = start): Dock {
-    const foot = this.toFinish(bottom.x, bottom.z).gap < 150
+  private dock(lift: Lift, start: Start, bottom: { x: number; z: number }, uphill = start, pass = false): Dock {
+    const foot = !pass && this.toFinish(bottom.x, bottom.z).gap < 150
     const fits = (x: number, z: number) => {
       if (this.docks.some((d) => Math.hypot(d.x - x, d.z - z) < DOCK_GAP) || this.postAt(x, z, 5)) return false
       for (let a = 0; a < 8; a++) if (this.buildingAt(x + Math.sin(a * Math.PI / 4) * 7, z + Math.cos(a * Math.PI / 4) * 7)) return false
