@@ -297,7 +297,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 新增雪場：加 `tools/resorts/<id>.mjs`（當起點的纜車都要寫 `key`），產生 JSON 後把起點 id 登記在 `start-ids.test.ts`、起點名稱寫進 `resorts/starts.ts`，並在 `src/game/resorts/index.ts` 的 `ResortId`、`DATA`、`RESORTS` 各加一筆，再執行 `npm run portraits -- <id>` 拍縮圖。存檔檢查、雪場列表和 `resorts.test.ts` 的通用檢查都會自動涵蓋。常見的缺口是有車站照滑道到不了，用設定檔的 `links` 補聯絡道，並實際滑滑看：太平或轉太急的聯絡道，地圖上連得起來也滑不到。
 
-一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。設定檔的 `share` 是到站後從旁邊那條纜車的起點出發，`apart` 是離旁邊的起點很近還是自己一個。
+一座雪場可以有好幾條終點線（`finishes`），所以算落差和剩餘距離要用 `toFinish(x, z, run)`，不能取直線最近的。可以走進去的飯店（設定檔的 `hotel`）每座最多一間，沒有就是 `null`。雙向纜椅（設定檔的 `both`）兩端各有一個搭車處，往下的那條 `lift.reverse` 指向原本的纜椅。設定檔的 `share` 是到站後從旁邊那條纜車的起點出發，`apart` 是離旁邊的起點很近還是自己一個，`pass` 是搭車處在半路上，離終點線再近也不會把人停下來（Kiroro 的家庭纜椅）。
 
 轉乘（設定檔的 `transfers`，留壽都的東山 1 號纜車、Kiroro 的 Gateway 纜車）是兩頭都在山腳的纜車，到站沒有雪道可滑，所以接著坐另一條：第一條的 `Dock.then` 指向第二條，`start` 是最後到的地方。`Ascent.dock` 在換車時會變，要看還有多遠用 `Ascent.left`。超過 `VAST` 塊的大雪場，`MountainView` 遠處的樹只畫一半。
 

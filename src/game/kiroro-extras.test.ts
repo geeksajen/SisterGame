@@ -45,4 +45,20 @@ describe('Kiroro 照官方地圖補上的東西', () => {
     expect(joined).toBe(true)
     expect(f.finished).toBe(true)
   })
+
+  it('余市的終點線貼近纜椅，滑到官方寫的長度附近才算到，過線後停在搭車的地方', () => {
+    for (const [ja, least, name] of [['余市第1-A', 1730, '余市 1 號纜椅'], ['余市第1-B', 1830, '余市 1 號纜椅'], ['余市第2-A', 450, '余市 2 號纜椅'], ['余市第2-B', 420, '余市 2 號纜椅']] as const) {
+      const start = resort.starts.find((s) => s.name === '余市 1 號纜椅')!, way = resort.waysFrom(start).find((w) => w.run === run(ja))!
+      for (const up of [false, true]) {
+        const f = new FreeRide(resort, start, 'instant')
+        f.standAt(way)
+        f.leave()
+        while (f.time < 200 && !f.finished) f.update(1 / 30, { ...still, up })
+        expect(f.travelled, ja).toBeGreaterThan(least)
+        for (let t = 0; t < 25; t += 1 / 30) f.update(1 / 30, still)
+        expect(f.crash, ja).toBe(0)
+        expect(f.dock?.lift.name, ja).toBe(name)
+      }
+    }
+  })
 })
