@@ -864,12 +864,12 @@ export class MountainRider extends Rider {
     // 直拿手機的首頁上面是卡片、下面是按鈕，退遠一點、看低一點，人才在中間不被擋住
     this.look.set(sim.x + dx * reach - rx * shift, this.focusY + lerp(lerp(1.7 - this.high * 0.5, frame?.up ?? (wide ? 1.5 : 0.6), pose) - this.slope * reach, 1.5, facing), sim.z + dz * reach - rz * shift)
 
-    this.wooded = damp(this.wooded, sim.grove && this.swoop <= 0 ? 1 - facing : 0, 2, dt)
+    this.wooded = damp(this.wooded, (sim.grove || sim.woods) && this.swoop <= 0 ? 1 - facing : 0, 2, dt)
     this.eye.x += dx * CLOSER * this.wooded
     this.eye.z += dz * CLOSER * this.wooded
     this.eye.y = Math.max(this.eye.y - LOWER * this.wooded, resort.heightAt(this.eye.x, this.eye.z) + 1.2)
     this.look.y += UPWARD * this.wooded
-    this.view = sim.grove && this.swoop <= 0 ? this.peek(dx, dz, distance - CLOSER) : SPOTS[0]
+    this.view = (sim.grove || sim.woods) && this.swoop <= 0 ? this.peek(dx, dz, distance - CLOSER) : SPOTS[0]
     this.dodge = damp(this.dodge, this.view.aside, 7, dt)
     this.near = damp(this.near, this.view.closer, 7, dt)
     this.eye.x += rx * this.dodge + dx * this.near

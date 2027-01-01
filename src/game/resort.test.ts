@@ -82,8 +82,9 @@ describe('自由滑', () => {
   it('滑進樹林會變慢，撞到樹會頓一下再滑開', () => {
     const f = new FreeRide(naeba, startNamed('筍山雙人纜椅'), 'instant')
     const events: SimEvent[] = []
-    for (let t = 0; t < 25; t += DT) {
-      f.update(DT, { ...idle, steer: t < 12 ? 1 : 0 })
+    // 在樹林裡一直左右亂轉：快撞到樹時只會偏開一點，還是撞得到
+    for (let t = 0; t < 40; t += DT) {
+      f.update(DT, { ...idle, steer: t < 12 || t % 3 < 1.5 ? 1 : -1 })
       events.push(...f.events)
       f.events = []
     }
