@@ -20,7 +20,7 @@ import { Loose } from './view/loose'
 import { discard } from './view/discard'
 import { SkierView } from './view/skier'
 import type { Door, Ease, RoomId } from './rooms'
-import type { Outfit } from './outfits'
+import { findOutfit, NING, type Outfit } from './outfits'
 import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import { nightOf, type Look } from './themes'
@@ -177,6 +177,15 @@ const STALL = { right: 2.05, ahead: 0.2, turn: 0.12, room: 3.4, drop: 0.25 }
 /** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
 const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
 
+/** 小甯站在首頁時，從正對鏡頭再轉開多少（弧度） */
+const CANDID = 0.22
+/** 揮手幾秒、休息幾秒 */
+const WAVING = 3
+const WAVES = 5.5
+/** 出發時，自己從鏡頭後面往旁邊多少公尺的地方滑進來，以及多快到位 */
+const BESIDE_LENS = 1.9
+const CATCH_UP = 3.4
+
 /** 鏡頭直接到位時，當作過了這麼多秒 */
 const SNAP = 10
 
@@ -246,6 +255,11 @@ export class MountainRider extends Rider {
   private side = 0
   private facedBy = 0.82
   private outfit: Outfit | null = null
+  /** 站在首頁的是小甯，不是自己 */
+  hosted = false
+  /** 出發時還在多遠的後面（公尺），以及還剩幾成 */
+  private behind = 0
+  private late = 0
   /** 坐車時自己轉頭看的角度 */
   private turned = 0
   /** 剛下車，正照著它走 */
@@ -292,6 +306,8 @@ export class MountainRider extends Rider {
   protected clear() {
     super.clear()
     this.entrance = null
+    this.late = 0
+    this.host(false)
     this.dismiss()
     this.side = 0
     this.lined = this.beside = false
@@ -331,9 +347,19 @@ export class MountainRider extends Rider {
     this.mist = this.resort.wildAt(sim.x, sim.z)
     this.loose.clear()
   }
-  /** 半側身站在起點，山谷在身後。beside 是旁邊要留位置給衣架。 */
-  wait(beside = false) {
+  /** 自己穿的是哪一套。 */
+  get wearing() { return this.outfit?.id }
+  /** 換成小甯站在首頁，或換回自己。 */
+  private host(hosted: boolean) {
+    if (this.hosted === hosted) return
+    this.hosted = hosted
+    const outfit = hosted ? findOutfit(NING) : this.outfit
+    if (outfit) super.wear(outfit)
+  }
+  /** 半側身站在起點，山谷在身後。beside 是旁邊要留位置給衣架，hosted 是由小甯站在那裡。 */
+  wait(beside = false, hosted = false) {
     this.waiting = true
+    this.host(hosted)
     this.beside = beside
     if (beside && !this.rack) {
       this.rack = new RackView(this.stage.scene, this.stage.materials)
@@ -365,16 +391,25 @@ export class MountainRider extends Rider {
     this.settle()
     this.snap = true
   }
-  setOff() {
-    if (!this.waiting) return
+  /** 出發。led 是小甯先滑出去，自己從鏡頭後面滑進來；回傳她原本站的地方和面向哪裡。 */
+  setOff(led = false) {
+    if (!this.waiting) return null
     if (this.entrance?.stunt) this.cutToStart()
     this.entrance = null
     this.waiting = false
     this.sim.speed = this.pace
+    this.host(false)
+    if (!led) return null
+    const { sim: { x, z }, camera } = this, turned = this.turnBy(Math.PI * this.facedBy, this.turnAround)
+    this.behind = Math.hypot(camera.position.x - x, camera.position.z - z) + 1
+    this.late = 1
+    this.turnAround = 0
+    this.facedBy = 0.82
+    return { x, z, turned }
   }
   wear(outfit: Outfit) {
-    super.wear(outfit)
     this.outfit = outfit
+    if (!this.hosted) super.wear(outfit)
     this.mate?.view.wear(outfit)
   }
   /** 衣架上掛哪幾套。 */
@@ -670,6 +705,8 @@ export class MountainRider extends Rider {
     const cheering = this.rest > 0 && this.rest < CHEER_TIME, waiting = this.waiting && !filming
     this.posing = damp(this.posing, waiting ? 1 : 0, 3.2, dt)
     this.turnAround = damp(this.turnAround, waiting ? 1 : 0, 7, dt)
+    // 小甯停好以後轉過來看著鏡頭
+    if (this.hosted && waiting && !sliding && !this.snap) this.facedBy = damp(this.facedBy, this.towardsLens(ski), 5, dt)
     const turned = this.turnBy(Math.PI * this.facedBy, this.turnAround)
     if (!waiting) this.side = damp(this.side, 0, 1.6, dt)
 
@@ -696,6 +733,7 @@ export class MountainRider extends Rider {
       this.at.set(x, this.at.y + resort.heightAt(x, z) - resort.heightAt(sim.x, sim.z), z)
     }
     if (sliding) this.slideIn(sliding, ski - turned, dt)
+    if (this.late > 0.004) this.catchUp(dt)
     const fallen = sim.tumble && sprawl(sim.tumble), flinch = this.flinch(sim)
     const gliding = sim.crash <= 0 && !cheering && !waiting && !afoot
     body.stoke(dt, sim, gliding && !sim.finished, this.slope)
@@ -715,6 +753,7 @@ export class MountainRider extends Rider {
       speed: sliding ? 3 + sliding.speed : waiting ? 3 : Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0),
       walk: afoot ? { stride: afoot.stride, pace: afoot.gait === 'walk' ? 1 : 0, carry: true } : undefined,
+      wave: this.hosted && waiting && !sliding && time % WAVES < WAVING ? 1 : undefined,
       style: gliding ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne,
       race: sim.tumble ? undefined : w?.race, board: this.stand(ski - sim.heading, this.turnAround),
     }, time, dt, nightOf(look))
@@ -744,6 +783,18 @@ export class MountainRider extends Rider {
     this.rack?.update(dt, nightOf(look))
   }
 
+  /** 雪板朝 ski 時，身體要轉幾個 π 才面對鏡頭。 */
+  private towardsLens(ski: number) {
+    const { sim: { x, z }, camera: { position } } = this, turn = ski - Math.atan2(position.x - x, z - position.z) - CANDID
+    return (((turn / Math.PI) % 2) + 2) % 2
+  }
+  /** 從鏡頭後面滑到自己該在的地方。 */
+  private catchUp(dt: number) {
+    const { sim, resort, at } = this, sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
+    this.late = damp(this.late, 0, CATCH_UP, dt)
+    const back = this.behind * this.late, aside = BESIDE_LENS * this.late, x = sim.x - sin * back + cos * aside, z = sim.z + cos * back + sin * aside
+    at.set(x, at.y + resort.heightAt(x, z) - resort.heightAt(sim.x, sim.z), z)
+  }
   /** 開場壓彎的那一段：鏡頭貼著雪面，跟在旁邊拍。 */
   private film(stunt: Stunt) {
     const { sim } = stunt, { resort, camera, eye } = this, { x, z } = besideOf(resort, stunt)

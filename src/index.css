@@ -196,6 +196,10 @@ kbd {
 /* 影子頭上的名牌 */
 .ghost-tag { position: absolute; top: 0; left: 0; padding: 2px 12px; border-radius: 9px; background: #6a4bd8; color: #fff; font-size: max(13px, calc(18 * var(--u))); font-weight: 900; white-space: nowrap; will-change: transform; }
 
+/* 小甯說的話。只能看，所以沒有厚邊 */
+.speech { position: absolute; top: 0; left: 0; margin: 0; padding: 7px 14px; border-radius: 16px; background: var(--paper); color: var(--ink); font-size: 17px; line-height: 1.3; font-weight: 900; white-space: nowrap; pointer-events: none; will-change: transform; }
+.speech::after { content: ''; position: absolute; bottom: -5px; left: calc(50% + var(--tip, 0px) - 6px); width: 12px; height: 12px; background: inherit; rotate: 45deg; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+
 /* 朋友的名字太長時，在滑行畫面裡切短 */
 .who { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 

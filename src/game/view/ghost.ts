@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import { findBoard, type BoardId } from '../carve'
 import { Company } from '../company'
 import { Ghost, type Route } from '../ghost'
+import { hopAt, type Act, type Line } from '../host'
 import type { Live } from '../live'
 import { findOutfit, type Sparks } from '../outfits'
 import type { Resort } from '../resort'
 import { GRAVITY, type Stance } from '../skater'
-import { clamp, damp } from '../terrain'
+import { clamp, damp, lerp } from '../terrain'
 import { billow, float, softAt, splash, type Depth } from './deep-snow'
 import { GROOVE, PowderTrail, SkiTrail, SOFT_GROOVE, type SnowSpray } from './effects'
 import type { Materials } from './atmosphere'
@@ -14,8 +15,8 @@ import { USUAL_LENGTH, SkierView } from './skier'
 
 /** 影子是誰的、怎麼滑。board 是 null 代表放鬆；stance 是滑單板時哪隻腳在前，雙板是 null。 */
 interface Look { name: string; outfit: string; board: BoardId | null; stance: Stance | null }
-/** 重播錄好的路線，或是正在比賽的對手。together 是一起滑的朋友：會等人，畫成真的人；halts 是他只帶到半路，停在那裡揮手。 */
-export type Shade = Look & ({ route: Route; together?: boolean; halts?: boolean } | { live: Live })
+/** 重播錄好的路線，或是正在比賽的對手。together 是一起滑的朋友：會等人，畫成真的人；halts 是他只帶到半路，停在那裡揮手；guides 是小甯在帶路。 */
+export type Shade = Look & ({ route: Route; together?: boolean; halts?: boolean; guides?: boolean } | { live: Live })
 
 /** 平常多濃；離自己這麼近就慢慢變淡，近到 GONE 就看不見，才不會擋住自己 */
 const SOLID = 0.5
@@ -23,6 +24,8 @@ const CLEAR = 6
 const GONE = 1.6
 /** 名牌離雪面多高，以及離鏡頭多遠就不用再寫 */
 const TAG_HEIGHT = 3
+/** 在終點站到玩家旁邊幾公尺；離得比 within 遠就不過去了 */
+const MEET = { aside: 2.2, within: 40 }
 const TAG_REACH = 260
 /** 站在起點等人時多濃：是真的站在那裡，不是影子 */
 const PRESENT = 0.92
@@ -87,18 +90,42 @@ export class GhostView {
     this.hide()
     this.below = false
     this.shade = shade
-    this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route, shade.halts) : null
+    this.mate = shade && 'route' in shade && shade.together ? new Company(shade.route, shade.halts, shade.guides) : null
     this.ghost = !shade || this.mate ? null : 'live' in shade ? shade.live : new Ghost((shade as { route: Route }).route)
     this.trail.clear()
     this.trench.clear()
     this.depth.sunk = this.depth.sinking = this.depth.leaned = 0
-    this.looking = 0
+    this.looking = this.turned = this.met = 0
+    this.act = null
     this.skier.solid = !!this.mate
     this.clock = this.lean = this.pitch = this.roll = this.opacity = this.present = this.aside.x = this.aside.z = 0
     if (!shade) return
     const outfit = findOutfit(shade.outfit)
     this.skier.wear(outfit)
     this.sparks = outfit.sparks ?? null
+  }
+
+  /** 一起滑的朋友；沒有就是 null。 */
+  get friend() { return this.mate }
+  lineOf(line: (clock: number) => Line) { return this.mate && line(this.clock) }
+  /** 從首頁站的地方滑出去；turned 是那時轉過身多少。要先 begin。 */
+  depart({ x, z, turned }: { x: number; z: number; turned: number }) {
+    const { now } = this.mate!
+    this.aside.x = x - now.x
+    this.aside.z = z - now.z
+    this.turned = turned
+    this.opacity = 1
+  }
+  private turned = 0
+  /** 在終點走到玩家旁邊幾成了 */
+  private met = 0
+  /** 正在示範哪一招，以及開始示範了多久 */
+  private act: Act = null
+  private acted = 0
+  show(act: Act) {
+    if (act === this.act) return
+    this.act = act
+    this.acted = 0
   }
 
   /** 正在橋底下的隧道裡 */
@@ -125,7 +152,7 @@ export class GhostView {
   }
 
   /** 往前播 dt 秒；me 是玩家的位置。 */
-  update(dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number }, night: number) {
+  update(dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number; finished?: boolean }, night: number) {
     const { ghost, shade, skier, mate } = this
     if (mate && shade) {
       this.join(mate, shade, dt, time, resort, me, night)
@@ -163,8 +190,16 @@ export class GhostView {
   }
 
   /** 一起滑的朋友往前 dt 秒。 */
-  private join(mate: Company, shade: Shade, dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number }, night: number) {
-    const { skier } = this, now = mate.update(dt, me, (x, z) => !resort.solidAt(x, z) && !resort.bridges.some((b) => b.covers(x, z))), { x, z, heading, speed } = now
+  private join(mate: Company, shade: Shade, dt: number, time: number, resort: Resort, me: { x: number; y: number; z: number; heading: number; speed: number; finished?: boolean }, night: number) {
+    const { skier } = this, now = mate.update(dt, me, (x, z) => !resort.solidAt(x, z) && !resort.bridges.some((b) => b.covers(x, z))), { heading, speed } = now, { aside, act } = this
+    this.clock += dt
+    this.acted += dt
+    aside.x = damp(aside.x, 0, 1.6, dt)
+    aside.z = damp(aside.z, 0, 1.6, dt)
+    // 玩家到終點了，就過去站在旁邊一起歡呼
+    if (me.finished && act === 'cheer' && (this.met || Math.hypot(now.x - me.x, now.z - me.z) < MEET.within)) this.met = damp(this.met, 1, 3, dt)
+    this.turned = damp(this.turned, 0, 5, dt)
+    const x = lerp(now.x + aside.x, me.x - Math.cos(me.heading) * MEET.aside, this.met), z = lerp(now.z + aside.z, me.z - Math.sin(me.heading) * MEET.aside, this.met), hop = act === 'jump' && now.lift < 0.25 ? hopAt(this.acted) : 0
     const high = () => resort.heightAt(x, z) + now.lift
     this.below = resort.dips(this.below, x, z, resort.level(this.below, high))
     const y = resort.level(this.below, high), tilt = (way: number, span?: number) => resort.level(this.below, () => resort.tiltAt(x, z, way, span))
@@ -174,7 +209,7 @@ export class GhostView {
     this.opacity = damp(this.opacity, blocking ? SCREEN.faint : 1, 5, dt)
     skier.opacity = this.opacity > 0.98 ? 1 : this.opacity
 
-    const airborne = now.lift > 0.25, bite = airborne ? 0 : now.bite, { waving } = mate
+    const airborne = now.lift + hop > 0.25, bite = airborne ? 0 : now.bite, waving = mate.waving || act === 'cheer', brace = act === 'brake' ? clamp(Math.sin(this.acted * 2.2) * 2.5, 0, 1) : 0
     this.lean = damp(this.lean, Math.atan(bite / GRAVITY), 10, dt)
     this.pitch = damp(this.pitch, airborne ? 0 : -Math.atan(tilt(heading)), 16, dt)
     this.roll = damp(this.roll, airborne ? 0 : -Math.atan(tilt(heading + Math.PI / 2, 1)), 12, dt)
@@ -183,14 +218,15 @@ export class GhostView {
     this.looking = damp(this.looking, mate.waiting ? 1 : 0, 4, dt)
     const toMe = Math.atan2(me.x - x, -(me.z - z)), turn = clamp(Math.atan2(Math.sin(toMe - heading), Math.cos(toMe - heading)), -2, 2) * this.looking
     skier.update({
-      position: this.at.set(x, y + 0.06 - this.depth.sunk, z), yaw: -heading - turn,
+      position: this.at.set(x, y + hop + 0.06 - this.depth.sunk, z), yaw: -heading - turn + this.turned,
       pitch: this.pitch * Math.cos(turn) + this.roll * Math.sin(turn), roll: this.roll * Math.cos(turn) - this.pitch * Math.sin(turn),
-      lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25) * (1 - this.looking * 0.8), air: airborne || waving ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
+      lean: -this.lean * 0.5, crouch: (0.4 + Math.abs(this.lean) * 0.25 + brace * 0.3) * (1 - this.looking * 0.8), brace, air: airborne || waving ? 1 : 0, spin: 0, flip: 0, tumble: 0, speed: Math.max(speed, this.looking * 3), visible: true,
       board: shade.stance ? { id: shade.board ?? 'all', toe: shade.stance === 'regular' ? 1 : -1, switched: false, look: 0 } : undefined,
     }, time, dt, night)
     this.at.y = y + TAG_HEIGHT
     this.trench.dye(resort.groves.length ? SOFT_GROOVE : GROOVE)
-    this.carve(dt, now, y, airborne, loose, Math.hypot(x - me.x, z - me.z))
+    if (brace && speed > 2) for (const s of [-1, 1]) if (Math.random() < dt * 22) this.spray.emit(x + Math.cos(heading) * s * 0.5, y + 0.1, z + Math.sin(heading) * s * 0.5, Math.cos(heading) * s * 2.5 + Math.sin(heading) * speed * 0.6, 1.2 + Math.random() * 1.6, Math.sin(heading) * s * 2.5 - Math.cos(heading) * speed * 0.6, 0.06 + Math.random() * 0.1, 0.5)
+    this.carve(dt, { ...now, x, z }, y, airborne, loose, Math.hypot(x - me.x, z - me.z))
   }
   /** 踩在鬆雪上就陷下去，和玩家一樣浮浮沉沉；回傳雪有多鬆。 */
   private sink(dt: number, resort: Resort, { speed }: { speed: number }, x: number, z: number, off: boolean) {

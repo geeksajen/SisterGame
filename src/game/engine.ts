@@ -293,7 +293,7 @@ export class Engine {
     const save = { ...kept, races: forget(kept.races, today), ghosts: forget(kept.ghosts, today) }
     this.atmosphere = new Atmosphere(scene, materials)
     const spray = new SnowSpray(scene, materials)
-    this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray) }
+    this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray), host: new GhostView(scene, materials, spray) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
     this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, league: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
@@ -1444,7 +1444,8 @@ export class Engine {
       this.depart(start, true, this.termsOf(invitation))
     } else if (lesson) this.depart(resort.starts.find((s) => s.id === LESSON.start)!, true, { ...this.usualTerms, crowd: 'empty' })
     else this.depart(this.usual(resort), fresh)
-    ready.wait(lesson)
+    // 朋友在等的時候站的是自己，其他時候是小甯來邀請
+    ready.wait(lesson, !invitation && !this.state.duel)
     // 打開遊戲第一次看到首頁時才演開場；朋友在等的、不想看到動畫的就不演
     if (!this.entered && !invitation && !this.state.duel && !matchMedia('(prefers-reduced-motion: reduce)').matches) ready.enter()
     this.entered = true
@@ -1553,6 +1554,16 @@ export class Engine {
     if (feet.z > 1 || Math.abs(feet.x) > 1) return null
     const px = (v: number) => ((v + 1) / 2) * innerWidth, py = (v: number) => ((1 - v) / 2) * innerHeight
     return { x: px(feet.x), top: py(head.y), bottom: py(feet.y), half: (py(feet.y) - py(head.y)) * 0.3 }
+  }
+  /** 小甯說的話要放在畫面上的哪裡（像素），尖角朝下對著她的頭；沒有說話是 null。 */
+  get speech(): { line: 'invite' | 'again' | 'follow' | 'bye'; x: number; y: number } | null {
+    const { resort, state: { screen, save } } = this
+    if (!resort || !this.away || this.gates) return null
+    if (screen === 'menu') {
+      const at = resort.rider.hosted ? this.figure : null
+      return at && { line: save.taught ? 'again' : 'invite', x: at.x, y: at.top }
+    }
+    return screen === 'playing' ? resort.spoken : null
   }
   /** 首頁的衣架在畫面上哪裡（像素），x、rail 是下面那根橫桿的正中間；沒有擺出來是 null。 */
   get stall() {

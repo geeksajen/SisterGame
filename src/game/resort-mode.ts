@@ -8,6 +8,8 @@ import { finaleOf } from './finale'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { rehearse } from './entrance'
+import { actOf, leadRoute, lineOf } from './host'
+import { NING } from './outfits'
 import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
@@ -102,6 +104,9 @@ const AFAR = 95
 /** 首頁的開場，離滑過的地方多近的人要讓開（公尺） */
 const MARGIN = 14
 
+/** 小甯說話的泡泡有多高（像素） */
+const BUBBLE = 48
+
 /** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
 export class ResortMode {
   readonly resort: Resort
@@ -187,8 +192,8 @@ export class ResortMode {
   /** 分段把整座山蓋出來。 */
   grow() { return this.view.grow() }
   compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const { view, room, camera, stage: { ghost } } = this
-    return Promise.all([view.compile(renderer, scene, camera), ghost.compile(renderer, scene, camera), room?.compile(renderer)])
+    const { view, room, camera, stage: { ghost, host } } = this
+    return Promise.all([view.compile(renderer, scene, camera), ghost.compile(renderer, scene, camera), host.compile(renderer, scene, camera), room?.compile(renderer)])
   }
   /** board 是玩家選的雪板：滑單板時的樣子，以及飯店架子上放的那一塊。 */
   wear(outfit: Outfit, board: BoardId) {
@@ -203,7 +208,7 @@ export class ResortMode {
     this.view.visible = false
     this.view.focus(null)
     this.rider.hide()
-    this.stage.ghost.begin(null)
+    this.partWays()
   }
 
   /** 不再留著這座雪場時呼叫。 */
@@ -221,7 +226,7 @@ export class ResortMode {
     this.view.visible = this.view.mapped = true
     this.view.focus(null)
     this.rider.hide()
-    this.stage.ghost.begin(null)
+    this.partWays()
     this.shot = null
     this.flying = false
   }
@@ -259,16 +264,53 @@ export class ResortMode {
       sim.leave()
     }
     this.rider.reset(sim, rival)
+    this.partWays()
     this.stage.ghost.begin(ghost)
     this.jump()
   }
 
-  /** 站在起點等著，當首頁的背景；setOff 之後直接從這裡出發。要先 begin。 */
-  wait(lesson: boolean) {
+  /** 影子和小甯都不跟了。 */
+  private partWays() {
+    this.stage.ghost.begin(null)
+    this.stage.host.begin(null)
+    this.led = null
+  }
+  /** 小甯要帶的路，在首頁就先準備好；guiding 是一路帶到山腳 */
+  private led: { route: Route | null; guiding: boolean; run: Run; since: number } | null = null
+  /** 小甯照準備好的路滑出去；from 是她現在站的地方。 */
+  private sendHost(route: Route, from: { x: number; z: number; turned: number }) {
+    const { sim: { stance }, deck } = this.rider, { host } = this.stage
+    host.begin({ name: '', outfit: NING, board: stance ? deck : null, stance, route, together: true, halts: true, guides: true })
+    host.depart(from)
+  }
+  /** 教學時玩家滑到旁邊另一條雪道，小甯也跟過去，才不會把人丟下。 */
+  private followAlong(dt: number) {
+    const { led, rider: { sim: { safe, finished } }, stage: { host } } = this, { friend } = host
+    if (!led?.guiding || !friend || finished) return
+    led.since = safe.run === led.run ? 0 : led.since + dt
+    if (led.since < 1) return
+    Object.assign(led, { run: safe.run, since: 0 })
+    const route = leadRoute(this.resort, safe, true)
+    if (route) this.sendHost(route, { x: friend.now.x, z: friend.now.z, turned: 0 })
+  }
+  /** 小甯現在說哪一句話，以及放在畫面上哪裡。 */
+  get spoken() {
+    const { rider: { camera }, finale, stage: { host } } = this
+    if (!this.led?.guiding || this.lobby) return null
+    const line = finale ? 'bye' : host.lineOf(lineOf), at = line && (finale ? finale.over(camera) : host.tag(camera))
+    // 畫面小的時候頭上放不下泡泡，會蓋到標題，就只揮手
+    if (finale && at && this.frame && at.y - BUBBLE < this.frame.top) return null
+    return line && at ? { line, x: at.x, y: at.y } : null
+  }
+
+  /** 站在起點等著，當首頁的背景；setOff 之後直接從這裡出發。hosted 是由小甯站在那裡邀請。要先 begin。 */
+  wait(lesson: boolean, hosted = false) {
     this.lesson = lesson ? new Lesson() : null
     // 第一次玩的人還在學轉彎，滑出去了就帶回來
     this.rider.sim.roams = !lesson
-    this.rider.wait(!lesson)
+    this.rider.wait(!lesson, hosted)
+    // 自己就是小甯的話，平常不用再請一個出來送
+    if (hosted && (lesson || this.rider.wearing !== NING)) this.led = { route: leadRoute(this.resort, this.rider.sim.safe, lesson), guiding: lesson, run: this.rider.sim.safe.run, since: 0 }
     // 出發時鏡頭是接著轉過去的，不用閃白
     this.cut = 0
   }
@@ -292,7 +334,8 @@ export class ResortMode {
     this.rider.line(stance)
   }
   setOff() {
-    this.rider.setOff()
+    const { led } = this, from = this.rider.setOff(!!led?.route)
+    if (led?.route && from) this.sendHost(led.route, from)
     if (!this.lesson) this.offer()
   }
   /** 從車上下來，滑到雪道的入口；沒有剛下車就直接出發。要先 begin。 */
@@ -461,12 +504,13 @@ export class ResortMode {
     const { rider, rider: { sim }, resort, stage, cast } = this
     if (!cast) return
     const spot = finaleOf(resort, sim.x, sim.z, sim.run ?? sim.visited.at(-1) ?? null)
-    this.finale = new FinaleView(stage.scene, stage.materials, resort, spot, cast.me, cast.mate)
+    this.finale = new FinaleView(stage.scene, stage.materials, resort, spot, cast.me, cast.mate ?? (this.led?.guiding ? { ...cast.me, name: '', outfit: NING } : null), !!this.led?.guiding)
     this.offstage = { crowd: this.crowd, wildlife: this.wildlife }
     this.crowd = this.wildlife = null
     rider.release()
     rider.skier.root.visible = false
     stage.ghost.hide()
+    stage.host.hide()
     stage.spray.clear()
     this.film()
     this.jump()
@@ -506,7 +550,7 @@ export class ResortMode {
     this.fork = null
     this.ascent = new Ascent(dock)
     this.rider.board()
-    this.stage.ghost.begin(null)
+    this.partWays()
     this.jump()
     return true
   }
@@ -521,6 +565,7 @@ export class ResortMode {
       this.peek = true
       rider.hide()
       this.stage.ghost.hide()
+      this.stage.host.hide()
       this.room!.enter(this.lobby)
       this.crossed()
       return true
@@ -583,6 +628,10 @@ export class ResortMode {
       rider.handleEvents()
       rider.animate(dt, time, look)
       this.stage.ghost.update(dt, time, this.resort, rider.sim, nightOf(look))
+      this.followAlong(dt)
+      const { host } = this.stage
+      host.show(this.led ? actOf(this.led.guiding ? this.lesson?.state ?? null : null, this.led.guiding ? host.friend : null, rider.sim.finished) : null)
+      host.update(dt, time, this.resort, rider.sim, nightOf(look))
       if (rider.sim.indoors) this.visit()
       else if (rider.exit && !rider.folded) this.present()
       return null
