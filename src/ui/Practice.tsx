@@ -22,6 +22,7 @@ import { sendPicture } from './send-picture'
 import { useCard } from './use-pit'
 import { useShort } from './use-short'
 import { say } from '../text'
+import { share } from '../track'
 
 /** 自己練習滑完的畫面：時間寫在天上，角色站在雪地裡；其他的收在 i，分享從下面升上來。 */
 
@@ -107,6 +108,7 @@ function SendOff({ engine, photo, result: { record }, title, name, onPicture, on
     // 滑太久沒有留下路線，就只傳賽道和成績；沒有影子在等，所以用首頁的小圖
     const site = address(run ? 'dare' : undefined)
     const { words, tail } = run ? messageFor(run, { site, short }) : { words: courseMessage(event.id, record.time, engine.courseLink(record), site), tail: '' }, message = tail ? `${words}\n${tail}` : words
+    share(run ? 'dare' : 'course', PHONE && site ? 'line' : 'copy')
     if (PHONE && site) sendToLine(message)
     else void copyText(message).then((done) => engine.tell(done ? 'copied' : { message }))
   }

@@ -8,6 +8,7 @@ import { useEscape } from './ready'
 import { useShort } from './use-short'
 import { say } from '../text'
 import { Rich } from './Rich'
+import { share } from '../track'
 
 type Copied = 'all' | 'link' | 'failed'
 
@@ -19,7 +20,11 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
   const together = isTogether(run), site = address(together ? 'together' : darePage(run, rival)), title = together ? say.share.together : say.common.dare, start = startOf(run, engine.place!)?.name
   const mine = { ...run, name: cleanName(typed) }, { short, waiting } = useShort(mine), { words, tail } = together ? togetherFor(mine, engine.toured, { site, short }) : messageFor(mine, { site, short, start, beaten: rival })
   const message = `${words}\n${tail}`, line = PHONE && !!site
-  const copy = async (what: 'all' | 'link') => setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')
+  const kind = together ? 'together' : 'dare'
+  const copy = async (what: 'all' | 'link') => {
+    share(kind, 'copy')
+    setCopied(await copyText(what === 'all' ? message : tail) ? what : 'failed')
+  }
   return (
     <div className="veil">
       <form className="panel share" role="dialog" aria-label={title} onSubmit={(e) => { e.preventDefault(); void copy('all') }}>
@@ -39,7 +44,7 @@ export function Share({ engine, run, rival, name }: { engine: Engine; run: Chall
           </>
         ) : <p className="message">{words}<span>{waiting ? `${site}…` : tail}</span></p>}
         <div className="actions">
-          {line && <button className="primary" type="button" autoFocus={!!name} disabled={waiting} onClick={() => sendToLine(message)}>{say.common.toLine}</button>}
+          {line && <button className="primary" type="button" autoFocus={!!name} disabled={waiting} onClick={() => { share(kind, 'line'); sendToLine(message) }}>{say.common.toLine}</button>}
           <button className={line ? '' : 'primary'} type="submit" autoFocus={!line && !!name} disabled={waiting}>{copied !== 'all' ? say.share.copyMessage : line ? say.common.copied : say.common.copiedToFriend}</button>
           {site && <button type="button" disabled={waiting} onClick={() => void copy('link')}>{copied === 'link' ? say.common.copied : line ? say.share.copyLink : say.share.copyLinkOnly}</button>}
           <button type="button" onClick={engine.closeShare}>{say.common.close}</button>

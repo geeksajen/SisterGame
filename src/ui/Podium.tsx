@@ -20,6 +20,7 @@ import { sendPicture } from './send-picture'
 import { useCard, useStage } from './use-pit'
 import { useShort } from './use-short'
 import { say } from '../text'
+import { share as track } from '../track'
 
 /** 對戰比完的畫面：兩個人站上頒獎台，標題說這一場怎麼贏的；每一門的細節收在 i 裡。 */
 
@@ -99,6 +100,7 @@ export function RivalResultPanel({ engine, result: { record, isBest, coins }, ri
     const site = address(darePage(run!, rival))
     if (!name || !PHONE || !site) return engine.shareThisRun()
     const { words, tail } = messageFor(run!, { site, short, beaten: rival })
+    track('dare', 'line')
     sendToLine(`${words}\n${tail}`)
   }
   const back = won && !!run

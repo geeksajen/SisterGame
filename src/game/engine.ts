@@ -5,6 +5,7 @@ import { cleanName, SOMEONE, findChallenge, findTogether, isTogether, LINK, mark
 import { dailyEvent, dayIn, dayOf, extend, forget, streakOn } from './daily'
 import { unfold } from '../depot'
 import { takeUnsure } from '../move'
+import { arriveBy, chooseSport, finish, setOff, type Outing } from '../track'
 import { ACCOUNTS, DUELS } from '../firebase'
 import { banterOf, lastOvertake, type Banter } from './banter'
 import { DuelError, enterRoom, findRoom, openRoom, peek, ROOM_LINK, type Duel, type DuelState, type DuelTrouble, type Gear, type Wire } from './duel'
@@ -617,6 +618,8 @@ export class Engine {
     const { screen, invite } = this.state, { resort } = this
     if (screen !== 'sport' || !invite || !resort) return
     this.stage.audio.unlock()
+    // 選的就是原本那種板也算選過；不一樣的由 setSport 記
+    if (sportOf(this.state.save.board) === sport) chooseSport(sport)
     this.setSport(sport)
     this.saveWith({ picked: true, hud: 'pro' })
     resort.rider.pick(this.stance)
@@ -627,6 +630,7 @@ export class Engine {
     // 才剛從別人那裡收到這一條，滑完下一條再提醒
     this.shareSign.skip(this.signOf({ names: [entry.way.run.name] }))
     this.gliding = new GlideIn()
+    this.trackRide('friend')
     // 會自己滑雪道了，就不用再從教學開始
     this.saveWith({ mode: 'resort', resort: invite.resort, taught: true, ...(entry.midway ? {} : { start: entry.start.id }) })
     this.measure()
@@ -744,12 +748,16 @@ export class Engine {
     }
     const group = findGroup(text)
     if (group && DUELS) {
-      if (group !== this.league?.group.id) void this.enterLeague(group)
+      if (group === this.league?.group.id) return
+      // 已經加入過的是自己回來看，不是朋友帶來的
+      if (!this.state.save.groups.some((g) => g.id === group)) arriveBy('league')
+      void this.enterLeague(group)
       return
     }
     const invite = findInvite(text)
     if (invite) {
       if (invite === 'lost') this.forgetInvite()
+      else arriveBy('run')
       this.set(invite === 'lost' ? { trouble: invite } : { invite, trouble: null })
       this.toMenu()
       return
@@ -758,11 +766,15 @@ export class Engine {
     if (goal) {
       this.toMenu()
       if (typeof goal === 'string') this.set({ trouble: goal })
-      else this.toFriend(goal, text)
+      else {
+        arriveBy('course')
+        this.toFriend(goal, text)
+      }
       return
     }
     const found = findChallenge(text)
     if (!found) return
+    if (typeof found === 'object') arriveBy(isTogether(found) ? 'together' : 'dare')
     if (typeof found === 'object' && isTogether(found)) {
       this.joinFriend(found)
       return
@@ -904,15 +916,25 @@ export class Engine {
   rematch = () => {
     const { rival, screen } = this.state, start = rival && this.place && startOf(rival, this.place)
     if (!start || this.gates || (screen !== 'playing' && screen !== 'paused')) return
-    this.launchRide(start, this.termsOf(rival))
+    this.launchRide(start, 'again', this.termsOf(rival))
   }
   /** 直接從起點滑出去。 */
-  private launchRide(start: Start, terms = this.usualTerms, entry: Entry | null = null) {
+  private launchRide(start: Start, from: Outing['from'], terms = this.usualTerms, entry: Entry | null = null) {
     this.stage.spray.clear()
     this.depart(start, true, terms, entry)
+    this.trackRide(from)
     this.resort!.offer()
     this.measure()
     this.set({ screen: 'playing', ride: this.resort!.snapshot() })
+  }
+  /** 記下開始滑雪場的一趟。 */
+  private trackRide(from: Outing['from']) {
+    setOff({ mode: this.state.rival ? 'dare' : 'resort', from, board: this.state.save.board, resort: this.place!.id as ResortId, start: this.freeRide!.start.id, lesson: !!this.resort!.lesson })
+  }
+  /** 記下開始競速的一趟。 */
+  private trackRace(from: Outing['from']) {
+    const { rival, save: { board } } = this.state, { event } = this
+    setOff({ mode: this.opponent ? 'duel' : this.league ? 'league' : rival ? 'dare' : 'gates', from, board, resort: event.resort, event })
   }
   /** 剛滑完一趟：算第幾次挑戰；贏過朋友的話，下次打開就不用再提起。離開以前還是可以繼續比。 */
   private settleDuel(time: number) {
@@ -1099,6 +1121,7 @@ export class Engine {
       this.set({ duel: { phase: 'invited', from: room.players.get(room.host) ?? { ...this.gear, name: SOMEONE }, event: room.event } })
       // 自己開的房間不用再問，直接回去
       if (mine) this.joinDuel()
+      else arriveBy('duel')
     })
   }
   /** 開一個房間，比現在選的賽道。 */
@@ -1195,6 +1218,7 @@ export class Engine {
         // 時間對不準的話，也不要讓人站著一直等
         this.setOffAt = Math.min(at - COUNT_IN * 1000, duel.now + PATIENCE)
         this.lineUp(false)
+        this.trackRace(screen === 'boards' ? 'entry' : 'again')
         this.set({ screen: 'playing' })
         this.shouted = -1
         this.tellRoom({ menu: false, early: false, banter: null })
@@ -1346,7 +1370,8 @@ export class Engine {
     if (this.state.screen !== 'road' && this.state.screen !== 'over') return
     this.stage.audio.unlock()
     this.staged = null
-    if (this.state.screen === 'over') this.prepare()
+    const again = this.state.screen === 'over'
+    if (again) this.prepare()
     for (const r of this.riders) {
       r.release()
       r.startFromFront(!!this.race)
@@ -1355,6 +1380,7 @@ export class Engine {
     this.measure()
     this.set({ screen: 'playing', result: null, raceResult: null })
     if (this.race) this.stage.audio.tick()
+    setOff({ mode: this.race ? 'duo' : 'road', from: again ? 'again' : 'entry', board: this.state.save.board })
   }
   pause = () => this.halt(false)
   /** 滑到一半按右上角的設定：停下來直接打開設定，關掉以後是暫停的畫面。 */
@@ -1390,7 +1416,7 @@ export class Engine {
     if (this.state.screen !== 'paused' || !this.away || this.gates) return
     const { entry } = this.resort!
     if (this.state.rival) this.rematch()
-    else if (entry) this.launchRide(entry.start, this.usualTerms, entry)
+    else if (entry) this.launchRide(entry.start, 'again', this.usualTerms, entry)
     else this.ride()
   }
   toMenu = () => {
@@ -1467,6 +1493,7 @@ export class Engine {
       const resort = this.resort!
       this.saveWith(resort.lesson ? { mode: 'resort' } : { mode: 'resort', resort: this.home, start: this.freeRide!.start.id })
       resort.setOff()
+      this.trackRide('home')
       this.set({ screen: 'playing', ride: resort.snapshot() })
     }
     if (this.state.scenic) setOff()
@@ -1630,7 +1657,7 @@ export class Engine {
       this.enter(ready)
       if (ticket.sky) ready.sky = ticket.sky
       this.saveWith({ start: entry.start.id })
-      this.launchRide(entry.start, this.usualTerms, entry)
+      this.launchRide(entry.start, 'ticket', this.usualTerms, entry)
     })
   }
   /** 從「滑雪護照」直接去滑一個起點。 */
@@ -1729,9 +1756,10 @@ export class Engine {
     if (!this.resort || !start || this.state.screen === 'playing') return
     // 會自己選起點了，就不用再從教學開始
     if (!this.state.save.taught) this.saveWith({ taught: true })
-    const { wood } = this.state, into = this.place!.special(wood), way = into && this.place!.wayInto(into)
-    if (way) this.launchRide(way.start, this.usualTerms, { ...way, into })
-    else this.launchRide(start)
+    const { wood, screen } = this.state, into = this.place!.special(wood), way = into && this.place!.wayInto(into)
+    const from = screen === 'paused' ? 'again' : screen === 'map' ? 'map' : 'passport'
+    if (way) this.launchRide(way.start, from, this.usualTerms, { ...way, into })
+    else this.launchRide(start, from)
   }
   /** 平常照玩家的設定。 */
   private get usualTerms(): Terms {
@@ -1866,6 +1894,7 @@ export class Engine {
     const { start, crowd, log, natural, midway, visited } = this.freeRide!, id = recordKey(start.id, !!crowd)
     const result = this.resort!.settle(times[id], this.state.rival)
     if (!result) return
+    finish(result.time)
     this.achieve({ run: 1 })
     this.saveWith(earn(this.state.save, result.coins))
     const { route } = log.recorder
@@ -1957,6 +1986,7 @@ export class Engine {
   setSport = (sport: Sport) => {
     const { board, spare } = this.state.save
     if (sportOf(board) === sport) return
+    chooseSport(sport)
     this.chooseBoard(spare)
     this.saveWith({ picked: true })
   }
@@ -1983,6 +2013,7 @@ export class Engine {
     }
     if (this.league?.crowned) return
     if (this.state.screen === 'over') this.chaseNext()
+    this.trackRace(this.state.screen === 'boards' ? 'entry' : 'again')
     if (this.state.screen === 'boards') this.gates.go()
     else this.lineUp(true)
     this.set({ screen: 'playing', gate: this.gates.snapshot(), gateResult: null, banter: null, tries: null })
@@ -2023,6 +2054,7 @@ export class Engine {
     rider.ageToasts(dt)
     const result = gates.settle()
     if (result) {
+      finish(result.record.time)
       const { record, isBest } = result, { races, streak } = this.state.save, { event } = gates.track, { board: { id: board }, natural: stance } = rider.sim, key = raceKey(event.id, board), day = dayIn(event.id)
       const run = { board, stance, course: { event: event.id }, ...record }, { route } = rider.sim.log.recorder
       this.lastRun = route && { ...run, route, name: '', outfit: this.state.save.outfit }
@@ -2363,7 +2395,10 @@ export class Engine {
         this.achieve(deedsOf(r.sim))
       }
       if (playing && race?.over) this.finishRace(race)
-      if (playing && !race && sim.over && sim.overTime > 1.9) this.set({ screen: 'over', result: this.bank() })
+      if (playing && !race && sim.over && sim.overTime > 1.9) {
+        finish(sim.time)
+        this.set({ screen: 'over', result: this.bank() })
+      }
     }
     this.animate(step, active)
     for (const r of this.riders) r.ageToasts(dt)
@@ -2387,6 +2422,7 @@ export class Engine {
       // 到站了，從山上接著滑，並記成新的一趟
       this.stage.audio.arrive()
       this.depart(top, false)
+      this.trackRide('lift')
       resort.dismount()
       this.measure()
       rider.animate(0, this.time, lookOf(resort.sky))
@@ -2422,6 +2458,7 @@ export class Engine {
   }
 
   private finishRace(race: Race) {
+    finish(this.sim.time)
     this.bank()
     this.set({
       screen: 'over',

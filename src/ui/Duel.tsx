@@ -16,6 +16,7 @@ import { Icon } from './icons'
 import { address, duelMessage, PHONE, sendToLine } from './invite'
 import { tapped } from './taps'
 import { placeName, say } from '../text'
+import { share } from '../track'
 
 /** 雙人即時對戰的畫面：收到邀請、房間、比賽中。結果在 Podium.tsx。 */
 
@@ -65,12 +66,15 @@ function Invite({ engine, code }: { engine: Engine; code: string }) {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
   const site = address('duel'), link = `${site}${ROOM_LINK}${code}`
   const message = duelMessage(engine.track!.event.id, `${ROOM_LINK}${code}`, site)
-  const line = PHONE && site, copy = async () => setCopied(await copyText(message) ? 'yes' : 'failed')
+  const line = PHONE && site, copy = async () => {
+    share('duel', 'copy')
+    setCopied(await copyText(message) ? 'yes' : 'failed')
+  }
   return (
     <>
       {line ? (
         <>
-          <button className="primary" onClick={() => sendToLine(message)}>{say.common.toLine}</button>
+          <button className="primary" onClick={() => { share('duel', 'line'); sendToLine(message) }}>{say.common.toLine}</button>
           <button className="small" aria-label={say.duel.copyInvite} onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} size={26} />{copied === 'yes' ? say.duel.ok : say.duel.copy}</button>
         </>
       ) : <button className="primary" onClick={copy}>{copied === 'yes' ? say.common.copiedToFriend : say.duel.copyInvite}</button>}
