@@ -46,6 +46,7 @@ import { balance, earn, hasCarved, isUndecided, loadSave, pay, raceKey, recordKe
 import { Sim } from './sim'
 import type { Input, JumpMode, Skater, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
+import { TICKETS, ticketTo, tripOf } from './tickets'
 import { lookOf, themeAt, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { award, deedsOf, gained, MEDALS, outdo, prized, progress, type Deed, type MedalId, type Won } from './medals'
@@ -135,7 +136,7 @@ export interface GameState {
   promised: { code: string; name: string } | null
   /** 從 LINE 帶過來、還沒決定要不要收下的進度 */
   parcel: SaveData | null
-  /** 剛滑完的這個起點是第一次滑到山腳：蓋章 */
+  /** 剛從這個起點第一次滑到山腳，蓋了章 */
   stamped: Stamped | null
   /** 剛拿到、正在畫面上給人看的徽章 */
   medal: Won | null
@@ -156,7 +157,7 @@ export interface GameState {
 export type Notice = 'copied' | { message: string }
 
 /** 剛蓋的章：哪個起點、這座雪場蓋了幾個，以及下一個去哪裡蓋（全部蓋滿是 null）。 */
-export interface Stamped { name: string; resort: string; done: number; total: number; next: { resort: ResortId; start: string; place: string } | null }
+export interface Stamped { name: string; resort: string; done: number; total: number }
 
 /** 群組的排名。me 是自己的身分；crowned 有值是上一週的前幾名，還沒看過頒獎，先看完才開始滑。climb 是剛滑完那一趟名次怎麼變；saved 是那一趟存進去了沒。 */
 export interface League { group: Group; week: Week; me: string; rows: Member[]; crowned: Member[] | null; climb: Climb | null; saved: 'yes' | 'sending' | 'failed' }
@@ -1355,13 +1356,19 @@ export class Engine {
     this.set({ screen: 'playing', result: null, raceResult: null })
     if (this.race) this.stage.audio.tick()
   }
-  pause = () => {
+  pause = () => this.halt(false)
+  /** 滑到一半按右上角的設定：停下來直接打開設定，關掉以後是暫停的畫面。 */
+  adjust = () => this.halt(true)
+  /** 這次停下來是為了打開設定 */
+  tuning = false
+  private halt(tuning: boolean) {
     if (this.dueling) {
       this.skiers.forEach((r) => r.release())
       this.tellRoom({ menu: true })
       return
     }
     if (this.state.screen !== 'playing' || this.state.sharing || (!this.away && this.sim.over)) return
+    this.tuning = tuning
     this.stage.audio.ambience(0, 0, 0)
     this.skiers.forEach((r) => r.release())
     this.glancing = this.dotted && !!this.sharedRun
@@ -1595,12 +1602,25 @@ export class Engine {
     this.saveWith({ resort: id })
     this.travel(id, this.openMap)
   }
-  /** 從「滑雪護照」，或剛蓋完章的時候，直接去滑一個起點。 */
+  /** 滑完一趟，拿一張票去別座雪場：直接在最有名的那條滑，不經過地圖。 */
+  useTicket = (id: ResortId) => {
+    if (!this.asking) return
+    const ticket = ticketTo(id)
+    this.resort!.rider.release()
+    this.set({ screen: 'paused', wood: null })
+    this.saveWith({ mode: 'resort', resort: id, taught: true })
+    this.clearInvite()
+    this.travel(id, () => {
+      const ready = this.shelf.take(id)!, entry = tripOf(ready.resort, ticket)
+      this.enter(ready)
+      if (ticket.sky) ready.sky = ticket.sky
+      this.saveWith({ start: entry.start.id })
+      this.launchRide(entry.start, this.usualTerms, entry)
+    })
+  }
+  /** 從「滑雪護照」直接去滑一個起點。 */
   rideFrom = (resort: ResortId, start: string) => {
-    const { screen, stamped } = this.state
-    if (screen !== 'profile' && !(screen === 'playing' && stamped)) return
-    // 還在滑的話 ride 不會重新出發
-    if (screen === 'playing') this.set({ screen: 'paused' })
+    if (this.state.screen !== 'profile') return
     this.saveWith({ mode: 'resort', resort, start })
     this.set({ wood: null })
     this.travel(resort, () => {
@@ -1727,6 +1747,7 @@ export class Engine {
     if (!entry || entry.into) this.clearInvite()
     this.resort!.entry = entry
     this.resort!.begin(start, stance, jumpMode, crowd, fresh, other, mate ? { ...mate, together: true, halts: resort.toFinish(mate.route.x.at(-1)!, mate.route.z.at(-1)!).gap > HALFWAY } : rival)
+    this.resort!.cast = { me: { name: '', outfit: this.state.save.outfit, board: this.state.save.board, stance }, mate: mate && { name: mate.name, outfit: mate.outfit, board: mate.board ?? 'all', stance: mate.stance } }
     this.resort!.rider.farthest = farthest
     this.resort!.rider.finds = finds
     this.set({ rival, mate: mate?.name ?? null, stamped: null })
@@ -1750,21 +1771,25 @@ export class Engine {
     this.stage.audio.unlock()
     this.set({ ride: this.resort!.snapshot() })
   }
-  /** 坐上旁邊的纜車；滑完一趟以後是第 at 個選擇。 */
-  board = (at = 0) => {
-    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.board(at)) return
+  /** 坐上旁邊的纜車；滑完一趟以後是最近的那條，離得遠也直接帶過去。 */
+  board = () => {
+    if (!this.away || this.gates || this.state.screen !== 'playing' || !this.resort!.board()) return
     this.stage.audio.board()
     this.stage.spray.clear()
     this.set({ ride: this.resort!.snapshot() })
   }
-  /** 正在問接下來去哪裡，而且沒有收起來。 */
+  /** 滑完的畫面正開著。 */
   get asking() { return this.state.screen === 'playing' && !!this.state.ride?.onward && !this.state.ride.hotel && !this.state.ride.folded }
-  /** 收起或打開「接下來去哪裡」。 */
+  /** 收起或打開滑完的畫面。 */
   fold = (folded: boolean) => {
     if (!this.state.ride?.onward || this.state.screen !== 'playing') return
-    this.resort!.rider.folded = folded
+    this.resort!.fold(folded)
     this.set({ ride: this.resort!.snapshot() })
   }
+  /** 滑完的畫面量好了，人要站在 frame 裡面。 */
+  frameFinale = (frame: Frame) => this.resort?.frameFinale(frame)
+  /** 滑完的畫面上，可以去的其他雪場。 */
+  get elsewhere() { return TICKETS.filter((t) => t.resort !== this.place!.id).map((t) => t.resort) }
   /** 坐纜車時轉頭看風景 amount 弧度。 */
   gaze = (amount: number) => { if (this.resort?.ascent) this.resort.rider.gaze(amount) }
   /** 坐車時畫面上的按鈕，和跳躍鍵一樣：直接到站、站起來，或不等下車直接站到入口。 */
@@ -1778,7 +1803,7 @@ export class Engine {
   /** 離開滑道、迷路或卡住了，暫停時要給「回到滑道」。 */
   get strayed() {
     const sim = this.freeRide
-    if (!sim || !this.away || this.gates || this.resort!.ascent || this.resort!.alight || this.resort!.lobby) return false
+    if (!sim || !this.away || this.gates || this.resort!.finale || this.resort!.ascent || this.resort!.alight || this.resort!.lobby) return false
     return !!sim.hint || (!sim.finished && !sim.grove && !sim.dock && sim.clearance > STRAY)
   }
   /** 迷路或卡住時回到滑道上。 */
@@ -1850,14 +1875,11 @@ export class Engine {
   /** 第一次從這個起點滑到山腳，蓋章。 */
   private stamp(start: string) {
     const pages = passport(this.state.save.times), { resort, stamps, done } = pages.find((p) => p.resort.id === this.place!.id)!
-    const mark = stamps.find((s) => s.start === start), next = nextStamp(pages, resort.id)
+    const mark = stamps.find((s) => s.start === start)
     if (!mark) return
     this.stage.audio.stamp()
     this.set({
-      stamped: {
-        name: mark.name, resort: resort.name, done, total: stamps.length,
-        next: next && { resort: next.resort.id, start: next.stamp.start, place: next.resort === resort ? next.stamp.name : next.resort.name + say.common.dot + next.stamp.name },
-      },
+      stamped: { name: mark.name, resort: resort.name, done, total: stamps.length },
     })
   }
 
@@ -2191,7 +2213,7 @@ export class Engine {
       e.preventDefault()
       return
     }
-    if (e.code === 'KeyR' && !e.repeat) {
+    if (e.code === 'KeyR' && !e.repeat && !this.asking) {
       if (this.away && this.resort!.ascent) this.rematch()
       else this.backToRun()
     }
@@ -2199,11 +2221,14 @@ export class Engine {
       if (!this.visit()) this.board()
       e.preventDefault()
     }
-    const { onward } = this.state.ride ?? {}, pick = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
+    const pick = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code)
     if (e.code === 'Digit0' && !e.repeat) this.fold(this.asking)
-    if (onward && this.asking && pick >= 0 && !e.repeat) {
-      if (pick < onward.length) this.board(pick)
-      else if (pick === onward.length) this.openMap()
+    if (this.asking) {
+      if (pick < 0 || e.repeat) return
+      const { elsewhere } = this
+      if (!pick) this.board()
+      else if (pick <= elsewhere.length) this.useTicket(elsewhere[pick - 1])
+      else this.openMap()
       return
     }
     this.keys.forEach((map, i) => {
@@ -2231,8 +2256,6 @@ export class Engine {
     // 第一次打開聲音要一點時間，手指一碰到就先準備，放開時才來得及
     this.stage.audio.unlock()
     if (!(e.target as Element).closest('button, a')) this.nudge(e.pointerType === 'touch')
-    // 用滑鼠點視窗外面的雪山，就收起來；用手指玩時由 Touch 分辨是點一下還是要轉彎
-    if (this.asking && e.target === this.renderer.domElement) this.fold(true)
     if (e.pointerType === 'touch' && !this.state.touch && !(e.target as Element).closest('button, a, label, input')) this.set({ touch: true })
   }
   /** 貼上朋友傳來的訊息，就能打開裡面的挑戰。 */
@@ -2352,7 +2375,7 @@ export class Engine {
     }
     this.stage.spray.update(dt)
     this.stage.audio.heat = rider.body.heat
-    if (resort.lobby) this.stage.audio.ambience(0, 0, 0)
+    if (resort.lobby || resort.finale) this.stage.audio.ambience(0, 0, 0)
     else this.stage.audio.ambience(resort.ascent ? resort.ascent.speed : Math.abs(rider.sim.speed), resort.ascent ? 0 : rider.carving, 0, resort.ascent ? 0 : rider.skidding, resort.ascent ? null : rider.underfoot)
     rider.ageToasts(dt)
     this.hudClock += dt

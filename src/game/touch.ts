@@ -95,11 +95,11 @@ const side = (offset: number, need: number, now: number) => (Math.abs(offset) > 
  * 已經有一根手指按著時，另一根手指碰到螢幕就跳，按多久算多久。
  * 時間由外面傳進來（毫秒），tick 要一直呼叫，點一下的跳才會放開。
  */
-/** 手指按在哪裡：平常的地方、暫停鍵上、分享的路牌上、停住時放上來準備繼續滑，或有視窗開著時的空白處。只有平常的地方點一下會跳。 */
-export type Spot = 'open' | 'pause' | 'map' | 'share' | 'aside'
+/** 手指按在哪裡：平常的地方，或暫停、小地圖、路牌、首頁、設定上。只有平常的地方點一下會跳。 */
+export type Spot = 'open' | Target
 /** 點一下就有用的地方 */
-type Target = 'pause' | 'map' | 'share' | 'aside'
-const isTarget = (on: Spot): on is Target => on === 'pause' || on === 'map' || on === 'share' || on === 'aside'
+export type Target = 'pause' | 'map' | 'share' | 'home' | 'gear'
+const isTarget = (on: Spot): on is Target => on !== 'open'
 
 export class Thumb {
   /** 正在控制方向的手指：中心和手指的位置；沒有就是 null */
@@ -114,7 +114,7 @@ export class Thumb {
   /** 上次看方向時，手指在哪裡 */
   private from = { x: 0, y: 0 }
   private readonly others = new Set<number>()
-  /** 轉彎時，另一根手指按著暫停鍵、路牌，或視窗旁邊的空白處 */
+  /** 轉彎時，另一根手指按著暫停鍵這一類的 */
   private other: { id: number; on: Target } | null = null
   private hopEnd = 0
   private jumping = false
@@ -152,7 +152,7 @@ export class Thumb {
     const dx = x - spot.cx, dy = y - spot.cy
     this.aim(side(dx, this.even ? TURN : TURN + Math.abs(dy) * SLANT, this.steer), side(dy, this.even ? TURN : PUSH, this.push))
   }
-  /** 回傳點了暫停鍵（pause）、小地圖（map）、路牌（share）還是視窗旁邊的空白處（aside），其他都是 null。從那裡開始滑的不算，照樣是轉彎。 */
+  /** 回傳點了哪一個按鈕，其他都是 null。從那裡開始滑的不算，照樣是轉彎。 */
   up(id: number, now: number): Target | null {
     if (this.other?.id === id) {
       const { on } = this.other

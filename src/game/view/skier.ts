@@ -60,6 +60,8 @@ export interface Pose {
   race?: RacePose
   /** 空中動作：shift 是下半身往右扭多少（弧度），上半身留在原來的方向；glance 是頭往右轉多少（弧度），看著要去的地方；grab 是正在抓板，side 是用哪隻手（1 右） */
   style?: { shift: number; glance: number; grab: boolean; side: number }
+  /** 舉起一隻手揮：1 是右手、-1 是左手 */
+  wave?: -1 | 1
   /** 貼著雪滑：腿不能拉得比平常長 */
   firm?: boolean
   /** 滑單板時才有 */
@@ -452,6 +454,7 @@ export class SkierView {
     this.firm = damp(this.firm, p.firm ? 1 : 0, 12, dt)
     if (board) this.sideways(p, board, time, dt)
     else this.forwards(p, time)
+    if (p.wave) this.arms[p.wave > 0 ? 1 : 0].rotation.set(0, 0, p.wave * (2 + Math.sin(time * 7) * 0.22))
 
     this.packScale = damp(this.packScale, 1, 7, dt)
     this.pack.scale.setScalar(Math.max(0.001, this.packScale))

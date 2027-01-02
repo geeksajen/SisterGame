@@ -3,6 +3,8 @@ import { Alight } from './alight'
 import { Ascent } from './ascent'
 import type { BoardId } from './carve'
 import type { Challenge } from './challenge'
+import type { Gear } from './duel'
+import { finaleOf } from './finale'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
 import { Lesson } from './lesson'
@@ -21,6 +23,8 @@ import { lookOf, nightOf, type ThemeId } from './themes'
 import { rideCoins } from './wages'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
+import { FinaleView } from './view/finale'
+import type { Frame } from './view/podium'
 import { LobbyView } from './view/lobby'
 import { MountainView } from './view/mountain'
 import { Wildlife, type Species } from './wildlife'
@@ -134,6 +138,12 @@ export class ResortMode {
   private readonly stage: Stage
   /** 飯店裡面；沒有飯店的雪場為 null */
   private readonly room: LobbyView | null
+  /** 滑完一趟，轉過來揮手的人；這時滑行停在原地，其他人和動物先收起來，才不會擋在前面 */
+  finale: FinaleView | null = null
+  private offstage: { crowd: Crowd | null; wildlife: Wildlife | null } | null = null
+  private frame: Frame | null = null
+  /** 滑完時要上場的人：自己，以及一起滑的朋友；出發時決定 */
+  cast: { me: Gear; mate: Gear | null } | null = null
   /** 剛走進飯店，要先畫一次窗外的山 */
   private peek = false
   private readonly camera = new THREE.PerspectiveCamera(32, 1, 20, MAP_FAR)
@@ -184,6 +194,7 @@ export class ResortMode {
   }
 
   hide() {
+    this.dropFinale()
     this.lobby = null
     this.view.visible = false
     this.view.focus(null)
@@ -193,6 +204,7 @@ export class ResortMode {
 
   /** 不再留著這座雪場時呼叫。 */
   dispose() {
+    this.dropFinale()
     this.view.dispose()
     this.room?.dispose()
     this.rider.dispose()
@@ -200,6 +212,7 @@ export class ResortMode {
 
   /** 顯示整座山，準備選起點。 */
   showMap() {
+    this.dropFinale()
     this.lobby = null
     this.view.visible = this.view.mapped = true
     this.view.focus(null)
@@ -211,6 +224,7 @@ export class ResortMode {
 
   /** stance 是滑單板時哪隻腳在前，雙板是 null。rival 是拿來比較快慢的一趟，ghost 是要一起滑的影子；從地圖出發時 fresh 為 true，換一批新的人。 */
   begin(start: Start, stance: Stance | null, jumpMode: JumpMode, crowd: CrowdLevel, fresh: boolean, rival: Rival | null = null, ghost: Shade | null = null) {
+    this.dropFinale()
     this.view.visible = true
     this.view.mapped = false
     this.view.greet(null)
@@ -412,6 +426,7 @@ export class ResortMode {
 
   /** 把山借給競速練習：清場，也沒有動物。 */
   lend() {
+    this.dropFinale()
     this.view.visible = true
     this.view.mapped = false
     this.ascent = this.alight = this.lobby = this.crowd = this.wildlife = null
@@ -429,10 +444,53 @@ export class ResortMode {
     }
   }
 
-  /** 坐上旁邊的纜車；滑完一趟以後是第 at 個選擇，離得遠也直接帶過去。 */
-  board(at = 0) {
-    const dock = this.rider.exits[at] ?? (at ? null : this.rider.sim.dock)
+  /** 滑完一趟，過了歡呼的時間：鏡頭跳到坡下，看人轉過來揮手。收起來以後回到原本的地方。 */
+  private present() {
+    const { rider, rider: { sim }, resort, stage, cast } = this
+    if (!cast) return
+    const spot = finaleOf(resort, sim.x, sim.z, sim.run ?? sim.visited.at(-1) ?? null)
+    this.finale = new FinaleView(stage.scene, stage.materials, resort, spot, cast.me, cast.mate)
+    this.offstage = { crowd: this.crowd, wildlife: this.wildlife }
+    this.crowd = this.wildlife = null
+    rider.release()
+    rider.skier.root.visible = false
+    stage.ghost.hide()
+    stage.spray.clear()
+    this.film()
+    this.jump()
+  }
+  /** 收起來，留在山腳自己滑。 */
+  fold(folded: boolean) {
+    this.rider.folded = folded
+    if (!folded || !this.finale) return
+    this.dropFinale()
+    this.rider.skier.root.visible = true
+    this.rider.settle()
+    this.jump()
+  }
+  private dropFinale() {
+    if (!this.finale) return
+    this.finale.dispose()
+    this.finale = null
+    Object.assign(this, this.offstage)
+    this.offstage = null
+    this.rider.camera.clearViewOffset()
+  }
+  /** 介面量好標題和票中間剩下哪裡以後呼叫。 */
+  frameFinale(frame: Frame) {
+    this.frame = frame
+    this.film()
+  }
+  private film() {
+    const { frame } = this, fits = frame?.width === innerWidth && frame.height === innerHeight
+    this.finale?.film(this.rider.camera, fits ? frame : { left: 0, right: innerWidth, top: innerHeight * 0.2, bottom: innerHeight * 0.6, width: innerWidth, height: innerHeight })
+  }
+
+  /** 坐上旁邊的纜車；滑完一趟以後離得遠也直接帶過去。 */
+  board() {
+    const dock = this.rider.exit ?? this.rider.sim.dock
     if (this.ascent || this.alight || this.lobby || !dock) return false
+    this.dropFinale()
     this.fork = null
     this.ascent = new Ascent(dock)
     this.rider.board()
@@ -498,6 +556,12 @@ export class ResortMode {
       this.descend(this.alight, dt, time)
       return null
     }
+    if (this.finale) {
+      rider.jumpTapped = false
+      this.finale.update(dt, nightOf(look))
+      this.film()
+      return null
+    }
     if (!ascent) {
       const input = rider.readInput()
       rider.sim.update(dt, input)
@@ -508,6 +572,7 @@ export class ResortMode {
       rider.animate(dt, time, look)
       this.stage.ghost.update(dt, time, this.resort, rider.sim, nightOf(look))
       if (rider.sim.indoors) this.visit()
+      else if (rider.exit && !rider.folded) this.present()
       return null
     }
     const { shot, left } = ascent
@@ -682,7 +747,7 @@ export class ResortMode {
       this.drawLobby(renderer, scene, atmosphere, time)
       return
     }
-    this.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.whereabouts, time)
+    this.shoot(renderer, scene, atmosphere, snowfall, this.rider, this.finale?.focus ?? this.whereabouts, time)
   }
 
   /** 鏡頭要跳到很遠的地方：下一次畫的時候，附近的細節一次補齊。 */

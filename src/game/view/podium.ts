@@ -64,6 +64,31 @@ const HEAPS: Record<Sulk, [number, number, number][]> = {
 /** 試穿時從雪裡站起來，要踩在雪堆上多高 */
 const RISE: Record<Sulk, number> = { dive: 0.56, flat: 0.05, sit: 0.05 }
 
+/** 把鏡頭擺到 spot 前面往坡上看，讓 box 那塊範圍（公尺）剛好放進 frame。回傳中心在畫面上的哪裡、放大多少，以及某個地方離中心幾像素。 */
+export function aimStage(camera: THREE.PerspectiveCamera, resort: Resort, spot: PodiumSpot, { width, height, left, right, top, bottom }: Frame, box: { half: number; low: number; high: number }) {
+  const eye = beside(spot, LENS, 0), base = resort.heightAt(spot.x, spot.z), point = new THREE.Vector3()
+  camera.clearViewOffset()
+  camera.fov = FOV
+  camera.aspect = width / Math.max(1, height)
+  camera.position.set(eye.x, resort.heightAt(eye.x, eye.z) + EYE, eye.z)
+  camera.lookAt(spot.x, base + AIM, spot.z)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  const pixel = height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+  /** 沒有放大時，離畫面正中央多少像素 */
+  const seen = (x: number, y: number) => {
+    const at = beside(spot, 0, x)
+    point.set(at.x, base + y, at.z).applyMatrix4(camera.matrixWorldInverse)
+    return { x: (point.x / -point.z) * pixel, y: (point.y / point.z) * pixel }
+  }
+  const low = seen(0, box.low).y, wide = Math.abs(seen(box.half, 1).x - seen(-box.half, 1).x)
+  const scale = Math.min((bottom - top) / (low - seen(0, box.high).y), (right - left) / wide)
+  // 直的畫面上下有空的，就靠下面站，離名牌近一點
+  const x = (left + right) / 2, y = bottom - scale * low
+  camera.setViewOffset(width * scale, height * scale, (width * scale) / 2 - x, (height * scale) / 2 - y, width, height)
+  return { x, y, scale, seen }
+}
+
 /** 其中一個人。scale 和動作都由 PodiumView 決定。 */
 interface Actor { view: SkierView; gear: Gear; x: number; y: number; z: number }
 
@@ -224,26 +249,7 @@ export class PodiumView {
 
   /** 把鏡頭擺到頒獎台前面，讓兩個人剛好放進 frame。回傳兩個人在畫面上的哪裡。 */
   film(camera: THREE.PerspectiveCamera, frame: Frame): Places {
-    const eye = beside(this.spot, LENS, 0), { width, height, left, right, top, bottom } = frame
-    camera.clearViewOffset()
-    camera.fov = FOV
-    camera.aspect = width / Math.max(1, height)
-    camera.position.set(eye.x, this.resort.heightAt(eye.x, eye.z) + EYE, eye.z)
-    camera.lookAt(this.spot.x, this.base + AIM, this.spot.z)
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
-    const pixel = height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
-    /** 沒有放大時，離畫面正中央多少像素 */
-    const seen = (x: number, y: number) => {
-      const at = beside(this.spot, 0, x)
-      this.point.set(at.x, this.base + y, at.z).applyMatrix4(camera.matrixWorldInverse)
-      return { x: (this.point.x / -this.point.z) * pixel, y: (this.point.y / this.point.z) * pixel }
-    }
-    const high = seen(0, BOX.high).y, low = seen(0, BOX.low).y, half = this.trio ? TRIO : BOX.half, wide = Math.abs(seen(half, 1).x - seen(-half, 1).x)
-    const scale = Math.min((bottom - top) / (low - high), (right - left) / wide)
-    // 直的畫面上下有空的，就靠下面站，離名牌近一點
-    const x = (left + right) / 2, y = bottom - scale * low
-    camera.setViewOffset(width * scale, height * scale, (width * scale) / 2 - x, (height * scale) / 2 - y, width, height)
+    const { x, y, scale, seen } = aimStage(camera, this.resort, this.spot, frame, this.trio ? { ...BOX, half: TRIO } : BOX)
     const across = (side: number) => x + scale * seen(side, 1).x
     if (this.trio) return { left: across(APART), right: across(-APART), middle: across(0), head: y }
     return this.loser ? { left: across(this.loser.x), right: across(this.winner.x), head: y + scale * seen(0, this.sulk === 'dive' ? 2.5 : this.sulk === 'flat' ? 1.9 : 2.7).y } : { left: x, right: x, head: y }
