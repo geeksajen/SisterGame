@@ -137,7 +137,7 @@ describe('競速的單板', () => {
     expect([f.stance, f.toe]).toEqual([null, 0])
   })
 
-  it('煞車時板往後刃那一側橫過來，方向不變', () => {
+  it('直直滑時煞車，板往後刃那一側橫過來，方向不變', () => {
     for (const [stance, side] of [['regular', -1], ['goofy', 1]] as const) {
       const f = rolling('all', stance), { speed } = f
       run(f, 0.5, () => ({ down: true }))
@@ -145,6 +145,18 @@ describe('競速的單板', () => {
       expect((f.pointing - f.heading) * side).toBeGreaterThan(0.9)
       run(f, 0.4)
       expect(Math.abs(f.pointing - f.heading)).toBeLessThan(0.05)
+    }
+  })
+
+  it('甩尾時先放開方向鍵、還按著煞車，板頭留在同一邊，不會往反方向甩', () => {
+    for (const stance of ['regular', 'goofy'] as const) for (const way of [1, -1]) {
+      const f = rolling('all', stance), off = () => (f.pointing - f.heading) * way
+      run(f, 0.8, () => ({ steer: way, down: true }))
+      expect(off()).toBeGreaterThan(0.7)
+      let least = Infinity, most = 0
+      run(f, 0.4, () => { least = Math.min(least, off()); most = Math.max(most, off()); return { down: true } })
+      expect(least).toBeGreaterThan(0.7)
+      expect(most).toBeLessThan(1.5)
     }
   })
 

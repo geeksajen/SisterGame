@@ -44,6 +44,7 @@ export class CarveRide extends FreeRide implements Glide {
   bite = 0
   scrub = 0
   sweep = 0
+  facing = 1
   /** 壓著刃乾淨刻滑，以及打滑，各滑了幾秒 */
   carved = 0
   skidded = 0
@@ -70,7 +71,9 @@ export class CarveRide extends FreeRide implements Glide {
     this.switched = false
   }
   /** 雪板現在朝哪個方向。 */
-  get pointing() { return this.heading + this.slip - this.toe * this.sweep * BROADSIDE }
+  get pointing() { return this.heading + this.slip + this.across }
+  /** 單板煞車時，板頭再往右偏多少；本來就在側滑的話少橫一點，才不會轉過頭。 */
+  get across() { return this.toe ? this.facing * Math.max(0, this.sweep * BROADSIDE - Math.max(0, this.facing * this.slip)) : 0 }
   protected get pop() { return this.board.pop }
   /** 競速借用雪場時，PARK 的道具收起來，整條都是平的。 */
   protected get playground() { return false }

@@ -51,6 +51,8 @@ export class Body {
   /** 陷進雪裡多深（公尺），以及往下沉的速度（公尺／秒） */
   sunk = 0
   sinking = 0
+  /** 放鬆的單板煞車時，板頭比前進方向往右偏多少（弧度） */
+  broad = 0
   /** 衝得多快 0..1，和飛在空中多像 0..1 */
   rush = 0
   private loft = 0
@@ -83,10 +85,12 @@ export class Body {
 
   /** 不滑了，或換到別的地方。 */
   still() {
-    this.rushing.strength = this.rush = this.loft = this.heat = this.rank = this.dash = 0
+    this.rushing.strength = this.rush = this.loft = this.heat = this.rank = this.dash = this.broad = 0
     Object.assign(this.stop, { across: 0, wall: 0, power: 0, lunge: 0, was: false })
     this.underfoot = null
   }
+  /** 放鬆的單板在雪上畫的痕跡有多寬（一半，公尺）：橫過來煞車時變寬。 */
+  get groove() { return 0.11 + Math.abs(Math.sin(this.broad)) * 0.5 }
   /** 從雪面上重新開始，不帶著剛才的起伏。 */
   surface() { this.sunk = this.sinking = this.leaned = 0 }
 
@@ -135,15 +139,17 @@ export class Body {
     }
     return {
       lean: -this.lean * 0.3,
-      crouch: clamp(this.stance + knees + Math.abs(this.lean) * 0.8 + sim.charge * 0.5 - (sim.airborne ? 0.25 : 0) + give, 0, 1.25),
+      crouch: clamp(this.stance + knees + Math.abs(this.lean) * 0.8 + sim.charge * 0.5 - (sim.airborne ? 0.25 : 0) + give - 0.4 * clamp(sim.toe * this.broad / STOP.across, 0, 1), 0, 1.25),
       race: this.halted(sim, { length: 1, tilt: this.edge * 0.6, lean: this.lean * 0.85, twist: (this.edge - this.lean) * 0.35, tuck: clamp(this.tuck + Math.max(0, this.dip) * 0.6, 0, 1) }),
     }
   }
 
-  /** 煞停時身體往山上倒、板子立起來刮雪，上半身還是看著山下。單板的煞車有自己的站姿。 */
+  /** 煞停時身體往山上倒、板子立起來刮雪，上半身還是看著山下。單板往右橫是壓右邊的刃，往左是左邊；競速的單板有自己的站姿。 */
   private halted(sim: Skater, pose: RacePose): RacePose {
-    const { across, side, power } = this.stop, k = sim.toe ? 0 : across
-    return k < 0.01 ? pose : { ...pose, tilt: lerp(pose.tilt, side * 0.55, k), lean: lerp(pose.lean, side * (0.2 + power * 0.28), k), twist: lerp(pose.twist, side * 0.8, k), tuck: pose.tuck * (1 - k) }
+    const { broad } = this, { across, power } = this.stop, side = sim.toe ? Math.sign(broad) : this.stop.side, k = sim.toe ? Math.min(1, Math.abs(broad) / STOP.across) : across
+    // 前刃煞車站得比較高，膝蓋和腰往山上推，不像後刃是往後坐
+    const toes = sim.toe === side
+    return k < 0.01 ? pose : { ...pose, tilt: lerp(pose.tilt, side * 0.55, k), lean: lerp(pose.lean, side * (0.2 + power * 0.28) * (toes ? 0.45 : 1), k), twist: lerp(pose.twist, side * 0.8, k), tuck: pose.tuck * (1 - k) }
   }
   /** 煞停時雙板的板頭橫過來多少（弧度）。 */
   halt(sim: Skater) { return sim.toe ? 0 : this.stop.side * this.stop.across * STOP.across }

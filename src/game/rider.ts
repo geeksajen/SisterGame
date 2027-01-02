@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { GameAudio } from './audio'
 import type { Body } from './body'
-import { BROADSIDE, type BoardId } from './carve'
+import { braceTo, broadside, type BoardId } from './carve'
 import type { Outfit } from './outfits'
 import type { Input, SimEvent, Skater } from './skater'
 import { clamp, damp, lerp } from './terrain'
@@ -42,8 +42,8 @@ export abstract class Rider {
   skidding = 0
   /** 滑單板時，放鬆的玩法沒有選是哪一塊，畫這一塊 */
   deck: BoardId = 'all'
-  /** 放鬆的單板煞車時，板子橫過來幾成 */
-  private broad = 0
+  /** 放鬆的單板這次煞車往哪一邊橫：1 右、-1 左、0 沒在煞 */
+  private braced = 0
 
   protected readonly stage: Stage
   protected readonly trail: SkiTrail
@@ -183,11 +183,12 @@ export abstract class Rider {
     return { sit: struck.hard && crash > 0.22 ? 1 : 0, crouch: 0.6 + k * 0.25, lean: -struck.side * k * (struck.hard ? 0.12 : 0.24), fall: { turn: struck.hard ? 0 : k * 0.14, flat: 0, bare: false } }
   }
 
-  /** 放鬆的單板煞車時，把板子橫過來。回傳板頭比前進方向往右偏多少。 */
-  protected swing(dt: number) {
-    const { toe, braking } = this.sim
-    this.broad = damp(this.broad, toe && braking ? 1 : 0, 14, dt)
-    return -toe * this.broad * BROADSIDE
+  /** 放鬆的單板煞車時，把板子橫過來：往哪邊轉就往哪邊橫，直直滑時用後刃。downhill 是山下的方向。回傳板頭比前進方向往右偏多少。 */
+  protected swing(dt: number, downhill: number) {
+    const { body, sim: { toe, braking, steer, heading } } = this
+    this.braced = toe && braking ? braceTo(steer, this.braced, toe) : 0
+    body.broad = damp(body.broad, broadside(this.braced, heading - downhill), this.braced ? 9 : 7, dt)
+    return body.broad
   }
   /** 滑單板的站姿；滑雙板時沒有。away 是板頭比前進方向往右偏多少，posing 是轉過身面對鏡頭的程度 0..1。 */
   protected stand(away: number, posing: number, id = this.deck, toe = this.sim.toe): BoardPose | undefined {
