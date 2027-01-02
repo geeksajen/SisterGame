@@ -1,0 +1,36 @@
+# 各個畫面的細節
+
+從 CLAUDE.md 拆出來；改首頁、更衣室、「滑雪護照」、設定、搭車和下車、滑完的畫面、飯店、載入畫面時先讀。`Screen` 有哪些、主要流程和雪場怎麼準備在 [CLAUDE.md](../CLAUDE.md)。
+
+## 首頁、更衣室、滑雪護照和設定
+
+- 首頁的鏡頭平常看坡下；`mountain-rider.ts` 的 `VISTAS` 是例外的起點（苗場第 8 快速纜椅，改看苗場王子），直的和橫的畫面各有一種構圖，改了要照 `docs/design.md` 的大小看過。還沒選過起點的人站在 `LESSON` 的起點，別座雪場才用 `gentlest`。
+- `road`、`closet` 和 `profile` 的背景是雪崩山路（`toRoad` 會離開雪場），拱門和鏡頭寫在 `road-rider.ts` 的 `SCENES`，`Engine.staged` 有值代表還站在那裡；入口的雪崩畫得比規則裡近（`looming`），出發後才退回去。更衣室試穿中的造型是 `GameState.fitting`，不存檔，離開就清掉；`setMode` 只在 `road` 有用，`start` 只給山路用。
+- 更衣室是木屋（`view/closet.ts` 的 `ClosetView`），由 `RoadRider.pose` 建、`leaveRoom` 拆，這時 `RoadRider.room` 有值，山路、飄雪都不畫；沒有放燈，不要加（會重編著色器）。卡片的照片是 `photographFaces` 拍的一整排（`engine.faces`），只拍一次。後面站哪兩套由 `onDisplay` 決定。
+- 首頁的入口是人旁邊的雪地衣架（使用者選的，`view/rack.ts` 的 `RackView`），掛著三套還沒穿的造型，下面的橫桿上掛著白色的「換造型」按鈕；它以前是木牌，和雪道的路牌分不出來，使用者看不出能按，不要改回去；使用者要的是容易找到，點人也可以。衣架只有畫面，`MountainRider` 在 `wait` 時擺好（教學那一趟沒有），鏡頭讓人往左一點；`Home.tsx` 的 `Change` 用 `engine.hangRack` 擺出或收起，並把按鈕蓋在 `engine.stall` 和 `engine.figure` 上。卡片和「開始滑」之間放不下時 `<main>` 有 `cramped`，改用下面那排的按鈕。衣服用自己的材質發亮，不要加燈。有沒有新的看 `unseen(save)`，看過的記在 `save.viewed`（每台裝置自己的）。
+- 「滑雪護照」（`Profile.tsx`）的護照由 `passport.ts` 從 `save.times` 算出來，不另外存。起點的名稱寫在 `resorts/starts.ts`，才不用下載每座雪場；雪場檔的起點改了要一起改，`start-ids.test.ts` 會檢查。`rideFrom` 從那裡直接去滑一個起點；從「滑雪護照」打開的更衣室，`leaveCloset` 會回到「滑雪護照」；滑完雪崩山路打開的，會回到雪崩山路入口（`closetFrom`）。雪場列表從地圖打開時，`leaveResorts` 會回到地圖。
+- 設定（`Settings.tsx`）首頁、「滑雪護照」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。首頁的齒輪固定在右上角（`.home-gear`），和「滑雪護照」、暫停時同一個位置；還在教學或正要對戰時沒有「滑雪護照」，因為離開首頁會中斷。
+- 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：玩法一排，「滑雪護照」自己一整排（`.hub`）；多了「保存進度」就兩顆一樣寬，還沒比的挑戰自己一整排。加按鈕時每種情況都要看過。
+
+## 下車、車站和選雪道
+
+- 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口就直接出發，不停下來。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
+- 纜車兩頭的車站是 `terminal.ts` 的 `Terminal`（`lift.ends`），`Resort.string` 用 `setBack` 沿著纜繩挪到柱子不擋雪道的地方，所以 `lift.supports` 的頭尾和地圖資料不一樣；找起點、搭車處要用 `tip`。開進大房子裡的那一頭是 `null`，改從 `dock.door` 走出來。`lift.side` 是上來的車廂走哪一側，由雪道入口在哪一側決定。車廂的位置用 `onLoop`，會繞過轉輪；其他人下車的位置只從纜繩走了多遠算出來，不另外記。`alight.test.ts` 會檢查每一站。
+- 起點有兩條以上的雪道時，`RideState.fork` 有值，畫面下方有牌子（`Fork`），但只是提示，**遊戲不會停下來等玩家選**。快到站時由 `ResortMode.show` 打開；坐車和下車的路上換一條是改 `Alight` 的路（`turnTo`），滑出去後幾秒內換是 `FreeRide.turnTo` 原地轉過去，離得太遠才跳接；都由 `choose` 分辨。沒選時滑哪一條由 `usual` 決定：朋友挑戰裡滑的、上次滑的，不然就是最簡單的。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查每座雪場的每個選項都滑得到。教學那一趟不選。
+
+## 滑完一趟
+
+- 滑完一趟（使用者選的）：停好以後 `RideState.onward` 有值，畫面是 `ui/Finish.tsx`，人由 `view/finale.ts` 的 `FinaleView` 畫（`ResortMode.finale`，站在哪裡是 `finale.ts` 的 `finaleOf`），這時自己的角色、人潮和動物先不畫，離開或收起時由 `dropFinale` 換回來。`engine.board()` 搭最近的纜車（`MountainRider.exit`），看地圖是 `openMap`（平常滑到一半不能開，這時可以）。收起來是 `engine.fold`（`RideState.folded`，下一趟自動打開）：點叉、按 `0` 或點空白處。
+- 三張票一定是另外三座雪場，去哪條雪道和天色在 `tickets.ts`，`engine.useTicket` 帶過去；照片是 `npm run portraits -- tickets` 拍的，沒有字，每種語言共用。加新雪場時 `TICKETS`、`tools/tickets.mjs` 的 `STOPS` 和三種語言的 `ride.tickets` 都要加，`tickets.test.ts` 會檢查。
+- 雪場的「首頁」「設定」（`ui/Edges.tsx`）和雪場名字在每個畫面都是同一個位置，不管是不是跟朋友滑（使用者定的）。直拿單手滑時畫在 `OneHand` 裡，自己不收手指，由 `Thumb.up` 回傳 `home`、`gear`，點一下才算。「設定」是 `engine.adjust`：暫停並直接打開設定（`Engine.tuning`）。競速和雪崩山路沒有這一排。
+- 第一次從一個起點滑到山腳，`recordRide` 會設 `GameState.stamped`（下一趟 `depart` 清掉），滑完的那一頁寫在標題下面。
+
+## 飯店
+
+- 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
+- 飯店裡面（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。大廳、兩間房間和溫泉的大小、門、家具和能坐能躺的位置都寫在 `rooms.ts`，碰撞和畫面共用，不要只加在畫面上；`Lobby.act()` 是按 `Enter`，過門由 `ResortMode.pass` 換房間。家具之間要靠在一起，或留 0.9 公尺以上，不然人會卡住（`rooms.test.ts` 會檢查）。
+- 飯店一次只顯示一個房間，燈、角色和窗外的風景共用；房間（`RoomView`）第一次走進去才建。燈的數量不要變，只改顏色和位置，才不會重編著色器。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。
+
+## 等雪山的畫面
+
+- 等雪山的畫面都是同一個「坐纜椅上山」（使用者選的）：網頁剛打開、首頁還沒準備好、換雪場、競速練習都是。它寫在 `index.html` 的 `#climb`，在 React 外面，由 `climb.ts` 更新、`App` 決定什麼時候出現；進度怎麼算在 `climbing.ts`，只會往前。移動只用 `transform`，準備很忙時才不會卡。背景和人是 `npm run portraits -- climb` 拍的。`MountainView.grow` 加了花時間的東西，要估它的花費（`BLOCK_COST`），進度才走得平均。
