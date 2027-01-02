@@ -4,8 +4,10 @@
 #   python model.py 2048 48 /完整路徑/大頭照.png 1       （4 核心約 5 分鐘；先看樣子用 600 16 … .55，幾秒就好）
 #
 # 參數：邊長（像素）、取樣數、存到哪裡（要寫完整路徑）、細緻度、鏡頭拉多遠（預設 .87，愈大人愈小）。
+# 預設是露出眼睛的大頭照；前面加 GOG=on 是戴上雪鏡，加 WAVE=1 是舉手打招呼。算完用 fix.py 修嘴巴裡的細裂線。
 # 設定和顏色寫在同一個資料夾的 README.md，改了樣子要一起改。
-import bpy, numpy as np, sys, math
+import bpy, numpy as np, sys, math, os
+GOG=os.environ.get('GOG','up'); WAVE=os.environ.get('WAVE')=='1'
 from skimage.measure import marching_cubes
 from mathutils import Vector, Matrix, Euler
 RES=int(sys.argv[1]); SPP=int(sys.argv[2]); OUT=sys.argv[3]; Q=float(sys.argv[4]) if len(sys.argv)>4 else 1
@@ -80,7 +82,7 @@ def mouth2(x,z):
 def face(x,y,z):
     d=base(x,y,z)
     for s in(-1,1): d=smin(d,sph(x,y,z,(s*EX,-.655,EZ),ER+.045),.06)
-    d=smin(d,ell(x,y,z,(0,-1.01,-.205),(.175,.17,.135)),.09)
+    d=smin(d,ell(x,y,z,(0,-.985,-.20),(.135,.135,.110)),.09)
     d=smin(d,ell(x,y,z,(0,-.88,.02),(.07,.10,.20)),.10)
     for s in(-1,1):
         ear=ell(x,y,z,(s*1.02,.02,-.06),(.17,.13,.24)); ear=smax(ear,-ell(x,y,z,(s*1.10,-.10,-.06),(.09,.09,.15)),.05)
@@ -110,7 +112,7 @@ def teeth(x,y,z):
     d=np.maximum(mouth2(x,z)-.03, top-.140-z)
     d=smax(d,b+.045,.03); d=smax(d,-(b+.20),.03)
     gap=np.abs(u+.03)-(.020+.10*np.clip(top-.09-z,0,1))
-    return smax(d,-gap,.02)
+    return d
 sdf('teeth',teeth,(-.6,-1.1,-.75),(.7,-.3,-.05),.009,mat('teeth','#fffaf0',.25,coat=.5))
 sdf('tongue',lambda x,y,z:smax(smax(ell(x,y,z,(MX+.02,-.60,-.745),(.25,.20,.12)),-ell(x,y,z,(MX+.02,-.72,-.60),(.025,.3,.05)),.06),np.maximum(base(x,y,z)+.09,mouth2(x,z)-.06),.03),(-.5,-1,-1.1),(.6,-.2,-.5),.012,mat('tongue','#f0626a',.35,sss=.3))
 # 眼睛
@@ -153,12 +155,12 @@ def tube(name,pts,rad,m,flat=1,parent=HEAD,smooth=True,n=20,sub=10,facing=None):
         for j in range(n): f.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
     f=[tuple(q) for q in f]; me=obj(name,V,np.array(f),m,parent,smooth)
     return me
-hairm=mat('hair','#b04a22',.42,sheen=.1,coat=.15); browm=mat('brow','#6b2410',.55)
+hairm=mat('hair','#2c2126',.36,coat=.35); browm=mat('brow','#3d2420',.55)
 # 眉毛：粗，往內壓；右邊那條挑高
-for s,rise in((-1,0),(1,.07)):
-    xs=np.array([.13,.17,.28,.42,.57,.69]); zs=np.array([.325,.345,.400,.440,.425,.345])+rise*np.array([.5,.55,.8,1,1,.9])
+for s,rise in(() if GOG=='on' else ((-1,0),(1,.07))):
+    xs=np.array([.13,.17,.28,.42,.57,.69]); zs=np.array([.335,.352,.395,.420,.398,.325])+rise*np.array([.5,.55,.8,1,1,.9])
     X=s*xs; Y=front(face,X,zs)-.045
-    tube('brow',np.c_[X,Y,zs],[.006,.066,.090,.092,.070,.012],browm,flat=.75)
+    tube('brow',np.c_[X,Y,zs],[.006,.032,.044,.046,.035,.008],browm,flat=.75)
 lash=mat('lash','#35160e',.6)
 for s in(-1,1):
     pts=[]
@@ -177,8 +179,6 @@ def strip(name,c,ang,L,W,m,lift,round_=.05):
     I=np.arange(nu*nv).reshape(nu,nv); f=np.stack([I[:-1,:-1],I[1:,:-1],I[1:,1:],I[:-1,1:]],-1).reshape(-1,4)
     o=obj(name,np.stack([X,Y,Z],-1).reshape(-1,3),f,m); k=o.modifiers.new('s','SOLIDIFY'); k.thickness=.022; k.offset=0
     b=o.modifiers.new('b','SUBSURF'); b.levels=b.render_levels=1
-strip('plaster',(0.0,-.035),-.12,.46,.150,mat('plaster','#49c3f2',.5),.012)
-strip('pad',(0.0,-.035),-.12,.17,.120,mat('pad','#ffffff',.6),.060)
 # ================= 毛帽
 TL=.16
 def hatc(x,y,z):   # 帽子往後仰一點
@@ -202,71 +202,82 @@ def faceted(name,c,r,sub,jit,m,seed,parent=HEAD,scale=(1,1,1)):
 faceted('pom',(0.0,.34,1.70),.37,2,.05,mat('pom','#f3ecdd',.8,sss=.2,sheen=.3),3)
 # ================= 推到帽子上的雪鏡
 def gcoord(x,y,z):
+    if GOG=='on':
+        return np.arctan2(x,-(y-.01)),z-.045,ell(x,y,z,(0,.02,.08),(1.03,1.03,1.30))
     x,y,z=hatc(x,y,z); a=np.arctan2(x,-(y-.01)); R=ell(x,y,z,(0,.02,.30),(1.07,1.02,1.24)); return a*1.0,z-.84,R
 def rr(s,w,W,H,r):
     n=np.exp(-(s/.13)**2)*.09               # 鼻樑的缺口
     w=w-n*.5; q=np.abs(s)-(W-r); p=np.abs(w)-(H-n*.5-r)
     return np.hypot(np.maximum(q,0),np.maximum(p,0))+np.minimum(np.maximum(q,p),0)-r
 def frame(x,y,z):
-    s,w,R=gcoord(x,y,z); d=rr(s,w,.64,.245,.16); d=np.abs(d+.045)-.045
+    s,w,R=gcoord(x,y,z); d=rr(s,w,*((.84,.375,.24) if GOG=='on' else (.64,.245,.16))); d=np.abs(d+.045)-.045
     return smax(smax(d,np.abs(R-.14)-.14,.05),y-.3,.02)*.8
 def lens(x,y,z):
-    s,w,R=gcoord(x,y,z); d=rr(s,w,.58,.185,.12); return smax(smax(d,R-.235,.03),-(R-.02),.01)*.8
+    s,w,R=gcoord(x,y,z); d=rr(s,w,*((.78,.315,.19) if GOG=='on' else (.58,.185,.12))); return smax(smax(d,R-.235,.03),-(R-.02),.01)*.8
 def strap(x,y,z):
-    s,w,R=gcoord(x,y,z); return smax(np.abs(w)-.10,np.abs(R-.05)-.045,.03)*.8
+    s,w,R=gcoord(x,y,z); return smax(np.abs(w)-.10,np.abs(R-(.13 if GOG=='on' else .05))-.045,.03)*.8
 gold=mat('gold','#ffbe1f',.32,coat=.6)
-sdf('frame',frame,(-1.3,-1.5,.2),(1.3,.3,1.6),.013,gold)
-sdf('strap',strap,(-1.3,-1.3,.2),(1.3,1.35,1.5),.016,mat('strap','#ffbe1f',.7))
+sdf('frame',frame,(-1.5,-1.6,-.6),(1.5,.3,1.6),.013,gold)
+sdf('strap',strap,(-1.4,-1.4,-.4),(1.4,1.4,1.5),.016,mat('strap','#ffbe1f',.7))
 # 鏡片裡映著追上來的雪崩
 def lenscol(x,y,z):
-    s,w,R=gcoord(x,y,z); t=step(-.2,.2,w)[:,None]; c=lin('#12b4ee')*(1-t)+lin('#0767c9')*t
+    s,w,R=gcoord(x,y,z)
+    if GOG=='on': s,w=s/1.35,w/1.7
+    t=step(-.2,.2,w)[:,None]; c=lin('#12b4ee')*(1-t)+lin('#0767c9')*t
     hill=-.075+.16*np.exp(-((s-.22)/.17)**2)+.10*np.exp(-((s+.30)/.15)**2)+.035*np.abs(np.sin(s*17))
     k=(1-step(-.008,.008,w-hill))[:,None]; c=c*(1-k)+lin('#f4fbff')*k
     k=(1-step(-.008,.008,w-(hill-.085)))[:,None]; c=c*(1-k)+lin('#a5dcf7')*k
     g=np.maximum(1-step(.037,.053,np.abs(s+w*.55+.16)),1-step(.010,.026,np.abs(s+w*.55+.03)))[:,None]*.45
     return c*(1-g)+g
-sdf('lens',lens,(-1.0,-1.45,.6),(1.0,-.5,1.45),.0062,mat('lens',rough=.3,coat=.12,vcol=True),lenscol)
+sdf('lens',lens,((-1.2,-1.5,-.5) if GOG=='on' else (-1.0,-1.45,.6)),((1.2,-.3,.6) if GOG=='on' else (1.0,-.5,1.45)),.0062,mat('lens',rough=.3,coat=.12,vcol=True),lenscol)
 # ================= 頭髮
-# 瀏海：帽緣下面露出來的幾撮
-def lock(p,r,f=.55,facing=None): tube('lock',p,r,hairm,flat=f,facing=facing)
-for X,Z,R in [([-.55,-.64,-.80,-.93],[.60,.42,.24,.02],[.12,.13,.10,.01]),([-.72,-.84,-.94,-.99],[.55,.35,.10,-.22],[.14,.15,.12,.01]),
-              ([.60,.72,.84,.90],[.60,.42,.26,.06],[.12,.13,.10,.01]),([.74,.86,.95,1.0],[.55,.35,.10,-.20],[.14,.15,.12,.01]),
-              ([.10,.02,-.12,-.27],[.74,.63,.575,.60],[.10,.11,.075,.01])]:
-    X,Z=np.array(X),np.array(Z); Y=front(base,np.clip(X,-.93,.93),Z)-.035; Y=np.maximum(Y,-1.05); lock(np.c_[X,Y,Z],R)
-# 辮子：被風吹起來，像一節一節的麻花
-def braid(pts,r0,r1,n,tie):
-    P=np.array(pts,float); k=len(P); 
-    def at(t):
-        t=np.clip(t,0,1)*(k-1); i=min(int(t),k-2); u=t-i; a=P[max(i-1,0)];b=P[i];c=P[i+1];d=P[min(i+2,k-1)]
-        return .5*((2*b)+(c-a)*u+(2*a-5*b+4*c-d)*u**2+(3*b-a-3*c+d)*u**3)
-    for i in range(n):
-        t=i/(n-1)*.84; c=at(t); T=at(t+.02)-at(t-.02); T/=np.linalg.norm(T); B=np.cross(T,(0,-1,0)); B/=np.linalg.norm(B); r=r0+(r1-r0)*t
-        sd=1 if i%2 else -1
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=20,radius=1); o=bpy.context.object
-        D=Vector(T+B*sd*-.75).normalized(); o.rotation_euler=D.to_track_quat('Z','Y').to_euler(); o.scale=(r*.80,r*.80,r*1.25)
-        o.location=Vector(c+B*sd*r*.42); o.data.materials.append(hairm); o.parent=HEAD
-        for p in o.data.polygons:p.use_smooth=True
-    c=at(.90);T=at(.93)-at(.87);T/=np.linalg.norm(T)
-    bpy.ops.mesh.primitive_torus_add(major_radius=r1*.62,minor_radius=r1*.36); o=bpy.context.object; o.location=c; o.rotation_euler=Vector(T).to_track_quat('Z','Y').to_euler(); o.data.materials.append(tie); o.parent=HEAD
+# 後腦杓和兩側的頭髮，蓋住耳朵上緣
+def shell(x,y,z):
+    a=np.arctan2(x,y); d=ell(x,y,z,(0,.10,.06),(1.07,1.0,1.06))-.012*np.abs(np.cos(a*9))
+    d=smin(d,ell(x,y,z,(0,.35,-.45),(.80,.62,.55)),.2)
+    return smax(d,-(y+.10+.25*np.clip(z,-1,1)),.05)
+sdf('shell',shell,(-1.3,-.6,-1.2),(1.3,1.3,1.2),.018,hairm)
+def lock(p,r,f=.5,facing=None): tube('lock',p,r,hairm,flat=f,facing=facing)
+# 瀏海：整片往旁邊撥，一撮疊一撮
+for X,Z,R,lift in [
+    ([.40,.30,.16,.03],[.80,.66,.54,.47],[.10,.125,.085,.008],.06),
+    ([.20,.08,-.07,-.20],[.80,.66,.54,.455],[.11,.13,.09,.008],.08),
+    ([-.02,-.15,-.31,-.45],[.80,.66,.54,.46],[.11,.13,.09,.008],.06),
+    ([-.24,-.39,-.55,-.69],[.80,.64,.48,.34],[.12,.14,.10,.008],.05),
+    ([-.46,-.61,-.76,-.88],[.74,.55,.36,.14],[.14,.15,.11,.01],.04),
+    ([.34,.46,.58,.69],[.80,.68,.57,.49],[.11,.125,.085,.008],.05),
+    ([.52,.66,.80,.90],[.76,.58,.40,.18],[.14,.15,.11,.01],.04)]:
+    X,Z=np.array(X),np.array(Z); Y=np.maximum(front(base,np.clip(X,-.93,.93),Z)-lift,-1.1); lock(np.c_[X,Y,Z],R)
+# 耳朵前面兩撮，到下巴
+for s in(-1,1):
+    lock([(s*.84,-.44,.55),(s*.97,-.36,.12),(s*1.00,-.34,-.34),(s*.90,-.42,-.80)],[.15,.17,.13,.01],.55,(s*.6,-1,0))
+    lock([(s*.95,-.18,.50),(s*1.07,-.12,.05),(s*1.08,-.10,-.40),(s*1.02,-.18,-.74)],[.15,.17,.13,.01],.6,(s,-.6,0))
+# 低馬尾：從脖子後面綁起來，被風吹到旁邊
+def tail(P,tie):
+    P=np.array(P,float); T=P[1]-P[0]; T/=np.linalg.norm(T); U=np.cross(T,(0,-1,0)); U/=np.linalg.norm(U)
+    for o,d,k,rr_,end in [(0,0,1,.25,0),(.13,-.10,.97,.18,.10),(-.13,-.10,.95,.19,-.12),(.20,.05,.84,.14,.24),(-.21,.05,.86,.14,-.26),(.03,-.19,.90,.13,.04),(.09,-.20,.80,.10,.16),(-.08,-.19,.82,.10,-.16)]:
+        Q=[]; n=len(P)
+        for i,p in enumerate(P):
+            t=i/(n-1); q=P[0]+(p-P[0])*(1-(1-k)*t); w=np.sin(np.pi*min(1,t*1.15+.02))
+            Q.append(q+U*(o*w+end*t*t)+np.array([0,d*w,0]))
+        tube('tail',Q,[.10,rr_*.85,rr_,rr_*.85,.012],hairm,flat=.8)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.15,minor_radius=.085); o=bpy.context.object; o.location=P[0]+T*.10; o.rotation_euler=Vector(T).to_track_quat('Z','Y').to_euler(); o.data.materials.append(tie); o.parent=HEAD
     for p in o.data.polygons:p.use_smooth=True
-    for d in(-.5,0,.5):
-        B=np.cross(T,(0,-1,0)); e=c+T*r1*(2.6-abs(d))+B*d*r1*1.8; tube('tip',[c,c+T*r1*1.1+B*d*r1*1.3,e],[r1*.5,r1*.62,.01],hairm,flat=.8)
-braid([(-.90,-.05,-.28),(-1.06,-.2,-.56),(-1.30,-.2,-.66),(-1.56,-.12,-.46)],.26,.17,6,gold)
-braid([(.90,-.05,-.28),(1.02,-.2,-.60),(1.22,-.25,-.84),(1.50,-.2,-.86)],.26,.17,6,gold)
+tail([(-1.02,.10,-.50),(-1.28,.02,-.66),(-1.48,.0,-.62),(-1.60,.0,-.36),(-1.56,.05,.02)],gold)
 # ================= 圍巾、外套、包裹（不跟著頭歪）
 B=None
 def scarf(x,y,z):
     a=np.arctan2(x,-y); rib=.022*np.abs(np.cos(a*17))
     def ring(c,R,h,t,tx,ty):
         r=np.hypot(x,(y-.02)*1.04)-R; q=z-c-tx*x-ty*y; return np.hypot(r/1.0,q/h)*.9*1-t
-    return smin(ring(-1.20,.70,1,.20,.10,-.04)-rib,ring(-1.47,.82,1,.22,-.07,.0)-rib,.02)*.85
+    return smin(ring(-1.20,.70,1,.20,.10,-.04)-rib,ring(-1.36,.74,1,.17,-.05,.0)-rib,.02)*.85
 def scol(x,y,z):
     return np.tile(lin('#ffc22a'),(len(x),1))
 sdf('scarf',scarf,(-1.3,-1.25,-1.85),(1.3,1.25,-.7),.018,mat('scarf',rough=.85,vcol=True,sheen=.4,bump=(22,.6)),scol,parent=None)
-red=mat('jacket','#e8352a',.5,coat=.12,sheen=.2)
+red=mat('jacket','#e5195f',.5,coat=.12,sheen=.2)
 def jac(x,y,z):
     d=None
-    for i,(zc,rx) in enumerate([(-1.62,1.42),(-1.98,1.75),(-2.42,1.85)]):
+    for i,(zc,rx) in enumerate([(-1.60,1.36),(-1.93,1.62),(-2.42,1.80)]):
         e=ell(x,y,z,(0,.15,zc),(rx,.90+.05*i,.30)); d=e if d is None else smin(d,e,.035)
     return d*.8
 sdf('jacket',jac,(-2.1,-1.1,-2.9),(2.1,1.3,-1.3),.03,red,parent=None)
@@ -278,6 +289,22 @@ card=mat('card','#d3955a',.75,bump=(9,.15)); tape=mat('tape','#e8352a',.35,coat=
 rbox('b',(1.5,1.1,1.35),(0,0,0),(0,0,0),card,.05,BX); rbox('t',(.26,1.13,1.38),(0,0,0),(0,0,0),tape,.05,BX); 
 rbox('p',(.36,.02,.30),(.45,-.56,.30),(0,0,0),pap,.01,BX)
 BX.location=(1.12,1.15,-.50); BX.rotation_euler=(-.05,.16,.28)
+mint=mat('mint','#6fe0c8',.5,coat=.12,sheen=.2); navy=mat('navy','#232c5c',.6,sheen=.3)
+def roll(x,y,z): return ell(x,y,z,(0,.15,-1.765),(1.46,1.0,.075))*.8
+sdf('stripe',roll,(-2.0,-1.1,-2.1),(2.0,1.3,-1.5),.02,mint,parent=None)
+if WAVE:   # 舉起手套跟你打招呼
+    M=(1.20,-.95,-.66); TW=.22
+    def glove(x,y,z):
+        c,s=np.cos(TW),np.sin(TW); X=x-M[0]; Z=z-M[2]; u=X*c-Z*s; w=X*s+Z*c; v=y-M[1]
+        d=smin(ell(u,v,w,(0,0,.05),(.27,.17,.31)),ell(u,v,w,(-.28,-.06,-.04),(.11,.13,.19)),.07)
+        return d*.9
+    sdf('glove',glove,(.5,-1.4,-1.3),(1.8,-.5,-.1),.010,mat('glove','#2f3a78',.8,sheen=.3,bump=(22,.3)),parent=None)
+    def turned(x,y,z):
+        c,s=np.cos(TW),np.sin(TW); X=x-M[0]; Z=z-M[2]; return X*c-Z*s,y-M[1],X*s+Z*c
+    def cf(x,y,z):
+        u,v,w=turned(x,y,z); return (np.hypot(np.hypot(u,v*1.25)-.16,w+.31)-.085)*.8
+    sdf('mcuff',cf,(.5,-1.5,-1.5),(1.9,-.4,-.6),.010,mint,parent=None)
+    tube('arm',[(1.14,-.95,-.99),(1.06,-.90,-1.25),(.96,-.72,-1.60),(.80,-.4,-2.0)],[.17,.25,.31,.33],red,parent=None)
 # ================= 後面追上來的雪崩
 snow=mat('snow','#e6f2fb',.7,sss=.3)
 rg=np.random.default_rng(11)

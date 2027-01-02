@@ -161,6 +161,13 @@ const stamp = (file: string) => createHash('sha256').update(readFileSync(file)).
 
 const pictureOf = (site: string, file: string) => `${site}${file}?v=${stamp(path.join(import.meta.dirname, '../public', file))}`
 
+/** 網頁的圖示換了，瀏覽器才會重新拿。 */
+export const freshIcons = (): Plugin => ({
+  name: 'fresh-icons',
+  apply: 'build',
+  transformIndexHtml: (html) => html.replace(/href="\.\/([\w-]+\.png)"/g, (_, file: string) => `href="./${file}?v=${stamp(path.join(import.meta.dirname, '../public', file))}"`),
+})
+
 /** 把網址貼到聊天軟體時的預覽圖。規定要寫完整的網址，所以還沒有填 site 時就沒有圖。標題和說明寫在 index.html。 */
 export const shareCard = (site: string): Plugin => ({
   name: 'share-card',

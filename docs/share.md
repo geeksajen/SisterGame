@@ -205,6 +205,8 @@
 | ![馬上對戰](../public/share-duel.jpg) | 馬上對戰：7 | `powshi.com/duel/` | 快來和我對戰！｜雪崩快遞 | 兩個人同時出發，看誰先到。手機、電腦都能比，免安裝。 |
 | ![這週誰最快](../public/share-week.jpg) | 群組每週排名：11 | `powshi.com/week/` | 這週誰最快？｜雪崩快遞 | 群組裡每週比一條賽道，有空再滑，看你第幾名。手機、電腦點開就滑，免安裝。 |
 
+圖上的主角都是小甯（造型 `ning`），怎麼拍寫在 `tools/share-scenes.mjs`；她的造型改了要重拍，不然聊天室裡還是舊的樣子。
+
 日文和英文的網址是 `powshi.com/ja/dare/`、`powshi.com/en/dare/` 這樣，圖是 `public/share-dare-ja.jpg`、`share-dare-en.jpg`。場景一樣，只有字不同；圖上的字也寫在 `tools/pages.json`。
 
 ### 為什麼要分開的網址
