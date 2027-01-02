@@ -7,6 +7,7 @@ import type { Gear } from './duel'
 import { finaleOf } from './finale'
 import { Crowd, type CrowdLevel } from './crowd'
 import { FreeRide } from './freeride'
+import { rehearse } from './entrance'
 import { Lesson } from './lesson'
 import { Lobby } from './lobby'
 import { boardingOf, indoorsOf, MountainRider, type RideState, type Rival } from './mountain-rider'
@@ -97,6 +98,9 @@ const SPRING = 3
 const LATE = 0.4
 /** 搭車離山上還有這麼遠時，先請站在雪道入口的人讓開；等看得到才讓，人會憑空不見 */
 const AFAR = 95
+
+/** 首頁的開場，離滑過的地方多近的人要讓開（公尺） */
+const MARGIN = 14
 
 /** 真實雪場：立體地圖選起點，自由滑到山腳，再搭纜車上山接著滑。 */
 export class ResortMode {
@@ -267,6 +271,14 @@ export class ResortMode {
     this.rider.wait(!lesson)
     // 出發時鏡頭是接著轉過去的，不用閃白
     this.cut = 0
+  }
+  /** 首頁的開場：人先壓彎滑過，再滑進起點。要先 wait。 */
+  enter() {
+    const { rider, rider: { sim }, resort, crowd } = this, { heading } = resort.pointOn(sim.safe.run, sim.safe.along)
+    const shot = rehearse(resort, { ...sim.safe, heading }, sim.start, sim.stance)
+    for (const { x, z } of shot?.passes ?? []) crowd?.clear(x, z, MARGIN)
+    resort.below = sim.below
+    rider.enter(shot?.stunt ?? null)
   }
   /** 從朋友分享的連結來：不站著等，直接滑出去，路邊立著朋友的牌子。要先 begin。 */
   slideIn(name: string) {

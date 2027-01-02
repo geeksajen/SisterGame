@@ -130,7 +130,7 @@ export const stanceOn = (board: BoardId, stance: Stance): Stance | null => (spor
 const KEY = 'avalanche-express/v1'
 const DEFAULTS: SaveData = {
   best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-  taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
+  taught: false, mode: 'solo', sky: 'ice', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
   board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0,
   purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, mapHints: 0, medals: {}, deeds: {}, admired: 0, viewed: [], groups: [],
 }

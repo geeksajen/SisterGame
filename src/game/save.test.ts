@@ -6,7 +6,7 @@ describe('存檔', () => {
   it('沒有存檔時給預設值', () => {
     expect(parseSave(null)).toEqual({
       best: 0, bestDistance: 0, coins: 0, owned: ['courier'], outfit: 'courier', muted: false, jumpMode: 'instant',
-      taught: false, mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
+      taught: false, mode: 'solo', sky: 'ice', resort: 'naeba', start: '', times: {}, traces: {}, farthest: 0, finds: [], hud: 'pro', crowd: 'normal',
       board: 'gs', spare: 'all', picked: false, stance: 'regular', races: {}, streak: { day: 0, count: 0 }, shadow: true, oneHand: true, hand: 'left', ghosts: {}, name: '', challenge: '', shelved: false, tries: 0,
       purses: {}, purse: '', owner: '', lookAt: 0, nudged: false, glances: 0, mapHints: 0, medals: {}, deeds: {}, admired: 0, viewed: [], groups: [],
     })
@@ -79,7 +79,7 @@ describe('存檔', () => {
   it('損壞或不合理的內容不會讓遊戲壞掉', () => {
     for (const raw of ['{{{', 'null', '[]', '"x"', '3']) expect(parseSave(raw).outfit).toBe('courier')
     const odd = parseSave('{"coins":-5,"best":"999","owned":["nope",7],"outfit":"bunny","jumpMode":"fly","mode":"moon","sky":3,"resort":"moon","start":9,"times":{"a":-1,"b":"x","c":5},"traces":{"a":[0,3,2,9],"b":"x","c":[0,1,2,5],"d":[1,2,3]},"farthest":-3,"hud":"huge","crowd":7,"handling":"wild","board":"tray","spare":"dh","stance":"sideways"}')
-    expect(odd).toMatchObject({ coins: 0, best: 0, owned: ['courier'], outfit: 'courier', jumpMode: 'instant', mode: 'solo', sky: 'dawn', resort: 'naeba', start: '', times: { c: 5 }, traces: { c: [0, 1, 2, 5] }, farthest: 0, hud: 'pro', crowd: 'normal', board: 'gs', spare: 'all', stance: 'regular' })
+    expect(odd).toMatchObject({ coins: 0, best: 0, owned: ['courier'], outfit: 'courier', jumpMode: 'instant', mode: 'solo', sky: 'ice', resort: 'naeba', start: '', times: { c: 5 }, traces: { c: [0, 1, 2, 5] }, farthest: 0, hud: 'pro', crowd: 'normal', board: 'gs', spare: 'all', stance: 'regular' })
   })
 
   it('雙板和單板各記得上次用的板，切換時換回來', () => {
