@@ -86,10 +86,18 @@ const WIDE = (34 * Math.PI) / 180
 const WHIP = (75 * Math.PI) / 180
 /** 不轉彎、只按煞車時，內八字每秒減多少速度 */
 const PLOW = 10
-/** 單板沒有內八字，煞車是整塊板往後刃那一側橫過來刮雪，放開就轉回去：橫多少（弧度）、每秒轉過去幾成、完全橫過來時每秒減多少速度 */
+/** 單板沒有內八字，煞車是整塊板橫過來刮雪（往哪邊看 braceTo），放開就轉回去：橫多少（弧度）、每秒轉過去幾成、完全橫過來時每秒減多少速度 */
 export const BROADSIDE = 1.15
 const SWEEP = 6
 const SCRAPE = 12
+
+/** 煞車時刃壓到、側滑到或轉彎轉到這麼多，就往那一邊橫；板頭最多離山下的方向多遠（弧度） */
+const LEANING = 0.15
+const ACROSS = 1.6
+/** 單板煞車往哪一邊橫：1 右、-1 左。正往哪邊轉就往哪邊；沒在轉就維持 was，一開始就直直滑（was 是 0）則用後刃。 */
+export const braceTo = (turning: number, was: number, toe: number) => (Math.abs(turning) > LEANING ? Math.sign(turning) : was || -toe)
+/** 放鬆的單板往 side 橫過來時，板頭比前進方向往右偏多少。off 是前進方向比山下往右偏多少；已經斜著走時少橫一點，板頭最多橫過山坡。 */
+export const broadside = (side: number, off: number) => side * clamp(ACROSS - side * Math.atan2(Math.sin(off), Math.cos(off)), 0, BROADSIDE)
 
 /** 滑行的狀態。heading 是前進方向，雪板朝向 heading + slip。 */
 export interface Glide {
@@ -111,6 +119,8 @@ export interface Glide {
   scrub: number
   /** 單板煞車時，板橫過來幾成；不影響刻滑，所以和 slip 分開算 */
   sweep: number
+  /** 單板煞車時往哪一邊橫：1 右、-1 左 */
+  facing: number
   /** 單板的前刃（腳尖那邊）在哪一邊：1 右、-1 左；雙板是 0 */
   toe: number
 }
@@ -159,6 +169,8 @@ export function glide(s: Glide, b: Board, dt: number, { steer, up, down }: { ste
   const settle = Math.abs(s.edge) < 0.1 || s.slip * s.edge < 0 ? s.slip * Math.min(1, 7 * dt) : 0
   const swing = ((s.bite * Math.cos(s.slip) + across) / Math.max(3, v)) * dt
 
+  // 剛刻完一個彎就順著那一邊橫過來，直直滑時用後刃
+  if (solo && brake && s.sweep < 0.05) s.facing = braceTo(angle > LEANING ? s.slip : s.edge, 0, s.toe)
   s.sweep = solo ? clamp(s.sweep + (brake ? dt : -dt) * SWEEP, 0, 1) : 0
   s.scrub = Math.abs(s.bite) * Math.sin(angle) + SCRAPE * cos * s.sweep
   const drag = lerp(STAND_DRAG, way.tuck, s.tuck) * v * v

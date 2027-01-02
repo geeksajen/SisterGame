@@ -699,7 +699,7 @@ export class MountainRider extends Rider {
     const { sim, resort, body } = this
     const { spray } = this.stage
     // 沒有側滑，但是單板煞車時還是會橫過來
-    const ski = sim.heading + sim.slant + this.swing(dt) + body.halt(sim), scrape = Math.max(body.scrape(sim), body.halting(sim))
+    const ski = sim.heading + sim.slant + this.swing(dt, this.downhill()) + body.halt(sim), scrape = Math.max(body.scrape(sim), body.halting(sim))
     // 斜著落地時雪板橫著刮雪；在箱子和鐵桿上沒有雪可以刮
     this.carving = sim.grind ? 0 : Math.max(sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0), scrape * 1.6)
     this.skidding = sim.grind ? GRIND : scrape
@@ -848,12 +848,17 @@ export class MountainRider extends Rider {
     }
   }
 
+  /** 腳下的雪面往哪個方向是山下。 */
+  private downhill() {
+    const { east, south } = this.resort.slopeAt(this.sim.x, this.sim.z)
+    return Math.hypot(east, south) < 0.02 ? this.sim.heading : Math.atan2(-east, south)
+  }
   /** 雪痕與雪花。 */
   private scatter(dt: number) {
     const { sim } = this, { spray } = this.stage
     const sin = Math.sin(sim.heading), cos = Math.cos(sim.heading)
     if (sim.airborne || sim.grind || sim.crash > 0 || sim.speed < 0.5) this.trail.lift()
-    else if (sim.toe) this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, 0.11, 0.11)
+    else if (sim.toe) this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, this.body.groove, this.body.groove)
     else this.trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4)
     const amount = (this.carving * sim.speed * 5 + (sim.boosting ? 90 : 0)) * dt
     for (let n = Math.floor(amount + Math.random()); n > 0; n--) {

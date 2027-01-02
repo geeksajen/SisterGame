@@ -267,7 +267,7 @@ export class RoadRider extends Rider {
       this.turned = damp(this.turned, this.turning, 12, dt)
       room.update(time, dt, night, innerWidth < innerHeight)
     }
-    const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt) + body.halt(sim)
+    const facing = this.turnBy(SCENES[this.scene].turn, this.turnAround), swing = this.swing(dt, 0) + body.halt(sim)
     const buried = sim.buried > 0 || (sim.over && sim.gap < -5)
     const riding = active && !m.waiting && !this.cheering && !buried && !sim.over && !sim.coasting
     // 滑到賽道外就是沒壓過的深雪
@@ -299,7 +299,7 @@ export class RoadRider extends Rider {
     // 雪痕與雪花
     if (active && !m.waiting && !sim.over && !buried) {
       if (sim.airborne || sim.crash > 0) this.trail.lift()
-      else if (sim.toe) this.trail.mark(sim.x, sim.z + 0.4, 0.11, 0.11)
+      else if (sim.toe) this.trail.mark(sim.x, sim.z + 0.4, body.groove, body.groove)
       else this.trail.mark(sim.x, sim.z + 0.4)
       const amount = this.carving * sim.speed * dt * 5 + (sim.boosting ? 90 * dt : 0)
       for (let n = Math.floor(amount + Math.random()); n > 0; n--) {

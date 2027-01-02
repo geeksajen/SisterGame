@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARDS, boardsOf, carveLimit, findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
+import { BOARDS, boardsOf, braceTo, broadside, BROADSIDE, carveLimit, findBoard, glide, sharpest, soar, type Board, type BoardId, type Glide } from './carve'
 
 const DT = 1 / 90
 const nothing = { steer: 0, up: false, down: false }
@@ -7,7 +7,7 @@ type Keys = Partial<typeof nothing>
 /** 面向正下坡時的雪面；grade 是每往前一公尺降低多少，deep 是鬆雪有多深 */
 const slope = (grade: number, deep = 0) => ({ east: 0, south: grade, deep })
 /** toe 是單板的前刃在哪一邊；雙板是 0 */
-const standing = (speed: number, toe = 0): Glide => ({ x: 0, z: 0, speed, heading: 0, slip: 0, edge: 0, tuck: 0, load: 0, bite: 0, scrub: 0, sweep: 0, toe })
+const standing = (speed: number, toe = 0): Glide => ({ x: 0, z: 0, speed, heading: 0, slip: 0, edge: 0, tuck: 0, load: 0, bite: 0, scrub: 0, sweep: 0, facing: 1, toe })
 /** 按住同一組按鍵滑 seconds 秒；most 記下雪板最橫的時候橫了多少。 */
 function hold(s: Glide, b: Board, seconds: number, keys: Keys = {}, ground = slope(0)) {
   let most = 0
@@ -158,5 +158,29 @@ describe('六塊單板各有擅長', () => {
     })
     expect(firmest(deep)).toBe(pow.id)
     expect(firmest(slope(0.3))).toBe(psl.id)
+  })
+})
+
+describe('單板煞車往哪一邊橫', () => {
+  it('正往哪邊轉就往哪邊；放開方向鍵還按著煞車不會換邊；直直滑用後刃', () => {
+    for (const toe of [1, -1]) {
+      for (const way of [1, -1]) {
+        expect(braceTo(way, 0, toe)).toBe(way)
+        expect(braceTo(0, way, toe)).toBe(way)
+        expect(braceTo(way, -way, toe)).toBe(way)
+      }
+      expect(braceTo(0, 0, toe)).toBe(-toe)
+    }
+  })
+
+  it('放鬆的板頭最多橫過山坡，不會轉到往山上；本來就斜著走時少橫一點', () => {
+    for (const side of [1, -1]) {
+      expect(broadside(side, 0)).toBeCloseTo(side * BROADSIDE)
+      for (let off = 0; off < 1.5; off += 0.1) {
+        const nose = (side * off + broadside(side, side * off)) * side
+        expect(nose).toBeGreaterThan(off)
+        expect(nose).toBeLessThanOrEqual(1.61)
+      }
+    }
   })
 })

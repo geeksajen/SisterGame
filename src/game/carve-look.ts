@@ -39,7 +39,7 @@ export class CarveLook {
     const gliding = !sim.airborne && sim.crash <= 0
     this.carving = gliding ? clamp(sim.load, 0, 1) * clamp(sim.speed / 9, 0, 1) : 0
     this.skidding = gliding && (Math.abs(sim.slip) > SKID * 0.7 || sim.sweep > 0.2) ? clamp(sim.scrub / LOUD + sim.wobble * 0.8, 0, 1) : 0
-    const across = sim.toe * sim.sweep
+    const across = -sim.facing * sim.sweep
     this.tilt = damp(this.tilt, gliding ? sim.edge * TILT - across * DIG : 0, 18, dt)
     // 身體倒多少，剛好和彎的力道平衡
     this.aim = gliding ? Math.atan(sim.bite / GRAVITY) - across * SIT_BACK : 0
@@ -67,8 +67,8 @@ export class CarveLook {
       trail.mark(sim.x - Math.sin(sim.heading) * 0.4 + cos * aside, sim.z + Math.cos(sim.heading) * 0.4 + sin * aside, half, half)
     } else trail.mark(sim.x - sin * 0.4, sim.z + cos * 0.4, 0.045 + Math.min(0.62, wide))
     if (!gliding || sim.speed < 2) return
-    // 單板煞車時，雪從腳尖那一側往山下噴
-    const out = sim.sweep > 0.2 ? sim.toe : -Math.sign(sim.bite) || 1
+    // 單板煞車時，雪從靠山下的那一側噴出去
+    const out = sim.sweep > 0.2 ? -sim.facing : -Math.sign(sim.bite) || 1
     const amount = (this.carving * sim.speed * 1.6 + this.skidding * 260) * dt
     const forwardX = Math.sin(sim.heading) * sim.speed, forwardZ = -Math.cos(sim.heading) * sim.speed
     for (let n = Math.floor(amount + Math.random()); n > 0; n--) {

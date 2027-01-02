@@ -105,7 +105,7 @@ for (const t of [0.11, 0.25, 0.5]) {
   for (const long of [0.35, 0.75]) SKILLED.push([1, -1, t, t + long], [-1, 1, t, t + long], [0, 1, t, t + long], [0, -1, t, t + long])
 }
 
-const copy = (s: Glide): Glide => ({ x: s.x, z: s.z, speed: s.speed, heading: s.heading, slip: s.slip, edge: s.edge, tuck: s.tuck, load: 0, bite: 0, scrub: 0, sweep: s.sweep, toe: s.toe })
+const copy = (s: Glide): Glide => ({ x: s.x, z: s.z, speed: s.speed, heading: s.heading, slip: s.slip, edge: s.edge, tuck: s.tuck, load: 0, bite: 0, scrub: 0, sweep: s.sweep, facing: s.facing, toe: s.toe })
 
 /** 滑完一趟，回傳最後的狀態和路上發生的事。 */
 export function race(track: Track, board: BoardId, style: Style, { jumpMode = 'instant' as JumpMode, limit = 150, path = null as Path | null, lane = laneOf(track), watch = null as ((r: GateRide, input: Input) => void) | null } = {}) {

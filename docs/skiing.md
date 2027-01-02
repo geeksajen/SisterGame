@@ -23,6 +23,7 @@
 - 競速的單板和雙板用同一套 `glide`，不同的地方只有：後刃抓得少一點（`heel`）、平路推得慢（`SPORTS`）、鬆雪裡看 `float`，以及煞車是整塊板橫過來（`sweep`，和 `slip` 分開算，才不會影響接下來的刻滑）。**改單板時，雙板的算式要一個數字都不變。**
 - `Skater.toe` 是前刃在哪一邊（1 右、-1 左、雙板 0）。畫競速的雪板方向用 `pointing`，不要自己加 `heading + slip`。
 - 畫面：`view/snowboard.ts` 的 `DECKS` 是六塊板的樣子和兩隻腳站的位置。`SkierView` 看 `Pose.board`：有值是側身站（`sideways`），沒有就是雙板和走路（`forwards`）。`Rider.stand()` 做出站姿；轉身面對鏡頭要多轉的角度用 `turnBy()`。放鬆沒有選是哪一塊，畫 `Rider.deck` 那一塊；煞車時板子橫過來（`swing`）只是樣子，規則裡沒有變。
+- 煞車往哪邊橫，放鬆和競速都看 `carve.ts` 的 `braceTo`：正往哪邊轉就往哪邊（前刃煞車背對山下、後刃面向山下），直直滑時用後刃；不能固定往後刃，不然往前刃那邊轉時板頭會反過來甩。`broadside` 讓放鬆的板頭最多橫過山坡；競速記在 `facing`，從甩尾接著煞車時用 `across` 少橫一點，才不會轉過頭。
 - 介面：換板一律呼叫 `engine.setSport`、`setStance`、`chooseBoard`，畫面上的角色由 `Engine.equip` 換好；在首頁換的時候留著同一批人和動物（`stageHome(false)`）。每塊板的說明寫在 `src/text/zh.ts` 的 `guide`，每一項要一行放得下。要把「用什麼滑」寫成文字時用 `format.ts` 的 `gear` 和 `rig`，光寫板名看不出是單板。
 
 ## 競速練習
