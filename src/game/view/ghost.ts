@@ -128,6 +128,8 @@ export class GhostView {
     this.acted = 0
   }
 
+  /** 黃昏的橘燈有多亮，照在身上用 */
+  lanterns = 0
   /** 正在橋底下的隧道裡 */
   private below = false
 
@@ -141,6 +143,7 @@ export class GhostView {
     this.spot = { x, z }
     skier.opacity = this.opacity = this.present = PRESENT
     const pitch = -Math.atan(resort.tiltAt(x, z, heading)), roll = -Math.atan(resort.tiltAt(x, z, heading + Math.PI / 2, 1))
+    skier.warm = this.lanterns && this.lanterns * resort.lanternLight(x, z)
     skier.update({
       position: this.at.set(x, y + 0.06, z), yaw: -heading + turned + Math.sin(time * 0.7 + 1) * 0.08,
       pitch: pitch * Math.cos(turned) - roll * Math.sin(turned), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
@@ -179,6 +182,7 @@ export class GhostView {
     this.sink(dt, resort, now, x, z, airborne)
     // 沒有記下有沒有蹲低，直直往前又快的時候就當作有
     const tuck = shade.board ? clamp((speed - 13) / 8, 0, 1) * clamp(1 - Math.abs(this.lean) * 3, 0, 1) : 0
+    skier.warm = this.lanterns && this.lanterns * resort.lanternLight(x, z)
     skier.update({
       position: this.at.set(x, y + 0.06 - this.depth.sunk, z), yaw: -heading, pitch: this.pitch, roll: this.roll,
       lean: shade.board ? 0 : -this.lean * 0.5, crouch: 0.4 + tuck * 0.5 + Math.abs(this.lean) * 0.25, air: airborne ? (shade.board ? 0.5 : 1) : 0,
@@ -217,6 +221,7 @@ export class GhostView {
     // 等人的時候回頭看玩家，雪板還是朝原本的方向，所以只轉到側面多一點
     this.looking = damp(this.looking, mate.waiting ? 1 : 0, 4, dt)
     const toMe = Math.atan2(me.x - x, -(me.z - z)), turn = clamp(Math.atan2(Math.sin(toMe - heading), Math.cos(toMe - heading)), -2, 2) * this.looking
+    skier.warm = this.lanterns && this.lanterns * resort.lanternLight(x, z)
     skier.update({
       position: this.at.set(x, y + hop + 0.06 - this.depth.sunk, z), yaw: -heading - turn + this.turned,
       pitch: this.pitch * Math.cos(turn) + this.roll * Math.sin(turn), roll: this.roll * Math.cos(turn) - this.pitch * Math.sin(turn),

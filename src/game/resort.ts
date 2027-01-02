@@ -199,6 +199,8 @@ export interface Tree { x: number; z: number; scale: number; tall: number; rot: 
 export interface CafeData { name: string; ja: string; x: number; z: number; main: [number, number]; wing: [number, number]; deck: number }
 /** 雪道旁的夜間照明；燈桿上的燈朝 heading，照亮前面那片雪 */
 export interface Lamp { x: number; z: number; heading: number }
+/** 黃昏亮起的橘燈：y 是燈泡的高度，reach 是照多遠；pole 是另外立了燈桿的，其他的裝在纜車柱子上 */
+export interface Lantern { x: number; y: number; z: number; reach: number; pole: boolean }
 export interface Post { x: number; z: number; radius: number; height: number }
 /** 車站旁邊的小木屋；path 是下車的人滑過去休息的路 */
 export interface Station { x: number; z: number; rot: number; scale: number; color: number; lift: Lift; path: Trail }
@@ -352,6 +354,8 @@ export function onLoop(lift: Lift, along: number) {
 
 /** 燈桿多高、沿著雪道隔多遠一支（公尺） */
 export const LAMP_TALL = 10
+/** 路燈多高；纜車柱子上的燈比柱頂高多少，以及多高的柱子就不裝（公尺） */
+const STREET_TALL = 6.2, LANTERN_UP = 1.9, TOWER_MOST = 22
 const LAMP_GAP = 38
 /** 大雪坡上的燈離單獨的樹和柱子多遠；只立一側時，暗了這麼長就改立另一側 */
 const LAMP_ROOM = 34, LAMP_DARK = 90
@@ -406,6 +410,7 @@ export class Resort {
   readonly cafe: (CafeData & { building: Building }) | null
   /** 晚上照亮雪道的燈 */
   readonly lamps: Lamp[]
+  readonly lanterns: Lantern[]
   readonly far: { cell: number; cols: number; rows: number; heights: Float32Array; forest: Uint8Array }
 
   private readonly cell: number
@@ -505,11 +510,13 @@ export class Resort {
     this.stations = []
     this.lifts.forEach((l, i) => this.stations.push(...this.station(l, i)))
     this.lamps = (data.lights ?? []).flatMap((i) => this.lampsOn(this.runs[i]))
+    this.lanterns = [...this.towerLanterns(), ...this.streetLanterns()]
     this.posts = [
       ...this.lifts.flatMap((l) => l.ends.flatMap((t) => (t ? solidsOf(t) : []))),
       ...this.lifts.flatMap((l) => l.supports.filter((s) => s.tower).map((s) => ({ x: s.x, z: s.z, radius: 0.6, height: 9 }))),
       ...this.stations.map(lodgeOf),
       ...this.lamps.map(({ x, z }) => ({ x, z, radius: 0.35, height: LAMP_TALL })),
+      ...this.lanterns.filter((l) => l.pole).map(({ x, z }) => ({ x, z, radius: 0.3, height: STREET_TALL })),
       ...this.groves.flatMap(({ find }) => (find ? [{ x: find.x, z: find.z, radius: 0.9, height: 2.5 }] : [])),
     ]
 
@@ -1493,6 +1500,30 @@ export class Resort {
       }
     }
     return out
+  }
+
+  /** 每根纜車柱子頂上一盞；太高的照不到雪，不放。 */
+  private towerLanterns(): Lantern[] {
+    return this.lifts.filter((l) => !l.reverse).flatMap((l) => l.supports.filter((s) => s.tower && s.y - this.heightAt(s.x, s.z) < TOWER_MOST).map(({ x, y, z }) => ({ x, y: y + LANTERN_UP, z, reach: 26, pole: false })))
+  }
+  /** 房子的角落外面立路燈，不是每棟都有；滑道、纜車和別的房子旁邊就不立。 */
+  private streetLanterns(): Lantern[] {
+    return this.buildings.flatMap(({ path }, i) => {
+      if (hash2(i, 7321) < 0.35) return []
+      const cx = path.reduce((sum, p) => sum + p[0], 0) / path.length, cz = path.reduce((sum, p) => sum + p[1], 0) / path.length
+      const [px, pz] = path[Math.floor(hash2(i, 911) * path.length)], far = Math.hypot(px - cx, pz - cz) || 1
+      const x = px + ((px - cx) / far) * 4, z = pz + ((pz - cz) / far) * 4
+      if (this.clearance(x, z) < 8 || this.buildingAt(x, z, 2) || this.outside(x, z) > -10) return []
+      if (this.lifts.some((l) => l.supports.some((b, k) => k > 0 && toSegment(x, z, [l.supports[k - 1].x, l.supports[k - 1].z], [b.x, b.z]).gap < 7))) return []
+      if (this.stations.some((t) => t.path.points.some((q) => Math.hypot(q[0] - x, q[1] - z) < 6))) return []
+      return [{ x, y: this.heightAt(x, z) + STREET_TALL, z, reach: 20, pole: true }]
+    })
+  }
+  /** 站在這裡被橘燈照得多亮 0..1。 */
+  lanternLight(x: number, z: number) {
+    let most = 0
+    for (const l of this.lanterns) most = Math.max(most, 1 - Math.hypot(l.x - x, l.z - z) / l.reach)
+    return most
   }
 
   /** 雪道的入口在車站的哪一側，就從哪一側上來。 */

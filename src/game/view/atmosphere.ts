@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { createRandom, lerp } from '../terrain'
-import { nightOf, type Look, type Theme } from '../themes'
+import { lanternsOf, nightOf, type Look, type Theme } from '../themes'
 
 const standard = (options: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, ...options })
@@ -67,6 +67,8 @@ export class Atmosphere {
   readonly sun = new THREE.DirectionalLight()
   /** 目前窗光強度，給小屋燈光使用 */
   lamps = 0
+  /** 橘燈有多亮 */
+  lanterns = 0
   /** 薄霧有多濃 0..1。只讓天色變淡、遠處變白，看得出還是原本的早晚 */
   mist = 0
 
@@ -252,6 +254,7 @@ export class Atmosphere {
     this.sun.intensity = lerp(f.sunPower, n.sunPower, t)
     this.disc.material.opacity = lerp(f.discOpacity, n.discOpacity, t)
     this.lamps = lerp(f.lamps, n.lamps, t)
+    this.lanterns = lanternsOf(look)
     const night = nightOf(look)
     if (this.mist > 0.001) this.veil(this.mist, night)
     this.stars.material.opacity = night

@@ -22,7 +22,7 @@ import type { Door } from './rooms'
 import type { Rider, Stage } from './rider'
 import type { JumpMode, Stance } from './skater'
 import { clamp, lerp } from './terrain'
-import { lookOf, nightOf, type ThemeId } from './themes'
+import { lanternsOf, lookOf, nightOf, type ThemeId } from './themes'
 import { rideCoins } from './wages'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
@@ -627,6 +627,7 @@ export class ResortMode {
       this.settleIn(dt)
       rider.handleEvents()
       rider.animate(dt, time, look)
+      this.stage.ghost.lanterns = this.stage.host.lanterns = lanternsOf(look)
       this.stage.ghost.update(dt, time, this.resort, rider.sim, nightOf(look))
       this.followAlong(dt)
       const { host } = this.stage
@@ -842,7 +843,7 @@ export class ResortMode {
   private paint(renderer: THREE.WebGLRenderer, scene: THREE.Scene, atmosphere: Atmosphere, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, time: number, { width, height } = { width: innerWidth, height: innerHeight }) {
     const look = lookOf(this.sky)
     atmosphere.update(look, focus, camera, time)
-    this.view.update(time, atmosphere.lamps, nightOf(look), focus, this, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
+    this.view.update(time, atmosphere, nightOf(look), focus, this, this.ascent && { lift: this.ascent.dock.lift, along: this.ascent.along })
     renderer.setViewport(0, 0, width, height)
     renderer.setScissorTest(false)
     renderer.render(scene, camera)

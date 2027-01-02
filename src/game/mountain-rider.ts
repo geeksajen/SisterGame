@@ -14,6 +14,7 @@ import { Rider, type Stage, type Toast } from './rider'
 import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
 import { billow, GROVE_SOFT, SUNKEN, swellAt } from './view/deep-snow'
+import { HomeLantern } from './view/lanterns'
 import { RackView } from './view/rack'
 import { StandView } from './view/stand'
 import { PowderTrail, SOFT_GROOVE } from './view/effects'
@@ -25,7 +26,7 @@ import { findOutfit, NING, type Outfit } from './outfits'
 import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
 import type { BoardId } from './carve'
-import { nightOf, type Look } from './themes'
+import { lanternsOf, nightOf, type Look } from './themes'
 import { SPECIES } from './wildlife'
 import { say } from '../text'
 
@@ -180,6 +181,12 @@ const STALL = { right: 2.05, ahead: 0.2, turn: 0.12, room: 3.4, drop: 0.25 }
 /** 另一種板子插在人的左邊幾公尺。直的畫面人站正中間，板子離畫面邊緣 edge 公尺，才會和右邊的衣架一樣靠邊 */
 const PLANTED = { left: 1.75, most: 2.4, edge: 1 }
 
+/** 首頁的路燈立在人後面幾公尺，以及在畫面的哪裡（-1 是左邊緣） */
+const LANTERN = { ahead: 15, tall: -0.6, wide: 0.12 }
+
+/** 首頁的路燈把人照得多亮 */
+const HOME_WARMTH = 0.45
+
 /** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
 const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
 
@@ -251,6 +258,8 @@ export class MountainRider extends Rider {
   /** 插在人另一邊的板子，還沒換上的那一種；planted 是哪一塊 */
   private standing: StandView | null = null
   private planted: BoardId = 'all'
+  /** 黃昏時首頁的路燈 */
+  private lantern: HomeLantern | null = null
   private beside = false
   private small = false
   private goods: readonly Outfit[] = []
@@ -310,6 +319,7 @@ export class MountainRider extends Rider {
     this.body.dispose()
     this.rack?.dispose()
     this.standing?.dispose()
+    this.lantern?.dispose()
     discard(this.trench.mesh, this.stage.materials)
   }
 
@@ -323,6 +333,7 @@ export class MountainRider extends Rider {
     this.lined = this.beside = false
     this.rack?.stow()
     this.standing?.stow()
+    this.lantern?.stow()
     this.facedBy = 0.82
     this.loose.clear()
     this.trench.clear()
@@ -376,6 +387,7 @@ export class MountainRider extends Rider {
       this.rack = new RackView(this.stage.scene, this.stage.materials)
       this.rack.show(this.goods)
       this.standing = new StandView(this.stage.scene, this.stage.materials)
+      this.lantern = new HomeLantern(this.stage.scene, this.stage.materials)
     }
     if (beside) this.plant(this.planted)
     this.vista = VISTAS[this.sim.start.id] ?? null
@@ -762,6 +774,7 @@ export class MountainRider extends Rider {
     // 停下來以前愈壓愈低，停好才站直
     const braked = sliding ? Math.min(1, sliding.speed / 7) : 0
     const w = body.weigh(dt, sim, null, !gliding, this.knees)
+    this.skier.warm = this.warmth(look, this.at.x, this.at.z)
     this.skier.update({
       position: this.at,
       yaw: -ski + turned - steer * (w ? 0.24 : 0.16) + (waiting ? Math.sin(time * 0.6) * 0.1 : 0) + braked * 0.35,
@@ -804,8 +817,18 @@ export class MountainRider extends Rider {
     }
     this.rack?.update(dt, nightOf(look))
     this.standing?.update(dt, nightOf(look))
+    if (this.lantern) {
+      // 只有看得到衣架的首頁才有，和衣架一起收
+      this.lantern.out = !!this.rack?.out && lanternsOf(look) > 0
+      this.lantern.update(dt)
+    }
   }
 
+  /** 人被黃昏的橘燈照得多亮。 */
+  private warmth(look: Look, x: number, z: number) {
+    const level = lanternsOf(look)
+    return level ? Math.max(level * this.resort.lanternLight(x, z), (this.lantern?.level ?? 0) * HOME_WARMTH) : 0
+  }
   /** 雪板朝 ski 時，身體要轉幾個 π 才面對鏡頭。 */
   private towardsLens(ski: number) {
     const { sim: { x, z }, camera: { position } } = this, turn = ski - Math.atan2(position.x - x, z - position.z) - CANDID
@@ -904,6 +927,7 @@ export class MountainRider extends Rider {
     // 吊椅要往前坐一點，雪板才會懸在外面；車廂裡要往後站，雪板才不會穿出去
     const forward = gondola ? -0.32 : 0.42
     this.at.set(car.x + sin * forward, car.y - SEAT[dock.lift.kind], car.z + cos * forward)
+    this.skier.warm = this.warmth(look, car.x, car.z)
     // 坐著面向前方，單板就橫在腳下
     this.skier.update({
       position: this.at, yaw: -car.heading + this.turnBy(0, 1),
@@ -1060,6 +1084,9 @@ export class MountainRider extends Rider {
       this.rack!.place(x, resort.heightAt(x, z), z, Math.atan2(this.eye.x - x, this.eye.z - z) - STALL.turn, ground - STALL.drop)
       const left = center ? clamp(lens * away - PLANTED.edge, PLANTED.left, PLANTED.most) : PLANTED.left, sx = sim.x - rx * left, sz = sim.z - rz * left
       this.standing!.place(sx, resort.heightAt(sx, sz), sz, Math.atan2(this.eye.x - sx, this.eye.z - sz))
+      // 照畫面上的位置算，每一種大小的畫面都看得到燈泡
+      const over = lens * (away + LANTERN.ahead) * (wide ? LANTERN.wide : LANTERN.tall) - shift
+      this.lantern!.place(resort, sim.x + dx * LANTERN.ahead + rx * over, sim.z + dz * LANTERN.ahead + rz * over)
     }
     this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, fov, pose) + Math.max(rush * 10, body.wider) + (sim.boosting ? 7 : 0) + this.chase * 6 + (sim.grove?.grove.relief ? clamp((sim.speed - 8) / 4.5, 0, 1) * HEFT_FOV : 0), 5, dt))
   }

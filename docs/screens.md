@@ -16,6 +16,7 @@
 - 首頁的開場（使用者選的）：`stageHome` 第一次準備好時呼叫 `ResortMode.enter`。`entrance.ts` 的 `rehearse` 先讓一個 `FreeRide` 照寫好的左右滑一次，會摔、會飛起來或鏡頭被樹擋住就換另一邊，都不行就不演這段。演的時候 `MountainRider.sim` 暫時換成 `Stunt` 的，鏡頭是 `film`；演完由 `cutToStart` 換回來，再從旁邊滑進起點（`slideIn`）。這時 `entering` 是 `true`，衣架和人身上的按鈕先不出現。有人挑戰、即時對戰和減少動態效果時不演；按「開始滑」就馬上結束。
 - 首頁的地點只有一條（`Place`），點了是 `openResorts`，選好雪場再到地圖選起點。
 - 首頁直接換板子、天色和人潮（使用者選的）：`engine.swapSport`、`nextSky`、`nextCrowd` 都是點一下換下一種，再由 `comment` 讓小甯說一句（`Engine.speech` 的 `line`）。還沒換上的板子是 `view/stand.ts` 的 `StandView`，和衣架一樣由 `hangRack` 擺出、`Change` 把按鈕蓋上去（`engine.planted`）；`cramped` 時改用右上角的圓按鈕（`.home-sport`）。教學、朋友的挑戰和對戰時都沒有。地圖那頁的「這趟設定」照樣能換。
+- 黃昏時人後面多一盞橘色的路燈（`view/lanterns.ts` 的 `HomeLantern`），只有畫面，和衣架一起擺出、一起收；位置照畫面算（`LANTERN`），每種大小都要看得到燈泡，也不能蓋住按鈕。
 - 直拿時 `MountainRider.moveCamera` 讓人站正中間，細長的手機會退遠一點，衣架才放得下；橫的畫面人在右邊，因為左邊有標題和按鈕。
 - 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：「開始滑」下面的按鈕一樣大、排滿一整排（`.hub`）；有群組時四顆，再多一顆「換造型」時上面三顆、下面兩顆；還沒比的挑戰和「保存進度」自己一整排。日文字長，有群組時排成兩排。加按鈕時每種情況都要看過。
 
