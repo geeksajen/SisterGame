@@ -44,6 +44,7 @@
 - 雲端是一串 JSON，存在 `saves/帳號代號`。看不懂的欄位和造型要原封不動留著，舊版的遊戲才不會弄丟新版存的東西。
 - 帳號和對戰是兩個分開的 Firebase 連線：對戰一直是匿名的，朋友才看不到帳號。帳號的連線存完就斷，免費方案的 100 人同時連線留給對戰。
 - 登入視窗要在點擊的當下打開（`Vault.signIn` 前面不能有 `await`），不然手機會擋住。
+- `worker/index.ts` 在 `powshi.com/__/auth/` 轉接 Firebase 的登入頁，Google 的登入畫面才能寫 `powshi.com`。要用的網址 `https://powshi.com/__/auth/handler` 也要登記在 Google Cloud 的 OAuth 用戶端。
 - 從 LINE 打開瀏覽器時，進度寫在網址的 `#p=`（`parcel.ts`）：`Engine.packed` 先準備好網址，`openLink` 讀出來放進 `GameState.parcel`，玩家在首頁按「帶過來」才用 `merge` 合進去，因為連結可能是別人給的。影子和帳號不帶。存檔加了要跟著帳號的欄位時，`CARRIED` 也要加。
 - `claim` 時 `owner` 不同就不帶原本的進度，同一台手機換人登入才不會混在一起。
 - 登入的人可以改自己的進度，所以金幣不能當真的錢；要收費的東西得由 server 記。
