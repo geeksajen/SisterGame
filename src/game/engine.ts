@@ -48,13 +48,14 @@ import { Sim } from './sim'
 import type { Input, JumpMode, Skater, Stance } from './skater'
 import { clamp, groundHeight } from './terrain'
 import { TICKETS, ticketTo, tripOf } from './tickets'
-import { lookOf, themeAt, type ThemeId } from './themes'
+import { lookOf, themeAt, THEMES, type ThemeId } from './themes'
 import { Atmosphere, createMaterials } from './view/atmosphere'
 import { award, deedsOf, gained, MEDALS, outdo, prized, progress, type Deed, type MedalId, type Won } from './medals'
 import { AvalancheView } from './view/avalanche'
 import type { ClosetView } from './view/closet'
 import type { Pit } from './view/pit'
 import { RACK } from './view/rack'
+import { STAND } from './view/stand'
 import type { Frame, Places } from './view/podium'
 import { Snowfall, SnowSpray } from './view/effects'
 import { GhostView } from './view/ghost'
@@ -62,6 +63,13 @@ import { say } from '../text'
 import { putLink } from '../put-link'
 
 const UP = new THREE.Vector3(0, 1, 0)
+
+/** 首頁的圓按鈕和板子，點一下換下一種 */
+const CROWD_LEVELS: CrowdLevel[] = ['empty', 'normal', 'busy']
+const after = <T>(all: readonly T[], now: T) => all[(all.indexOf(now) + 1) % all.length]
+/** 在首頁換了什麼，以及小甯說幾秒 */
+type Change = ThemeId | CrowdLevel | Sport
+const REMARK = 2.6
 
 /** menu 是首頁，人站在上次那座雪場的起點；road 是雪崩山路的入口，closet 是更衣室，profile 是「滑雪護照」。resorts 是雪場列表，loading 是正在準備要去的雪場；map 是選起點的立體地圖，atlas 是滑到一半打開來看的同一張地圖，遊戲會停住；boards 是競速練習選雪板；sport 是第一次從分享的雪道進來，選雙板或單板 */
 export type Screen = 'menu' | 'road' | 'closet' | 'profile' | 'resorts' | 'loading' | 'map' | 'boards' | 'sport' | 'playing' | 'paused' | 'atlas' | 'over'
@@ -1518,10 +1526,6 @@ export class Engine {
     this.saveWith({ taught })
     if (this.state.screen === 'menu') this.goHome()
   }
-  /** 從首頁換一個起點。 */
-  openStarts = () => {
-    if (this.state.screen === 'menu') this.travel(this.home, this.openMap)
-  }
   /** 從首頁去即時對戰和競速練習的起點。滑過的人直接看到今天的賽道，第一次來的人從固定的那條開始，用最適合的板。 */
   practise = () => {
     if (this.state.screen !== 'menu') return
@@ -1593,27 +1597,50 @@ export class Engine {
     return { x: px(feet.x), top: py(head.y), bottom: py(feet.y), half: (py(feet.y) - py(head.y)) * 0.3 }
   }
   /** 小甯說的話要放在畫面上的哪裡（像素），尖角朝下對著她的頭；沒有說話是 null。 */
-  get speech(): { line: 'invite' | 'again' | 'follow' | 'bye'; x: number; y: number } | null {
+  get speech(): { line: 'invite' | 'again' | 'follow' | 'bye' | Change; x: number; y: number } | null {
     const { resort, state: { screen, save } } = this
     if (!resort || !this.away || this.gates) return null
     if (screen === 'menu') {
       const at = resort.rider.hosted ? this.figure : null
-      return at && { line: save.taught ? 'again' : 'invite', x: at.x, y: at.top }
+      return at && { line: this.remark && this.time < this.remark.until ? this.remark.line : save.taught ? 'again' : 'invite', x: at.x, y: at.top }
     }
     return screen === 'playing' ? resort.spoken : null
   }
   /** 首頁的衣架在畫面上哪裡（像素），x、rail 是下面那根橫桿的正中間；沒有擺出來是 null。 */
   get stall() {
-    const rack = this.state.scenic ? this.resort?.rider.stall : null
-    if (!rack) return null
+    return this.outline(this.resort?.rider.stall, RACK)
+  }
+  /** 插在首頁雪地上的板子在畫面上哪裡，x、rail 是掛按鈕的地方。 */
+  get planted() { return this.outline(this.resort?.rider.spare, STAND) }
+  private outline(thing: THREE.Object3D | null | undefined, { half, high, low }: typeof RACK) {
+    if (!thing || !this.state.scenic) return null
     const { camera } = this.resort!.rider
-    const ends = [[0, RACK.low], [-RACK.half, 0], [RACK.half, 0], [-RACK.half, RACK.high], [RACK.half, RACK.high]].map(([x, y]) => this.at.set(x, y, 0).applyAxisAngle(UP, rack.rotation.y).add(rack.position).project(camera).clone())
+    const ends = [[0, low], [-half, 0], [half, 0], [-half, high], [half, high]].map(([x, y]) => this.at.set(x, y, 0).applyAxisAngle(UP, thing.rotation.y).add(thing.position).project(camera).clone())
     if (ends.some((p) => p.z > 1)) return null
     const xs = ends.map((p) => ((p.x + 1) / 2) * innerWidth), ys = ends.map((p) => ((1 - p.y) / 2) * innerHeight)
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), x: xs[0], rail: ys[0] }
   }
-  /** 擺出首頁的衣架，或縮回雪裡。 */
-  hangRack = (out: boolean, small = false) => this.resort?.rider.hang(out, small)
+  /** 擺出首頁的衣架和另一種板子（swap），或縮回雪裡。 */
+  hangRack = (out: boolean, small = false, swap = false) => this.resort?.rider.hang(out, small, swap)
+  /** 在首頁換了天色、人潮或板子，小甯接著說的那一句 */
+  private remark: { line: Change; until: number } | null = null
+  /** 首頁的天色、人潮和板子都是點一下換下一種，小甯說換成了什麼。 */
+  nextSky = () => {
+    const sky = after(THEMES.map((t) => t.id), this.state.save.sky)
+    this.setSky(sky)
+    this.comment(sky)
+  }
+  nextCrowd = () => {
+    const crowd = after(CROWD_LEVELS, this.state.save.crowd)
+    this.setCrowd(crowd)
+    this.comment(crowd)
+  }
+  swapSport = () => {
+    const sport = sportOf(this.state.save.spare)
+    this.setSport(sport)
+    this.comment(sport)
+  }
+  private comment(line: Change) { this.remark = { line, until: this.time + REMARK } }
   leaveCloset = () => (this.closetFrom === 'profile' ? this.openProfile() : this.closetFrom === 'road' ? this.openRoad() : this.toMenu())
   /** 「滑雪護照」：滑雪護照、成績、帳號和設定。 */
   openProfile = () => this.toRoad('profile')
@@ -2178,6 +2205,7 @@ export class Engine {
     this.riders[0].room?.show(onDisplay(this.state.save.owned, outfit))
     this.resort?.wear(findOutfit(outfit), board)
     this.resort?.rider.stock(onDisplay(this.state.save.owned, outfit, 3))
+    this.resort?.rider.plant(this.state.save.spare)
     this.gates?.rider.wear(findOutfit(outfit))
     this.riders[1]?.wear(findOutfit(outfit === 'courier' || outfit === 'sakura' ? 'mint' : 'courier'))
     for (const r of this.riders) r.deck = board

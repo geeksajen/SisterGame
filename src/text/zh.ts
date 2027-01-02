@@ -140,7 +140,9 @@ export const zh = {
     unsaved: '有新的進度，等一下會存',
   },
   /** 小甯說的話，一句要很短 */
-  ning: { invite: '跟我一起滑吧！', again: '今天滑哪裡？', follow: '跟我來！', bye: '好玩吧！下次見！' },
+  ning: { invite: '跟我一起滑吧！', again: '今天滑哪裡？', follow: '跟我來！', bye: '好玩吧！下次見！',
+    /** 在首頁換了天色、人潮或板子時說的 */
+    dawn: '早安，天亮了！', ice: '太陽出來了！', dusk: '黃昏好美！', night: '變晚上了！', empty: '整座山包場！', normal: '有人一起滑！', busy: '今天好熱鬧！', ski: '換雙板滑！', board: '換單板滑！' },
   home: {
     broken: '這個挑戰不完整，可能是傳送時被截斷了。請朋友按「複製訊息」再傳一次。',
     newer: '這個連結是用比較新的遊戲做的。請重新整理網頁，或更新遊戲以後再打開。',
@@ -171,7 +173,14 @@ export const zh = {
     fresh: '今天有新賽道',
     noDare: '先不要挑戰',
     skipLesson: '跳過教學',
-    elsewhere: '換地方',
+    /** 換雪場的按鈕，前面就是雪場的名字，所以日文和英文可以短 */
+    elsewhere: '換雪場',
+    /** 衣架上的按鈕，旁邊就是衣服，所以可以短 */
+    rack: '換造型',
+    /** 插在雪地上的板子，點了就換上 */
+    swap: { ski: '換雙板', board: '換單板' },
+    /** 只有圖示的按鈕現在是哪一種 */
+    now: (what: string, now: string) => `${what}：${now}`,
     sources: '{gsi}（加工）・{osm}・{esa}',
     dareFrom: (name: string) => `${name}的挑戰`,
     notYet: '還沒比',

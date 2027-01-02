@@ -28,6 +28,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #9cc4ea; user-select: none; }
 /* 手機上只能捲動，不會不小心放大畫面，長按也不會跳出選單 */
 html { touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+/* 只能上下捲的畫面和面板：手指往左右拉時不能跟著動。只寫 overflow-y 的話，內容寬一點點，iPhone 就拉得動整頁 */
+.menu, .resorts, .veil, .tune .panel, .chooser, .starts, .kit-sheet, .panel.sheet, .pit-card, .log ol, .cloth ul, .kept, .standings ol { overflow-x: hidden; touch-action: pan-y; }
+.menu, .resorts { overscroll-behavior: none; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 b, h1, h2 { font-weight: 900; }
@@ -2048,13 +2051,19 @@ html:not(.touch) .ride:has(.boost) .altitude { position: absolute; top: calc(var
 .change:active span { top: 3px; box-shadow: 0 2px 0 #14284a55; }
 /* 人旁邊放不下時才用的按鈕 */
 .home:not(.cramped) .spare { display: none !important; }
-/* 首頁的聲音鈕在設定下面；橫拿手機太矮，排在設定左邊 */
 /* 視窗蓋在衣架的「換造型」上面 */
 .home > .veil { z-index: 2; }
-.home-sound { position: fixed; top: calc(max(12px, calc(var(--safe-top) + 6px)) + 60px); right: max(18px, var(--safe-right)); }
-@media (max-height: 430px) { .home-sound { top: max(12px, calc(var(--safe-top) + 6px)); right: calc(max(18px, var(--safe-right)) + 60px); } }
+/* 天色、人潮（和雪地上放不下時的板子）排在設定下面；矮的橫畫面放不下，也會碰到衣架，排在設定左邊 */
+.home-sky { --nth: 1; }
+.home-crowd { --nth: 2; }
+.home-sport { --nth: 3; }
+.home:not(.cramped) .home-sport { display: none; }
+:is(.home-sky, .home-crowd, .home-sport) { position: fixed; top: calc(max(12px, calc(var(--safe-top) + 6px)) + 60px * var(--nth)); right: max(18px, var(--safe-right)); }
+@media (max-height: 560px) and (orientation: landscape) { :is(.home-sky, .home-crowd, .home-sport) { top: max(12px, calc(var(--safe-top) + 6px)); right: calc(max(18px, var(--safe-right)) + 60px * var(--nth)); } }
 /* 要去哪裡滑：只有一條，整條都能按 */
 .home .intro > .where.bare { width: auto; max-width: 100%; padding: 0; background: none; box-shadow: none; }
+/* 直拿時右邊是一排圓按鈕，讓開它們 */
+@media (orientation: portrait) { .home .intro > .where.bare { max-width: calc(100% - 60px); } }
 .spot { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 50px; padding: 5px 8px 5px 12px; border-radius: 16px; background: var(--paper); font-size: 15px; font-weight: 500; }
 .spot .icon { flex: none; width: 22px; height: 22px; }
 .spot b { flex: none; font-size: 20px; font-weight: 900; }
