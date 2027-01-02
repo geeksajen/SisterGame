@@ -3,6 +3,7 @@
  * 畫面都是遊戲裡的樣子，沒有外部圖片。
  * 執行：npm run portraits（全部），或 npm run portraits -- nekoma、npm run portraits -- climb、npm run portraits -- share
  * 日文和英文的分享預覽圖是 share-ja、share-en，上面的字在 pages.json 和 src/text/opening.ts。
+ * 滑完掛著的票上的照片是 tickets（怎麼拍寫在 tickets.mjs）。
  * 每一種分享的小圖是 share-dare、share-dare-ja 這樣的名字（怎麼拍寫在 share-scenes.mjs）；全部 18 張是 npm run portraits -- scenes
  */
 import { app, BrowserWindow } from 'electron'
@@ -12,6 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { SCENES, studio } from './share-scenes.mjs'
+import { punch, STOPS, TICKET } from './tickets.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 分享預覽圖的名字，以及聊天軟體和社群網站建議的大小 */
@@ -23,6 +25,8 @@ const SHOTS = Object.keys(SCENES).flatMap((scene) => ['zh', 'ja', 'en'].map((lan
 const PAGES = JSON.parse(readFileSync(path.join(ROOT, 'tools/pages.json'), 'utf8'))
 /** 載入畫面（src/climb.ts）用的圖 */
 const CLIMB = 'climb'
+/** 滑完掛著的票（src/ui/Finish.tsx）上的照片 */
+const TICKETS = 'tickets'
 const CARD = [1200, 630]
 
 // 用全新的資料夾，不會動到玩家的存檔
@@ -217,7 +221,7 @@ app.whenReady().then(async () => {
     await run(`window.until = ${until}; 0`)
   }
   await open('zh')
-  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, ...Object.keys(CARDS), ...SHOTS.map((s) => s.id)]
+  const all = [...await run(`import('/src/game/resorts/index.ts').then((m) => m.RESORTS.map((r) => r.id))`), CLIMB, TICKETS, ...Object.keys(CARDS), ...SHOTS.map((s) => s.id)]
   const wanted = process.argv.slice(2).flatMap((a) => (a === 'scenes' ? SHOTS.map((s) => s.id) : a)).filter((a) => all.includes(a))
   win.webContents.on('console-message', ({ message }) => { if (message.startsWith('吊桿')) console.log(message) })
   const save = (file, data) => {
@@ -229,6 +233,14 @@ app.whenReady().then(async () => {
     if (id === CLIMB) {
       for (const [name, data] of Object.entries(await run(`(${ascend})()`))) save(`src/ui/climb/${name}.webp`, data)
       // 拍的時候收起了很多東西，重新載入再拍下一張
+      await open('zh')
+      continue
+    }
+    if (id === TICKETS) {
+      for (const [place, stop] of Object.entries(STOPS)) {
+        await open('zh')
+        save(`src/ui/tickets/${place}.webp`, await run(`(${punch})(${JSON.stringify(place)}, ${JSON.stringify(stop)}, ${JSON.stringify(TICKET)})`))
+      }
       await open('zh')
       continue
     }

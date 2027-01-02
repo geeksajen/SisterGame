@@ -28,7 +28,7 @@ npm test                    # 全部測試，約 40–80 秒
 npx vitest run src/game/sim.test.ts                      # 單一檔案
 npx vitest run src/game/sim.test.ts -t "同一個種子"       # 單一測試，用名稱比對
 npm run resort -- naeba     # 重新產生 src/game/resorts/naeba.json（會連網，見下方）；貓魔是 nekoma，留壽都是 rusutsu，Kiroro 是 kiroro
-npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）；六種分享的小圖是 -- scenes
+npm run portraits           # 重拍雪場列表的縮圖、載入畫面的圖和分享預覽圖 public/share.jpg（開隱藏的 Electron 視窗，約 10 秒）；只拍一種就加 -- climb 或 -- share（日文和英文是 share-ja、share-en）；六種分享的小圖是 -- scenes；滑完的票是 -- tickets
 ```
 
 Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放一個檔案（例如 `dodge-rides.test.ts`、`dodge-room.test.ts`），新增長測試時照做。
@@ -39,7 +39,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 ### 規則與畫面分開
 
-- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`stretch`、`company`、`course-link`、`nudge`、`duel`、`league`、`league-link`、`banter`、`report`、`podium`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`moving`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
+- **規則**（`terrain`、`course`、`skater`、`sim`、`race`、`resort`、`moguls`、`powder`、`rhythm`、`weave`、`drift`、`relief`、`park`、`bridge`、`freeride`、`crowd`、`knock`、`wildlife`、`ascent`、`alight`、`terminal`、`lobby`、`rooms`、`ride-log`、`bits`、`ghost`、`live`、`challenge`、`records`、`run-link`、`short-link`、`glide-in`、`stretch`、`company`、`course-link`、`nudge`、`duel`、`league`、`league-link`、`banter`、`report`、`podium`、`finale`、`tickets`、`carve`、`carve-ride`、`aerial`、`flow`、`turns`、`gates`、`gate-ride`、`lesson`、`touch`、`quality`、`save`、`passport`、`medals`、`progress`、`parcel`、`moving`、`keeper`、`outfits`、`wages`）不能 import `three` 或碰 DOM，測試直接在 Node 裡跑。`save.ts` 的 `localStorage` 只在 `loadSave`／`writeSave` 用到，測試的是 `parseSave`。
 - **畫面**在 `src/game/view/`，只讀規則的狀態。`rider.ts` 與子類別是兩者的橋樑：鏡頭、音效、雪屑、提示。
 - **看到的地形就是碰得到的地形**：規則與畫面共用同一個高度函式。山路是 `terrain.ts` 的 `groundHeight`，雪場是 `Resort.heightAt`。不要在畫面另外算高度。
 - **規則裡的亂數要可重現**：用 `createRandom(seed)` 或 `hash2`，不要用 `Math.random()`。種子由 `engine.ts`／`resort-mode.ts` 產生後傳入；`Math.random()` 只用在特效和聲音。
@@ -142,7 +142,7 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 
 - 規則只有一個，使用者說的：「剛剛那段好玩，就揪朋友來滑」。滑到一半也能傳，**太長不好玩**，所以最長 3 分鐘。剛剛那一段由 `stretch.ts` 的 `Stretches` 記（`RideLog.stretches`）：一條雪道、一片官方樹林，或自己從雪道鑽樹林到雪道（`wild`，一定從雪道上開始）。`cut` 剪下路線，`Engine.pack` 做成連結並確認朋友站得上去。路牌（`GameState.sign`）是滑完才出現，不是剛進雪道，按下去是 `inviteAlong`，滑到一半的會停在暫停。`stretch.test.ts` 會檢查。
 - 只帶到半路的，`Shade.halts` 是 `true`：朋友先滑到前面，停在最後一點揮手（`Company.waving`），不能照速度衝過頭，會進到樹裡。
-- 自由滑的分享以這個為主，使用者要的是「不同時間一起探索、人拉人」：**不比快慢**，和「向朋友挑戰」分開，不要加回時間或輸贏。滑到山腳的卡片只放「揪朋友一起滑」，「向朋友挑戰」留在成績單。
+- 自由滑的分享以這個為主，使用者要的是「不同時間一起探索、人拉人」：**不比快慢**，和「向朋友挑戰」分開，不要加回時間或輸贏。滑完的那一頁只放「揪朋友」，「向朋友挑戰」留在成績單。
 - 寫法沿用挑戰碼，`Course.together` 是 `true`（只有這種寫版本 4，其他還是 3），所以短網址和資料庫權限都不用改。`findChallenge` 也會找到它，當成挑戰以前要先看 `isTogether`；`pending` 已經排除了。
 - 滑到山腳傳的是剛滑完的那一趟：`recordRide` 留在 `Engine.tour`，下一次 `depart` 就清掉；整趟太長留不下來時，留最後那一段。
 - 打開的流程和分享雪道共用：`joinFriend` → `GameState.invite`（`mate` 有值）→ `slideIn`。站在哪裡由 `company.ts` 的 `entryOf` 從路線開頭算。`Engine.company` 記住是哪一個 `Entry`，用同一個 `Entry` 再出發（從頭滑）才還是一起滑；`GameState.mate` 是朋友的名字。
@@ -205,8 +205,8 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - `Engine.grip` 是現在的操作方式：`keys`、`pads`（按鈕）、`thumb`（直拿的單手滑，`save.oneHand` 可以關掉）；`thumb` 時 `<html>` 另有 `thumb` 類別。說明文字要三種都寫。
 - 單手滑的手勢由 `touch.ts` 的 `Thumb` 決定，畫面是 `Touch.tsx` 的 `OneHand`。拇指繞著手掌的一角轉，左右滑時指尖會跟著上下跑，所以斜著滑只算轉彎，比 45 度陡才算加速或煞車（`ignoreSwing`）；在飯店走路不套用。圓圈只在教學時出現（`guide`），之後要靠手感，不要加回來；平常只留加速能量，這次打開遊戲還沒碰過螢幕才提醒一次。要點的按鈕放在最下面，那時這些都先收起來。
 - 單手滑的暫停鍵在拇指旁邊（`save.hand` 決定左下或右下，右邊時 `<html>` 有 `righty`）。它只是畫在 `OneHand` 裡，自己不收手指：點一下由 `Thumb.up` 回傳 `pause` 才暫停，從那裡開始滑要照樣能轉彎。下面放東西時用 `--beside-left`／`--beside-right` 讓開它。`OneHand` 不在時（坐纜車、選雪道）才放真的 `PauseButton`。
-- 暫停畫面（`PausePanel`，樣式是 `.resting`）每種裝置共用，沒有面板，**按鈕要少**，是使用者要的：雪堆上只有「繼續滑」「從頭滑」「換起點」，不常用的放進「設定」，不要加回來。「回到滑道」只在 `Engine.strayed` 時出現，這時不提分享。按鈕操作時「首頁」不能放左上角，暫停鍵在那裡，連點兩下會誤按。按「繼續滑」或「從頭滑」就直接滑，不要再停下來等拇指或多一個提示。
-- 直拿單手滑、選「專業」時，雪場和競速都有儀表（`ui/Dial.tsx`，每一幀直接改，不經過 React）：小地圖移到暫停鍵的對面，左上換成海拔，大小和間距是使用者看過才定的。小地圖這時也自己不收手指，由 `Thumb` 回傳 `map`。分享的路牌和選雪道的牌子出現時儀表先藏起來。
+- 暫停畫面（`PausePanel`，樣式是 `.resting`）每種裝置共用，沒有面板，**按鈕要少**，是使用者要的：雪堆上只有「繼續滑」「從頭滑」「換起點」，不常用的放進「設定」，不要加回來。「回到滑道」只在 `Engine.strayed` 時出現，這時不提分享。按鈕操作時，競速和雪崩山路的「首頁」不能放左上角，暫停鍵在那裡，連點兩下會誤按；雪場的暫停鍵在「首頁」旁邊，所以不會。按「繼續滑」或「從頭滑」就直接滑，不要再停下來等拇指或多一個提示。
+- 直拿單手滑、選「專業」時，雪場和競速都有儀表（`ui/Dial.tsx`，每一幀直接改，不經過 React）：小地圖移到暫停鍵的對面；雪場的海拔在弧線左上、時間在右上（都很小，使用者定的），大小和間距是使用者看過才定的。雪場選「簡單」也有儀表，只留時速和加速（`plain`）。小地圖這時也自己不收手指，由 `Thumb` 回傳 `map`。分享的路牌和選雪道的牌子出現時儀表先藏起來。
 - 按鈕：手指在哪個按鈕上由 `touch.ts` 的 `Fingers` 決定，`Touch.tsx` 只負責量位置和畫。按鈕亮不亮看 `engine.holding`，不看手指，因為暫停、上車時按著的都不算了。
 - 滑行中要點的按鈕用 `taps.ts` 的 `tapped`，不要用 `onClick`：另一隻手指按著時，手機不會送出 `click`。整片拿來拖曳的地方加 `ref={still}`，不然 iPhone 長按會跳出放大鏡。
 - 用手指玩時，畫面上不能出現 `Enter`、`R` 這類按鍵名稱，要做的事都要有按鈕；沒有按鈕的提示對手機的人沒有用。
@@ -248,8 +248,10 @@ Vitest 以檔案為單位平行執行，所以跑很久的模擬測試各自放�
 - 下車（`Alight`）是在新的一趟開始以後：`ResortMode.alight` 有值時 `FreeRide` 不前進，由 `MountainRider.follow` 照著它移動，滑到入口就直接出發，不停下來。全部自己動，不能讓人摔倒；`Ascent.timed` 只決定出發快一點（`SPRING`）。入口在看得到之前就要讓開（`makeRoom`），不然人會在眼前不見。
 - 纜車兩頭的車站是 `terminal.ts` 的 `Terminal`（`lift.ends`），`Resort.string` 用 `setBack` 沿著纜繩挪到柱子不擋雪道的地方，所以 `lift.supports` 的頭尾和地圖資料不一樣；找起點、搭車處要用 `tip`。開進大房子裡的那一頭是 `null`，改從 `dock.door` 走出來。`lift.side` 是上來的車廂走哪一側，由雪道入口在哪一側決定。車廂的位置用 `onLoop`，會繞過轉輪；其他人下車的位置只從纜繩走了多遠算出來，不另外記。`alight.test.ts` 會檢查每一站。
 - 起點有兩條以上的雪道時，`RideState.fork` 有值，畫面下方有牌子（`Fork`），但只是提示，**遊戲不會停下來等玩家選**。快到站時由 `ResortMode.show` 打開；坐車和下車的路上換一條是改 `Alight` 的路（`turnTo`），滑出去後幾秒內換是 `FreeRide.turnTo` 原地轉過去，離得太遠才跳接；都由 `choose` 分辨。沒選時滑哪一條由 `usual` 決定：朋友挑戰裡滑的、上次滑的，不然就是最簡單的。能選哪些、站在哪裡由 `Resort.waysFrom` 決定，每條都站在自己的入口；`fork.test.ts` 會檢查每座雪場的每個選項都滑得到。教學那一趟不選。
-- 滑完一趟的選擇是 `MountainRider.exits`（最近的纜車，加上 `Resort.onward` 推薦的一條），介面看 `RideState.onward`；`engine.board(at)` 直接帶過去，看地圖是 `openMap`（平常滑到一半不能開，這時可以）。收起來是 `engine.fold`（`RideState.folded`，下一趟自動打開）：點叉、按 `0` 或點空白處；用手指玩時空白處也是轉彎的地方，所以由 `Touch` 分辨，沒有滑動的點一下才收，也不會跳。`onward.test.ts` 會檢查。
-- 第一次從一個起點滑到山腳，`recordRide` 會設 `GameState.stamped`（下一趟 `depart` 清掉），「下一個章」用 `rideFrom` 過去；教學那一趟只蓋章，不帶去別的地方。
+- 滑完一趟（使用者選的）：停好以後 `RideState.onward` 有值，畫面是 `ui/Finish.tsx`，人由 `view/finale.ts` 的 `FinaleView` 畫（`ResortMode.finale`，站在哪裡是 `finale.ts` 的 `finaleOf`），這時自己的角色、人潮和動物先不畫，離開或收起時由 `dropFinale` 換回來。`engine.board()` 搭最近的纜車（`MountainRider.exit`），看地圖是 `openMap`（平常滑到一半不能開，這時可以）。收起來是 `engine.fold`（`RideState.folded`，下一趟自動打開）：點叉、按 `0` 或點空白處。
+- 三張票一定是另外三座雪場，去哪條雪道和天色在 `tickets.ts`，`engine.useTicket` 帶過去；照片是 `npm run portraits -- tickets` 拍的，沒有字，每種語言共用。加新雪場時 `TICKETS`、`tools/tickets.mjs` 的 `STOPS` 和三種語言的 `ride.tickets` 都要加，`tickets.test.ts` 會檢查。
+- 雪場的「首頁」「設定」（`ui/Edges.tsx`）和雪場名字在每個畫面都是同一個位置，不管是不是跟朋友滑（使用者定的）。直拿單手滑時畫在 `OneHand` 裡，自己不收手指，由 `Thumb.up` 回傳 `home`、`gear`，點一下才算。「設定」是 `engine.adjust`：暫停並直接打開設定（`Engine.tuning`）。競速和雪崩山路沒有這一排。
+- 第一次從一個起點滑到山腳，`recordRide` 會設 `GameState.stamped`（下一趟 `depart` 清掉），滑完的那一頁寫在標題下面。
 - 進出飯店都是 `ResortMode.visit()`：`lobby` 有值代表人在室內，這時 `FreeRide`、人和動物都停住。`screen` 仍是 `playing`，介面看 `ride.lobby`。
 - 飯店裡面（`LobbyView`）是另一個 `Scene`，所以可以自己放燈。大廳、兩間房間和溫泉的大小、門、家具和能坐能躺的位置都寫在 `rooms.ts`，碰撞和畫面共用，不要只加在畫面上；`Lobby.act()` 是按 `Enter`，過門由 `ResortMode.pass` 換房間。家具之間要靠在一起，或留 0.9 公尺以上，不然人會卡住（`rooms.test.ts` 會檢查）。
 - 飯店一次只顯示一個房間，燈、角色和窗外的風景共用；房間（`RoomView`）第一次走進去才建。燈的數量不要變，只改顏色和位置，才不會重編著色器。窗外的山是進門時把雪場畫在螢幕上再複製成貼圖；改成畫到 render target 會讓所有著色器重編。

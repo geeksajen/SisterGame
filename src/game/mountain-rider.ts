@@ -64,9 +64,9 @@ export interface RideState {
   cheering: boolean
   /** 旁邊可以搭的纜車 */
   dock: Boarding | null
-  /** 滑完一趟，接下來可以搭的纜車，第一條是最近的；還沒滑完、正在歡呼或在飯店門口時是 null */
-  onward: Onward[] | null
-  /** 玩家把「接下來去哪裡」收起來了，想在山腳自己滑 */
+  /** 滑完一趟，可以選接下來去哪裡了；again 是再滑這座雪場搭的纜車。還沒滑完、正在歡呼或在飯店門口時是 null */
+  onward: { again: string } | null
+  /** 玩家把滑完的畫面收起來了，想在山腳自己滑 */
   folded: boolean
   /** 旁邊可以走進去的飯店 */
   hotel: string | null
@@ -102,8 +102,6 @@ export function indoorsOf({ room, offer, rest, asleep }: Lobby, hotel: string): 
 
 /** rise 是這條纜車從上車到下車爬升多少公尺；往山下坐時是負值。runs 和 drop 是到站後可以滑的雪道，以及到山腳的落差。 */
 export interface Boarding { name: string; kind: Lift['kind']; rise: number; runs: { name: string; level: Level }[]; drop: number }
-/** 滑完一趟可以搭的纜車；why 是為什麼列出來：再滑同一個起點、更高，或只是換個地方 */
-export type Onward = Boarding & { why: 'again' | 'higher' | 'other' }
 
 export const boardingOf = ({ lift, then, start }: Dock): Boarding => ({
   name: then ? say.names.transfer(lift.name, then.lift.name) : lift.name, kind: lift.kind, rise: Math.round((then ?? { lift }).lift.supports.at(-1)!.y - lift.supports[0].y),
@@ -218,7 +216,7 @@ export class MountainRider extends Rider {
   readonly body: Body
   /** 過終點線後過了多久 */
   private rest = 0
-  /** 收起「接下來去哪裡」；下一趟滑到山腳會再打開 */
+  /** 收起滑完的畫面；下一趟滑到山腳會再打開 */
   folded = false
   /** 站在起點等著出發（首頁），以及出發後要給的速度 */
   private waiting = false
@@ -486,22 +484,14 @@ export class MountainRider extends Rider {
     return { heights: Array.from({ length: OUTLOOK / AHEAD_STEP + 1 }, (_, i) => resort.heightAt(sim.x + sin * i * AHEAD_STEP, sim.z - cos * i * AHEAD_STEP)), junctions: [] }
   }
 
-  /** 滑完一趟可以搭哪幾條纜車；還不用選的時候是空的。 */
-  get exits(): Dock[] {
+  /** 滑完一趟，再滑一次要搭的纜車，是離這裡最近的；還不用選的時候是 null。 */
+  get exit(): Dock | null {
     const { sim, resort } = this
-    if (!sim.finished || this.rest < CHEER_TIME || sim.crash > 0 || sim.atHotel) return []
-    const here = sim.dock ?? resort.nearestDock(sim.x, sim.z, true).dock, levels = (sim.visited.length ? sim.visited : [sim.start.run]).map((r) => r.level)
-    const other = resort.onward(here, sim.start, levels.includes('advanced') ? 'advanced' : levels.includes('intermediate') ? 'intermediate' : 'easy')
-    return other ? [here, other] : [here]
+    if (!sim.finished || this.rest < CHEER_TIME || sim.crash > 0 || sim.atHotel) return null
+    return sim.dock ?? resort.nearestDock(sim.x, sim.z, true).dock
   }
-  private onward(): Onward[] | null {
-    const { exits, sim } = this
-    if (!exits.length) return null
-    return exits.map((d) => ({ ...boardingOf(d), why: d.start === sim.start ? 'again' : d.start.drop > Math.max(sim.start.drop, exits[0].start.drop) ? 'higher' : 'other' }))
-  }
-
   snapshot(): Omit<RideState, 'ascent' | 'alighting' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
-    const { sim, resort, rival } = this
+    const { sim, resort, rival, exit } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1), on = run && resort.near(sim.x, sim.z).find((n) => n.run === run)
     const line = resort.toFinish(sim.x, sim.z, sim.run ?? run)
@@ -516,7 +506,7 @@ export class MountainRider extends Rider {
       run: run && !sim.finished && (sim.grove || sim.clearance < 12) ? { name: run.name, level: on ? resort.levelAt(run, on.along) : run.level } : null,
       boost: sim.boost, boosting: sim.boosting, hint: sim.hint,
       moguls: sim.rhythm && { streak: sim.rhythm.streak, next: -Math.sign(sim.rhythm.side) as -1 | 0 | 1 }, weave: sim.grove && { streak: sim.weave.streak, neat: sim.weave.neat }, elapsed: sim.time, finished: sim.finished,
-      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: this.onward(), folded: this.folded,
+      cheering: sim.finished && this.rest < CHEER_TIME, dock: sim.dock && boardingOf(sim.dock), onward: exit && { again: boardingOf(exit).name }, folded: this.folded,
       hotel: sim.atHotel ? resort.hotel!.name : null, toasts: this.toasts,
     }
   }

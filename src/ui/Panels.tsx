@@ -18,7 +18,7 @@ import { say } from '../text'
  * aside 代表正在坐纜車或在飯店裡，沒有滑道可以回；beginner 是教學的第一趟；rival 是正在比的朋友。
  */
 export function PausePanel({ engine, save, account, aside, beginner, rival }: { engine: Engine; save: SaveData; account: AccountState; aside: 'lift' | 'lobby' | null; beginner: boolean; rival: Challenge | null }) {
-  const [settings, setSettings] = useState(false)
+  const [settings, setSettings] = useState(engine.tuning)
   const go = useRef<HTMLButtonElement>(null), gear = useRef<HTMLButtonElement>(null)
   // 用鍵盤時按 Enter 就繼續。不要 autoFocus：按鈕還在畫面外時，瀏覽器會為了露出它先捲上去
   useEffect(() => { if (!engine.touch) go.current?.focus({ preventScroll: true }) }, [engine])
@@ -27,10 +27,10 @@ export function PausePanel({ engine, save, account, aside, beginner, rival }: { 
   const silent = beginner || !resort || strayed, along = !silent && (engine.canInvite || !!engine.recent), run = silent || along ? null : engine.sharedRun
   return (
     <>
-      <div className="pit resting" role="dialog" aria-label={say.panels.pause}>
+      <div className={resort ? 'pit resting resort' : 'pit resting'} role="dialog" aria-label={say.panels.pause}>
         <h1>{say.panels.paused}</h1>
-        <button className="corner leave" onClick={engine.toMenu}><Icon name="house" size={26} />{say.panels.home}</button>
-        <button className="corner" ref={gear} onClick={() => setSettings(true)}><Icon name="gear" size={26} />{say.common.settings}</button>
+        <button className="edge out" onClick={engine.toMenu}><Icon name="house" size={26} />{say.panels.home}</button>
+        <button className="edge" ref={gear} onClick={() => setSettings(true)}><Icon name="gear" size={26} />{say.common.settings}</button>
         <div className="pit-foot">
           {along && <button className="snow-sign" onClick={engine.inviteAlong}><Face>{say.share.together}</Face>{engine.glancing && <Frost />}</button>}
           {run && (

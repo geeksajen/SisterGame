@@ -2,7 +2,8 @@ import { useEffect, useRef, type CSSProperties } from 'react'
 import { ALARM, SKID } from '../game/carve-ride'
 import type { FreeRide } from '../game/freeride'
 import type { Engine } from '../game/engine'
-import { number } from './format'
+import { clock, number } from './format'
+import { Icon } from './icons'
 import type { RideState } from '../game/mountain-rider'
 import { KEPT, Turns } from '../game/turns'
 import { say } from '../text'
@@ -22,7 +23,8 @@ const arc = (from: number, to: number) => `M${at(from)}A${R} ${R} 0 0 ${to > fro
 const RED = 1 / FULL
 const GRADES = { clean: say.instruments.clean, fair: say.instruments.fair, skid: say.instruments.skid }
 
-export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pick<RideState, 'slope' | 'drop'>; race?: boolean }) {
+/** plain 是「簡單」，只有時速和加速能量。 */
+export function Dial({ engine, ride, race = false, plain = false }: { engine: Engine; ride: Pick<RideState, 'slope' | 'drop'>; race?: boolean; plain?: boolean }) {
   const root = useRef<HTMLDivElement>(null), road = useRef(ride)
   useEffect(() => { road.current = ride }, [ride])
   useEffect(() => {
@@ -74,7 +76,7 @@ export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pic
     return () => cancelAnimationFrame(id)
   }, [engine, race])
   return (
-    <div className={race ? 'dial' : 'dial easy'} ref={root} aria-hidden="true">
+    <div className={race ? 'dial' : plain ? 'dial easy plain' : 'dial easy'} ref={root} aria-hidden="true">
       <svg viewBox="0 0 300 136">
         <path d={arc(-1, 1)} className="rim" />
         {race ? <>
@@ -97,17 +99,14 @@ export function Dial({ engine, ride, race = false }: { engine: Engine; ride: Pic
   )
 }
 
-/** 現在的海拔，和右上的時間對稱；底下的線是這一趟從起點滑到山腳走了多少落差 */
-export function Altitude({ engine, ride: { altitude, drop } }: { engine: Engine; ride: Pick<RideState, 'altitude' | 'drop'> }) {
-  const down = Math.max(0, (engine.freeRide?.log.track[0]?.altitude ?? altitude) - altitude)
-  return (
-    <div className="card altitude" role="img" aria-label={say.instruments.altitudeOf(altitude)}>
-      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M1 21L11 4l6 9 3-4 9 12z" /><path d="M11 4l-4 7 3 1 2-2 2 2 1-1z" className="snow" /></svg>
-      <b>{number(altitude)}</b>
-      <i style={{ scale: `${down / Math.max(1, down + drop)} 1` }} />
-    </div>
-  )
-}
+/** 現在的海拔，小小的放在儀表的左上，和右上的時間對稱。 */
+export const Altitude = ({ altitude }: { altitude: number }) => (
+  <div className="altitude" role="img" aria-label={say.instruments.altitudeOf(altitude)}><Icon name="mountain" size={15} />{number(altitude)}</div>
+)
+/** 滑了多久，小小的放在儀表的右上。note 是和最佳紀錄（或朋友）差多少，只有要比的時候才有。 */
+export const Watch = ({ elapsed, note }: { elapsed: number; note: { text: string; tone: string } | null }) => (
+  <div className="watch" aria-label={`${say.ride.time} ${clock(elapsed)}`}><span><Icon name="watch" size={15} />{clock(elapsed)}</span>{note && <em className={note.tone}>{note.text}</em>}</div>
+)
 
 /** 剛才落地怎麼樣 */
 const REMARKS = { sweet: say.instruments.sweet, plain: '', crooked: say.instruments.crooked, flat: say.instruments.flat }

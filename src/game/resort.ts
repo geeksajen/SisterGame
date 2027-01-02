@@ -170,9 +170,6 @@ export interface Dock {
   then?: Dock
 }
 export const LEVEL_RANK: Record<Level, number> = { easy: 0, intermediate: 1, advanced: 2 }
-/** 滑完一趟，最遠推薦幾公尺外的纜車，以及最多差多高；再遠就不像同一個山腳 */
-const STROLL = 900
-const STROLL_RISE = 60
 /** 預設的起點，落差至少要有整座雪場最大落差的這個比例 */
 const WORTHWHILE = 0.3
 /** 飯店的大門。x、z 是門前停下來的地方，door 是門在牆上的位置，heading 朝外。 */
@@ -1185,19 +1182,6 @@ export class Resort {
       if (cost < best.cost) best = { dock, gap, cost }
     }
     return best
-  }
-
-  /**
-   * 滑完一趟，除了 here 這條纜車，附近還可以帶玩家去搭哪一條；沒有的話是 null。
-   * from 是這一趟的起點，不重複推薦；hardest 是剛才滑過最難的雪道，先找那裡有一樣或更簡單的，再挑落差最大的。
-   */
-  onward(here: Dock, from: Start, hardest: Level): Dock | null {
-    const suits = ({ start }: Dock) => start.choices.some((r) => LEVEL_RANK[r.level] <= LEVEL_RANK[hardest])
-    const height = (d: Dock) => this.heightAt(d.x, d.z)
-    return this.docks
-      .filter((d) => d.start !== here.start && d.start !== from && d.start.height > this.base + height(d)
-        && Math.hypot(d.x - here.x, d.z - here.z) < STROLL && Math.abs(height(d) - height(here)) < STROLL_RISE)
-      .sort((a, b) => Number(suits(b)) - Number(suits(a)) || b.start.drop - a.start.drop)[0] ?? null
   }
 
   /** 兩點之間沒有房子或柱子。 */

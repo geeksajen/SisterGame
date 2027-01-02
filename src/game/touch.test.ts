@@ -122,16 +122,16 @@ describe('單手滑', () => {
     for (let i = 1; i <= 40; i++) thumb.move(1, x + (dx * i) / 40, y + (dy * i) / 40)
   }
 
-  it('有視窗開著時，點空白處是收起來，不會跳；從空白處開始滑照樣轉彎，不會收起來', () => {
-    thumb.down(1, 200, 300, 0, 'aside')
-    expect(thumb.up(1, 100)).toBe('aside')
+  it('點首頁或設定才算，不會跳；從那裡開始滑照樣轉彎，不會離開', () => {
+    thumb.down(1, 200, 300, 0, 'home')
+    expect(thumb.up(1, 100)).toBe('home')
     expect(log).toEqual([])
-    thumb.down(1, 200, 300, 1000, 'aside')
+    thumb.down(1, 200, 300, 1000, 'home')
     slide(TURN + 4, 0)
     expect([...held]).toEqual(['right'])
-    // 轉彎時，另一根手指點空白處也收起來
-    thumb.down(2, 90, 300, 1200, 'aside')
-    expect(thumb.up(2, 1300)).toBe('aside')
+    // 轉彎時，另一根手指點設定也算
+    thumb.down(2, 90, 300, 1200, 'gear')
+    expect(thumb.up(2, 1300)).toBe('gear')
     expect([...held]).toEqual(['right'])
     expect(thumb.up(1, 1400)).toBeNull()
     expect(held.size).toBe(0)

@@ -9,6 +9,10 @@
   --wood: #0c7f78;
   --park: #f08a12;
   --edge: 0 4px 0 #14284a33;
+  /* 左上的首頁、右上的設定離邊多遠，以及它們的下緣：上面這一排在每個畫面都一樣 */
+  --brim: max(14px, calc(var(--safe-top) + 6px));
+  --brink: 14px;
+  --below: calc(var(--brim) + 70px);
   /* 只能看、不能按的東西的底色：平的，沒有厚邊 */
   --read: #14284ac2;
   /* 手機的瀏海、圓角和下方橫條占掉的地方；電腦上都是 0 */
@@ -225,7 +229,7 @@ kbd {
 .buried { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; background: #f4f8ff; animation: rise .15s; }
 .buried b { font-size: 34px; }
 .shout { position: absolute; inset: 0; display: grid; place-content: start center; padding-top: 24vh; font-weight: 900; color: #fff; text-shadow: 0 4px 0 var(--ink), 0 0 26px #14284a90; font-size: clamp(44px, 6vw, 84px); line-height: 1.1; text-align: center; animation: pop .3s; }
-.shout.arrived { padding-top: 9vh; }
+.shout.arrived { padding-top: max(9vh, calc(var(--below) - 4px)); }
 .shout.number { padding-top: 9vh; font-size: clamp(110px, 15vw, 210px); }
 .progress { position: absolute; top: 15vh; bottom: 15vh; left: 50%; width: 14px; translate: -50% 0; border-radius: 9px; background: #fff; box-shadow: 0 0 0 3px var(--ink); }
 .progress .goal { position: absolute; bottom: 100%; left: 50%; translate: -50% -24px; padding: 1px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 900; white-space: nowrap; }
@@ -366,7 +370,7 @@ kbd {
 .slope p { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; }
 .slope b { font-size: calc(40 * var(--u)); line-height: 1.1; font-variant-numeric: tabular-nums; }
 
-.tape { position: absolute; left: calc(22 * var(--u)); top: calc(100 * var(--u)); width: calc(150 * var(--u)); height: calc(504 * var(--u)); overflow: visible; }
+.tape { position: absolute; left: calc(22 * var(--u)); top: max(calc(100 * var(--u)), var(--below)); width: calc(150 * var(--u)); height: min(calc(504 * var(--u)), calc(100vh - var(--below) - 290 * var(--u))); overflow: visible; }
 .tape rect { fill: #14284ae0; }
 .tape path { stroke: #fff; }
 .tape .flag { fill: #fff; stroke: none; }
@@ -425,48 +429,16 @@ kbd {
 .welcome li b { display: block; font-size: 1.2em; }
 .welcome kbd { color: var(--ink); }
 .tip { top: 60%; left: 50%; translate: -50% 0; font-size: 18px; font-weight: 900; white-space: nowrap; }
-.tip kbd, .onward kbd, .reopen kbd { color: var(--ink); }
+.tip kbd, .reopen kbd { color: var(--ink); }
 /* 纜車會到哪裡：雪道的顏色是難度 */
 .leads { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 6px; margin-top: 4px; font-size: 13px; font-weight: 500; }
 .leads em { padding: 1px 8px; border-radius: 7px; background: var(--level); box-shadow: 0 0 0 1px #ffffffb0; font-style: normal; font-weight: 900; }
-/* 滑完一趟，接下來去哪裡 */
-.onward { bottom: 24px; left: 50%; translate: -50% 0; display: grid; gap: 8px; width: min(660px, calc(100vw - 380px)); padding: 10px 14px 12px; text-align: center; pointer-events: auto; animation: pop .25s; }
-.onward h2 { font-size: 18px; font-weight: 900; }
-.onward div { display: flex; gap: 9px; }
-.onward button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 60px; padding: 8px 8px 9px; border: 0; border-radius: 13px; color: #fff; font-size: 14px; line-height: 1.3; cursor: pointer; touch-action: none; }
-.onward .browse { background: var(--ink); }
-.onward .others { flex: 0 1 160px; flex-direction: column; gap: 6px; }
-.onward .others button { flex: 1 1 auto; min-height: 40px; }
-.onward .promised { flex-direction: row; min-height: 50px; background: var(--red); }
-/* 第一次滑到山腳：蓋一個章，旁邊帶去下一個 */
-.stamped { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 10px; border-radius: 13px; background: #eaf0fa; text-align: left; }
-.stamped > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 3px solid var(--red); border-radius: 50%; background: #fff; color: var(--red); font-size: 13px; font-style: normal; font-weight: 900; line-height: 1; rotate: -12deg; animation: press .3s cubic-bezier(.3, 1.6, .5, 1); }
-.stamped > span { flex: 1; min-width: 0; line-height: 1.25; }
-.stamped b { display: block; font-size: 16px; font-weight: 900; line-height: 1.15; }
-.stamped small { font-size: 14px; font-variant-numeric: tabular-nums; }
-.onward .stamped button { flex: none; min-height: 44px; padding: 4px 13px; background: var(--red); font-size: 15px; font-weight: 900; }
-@keyframes press { from { scale: 2.2; opacity: 0; } }
-.onward .dare { background: #dfe8f7; color: var(--ink); }
-.onward button b { font-size: 17px; font-weight: 900; }
-.onward kbd { margin-right: 6px; }
-.onward p { font-size: 13px; }
-/* 右上角的叉；三個 class 才蓋得過上面和下面的按鈕樣式 */
-.onward > .shut.shut { position: absolute; top: 0; right: 2px; width: 44px; height: 44px; min-height: 0; padding: 0; background: none; box-shadow: none; color: var(--ink); }
-.onward > .shut { isolation: isolate; }
 .shut::before { content: ''; position: absolute; inset: 6px; z-index: -1; border-radius: 50%; background: #dfe8f7; }
 .shut svg { width: 20px; height: 20px; }
 /* 收起來以後：一顆小按鈕，下面是旁邊的纜車 */
 .folded { position: absolute; bottom: 24px; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 12px; pointer-events: none; }
 .folded > .card.card { position: static; max-width: 100%; margin: 0; translate: none; }
 .folded .reopen { min-height: 44px; padding: 8px 20px; border: 0; color: var(--ink); font-size: 17px; font-weight: 900; pointer-events: auto; cursor: pointer; }
-/* 小視窗夾在時速和小地圖中間，改成一條一條往下排 */
-@media (max-width: 960px) {
-  html:not(.touch) .onward { gap: 5px; padding: 7px 10px 9px; }
-  html:not(.touch) .onward div { flex-direction: column; gap: 5px; }
-  html:not(.touch) .onward button { flex: none; min-height: 36px; padding: 5px 8px 6px; }
-  html:not(.touch) .onward .others { flex: none; flex-direction: row; }
-  html:not(.touch) .onward .others button { flex: 1 1 0; }
-}
 .board { top: auto; bottom: 100px; pointer-events: auto; border: 0; color: #fff; font-size: 20px; padding: 12px 22px; cursor: pointer; animation: throb .6s infinite alternate; }
 .board kbd { margin-right: 4px; }
 .strolling { bottom: 20px; left: 50%; translate: -50% 0; display: flex; gap: 22px; font-size: 16px; white-space: nowrap; }
@@ -575,7 +547,7 @@ kbd {
 .race .tip { top: 27%; }
 
 /* 坐纜車時的成績單 */
-.report { top: calc(28 * var(--u)); left: calc(28 * var(--u)); width: calc(616 * var(--u)); padding: calc(22 * var(--u)) calc(28 * var(--u)); border-radius: calc(22 * var(--u)); background: #14284aec; }
+.report { top: max(calc(28 * var(--u)), var(--below)); left: max(calc(28 * var(--u)), var(--brink)); width: calc(616 * var(--u)); padding: calc(22 * var(--u)) calc(28 * var(--u)); border-radius: calc(22 * var(--u)); background: #14284aec; }
 .report header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1em; font-size: 1.1em; }
 .report header b { display: block; font-size: calc(66 * var(--u)); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .report header p { text-align: right; }
@@ -598,6 +570,10 @@ kbd {
 .acts kbd { margin-right: 4px; }
 .acts .invite { background: var(--red); color: #fff; }
 .report header b.words { font-size: calc(40 * var(--u)); line-height: 1.2; }
+
+/* 電腦的小視窗：成績單上面是首頁，所以收起沿路的紀錄，纜車的名稱放到站牌下面 */
+@media (max-height: 560px) { html:not(.touch) .report .route { display: none; } }
+@media (max-width: 1000px) { html:not(.touch) .sign.beside { top: var(--below); right: 0; left: calc(50% + 50px); } }
 
 /* 滑到一半打開的大地圖 */
 .atlas .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -630,6 +606,57 @@ kbd {
 .trip-line strong { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .atlas-card button { width: 100%; }
 .atlas-card button kbd { margin-left: 6px; color: var(--ink); }
+
+/* ---- 滑完的畫面 ----
+   上面是標題，中間是轉過來的人，下面掛著別座雪場的票，雪堆上是再滑一次。首頁、站牌和設定留在原地。 */
+.finish { position: absolute; inset: 0; overflow: hidden; pointer-events: auto; touch-action: none; animation: fade .25s ease-out; }
+.finish .headline { top: calc(var(--below) + 6px); }
+.finish .headline h2 { text-wrap: balance; font-size: min(36px, 8.8vw); }
+.finish .headline p { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 8px; margin-top: 6px; }
+.finish .headline p span { padding: 3px 12px; border-radius: 12px; background: var(--read); color: #fff; font-size: 16px; text-shadow: none; font-variant-numeric: tabular-nums; }
+.finish .headline p .fresh { background: var(--red); }
+.finish .headline .coin { width: 12px; height: 12px; margin-right: 4px; border-width: 3px; vertical-align: -1px; }
+.finish .pit-bank { position: absolute; right: 0; bottom: 0; left: 0; padding-bottom: max(18px, calc(var(--safe-bottom) + 2px)); }
+.finish-foot { position: absolute; right: 0; bottom: calc(max(18px, var(--safe-bottom) + 2px) + var(--go) + 12px + 30px); left: 0; max-width: 560px; margin: 0 auto; padding: 0 12px; pointer-events: none; }
+.finish-foot button { pointer-events: auto; }
+.where-next { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.where-next h3 { margin: 0; color: #fff; font-size: 21px; font-weight: 900; text-shadow: 0 2px 0 var(--ink), 0 0 8px #14284a90; }
+.where-next .shut { position: absolute; top: 2px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; background: #ffffffd9; box-shadow: var(--edge); }
+/* 票掛在一根木桿上，和護照的票同一種掛法 */
+.tickets { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; padding-top: 22px; }
+.tickets::before { content: ''; position: absolute; top: 4px; right: -4px; left: -4px; height: 9px; border-radius: 5px; background: #a8703f; box-shadow: 0 3px 0 #14284a33; }
+.tickets button { position: relative; display: block; min-width: 0; min-height: 0; padding: 6px 6px 8px; border-radius: 15px; background: #fff; box-shadow: 0 5px 0 #14284a40; text-align: center; line-height: 1.25; touch-action: none; }
+.tickets button::before { content: ''; position: absolute; z-index: 1; top: -20px; left: 50%; width: 14px; height: 28px; margin-left: -7px; border: 3px solid var(--ink); border-radius: 8px; }
+.tickets button:active { transform: translateY(4px); box-shadow: 0 1px 0 #14284a40; }
+.tickets img { display: block; width: 100%; height: 80px; border-radius: 10px; object-fit: cover; object-position: 50% 70%; }
+.tickets b { display: block; margin-top: 4px; font-size: 19px; font-weight: 900; }
+.tickets small { display: block; color: #42587c; font-size: 13.5px; font-weight: 900; }
+.finish kbd { margin-right: 7px; color: var(--ink); }
+.tickets kbd { position: absolute; top: 10px; left: 10px; margin: 0; }
+.finish .start .primary { max-width: 360px; font-size: 25px; line-height: 1.15; }
+.finish .start { justify-content: center; }
+@media (orientation: portrait) { .finish { --go: 64px; } }
+@media (max-height: 640px) and (orientation: portrait) { .tickets img { height: 62px; } }
+/* 橫的畫面：票在左邊，人站在右邊 */
+@media (orientation: landscape) {
+  .finish { --hung: min(520px, 46vw); }
+  /* 標題在人的上面，不蓋到票 */
+  .finish .headline { top: calc(var(--brim) + 34px); right: 84px; left: calc(max(var(--brink), var(--safe-left)) + var(--hung) + 12px); text-align: center; }
+  .finish .headline h2 { font-size: clamp(30px, 6vh, 56px); }
+  .finish-foot { right: auto; left: max(var(--brink), var(--safe-left)); width: var(--hung); margin: 0; padding: 0; }
+  .where-next .shut { right: 0; }
+  .finish .pit-bank .start { width: min(560px, 60vw); margin: 0 auto; }
+  .tickets img { height: clamp(44px, 15vh, 120px); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .finish { --go: 46px; }
+  .finish .headline { top: 36px; }
+  .finish .headline h2 { font-size: 27px; }
+  .finish .pit-bank { padding-block: 8px max(12px, var(--safe-bottom)); }
+  .finish-foot { bottom: calc(max(12px, var(--safe-bottom)) + var(--go) + 30px); }
+  .tickets b { font-size: 16px; }
+  .tickets small { font-size: 12px; }
+}
 
 /* ---- 暫停與結算 ---- */
 .veil { position: fixed; inset: 0; display: grid; place-items: center; padding: max(18px, var(--safe-top)) max(18px, var(--safe-right)) max(18px, var(--safe-bottom)) max(18px, var(--safe-left)); background: #14284a73; overflow-y: auto; }
@@ -983,6 +1010,11 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .pad[data-on] i { background: #ffffff40; }
 .pad.teach { box-shadow: inset 0 0 0 5px var(--gold), var(--edge); animation: throb .5s infinite alternate; }
 
+/* 雪場：左上是首頁，旁邊是暫停、時速和時間；右上是設定，旁邊是小地圖 */
+.touch:not(.thumb):has(.ride) .pause-button { top: var(--brim); left: calc(max(var(--brink), var(--safe-left)) + 66px); }
+.touch:not(.thumb) .ride .speed { top: var(--brim); left: calc(max(var(--brink), var(--safe-left)) + 118px); }
+.touch:not(.thumb) .ride .watch { top: calc(var(--brim) + 50px); bottom: auto; left: calc(max(var(--brink), var(--safe-left)) + 118px); font-size: 16px; }
+.touch:not(.thumb) .ride .minimap { top: var(--brim); right: calc(max(var(--brink), var(--safe-right)) + 70px); }
 .pause-button { position: fixed; top: var(--top); left: var(--left); display: flex; align-items: center; justify-content: center; gap: 5px; width: 44px; padding: 0; border-radius: 14px; background: var(--paper); touch-action: none; }
 .pause-button i { width: 6px; height: 18px; border-radius: 2px; background: var(--ink); }
 .speed { top: var(--top); left: calc(var(--left) + 50px); display: flex; align-items: baseline; justify-content: center; gap: 4px; min-width: 104px; height: 44px; padding: 0 12px; border-radius: 14px; font-size: 14px; font-weight: 900; line-height: 44px; white-space: nowrap; }
@@ -1002,7 +1034,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .map-cue { top: calc(100% + 22px); bottom: auto; font-size: 17px; }
 .touch .map-cue::after { top: auto; right: 30px; bottom: 100%; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--gold); }
 .touch .minimap span { bottom: -9px; padding: 1px 9px; border-radius: 8px; font-size: 13px; font-weight: 900; }
-.touch :is(.tip, .acts, .onward, .reopen) kbd { display: none; }
+.touch :is(.tip, .acts, .reopen) kbd { display: none; }
 .touch .sign { top: var(--top); }
 .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 84px); }
 .touch .toast { font-size: 17px; }
@@ -1017,7 +1049,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .ride:has(.boost) .fork { bottom: calc(var(--bottom) + 84px); }
 .touch .race:has(.grip) { --above: 60px; }
 .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + var(--above)); }
-.touch :is(.onward, .folded) { bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); }
+.touch .folded { bottom: var(--bottom); left: calc(50% + 46 * var(--p)); width: calc(100vw - var(--left) - var(--right) - 330 * var(--p)); }
 .touch .board { min-height: 52px; font-size: 19px; touch-action: none; }
 .back { background: var(--ink); }
 .touch .dash { left: calc(50% + 46 * var(--p)); bottom: var(--bottom); width: 270px; }
@@ -1031,7 +1063,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .race > .grip { left: calc(50% + 46 * var(--p)); bottom: var(--bottom); width: 270px; padding: 6px 14px 9px; font-size: 13px; }
 /* 坐纜車：成績單在暫停的右邊，下面一張卡片是纜車的名稱和到站的按鈕 */
 .touch { --report: min(382px, 100vw - var(--left) - var(--right) - 302px); }
-.touch .report { top: var(--top); left: calc(var(--left) + 54px); width: var(--report); max-height: calc(100dvh - var(--top) - var(--bottom)); overflow-y: auto; pointer-events: auto; }
+.touch .report { top: calc(var(--below) + 4px); left: max(var(--brink), var(--safe-left)); width: var(--report); max-height: calc(100dvh - var(--below) - var(--bottom) - 4px); overflow-y: auto; pointer-events: auto; }
 .touch .report .curves { display: none; }
 @media (max-height: 430px) {
   .touch .report { padding-block: 9px; }
@@ -1057,10 +1089,22 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .touch:not(.thumb) .ride:not(:has(.boost)) .fork { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); }
   .touch .fork { right: 10px; left: 10px; width: auto; translate: none; }
   .touch .fork button { flex: 1 1 0; min-width: 0; max-width: 150px; padding-inline: 4px; font-size: 14px; }
+  /* 直的畫面上面只放得下站牌，其他的往下一排 */
+  .touch:not(.thumb):has(.ride) .pause-button { top: var(--below); left: max(var(--brink), var(--safe-left)); }
+  .touch:not(.thumb) .ride .speed { top: calc(var(--below) + 52px); left: max(var(--brink), var(--safe-left)); }
+  .touch:not(.thumb) .ride .watch { top: calc(var(--below) + 103px); left: max(var(--brink), var(--safe-left)); flex-direction: column; align-items: start; }
+  .touch:not(.thumb) .ride .minimap { top: calc(var(--below) + 12px); right: max(var(--brink), var(--safe-right)); }
+  /* 坐纜車時中間是成績單，暫停和小地圖放到下面那張卡片上面 */
+  .touch:not(.thumb) .ride:has(.boost) .minimap { top: auto; bottom: calc(var(--bottom) + 128px); }
+  .touch .ride:has(.boost) .map-cue { top: auto; bottom: calc(100% + 20px); }
+  .touch .ride:has(.boost) .map-cue::after { top: 100%; bottom: auto; border: 9px solid transparent; border-bottom: 0; border-top-color: var(--gold); }
+  .righty .ride:has(.boost) .map-cue { right: auto; left: 0; }
+  .righty .ride:has(.boost) .map-cue::after { right: auto; left: 30px; }
+  .touch:not(.thumb):has(.ride .boost) .pause-button { top: auto; bottom: calc(var(--bottom) + 138px); }
   .touch .sign { top: calc(var(--top) + 92px); }
-  /* 上面中間是時間，雪場的名字改成小牌子，壓在滑道名稱的上緣 */
-  .touch .sign:has(.resort-tag) { top: calc(var(--top) + 64px); padding-top: 0; }
-  .touch .resort-tag { position: relative; left: auto; z-index: 1; height: auto; margin-bottom: calc(-18 * var(--u)); padding: 1px 13px; translate: none; border-top: 2px solid #fff; border-radius: 8px; box-shadow: none; line-height: 1.3; }
+  /* 雪場的站牌掛在首頁和設定中間 */
+  .touch .ride .sign:has(.resort-tag) { top: 0; padding-top: calc(var(--top) + 56px); }
+  .touch .resort-tag { height: calc(var(--top) + 44px); max-width: calc(100vw - 168px); padding: calc(var(--top) - 4px) 15px 0; border-width: 0 3px 3px; border-radius: 0 0 16px 16px; box-shadow: 0 4px 0 #14284a33; font-size: min(23px, 5.6vw); }
   /* 讓開雪道的名稱 */
   .snow-sign.snow-sign.under { top: calc(var(--top) + 140px); }
   .touch .toasts, .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 172px); }
@@ -1073,11 +1117,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
   .touch .tip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; max-width: 380px; margin: 0 auto; translate: none; }
   .touch .ride:has(.grip) .tip { bottom: calc(var(--bottom) + 118 * var(--p) + var(--above)); }
-  .touch :is(.onward, .folded) { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
-  .onward div { flex-direction: column; gap: 7px; }
-  .onward button { flex: none; min-height: 46px; }
-  .onward .others { flex: none; flex-direction: row; }
-  .onward .others button { flex: 1 1 0; padding-inline: 4px; }
+  .touch .folded { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .dash { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
   .touch .ride .coach { top: calc(var(--top) + 172px); right: 0; left: 0; width: max-content; margin: 0 auto; }
   .touch .race > .grip { right: calc(var(--right) + 100 * var(--p)); bottom: calc(var(--bottom) + 118 * var(--p)); left: var(--left); width: auto; translate: none; }
@@ -1086,8 +1126,16 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .touch.thumb .race .coach { bottom: calc(var(--bottom) + 68px); }
   .touch .ride:has(.coach) .toasts { top: calc(var(--top) + 282px); }
   .touch .strolling { top: calc(var(--top) + 146px); }
-  .touch .report { top: calc(var(--top) + 92px); right: 12px; left: 12px; width: auto; }
+  .touch .report { top: calc(var(--below) + 4px); right: 12px; left: 12px; width: auto; }
   .touch .ride .boost, .touch .ride .boost.beside { right: 12px; left: 12px; width: auto; translate: none; }
+}
+/* 矮的直拿手機：成績單只留數字，提醒放在小地圖旁邊，才不會蓋住分享的按鈕 */
+@media (orientation: portrait) and (max-height: 660px) {
+  .touch .report .route { display: none; }
+  .touch .ride:has(.boost) .map-cue { right: calc(100% + 20px); bottom: 12px; left: auto; }
+  .touch .ride:has(.boost) .map-cue::after { top: 50%; right: -9px; bottom: auto; left: auto; border: 9px solid transparent; border-right: 0; border-left-color: var(--gold); translate: 0 -50%; }
+  .righty .ride:has(.boost) .map-cue { right: auto; left: calc(100% + 20px); }
+  .righty .ride:has(.boost) .map-cue::after { right: auto; left: -9px; border: 9px solid transparent; border-left: 0; border-right-color: var(--gold); }
 }
 /* ---- 單手滑 ---- */
 /* 直拿時沒有按鈕，最下面一條細線是加速能量。圓圈只在教學時出現：平常在細線上面，按住時跟著手指。最下面和最左邊不收，留給手機自己的手勢 */
@@ -1119,8 +1167,8 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 /* 要點的按鈕放在最下面，拇指按得到；這時圓圈、能量和提醒先收起來 */
 .thumb .tip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
 .thumb .ride:has(.grip) .tip { right: var(--beside-right); bottom: calc(var(--bottom) + var(--above)); left: var(--beside-left); }
-.thumb :is(.onward, .folded) { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
-.pads:has(~ .hud :is(.tip, .onward, .folded)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
+.thumb .folded { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); }
+.pads:has(~ .hud :is(.tip, .folded)) :is(.halo:not([data-live]), .fuel, .nudge) { visibility: hidden; }
 .touch.thumb .ride .fork { bottom: calc(var(--bottom) + 84px); }
 .thumb .dash, .thumb .race > .grip { right: var(--beside-right); bottom: var(--bottom); left: var(--beside-left); max-width: 320px; margin: 0 auto; }
 .touch.thumb .ride .boost, .touch.thumb .ride .boost.beside { right: var(--beside-right); left: var(--beside-left); }
@@ -1201,17 +1249,25 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .dial { display: none; }
 @media (orientation: portrait) {
   .thumb .dial { position: absolute; bottom: max(20px, var(--safe-bottom) + 4px); left: 50%; translate: -50% 0; width: 222px; display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .thumb .ride:has(.dial) :is(.speed, .dash), .thumb .race:has(.dial) > .grip { display: none; }
+  .thumb .ride :is(.speed, .dash), .thumb .race:has(.dial) > .grip { display: none; }
   /* 小地圖和暫停鍵各在一角，左右才平衡；從這裡開始滑也要能轉彎，所以自己不收手指 */
-  .thumb .ride:has(.dial) .minimap { top: auto; right: 12px; bottom: calc(max(22px, var(--safe-bottom) + 4px) + 2px); width: 64px; height: 64px; pointer-events: none; }
+  .thumb .ride .minimap { top: auto; right: 12px; bottom: calc(max(22px, var(--safe-bottom) + 4px) + 2px); width: 64px; height: 64px; }
+  .thumb .pads.field ~ .ride .minimap { pointer-events: none; }
+  /* 坐纜車時最下面是一張卡片，小地圖放到它上面 */
+  .thumb .ride:has(.boost) .minimap { bottom: calc(var(--bottom) + 164px); }
   .thumb .dial.easy { margin-bottom: 8px; }
-  .thumb .ride:has(.dial) .minimap > i { right: -7px; left: auto; }
-  .thumb.righty .ride:has(.dial) .minimap { right: auto; left: 12px; }
-  .thumb.righty .ride:has(.dial) .minimap > i { right: auto; left: -7px; }
-  .thumb .ride:has(.dial) .timer:not(.count) { right: var(--right); }
+  .thumb .ride .minimap > i { right: -7px; left: auto; }
+  .thumb.righty .ride .minimap { right: auto; left: 12px; }
+  .thumb.righty .ride .minimap > i { right: auto; left: -7px; }
   .thumb .race:has(.dial) .count { right: auto; left: var(--left); }
   /* 提示和按鈕放在小地圖下面，不蓋住儀表 */
-  .thumb .ride:has(.dial) .tip { top: calc(var(--top) + 104px); right: 12px; bottom: auto; left: 12px; }
+  .thumb .ride .tip.back { top: calc(var(--top) + 104px); right: 12px; bottom: auto; left: 12px; }
+  /* 要搭車或進飯店的按鈕放在拇指旁邊，在暫停鍵和小地圖中間 */
+  .thumb .ride { --beside-left: 80px; --beside-right: 88px; }
+  .righty .ride { --beside-left: 88px; --beside-right: 80px; }
+  .thumb .ride:has(.boost) { --beside-left: 76px; --beside-right: 12px; }
+  .righty .ride:has(.boost) { --beside-left: 12px; --beside-right: 76px; }
+  .thumb .ride:has(.tip.board:not(.back), .folded) .dial { visibility: hidden; }
   /* 第一次用這塊板：只留最重要的一句，儀表先往上讓開 */
   .thumb .ride:has(.coach) .dial { bottom: calc(max(20px, var(--safe-bottom) + 4px) + 46px); }
   .touch.thumb .ride:has(.dial) .coach { top: auto; bottom: calc(var(--bottom) + 6px); }
@@ -1219,6 +1275,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   .touch.thumb .ride:has(.dial) .coach span:not(:nth-child(2)) { display: none; }
   /* 加速能量已經畫在弧上 */
   .thumb:has(.dial) .fuel { display: none; }
+  .dial.plain .side, .dial.plain .side + .name { display: none; }
   /* 分享的路牌和選雪道的牌子出現時讓給它們 */
   .thumb:has(.snow-sign.beside) .dial, .thumb .ride:has(.fork) .dial { visibility: hidden; }
   /* 教學的圓圈出現時，儀表先收起來 */
@@ -1250,19 +1307,26 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .dial i.clean { background: #1c9c56; }
 .dial i.fair { background: var(--gold); }
 .dial i.skid { background: #ff4b36; }
-@media (max-width: 389px) { .thumb .dial { width: 204px; } .thumb .ride:has(.dial) .minimap { right: 8px; width: 60px; height: 60px; } .dial .turns { font-size: 11px; } }
+@media (max-width: 389px) { .thumb .dial { width: 204px; } .thumb .ride .minimap { right: 8px; width: 60px; height: 60px; } .dial .turns { font-size: 11px; } }
+/* 海拔和時間：小小的放在儀表的左上和右上，直接寫在雪地上 */
 .altitude { display: none; }
+.watch { position: absolute; bottom: calc(216 * var(--u)); left: calc(262 * var(--u)); display: flex; align-items: center; gap: 8px; font-size: max(15px, calc(24 * var(--u))); font-weight: 900; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(.watch span, .altitude) { align-items: center; gap: 3px; }
+.watch span { display: flex; }
+.watch .icon, .altitude .icon { flex: none; stroke-width: 2.8; }
+html:not(.touch) .watch span, .touch:not(.thumb) .watch span { padding: 5px 11px; border-radius: 11px; background: var(--read); color: #fff; }
+.watch em { padding: 4px 9px; border-radius: 9px; background: #e3ebf8; font-size: max(13px, .68em); font-style: normal; }
+.watch .faster { background: #0b6b3a; color: #fff; }
+.watch .slower { background: #a3271a; color: #fff; }
+/* 坐纜車時沒有儀表，電腦把海拔放在設定旁邊 */
+html:not(.touch) .ride:has(.boost) .altitude { position: absolute; top: calc(var(--brim) + 15px); right: calc(max(var(--brink), var(--safe-right)) + 70px); display: flex; padding: 7px 12px; border-radius: 11px; background: var(--read); color: #fff; font-size: 17px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 @media (orientation: portrait) {
-  .thumb .altitude { top: var(--top); left: var(--left); display: flex; align-items: baseline; gap: 5px; height: 44px; padding: 0 13px; border-radius: 14px; overflow: hidden; font-size: 14px; font-weight: 900; line-height: 46px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .altitude b { font-size: 24px; line-height: 46px; }
-  /* 海拔和時間中間空著，雪場的站牌掛在這裡 */
-  .thumb .ride:has(.altitude) .sign { top: 0; padding-top: calc(var(--top) + 56px); }
-  /* 和最佳紀錄差多少寫在時間下面，滑道名稱讓開 */
-  .thumb .ride:has(.altitude):has(.timer em) .sign { padding-top: calc(var(--top) + 80px); }
-  .thumb .ride:has(.altitude) .resort-tag { position: absolute; left: 50%; height: calc(var(--top) + 44px); margin: 0; padding: calc(var(--top) - 4px) 15px 0; translate: -50% 0; border-width: 0 3px 3px; border-radius: 0 0 16px 16px; box-shadow: 0 4px 0 #14284a33; font-size: min(23px, 5.6vw); line-height: 1; }
-  .altitude svg { align-self: center; width: 27px; margin-top: -3px; fill: #fff; }
-  .altitude .snow { fill: #8fa6cc; }
-  .altitude i { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--gold); transform-origin: left; }
+  .thumb .ride > :is(.watch, .altitude) { --up: calc(max(20px, var(--safe-bottom) + 4px) + 100px); position: absolute; bottom: var(--up); left: calc(50% + 77px); display: flex; font-size: 16px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; pointer-events: none; }
+  .thumb .ride > .altitude { right: calc(50% + 77px); left: auto; }
+  .thumb .ride > :is(.watch, .altitude) .icon { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+  .thumb .ride > .watch em { position: absolute; bottom: calc(100% + 7px); left: 0; text-shadow: none; }
+  /* 儀表收起來的時候，這兩個數字也一起收 */
+  .thumb:has(.snow-sign.beside) .ride > :is(.watch, .altitude), .thumb .ride:has(.fork, .boost, .tip.board:not(.back), .folded) > :is(.watch, .altitude), .thumb:has(.halo:not([hidden])) .ride > :is(.watch, .altitude) { visibility: hidden; }
 }
 
 /* ---- 分享雪道 ----
@@ -1281,7 +1345,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .righty .snow-sign.beside::before, .righty .snow-sign.beside::after { scale: -1 1; }
 .righty .snow-sign.beside .snow { left: 2px; }
 .snow-sign.under { position: fixed; top: calc(var(--top) + 60px); left: calc(var(--left) + 4px); transform-origin: 20px 0; touch-action: none; animation: sign 3.5s both; }
-.snow-sign.corner { position: fixed; top: 20px; left: 22px; transform-origin: 20px 0; animation: sign 3.5s both; }
+.snow-sign.corner { position: fixed; top: calc(var(--brim) + 6px); left: calc(max(var(--brink), var(--safe-left)) + 72px); transform-origin: 20px 0; animation: sign 3.5s both; }
 .snow-sign.corner kbd { margin-right: 10px; color: var(--ink); }
 @keyframes sign { 0% { transform: scale(0); } 5% { transform: scale(1.1); } 8%, 100% { transform: none; } 86% { opacity: 1; } 100% { opacity: 0; } }
 /* 包著雪霧的紅色雪球，一次大約 1.5 秒 */
@@ -1320,12 +1384,12 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 
 /* ---- 從朋友分享的連結滑進來 ----
    滑行畫面的東西一樣一樣出現，順序是 glide-in.ts 的 PARTS：暫停、時速、時間、小地圖，最後是其他的。 */
-:root[data-shown] :is(.pause-button, .ride > :is(.speed, .gauge, .timer, .minimap, .sign, .dash, .tape, .slope, .air, .dial, .altitude), .fuel, .pad) { transition: opacity .5s; }
-:root[data-shown='0'] :is(.pause-button, .pad:not(.teach)),
+:root[data-shown] :is(.edge, .pause-button, .ride > :is(.speed, .gauge, .watch, .minimap, .sign, .dash, .tape, .slope, .air, .dial, .altitude), .fuel, .pad) { transition: opacity .5s; }
+:root[data-shown='0'] :is(.edge, .pause-button, .pad:not(.teach)),
 :root:is([data-shown='0'], [data-shown='1']) .ride > :is(.speed, .gauge, .dial),
-:root:is([data-shown='0'], [data-shown='1'], [data-shown='2']) .ride > .timer,
+:root:is([data-shown='0'], [data-shown='1'], [data-shown='2']) .ride > :is(.watch, .altitude),
 :root:is([data-shown='0'], [data-shown='1'], [data-shown='2'], [data-shown='3']) .ride > .minimap,
-:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.streaks, .sign, .dash, .tape, .slope, .air, .altitude), .fuel) { opacity: 0; pointer-events: none; }
+:root[data-shown]:not([data-shown='5']) :is(.ride > :is(.streaks, .sign, .dash, .tape, .slope, .air), .fuel) { opacity: 0; pointer-events: none; }
 .ride > .credits { right: 0; bottom: max(8px, var(--safe-bottom)); left: 0; max-width: none; background: none; font-size: 10px; text-align: center; }
 /* 不用文字教：手機是左右滑動的手指影子，電腦是輪流按下的左右鍵 */
 .finger { position: absolute; bottom: calc(var(--bottom) + 96px); left: 50%; width: 150px; height: 74px; margin-left: -75px; opacity: .85; animation: rise .5s; }
@@ -1816,10 +1880,14 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
    雪堆上放繼續和常用的，人和雪山都看得到。滑行的儀表先收起來。 */
 .hud:has(~ .resting) { visibility: hidden; }
 .resting { position: fixed; inset: 0; --go: 70px; }
-.resting .corner { position: absolute; top: max(14px, calc(var(--safe-top) + 6px)); right: max(var(--side), var(--safe-right)); display: grid; place-content: center; justify-items: center; width: 58px; min-height: 62px; padding: 0; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); font-size: 14px; line-height: 1.15; animation: fade .2s ease-out; }
-.resting .leave { right: auto; left: max(var(--side), var(--safe-left)); }
-/* 用按鈕玩時暫停鍵在左上角，連點兩下才不會按到首頁 */
-.touch:not(.thumb) .resting .leave { right: calc(max(var(--side), var(--safe-right)) + 70px); left: auto; }
+/* 首頁和設定：滑行、坐纜車、滑完、暫停都在同一個位置，所以不用淡入 */
+.edge { position: fixed; top: var(--brim); right: max(var(--brink), var(--safe-right)); display: grid; place-content: center; justify-items: center; width: 58px; min-height: 62px; padding: 0; border-radius: 18px; background: var(--paper); box-shadow: var(--edge); font-size: 14px; font-weight: 900; line-height: 1.15; touch-action: none; }
+.edge.out { right: auto; left: max(var(--brink), var(--safe-left)); }
+.edge[data-held] { transform: translateY(3px); box-shadow: 0 1px 0 #14284a33; }
+.pads .edge { pointer-events: none; }
+@media (orientation: landscape) and (min-height: 481px) { :root { --brink: 32px; } }
+/* 競速和雪崩山路用按鈕玩時，暫停鍵在左上角，連點兩下才不會按到首頁；雪場的暫停鍵在首頁旁邊 */
+.touch:not(.thumb) .resting:not(.resort) .out { right: calc(max(var(--brink), var(--safe-right)) + 70px); left: auto; }
 .resting .pit-foot { display: block; animation: slide .2s ease-out; }
 .resting .snow-sign { display: flex; max-width: calc(100% - 2 * var(--side)); margin: 0 0 32px max(var(--side), var(--safe-left)); }
 .resting .pit-bank { padding-bottom: max(20px, calc(var(--safe-bottom) + 4px)); }
@@ -2119,7 +2187,8 @@ p.standings { padding: 14px 18px; font-size: 17px; }
 :root:lang(en) .side.empty b { font-size: 15px; }
 :root:not(:lang(zh)) .duo :is(td, th):last-child { white-space: normal; }
 :root:not(:lang(zh)) .pad.jump b { font-size: calc(25 * var(--p)); }
-:root:not(:lang(zh)) .resting .corner { font-size: 13px; }
+:root:not(:lang(zh)) .edge { font-size: 13px; }
+:root:lang(en) .edge { font-size: 12px; letter-spacing: -.02em; }
 .seg:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 @media (orientation: portrait) {
   :root:not(:lang(zh)) :is(.intro, #climb) h1 { font-size: min(11vw, 52px); }
@@ -2132,11 +2201,11 @@ p.standings { padding: 14px 18px; font-size: 17px; }
   :root:not(:lang(zh)) .home .credits { font-size: 9px; }
   :root:not(:lang(zh)) .home .credits button { margin: 0 4px; }
 }
-:root:not(:lang(zh)) .stamped b { font-size: 14px; }
 :root:not(:lang(zh)) .resting .snow-sign { font-size: 15px; }
 :root:not(:lang(zh)) .boost .keys { flex-wrap: wrap; gap: 4px 12px; }
 @media (max-width: 385px) {
   :root:not(:lang(zh)) .where h2 small { display: none; }
   :root:not(:lang(zh)) .players.sky label { font-size: 14px; }
 }
-:root:lang(ja) .stamped b { word-break: normal; }
+:root:not(:lang(zh)) .finish .headline p span { padding-inline: 9px; font-size: 14px; }
+:root:not(:lang(zh)) .finish .start .primary { padding-inline: 6px; font-size: min(23px, 5.6vw); }

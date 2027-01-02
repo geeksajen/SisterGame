@@ -6,6 +6,7 @@ import { RESORTS } from './game/resorts'
 import { Atlas } from './ui/Atlas'
 import { Boards } from './ui/Boards'
 import { DuelPause } from './ui/Duel'
+import { Edges } from './ui/Edges'
 import { GateHud } from './ui/GateHud'
 import { Closet } from './ui/Closet'
 import { Home } from './ui/Home'
@@ -39,6 +40,8 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
   const riding = state.screen === 'playing' || state.screen === 'paused'
   const { touch } = state, room = state.duel?.phase === 'room' ? state.duel : null
   const pads = touch && state.screen === 'playing' && !state.sharing && !room?.menu
+  // 滑完的畫面：滑行停住了，不收手指，上面的首頁和設定是真的按鈕
+  const done = !!state.ride?.onward && !state.ride.folded && !state.ride.hotel
   useSyncExternalStore(watchTurn, () => UPRIGHT.matches)
   const { arriving } = state, thumb = engine.grip === 'thumb', { hand } = state.save
   // 滑行畫面的排法不一樣，見 index.css 的「用手指玩」和「單手滑」
@@ -82,11 +85,12 @@ export default function App({ engine, updater }: { engine: Engine; updater: Upda
       {state.screen === 'boards' && !state.league && <Boards engine={engine} save={state.save} rival={state.rival} goal={state.goal} duel={state.duel} brief={state.brief} />}
       {state.screen === 'sport' && invite && <FirstSport engine={engine} name={invite.name} />}
       {state.screen === 'atlas' && state.ride && <Atlas engine={engine} ride={state.ride} />}
-      {pads && <Touch engine={engine} state={state} />}
+      {pads && !done && <Touch engine={engine} state={state} />}
       {riding && (state.gate ? <GateHud engine={engine} gate={state.gate} pro={state.save.hud === 'pro'} coach={!engine.practised} rival={room?.room.match?.friend.name ?? state.rival?.name ?? null} room={room} banter={room?.banter ?? state.banter} />
         : state.ride ? <ResortHud engine={engine} ride={state.ride} style={state.save.hud} jumpMode={state.save.jumpMode} stamped={state.stamped} promised={state.promised} waiting={state.save.shelved ? null : state.challenge} arriving={state.arriving} />
         : state.countdown === null ? <Hud engine={engine} player={state.players[0]} /> : <RaceHud engine={engine} state={state} />)}
-      {pads && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
+      {pads && !done && (!thumb || state.ride?.ascent || state.ride?.alighting) && <PauseButton engine={engine} />}
+      {state.ride && state.screen === 'playing' && !state.sharing && (!pads || !thumb || done || state.ride.ascent || state.ride.alighting) && <Edges engine={engine} />}
       {!thumb && state.sign && state.screen === 'playing' && <SignButton engine={engine} where={pads ? 'under' : 'corner'} />}
       {state.screen === 'paused' && <PausePanel engine={engine} save={state.save} account={state.account} aside={state.ride?.ascent ? 'lift' : state.ride?.lobby ? 'lobby' : null} beginner={!!state.ride?.beginner} rival={state.rival} />}
       {state.screen === 'playing' && room?.menu && <DuelPause engine={engine} room={room.room} />}

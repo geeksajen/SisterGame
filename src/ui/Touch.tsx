@@ -3,7 +3,8 @@ import type { Engine, GameState } from '../game/engine'
 import type { Arriving } from '../game/glide-in'
 import type { LessonStep } from '../game/lesson'
 import type { Action } from '../game/rider'
-import { Fingers, PRESS, Thumb, TURN, type Pad, type Spot } from '../game/touch'
+import { Fingers, Thumb, type Pad, type Spot, type Target } from '../game/touch'
+import { DrawnEdges } from './Edges'
 import { DrawnSign, Frost } from './ShareRun'
 import { SLOP, still, tapped } from './taps'
 import { say } from '../text'
@@ -26,25 +27,14 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
       const { left, top, right, bottom } = b.getBoundingClientRect()
       return { action: actionOf(b), hand: b.dataset.hand as Pad['hand'], left, top, right, bottom }
     })
-    /** 按在空白處的手指，沒有滑動就放開，會收起「接下來去哪裡」 */
-    const blank = new Map<number, { x: number; y: number; since: number }>()
     const on = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: globalThis.PointerEvent) => void) => el.addEventListener(type, act)
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
-      const hit = fingers.down(e.pointerId, e.clientX, e.clientY, pads())
-      if (!hit && engine.asking) blank.set(e.pointerId, { x: e.clientX, y: e.clientY, since: e.timeStamp })
+      fingers.down(e.pointerId, e.clientX, e.clientY, pads())
     })
     on('pointermove', (e) => fingers.move(e.pointerId, e.clientX, e.clientY, pads()))
-    on('pointerup', (e) => {
-      const from = blank.get(e.pointerId)
-      blank.delete(e.pointerId)
-      fingers.up(e.pointerId)
-      if (from && e.timeStamp - from.since < PRESS && Math.hypot(e.clientX - from.x, e.clientY - from.y) < TURN) engine.fold(true)
-    })
-    on('pointercancel', (e) => {
-      blank.delete(e.pointerId)
-      fingers.up(e.pointerId)
-    })
+    on('pointerup', (e) => fingers.up(e.pointerId))
+    on('pointercancel', (e) => fingers.up(e.pointerId))
 
     // 暫停、上車、過門時按著的都不算了，所以亮不亮看引擎，不看手指
     let id = 0
@@ -74,6 +64,9 @@ function Pads({ engine, up, down, power = 0, teach }: { engine: Engine; up?: str
   )
 }
 
+/** 單手滑時，點了哪個按鈕做什麼 */
+const TAPS: Record<Exclude<Target, 'share'>, (engine: Engine) => void> = { pause: (e) => e.pause(), map: (e) => e.toggleAtlas(), home: (e) => e.toMenu(), gear: (e) => e.adjust() }
+
 /** 這麼久沒碰螢幕，才提醒怎麼操作（毫秒） */
 const IDLE = 4000
 /** 這次打開遊戲以後，滑雪和走路各自碰過螢幕了沒；碰過就不再提醒 */
@@ -83,7 +76,9 @@ const tried = { ski: false, walk: false }
  * 單手滑：整個畫面都能按。圓圈只在教學時出現（guide）：平常在下面，按住時移到手指底下。
  * 之後靠手感，畫面上只留加速能量；一直沒碰螢幕才提醒一次怎麼操作。walking 是在飯店裡，remind 是可以提醒。
  */
-function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false, sign = false, arriving = null }: {
+function OneHand({ engine, up, down, power, teach, guide = false, remind = false, walking = false, sign = false, arriving = null, edged = false }: {
+  /** 雪場的左上角有首頁、右上角有設定；競速和雪崩山路沒有 */
+  edged?: boolean
   /** 剛從朋友分享的連結滑進來 */
   arriving?: Arriving | null
   /** 分享的路牌出現了 */
@@ -91,7 +86,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
   engine: Engine; up?: string; down?: string; power?: number; teach?: LessonStep; guide?: boolean; remind?: boolean; walking?: boolean
 }) {
   const [idle, setIdle] = useState(false), place = walking ? 'walk' : 'ski'
-  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null), board = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null), board = useRef<HTMLDivElement>(null), home = useRef<HTMLDivElement>(null), gear = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = layer.current!, circle = ring.current!, knob = circle.querySelector<HTMLElement>('.knob')!
     const arrows = [...circle.querySelectorAll<HTMLElement>('[data-action]')]
@@ -104,15 +99,20 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       // 暫停鍵還沒出現，那裡只能轉彎
       if (engine.getState().arriving?.shown === 0) return 'open'
       if (box && x > box.left && x < box.right && y > box.top - SLOP && y < box.bottom + SLOP) return 'share'
-      // 有專業儀表時，小地圖在另一個角落，和暫停鍵一樣只在點一下時才算
-      const map = (engine.getState().arriving?.shown ?? 5) > 3 && document.querySelector('.ride:has(.dial) > .minimap')
+      const at = [['home', home.current], ['gear', gear.current]] as const
+      for (const [name, button] of at) {
+        const box = button?.getBoundingClientRect()
+        if (box && x > box.left - SLOP && x < box.right + SLOP && y > box.top - SLOP && y < box.bottom + SLOP) return name
+      }
+      // 小地圖在另一個角落，和暫停鍵一樣只在點一下時才算
+      const map = (engine.getState().arriving?.shown ?? 5) > 3 && document.querySelector('.ride > .minimap')
       // 角落的「放大」圓鈕超出地圖一點，按在上面也算
       const on = (el: Element) => {
         const box = el.getBoundingClientRect()
         return Math.hypot(x - box.left - box.width / 2, y - box.top - box.height / 2) < box.width / 2 + SLOP / 2
       }
       if (map && [map, ...map.querySelectorAll(':scope > i')].some(on)) return 'map'
-      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : engine.asking ? 'aside' : 'open'
+      return Math.hypot(x - left - width / 2, y - top - height / 2) < width / 2 + SLOP ? 'pause' : 'open'
     }
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
@@ -124,10 +124,9 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
     on('pointermove', (e) => thumb.move(e.pointerId, e.clientX, e.clientY))
     on('pointerup', (e) => {
       const tap = thumb.up(e.pointerId, e.timeStamp)
-      if (tap === 'pause') engine.pause()
-      else if (tap === 'map') engine.toggleAtlas()
-      else if (tap === 'share') sending = true
-      else if (tap) engine.fold(true)
+      // 分享要等手指真的離開，見 send
+      if (tap === 'share') sending = true
+      else if (tap) TAPS[tap](engine)
     })
     on('pointercancel', (e) => thumb.cancel(e.pointerId, e.timeStamp))
     // 等手指真的放開才打開分享視窗，同一下才不會點到視窗裡的按鈕；滑鼠沒有 touchend
@@ -144,6 +143,8 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       if (held !== thumb.held) {
         held = thumb.held
         rest.current!.toggleAttribute('data-held', held === 'pause')
+        home.current?.toggleAttribute('data-held', held === 'home')
+        gear.current?.toggleAttribute('data-held', held === 'gear')
         document.querySelector('.ride > .minimap')?.toggleAttribute('data-held', held === 'map')
       }
       thumb.tick(performance.now())
@@ -177,6 +178,7 @@ function OneHand({ engine, up, down, power, teach, guide = false, remind = false
       {arriving?.hint && <Finger />}
       {/* 只畫出來，不自己收手指：從這裡開始滑也要能轉彎，點一下才是暫停 */}
       <div className="pause-button" ref={rest}><i /><i />{engine.dotted && <Frost />}</div>
+      {edged && <DrawnEdges home={home} gear={gear} />}
       {sign && <DrawnSign ref={board} />}
       <div className="halo" ref={ring} hidden={!guide}>
         {mark('up', '↑', up)}{mark('left', '←')}{mark('right', '→')}{mark('down', '↓', down)}
@@ -214,13 +216,13 @@ export function Touch({ engine, state: { ride, gate, players, sign, arriving } }
   if (ride?.alighting) return null
   // 在飯店裡上下是往前走、往後走，不寫加速和煞車
   const thumb = engine.grip === 'thumb'
-  if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind /> : <Pads engine={engine} />
+  if (ride?.lobby) return thumb ? <OneHand engine={engine} key="walk" walking remind edged /> : <Pads engine={engine} />
   const { lesson } = ride ?? {}, carving = !!gate, teach = lesson && !lesson.praised ? lesson.step : arriving?.hint ? 'turn' : undefined
   // 競速第一次滑時另外有說明，不用再提醒
   if (thumb) return (
     <OneHand
       engine={engine} key="ski" up={carving ? say.touch.tuck : say.touch.boost} down={say.touch.brake}
-      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving && !arriving} sign={sign} arriving={arriving}
+      power={carving ? undefined : ride ? ride.boost : players[0]?.boost} teach={teach} guide={!!lesson} remind={!carving && !arriving} sign={sign} arriving={arriving} edged={!!ride}
     />
   )
   return (
