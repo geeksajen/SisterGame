@@ -22,21 +22,28 @@ function Version({ updater }: { updater: Updater }) {
 }
 
 /** 地圖資料來源。這是授權要求，每種用到雪場的玩法都要看得到。 */
-export const Credits = ({ onOpen, updater }: { onOpen?: () => void; updater?: Updater | null }) => (
+export const Credits = ({ onOpen }: { onOpen?: () => void }) => (
   <p className="credits">
     <Rich text={opening.credits} with={{ gsi: <Out to={GSI}>国土地理院 標高タイル</Out>, osm: <Out to={OSM}>© OpenStreetMap contributors</Out> }} />
     {onOpen && <button onClick={onOpen}>{say.about.title}</button>}
-    {updater && <Version updater={updater} />}
+  </p>
+)
+/** 首頁用的，縮成一行；每一份資料的全名、授權和加工說明在「關於這個遊戲」，從最前面的按鈕打開。 */
+export const Sources = ({ onOpen }: { onOpen: () => void }) => (
+  <p className="credits one-line">
+    <button onClick={onOpen} aria-haspopup="dialog">{say.about.mapData}</button>
+    <Rich text={say.home.sources} with={{ gsi: <Out to={GSI}>国土地理院</Out>, osm: <Out to={OSM}>© OpenStreetMap</Out>, esa: <Out to={ESA}>© ESA WorldCover</Out> }} />
   </p>
 )
 
 /** 關於這個遊戲：和真實雪場的關係、資料與授權。 */
-export function About({ onClose }: { onClose: () => void }) {
+export function About({ updater, onClose }: { updater?: Updater | null; onClose: () => void }) {
   useEscape(onClose)
   return (
     <div className="veil">
       <div className="panel settings about-game" role="dialog" aria-label={say.about.title}>
         <h2>{say.about.title}</h2>
+        {updater && <Version updater={updater} />}
         <p>{say.about.unofficial}</p>
         <p>{say.about.privacy}</p>
         <h3>{say.about.mapData}</h3>

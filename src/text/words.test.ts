@@ -14,7 +14,7 @@ const SRC = path.join(import.meta.dirname, '..')
 /** 裡面的中文和日文是雪道、起點的代號或名稱，不是要翻譯的句子 */
 const NAMES = ['game/daily.ts', 'game/gates.ts', 'game/lesson.ts', 'game/mountain-rider.ts', 'game/rooms.ts', 'game/tickets.ts', 'game/resorts/finds.ts', 'game/resorts/starts.ts']
 /** 地圖資料來源的名稱，照授權的寫法 */
-const SOURCES = ['国土地理院 標高タイル', '地理院タイル（標高タイル）', '公共データ利用規約（PDL1.0）']
+const SOURCES = ['国土地理院', '国土地理院 標高タイル', '地理院タイル（標高タイル）', '公共データ利用規約（PDL1.0）']
 
 /** 一個檔案裡會顯示給玩家看的中文或日文。註解、著色器和只寫在主控台的錯誤不算。 */
 function shownIn(file: string) {

@@ -6,7 +6,7 @@ import { Pick, SportPick } from './Pick'
 import { useEscape } from './ready'
 import { say } from '../text'
 
-/** 「這趟設定」：從首頁點那行設定，或直拿手機選起點時點「更改」打開。選了馬上生效，「完成」只是收起來。 */
+/** 「這趟設定」：直拿手機選起點時點「更改」打開。選了馬上生效，「完成」只是收起來。 */
 export function Kit({ engine, save, onClose }: { engine: Engine; save: SaveData; onClose: () => void }) {
   useEscape(onClose)
   useEffect(() => {

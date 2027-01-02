@@ -3,6 +3,7 @@ import { SEAT, type Alight } from './alight'
 import { NEAR, type Ascent } from './ascent'
 import { Body } from './body'
 import { BORE } from './bridge'
+import { arriving, ARRIVE, BESIDE, besideOf, type Stunt } from './entrance'
 import type { FreeRide, Hint } from './freeride'
 import type { LessonState } from './lesson'
 import type { Lobby } from './lobby'
@@ -176,6 +177,9 @@ const STALL = { right: 2.05, ahead: 0.2, turn: 0.12, room: 3.4, drop: 0.25 }
 /** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
 const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
 
+/** 鏡頭直接到位時，當作過了這麼多秒 */
+const SNAP = 10
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** 噴飛時在空中翻一圈多久（秒），以及鏡頭往後拉幾公尺 */
@@ -223,6 +227,10 @@ export class MountainRider extends Rider {
   private pace = 0
   /** 首頁的鏡頭要看哪裡；null 是照平常看坡下 */
   private vista: (typeof VISTAS)[string] | null = null
+  /** 首頁的開場：壓彎滑過的那一段，以及滑進起點以後過了多久；演完是 null */
+  private entrance: { stunt: Stunt | null; real: FreeRide; time: number } | null = null
+  /** 鏡頭下一幀直接到位 */
+  private snap = false
   /** 首頁人旁邊的衣架；第一次站上首頁才做。beside 是這一趟有擺 */
   private rack: RackView | null = null
   private beside = false
@@ -283,6 +291,7 @@ export class MountainRider extends Rider {
 
   protected clear() {
     super.clear()
+    this.entrance = null
     this.dismiss()
     this.side = 0
     this.lined = this.beside = false
@@ -335,8 +344,31 @@ export class MountainRider extends Rider {
     this.pace = this.sim.speed
     this.sim.speed = 0
   }
+  /** 首頁的開場：先看 stunt 壓彎滑過，再滑進起點停下來；沒有 stunt 就只有滑進來。要先 wait。 */
+  enter(stunt: Stunt | null) {
+    this.entrance = { stunt, real: this.sim, time: 0 }
+    if (stunt) {
+      this.sim = stunt.sim
+      this.posing = this.turnAround = 0
+      this.settle()
+    }
+  }
+  /** 還在演開場。 */
+  get entering() { return !!this.entrance }
+  /** 壓彎那一段演完，或玩家先按了「開始滑」：回到起點，鏡頭直接換過去。 */
+  private cutToStart() {
+    const entrance = this.entrance!
+    entrance.stunt = null
+    this.sim = entrance.real
+    this.body.still()
+    this.posing = this.turnAround = 1
+    this.settle()
+    this.snap = true
+  }
   setOff() {
     if (!this.waiting) return
+    if (this.entrance?.stunt) this.cutToStart()
+    this.entrance = null
     this.waiting = false
     this.sim.speed = this.pace
   }
@@ -352,7 +384,7 @@ export class MountainRider extends Rider {
   }
   /** 擺出衣架，或縮回雪裡。small 是面板佔掉半個畫面的小視窗，鏡頭退遠一點，人才不會被蓋住。 */
   hang(out: boolean, small: boolean) {
-    if (this.rack) this.rack.out = out && this.beside
+    if (this.rack) this.rack.out = out && this.beside && !this.entrance
     // 出發時不動，鏡頭才不會跳一下
     if (out) this.small = small
   }
@@ -621,6 +653,12 @@ export class MountainRider extends Rider {
   }
 
   animate(dt: number, time: number, look: Look) {
+    const { entrance } = this
+    if (entrance?.stunt) {
+      if (dt) entrance.stunt.step(dt)
+      if (entrance.stunt.done) this.cutToStart()
+    } else if (entrance && (entrance.time += dt) >= ARRIVE) this.entrance = null
+    const filming = this.entrance?.stunt, sliding = this.entrance && !filming ? arriving(this.entrance.time) : null
     const { sim, resort, body } = this
     const { spray } = this.stage
     // 沒有側滑，但是單板煞車時還是會橫過來
@@ -629,7 +667,7 @@ export class MountainRider extends Rider {
     this.carving = sim.grind ? 0 : Math.max(sim.airborne || sim.crash > 0 ? 0 : Math.abs(sim.steer) * 0.9 + (sim.braking ? 0.7 : 0), scrape * 1.6)
     this.skidding = sim.grind ? GRIND : scrape
     if (sim.finished) this.rest += dt
-    const cheering = this.rest > 0 && this.rest < CHEER_TIME, { waiting } = this
+    const cheering = this.rest > 0 && this.rest < CHEER_TIME, waiting = this.waiting && !filming
     this.posing = damp(this.posing, waiting ? 1 : 0, 3.2, dt)
     this.turnAround = damp(this.turnAround, waiting ? 1 : 0, 7, dt)
     const turned = this.turnBy(Math.PI * this.facedBy, this.turnAround)
@@ -657,21 +695,24 @@ export class MountainRider extends Rider {
       const x = sim.x + Math.cos(sim.heading) * this.side, z = sim.z + Math.sin(sim.heading) * this.side
       this.at.set(x, this.at.y + resort.heightAt(x, z) - resort.heightAt(sim.x, sim.z), z)
     }
+    if (sliding) this.slideIn(sliding, ski - turned, dt)
     const fallen = sim.tumble && sprawl(sim.tumble), flinch = this.flinch(sim)
     const gliding = sim.crash <= 0 && !cheering && !waiting && !afoot
     body.stoke(dt, sim, gliding && !sim.finished, this.slope)
+    // 停下來以前愈壓愈低，停好才站直
+    const braked = sliding ? Math.min(1, sliding.speed / 7) : 0
     const w = body.weigh(dt, sim, null, !gliding, this.knees)
     this.skier.update({
       position: this.at,
-      yaw: -ski + turned - steer * (w ? 0.24 : 0.16) + (waiting ? Math.sin(time * 0.6) * 0.1 : 0),
+      yaw: -ski + turned - steer * (w ? 0.24 : 0.16) + (waiting ? Math.sin(time * 0.6) * 0.1 : 0) + braked * 0.35,
       // 轉過身時，前後左右的坡度也跟著換邊
       pitch: pitch * Math.cos(turned) - roll * Math.sin(turned) + (w ? clamp(-body.sinking * 0.13, -0.16, 0.2) : 0), roll: roll * Math.cos(turned) + pitch * Math.sin(turned),
-      lean: w ? w.lean : -steer * (sim.airborne ? 0.12 : 0.36) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
-      crouch: cheering || waiting ? 0 : w ? w.crouch : clamp(0.42 + this.knees + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
+      lean: w ? w.lean : sliding ? braked * 0.3 : -steer * (sim.airborne ? 0.12 : 0.36) * (sim.crash > 0 ? 0 : 1) + (sim.braking ? Math.sin(time * 40) * 0.02 : 0),
+      crouch: sliding ? braked * 0.55 : cheering || waiting ? 0 : w ? w.crouch : clamp(0.42 + this.knees + sim.charge * 0.6 + (sim.boosting ? 0.65 : 0) + Math.abs(sim.steer) * 0.25 - (sim.airborne ? 0.3 : 0), 0, 1),
       air: cheering ? 1 : sim.airborne ? 1 : 0,
       spin: sim.spin, flip: sim.flip,
       tumble: sim.crash > 0 && !sim.tumble && !flinch ? 1 - sim.crash / sim.down : 0, ...fallen, ...flinch,
-      speed: waiting ? 3 : Math.abs(sim.speed),
+      speed: sliding ? 3 + sliding.speed : waiting ? 3 : Math.abs(sim.speed),
       visible: !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0),
       walk: afoot ? { stride: afoot.stride, pace: afoot.gait === 'walk' ? 1 : 0, carry: true } : undefined,
       style: gliding ? body.gesture(sim) : undefined, firm: !!w && !sim.airborne,
@@ -695,8 +736,33 @@ export class MountainRider extends Rider {
     for (const p of sim.crowd?.near ?? []) this.plough(p, p.thrown, dt)
     // 動物跑過時踢起的雪
     for (const p of sim.wildlife?.puffs ?? []) spray.burst(p.x, p.y, p.z, 6, 1.8, 0)
-    this.moveCamera(dt, time)
+    if (filming) this.film(filming)
+    else {
+      this.moveCamera(this.snap ? SNAP : dt, time)
+      this.snap = false
+    }
     this.rack?.update(dt, nightOf(look))
+  }
+
+  /** 開場壓彎的那一段：鏡頭貼著雪面，跟在旁邊拍。 */
+  private film(stunt: Stunt) {
+    const { sim } = stunt, { resort, camera, eye } = this, { x, z } = besideOf(resort, stunt)
+    // 橫的畫面左邊是標題和按鈕，人往右讓；直的上面是標題，鏡頭退遠一點
+    const wide = camera.aspect >= 1, back = wide ? 1 : 1.18, shift = wide ? 1.3 : 0, dx = sim.x - x, dz = sim.z - z, long = Math.hypot(dx, dz), sx = (dz / long) * shift, sz = (-dx / long) * shift
+    eye.set(sim.x - dx * back + sx, 0, sim.z - dz * back + sz)
+    eye.y = Math.max(sim.y + BESIDE.rise, resort.heightAt(eye.x, eye.z) + 0.5)
+    camera.position.copy(eye)
+    camera.lookAt(this.look.set(sim.x + sx, sim.y + (wide ? BESIDE.aim : BESIDE.tall), sim.z + sz))
+    this.setFov(wide ? BESIDE.wide : BESIDE.fov)
+  }
+  /** 開場的最後：順著雪板從旁邊滑到起點，雪往前噴。way 是雪板的方向。 */
+  private slideIn({ far, speed }: { far: number; speed: number }, way: number, dt: number) {
+    const { sim, resort, at, stage: { spray } } = this, sin = Math.sin(way), cos = Math.cos(way), x = sim.x - sin * far, z = sim.z + cos * far
+    at.set(x, at.y + resort.heightAt(x, z) - resort.heightAt(sim.x, sim.z), z)
+    for (let n = Math.floor(speed * 14 * dt + Math.random()); n > 0; n--) {
+      const along = speed * (0.5 + Math.random() * 0.6), side = (Math.random() - 0.5) * 2.4
+      spray.emit(x + sin * 0.6, at.y + 0.1, z - cos * 0.6, sin * along + cos * side, 1 + Math.random() * 2.6, -cos * along + sin * side, 0.05 + Math.random() * 0.12, 0.5 + Math.random() * 0.4)
+    }
   }
 
   /** 樹上的雪被風帶下來：一塊一塊往下掉，旁邊揚起細細的雪霧。 */

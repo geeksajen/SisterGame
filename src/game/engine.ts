@@ -1422,6 +1422,7 @@ export class Engine {
     this.set({ scenic: false, loading: 0 })
     this.stageHome()
   }
+  private entered = false
   /** 讓玩家站在要出發的地方當首頁的背景。雪場還沒準備好就什麼都不做，由 frame 接著準備。fresh 是換一批人。 */
   private stageHome(fresh = true) {
     const ready = this.shelf.take(this.home)
@@ -1444,6 +1445,9 @@ export class Engine {
     } else if (lesson) this.depart(resort.starts.find((s) => s.id === LESSON.start)!, true, { ...this.usualTerms, crowd: 'empty' })
     else this.depart(this.usual(resort), fresh)
     ready.wait(lesson)
+    // 打開遊戲第一次看到首頁時才演開場；朋友在等的、不想看到動畫的就不演
+    if (!this.entered && !invitation && !this.state.duel && !matchMedia('(prefers-reduced-motion: reduce)').matches) ready.enter()
+    this.entered = true
     this.measure()
     this.advanceHome(ready, 0)
     // 第一次畫會久一點，趁縮圖還蓋著時先畫好
@@ -1543,7 +1547,7 @@ export class Engine {
   }
   /** 首頁的人在畫面上的哪裡（像素）：正中間、頭頂、腳底和半個身體寬。看不到時是 null。 */
   get figure() {
-    if (!this.away || !this.resort || !this.state.scenic) return null
+    if (!this.away || !this.resort || !this.state.scenic || this.resort.rider.entering) return null
     const { camera, skier: { root } } = this.resort.rider, seen = (y: number) => this.at.copy(root.position).setY(root.position.y + y).project(camera).clone()
     const feet = seen(0), head = seen(2.5)
     if (feet.z > 1 || Math.abs(feet.x) > 1) return null
@@ -2049,6 +2053,10 @@ export class Engine {
     const muted = !this.state.save.muted
     this.stage.audio.setMuted(muted)
     this.saveWith({ muted })
+    // 打開聲音時馬上聽得到；瀏覽器要點過才准出聲
+    if (muted) return
+    this.stage.audio.unlock()
+    this.stage.audio.polite()
   }
   /** 立即生效，暫停中切換也可以馬上比較兩種手感。 */
   setJumpMode = (jumpMode: JumpMode) => {
