@@ -141,6 +141,8 @@ export interface GameState {
   stamped: Stamped | null
   /** 剛拿到、正在畫面上給人看的徽章 */
   medal: Won | null
+  /** 第一趟拿到的徽章，滑完的畫面才一次頒 */
+  prizes: Won[]
   /** 打開分享視窗時，要傳給朋友的那一趟；這時遊戲停住 */
   sharing: Challenge | null
   /** 正在和誰一起滑；自己滑的時候是 null */
@@ -297,7 +299,7 @@ export class Engine {
     this.stage = { scene, materials, spray, audio: new GameAudio(save.muted), ghost: new GhostView(scene, materials, spray), host: new GhostView(scene, materials, spray) }
     this.avalanche = new AvalancheView(scene)
     this.snowfall = new Snowfall(scene)
-    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, league: null, promised: null, parcel: null, stamped: null, medal: null, sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
+    this.state = { screen: 'menu', scenic: false, players: [], countdown: null, elapsed: 0, winner: null, result: null, raceResult: null, ride: null, gate: null, gateResult: null, brief: false, bound: save.resort, loading: 0, wood: null, stranded: false, challenge: pending('', save.challenge), trouble: null, invite: null, goal: null, sign: false, mapCue: false, arriving: null, notice: null, rival: null, mate: null, banter: null, tries: null, leaving: false, duel: null, league: null, promised: null, parcel: null, stamped: null, medal: null, prizes: [], sharing: null, fitting: null, touch: matchMedia('(hover: none) and (pointer: coarse)').matches, save, account: NOBODY }
     this.shelf = new ResortShelf(this.stage, this.renderer, (act) => {
       const seen = this.pool.filter((r) => r.world.visible)
       seen.forEach((r) => { r.world.visible = false })
@@ -416,9 +418,10 @@ export class Engine {
     const deeds = outdo(this.state.save.deeds, now)
     if (deeds) this.saveWith({ deeds })
   }
-  /** 一枚一枚給人看。教學的提示還在，或剛從朋友的連結滑進來時先等一等。 */
+  /** 一枚一枚給人看，剛從朋友的連結滑進來時先等一等。第一趟的先收著，滑完的畫面才一次頒。 */
   private showMedals(dt: number) {
-    const { screen, medal, ride, arriving, sharing } = this.state
+    const { screen, medal, prizes, ride, arriving, sharing } = this.state
+    if (prizes.length && !ride?.beginner) this.set({ prizes: [] })
     if (screen !== 'playing' && screen !== 'over') {
       // 離開滑行就不再跳，「滑雪護照」的紅點還在
       if (!['paused', 'atlas'].includes(screen)) {
@@ -435,8 +438,15 @@ export class Engine {
       }
       return
     }
+    if (ride?.beginner) {
+      if (!this.won.length || !ride.onward) return
+      this.stage.audio.medal()
+      this.set({ prizes: [...prizes, ...this.won] })
+      this.won = []
+      return
+    }
     const [next] = this.won
-    if (!next || ride?.lesson || arriving || this.duelMenu) return
+    if (!next || arriving || this.duelMenu) return
     // 連續次數升級時大圖案在同一個地方，等它縮小
     const wait = next.id === 'flow' || next.id === 'king' ? 1.25 : 0.35
     if ((this.shine += dt) < wait) return

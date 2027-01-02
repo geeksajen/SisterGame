@@ -156,35 +156,35 @@ function Nearby({ engine, ride: { dock, hint, finished } }: { engine: Engine; ri
     : <div className="card tip">{why}<Rich text={say.ride.press} with={{ way }} /></div>
 }
 
-/** 正在滑行。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上；直拿單手滑的 pro 換成 Dial 和海拔。 */
+/** 正在滑行。教學時一次只說一件事：只留小甯的卡片和時速，路牌只寫現在這條，岔路、連續次數、地圖和其他儀表等教完才出現。pro 多了坡度、海拔尺、前方路況和快慢比較；用手指玩時畫面小，儀表只留時速，加速能量畫在按鈕上；直拿單手滑的 pro 換成 Dial 和海拔。 */
 function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideState; pro: boolean; jumpMode: JumpMode }) {
-  const { dock, hotel, air } = ride, { touch } = engine, full = pro && !touch
+  const { dock, hotel, air, teaching } = ride, { touch } = engine, full = pro && !touch && !teaching
   return (
     <>
-      <Streak engine={engine} />
+      {!teaching && <Streak engine={engine} />}
       <GhostTag engine={engine} />
       <Speech engine={engine} />
-      <Sign engine={engine} ride={ride} next={ride.ahead.junctions[0]} />
-      <Timer ride={ride} compare={pro && !engine.getState().mate} />
+      <Sign engine={engine} ride={ride} next={teaching ? undefined : ride.ahead.junctions[0]} />
+      {!teaching && <Timer ride={ride} compare={pro && !engine.getState().mate} />}
       {touch ? <Speed speed={ride.speed} /> : <Gauge ride={ride} pro={pro} />}
       {full && <Tape altitude={ride.altitude} drop={ride.drop} />}
       {full && <Slope degrees={ride.slope} />}
       {/* 山腳要看的是搭車的提示，不再需要前方路況 */}
       {full && !ride.finished && !dock && !hotel && <div className="dash"><Ahead ahead={ride.ahead} /></div>}
       {/* 直拿單手滑的儀表；滑到終點也留在原地，要搭車或進飯店時才讓給按鈕 */}
-      {pro && <Altitude altitude={ride.altitude} />}
+      {pro && !teaching && <Altitude altitude={ride.altitude} />}
       {touch && <Dial engine={engine} ride={ride} plain={!pro} />}
       {ride.lesson && <LessonTip lesson={ride.lesson} jumpMode={jumpMode} grip={engine.grip} />}
-      {ride.moguls && !ride.lesson && <Beat moguls={ride.moguls} grip={engine.grip} />}
-      {ride.weave && ride.weave.streak > 1 && !ride.lesson && <div className={ride.weave.neat ? 'card lesson beat gaps neat' : 'card lesson beat gaps'} role="status"><span>{say.ride.gaps(ride.weave.streak)}</span></div>}
+      {ride.moguls && !teaching && <Beat moguls={ride.moguls} grip={engine.grip} />}
+      {ride.weave && ride.weave.streak > 1 && !teaching && <div className={ride.weave.neat ? 'card lesson beat gaps neat' : 'card lesson beat gaps'} role="status"><span>{say.ride.gaps(ride.weave.streak)}</span></div>}
       {full && air && (
         <div className="panel-dark air" aria-hidden="true">
           <b>{air.height.toFixed(1)}<small>{say.common.meters}</small></b><span>{say.ride.airHeight}</span>
           <b>{air.seconds.toFixed(1)}<small>{say.common.seconds}</small></b><span>{say.ride.airTime}</span>
         </div>
       )}
-      <Angle engine={engine} />
-      <Toasts toasts={ride.toasts} />
+      {!teaching && <Angle engine={engine} />}
+      <Toasts toasts={teaching ? ride.toasts.filter((t) => t.tone === 'bad') : ride.toasts} />
       {ride.cheering && <div className="shout arrived">{say.ride.atFoot}</div>}
       {hotel ? (
         <button className="card tip board" {...tapped(engine.visit)} style={{ background: HOTEL_COLOR }}><kbd>Enter</kbd> {say.ride.enter(hotel)}</button>
@@ -212,7 +212,7 @@ export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, pro
       {arriving?.hint && !engine.touch && <div className="keys-hint" role="img" aria-label={say.ride.keysTurn}><kbd>←</kbd><kbd>→</kbd></div>}
       {arriving?.shown === 0 && <Credits />}
       {!lobby && ride.fork && <Fork engine={engine} fork={ride.fork} />}
-      {!lobby && <Minimap engine={engine} cue={engine.getState().mapCue} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
+      {!lobby && !ride.teaching && <Minimap engine={engine} cue={engine.getState().mapCue} next={ascent ? undefined : ride.ahead.junctions.find((j) => j.side)} />}
     </div>
   )
 }

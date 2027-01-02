@@ -21,14 +21,14 @@ export type LessonStep = 'turn' | 'brake' | 'jump' | 'free'
 const ORDER: LessonStep[] = ['turn', 'brake', 'jump', 'free']
 
 /** 出發後先看一下風景再開始教 */
-const LOOK_AROUND = 1.6
+const LOOK_AROUND = 1.9
 /** 左、右各按住這麼久才算會轉彎；煞車也一樣 */
 const TURNED = 0.3
 const BRAKED = 0.4
 /** 學會一招後稱讚多久，才教下一招 */
 const PRAISE = 1.2
 /** 都學會以後，最後一句話留多久 */
-const FAREWELL = 5
+const FAREWELL = 2.6
 /** 按下跳躍後多久內離地，才算是自己跳的 */
 const TAKE_OFF = 0.5
 
@@ -86,9 +86,11 @@ export class Lesson {
     return false
   }
 
+  /** 最後一句話也說完了。在這之前畫面上只留教學，慶祝、地圖和儀表都先等一等。 */
+  get over() { return this.shown > FAREWELL }
   /** 還沒開始教、或最後一句話也說完了，就是 null。 */
   get state(): LessonState | null {
-    if (this.wait || this.shown > FAREWELL) return null
+    if (this.wait || this.over) return null
     return { step: this.step, at: ORDER.indexOf(this.step), praised: this.praise > 0 }
   }
 }

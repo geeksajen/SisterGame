@@ -56,8 +56,8 @@ export function hopAt(time: number) {
   return u < 1 ? HOP.high * 4 * u * (1 - u) : 0
 }
 
-/** 她說什麼：剛出發的時候招呼一聲，滑完說再見；其他時候不說話，才不會和教學的卡片搶。 */
+/** 她說什麼：剛出發的時候招呼一聲，滑完說再見；其他時候不說話，教學的卡片就是她在說。 */
 export type Line = 'follow' | 'bye' | null
-/** 剛出發的那句話留幾秒 */
-const SPOKEN = 3.5
+/** 剛出發的那句話留幾秒；教學的卡片出來以前就要說完 */
+const SPOKEN = 1.8
 export const lineOf = (clock: number): Line => (clock < SPOKEN ? 'follow' : null)

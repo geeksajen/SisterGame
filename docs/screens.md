@@ -11,7 +11,8 @@
 - 「滑雪護照」（`Profile.tsx`）的護照由 `passport.ts` 從 `save.times` 算出來，不另外存。起點的名稱寫在 `resorts/starts.ts`，才不用下載每座雪場；雪場檔的起點改了要一起改，`start-ids.test.ts` 會檢查。`rideFrom` 從那裡直接去滑一個起點；從「滑雪護照」打開的更衣室，`leaveCloset` 會回到「滑雪護照」；滑完雪崩山路打開的，會回到雪崩山路入口（`closetFrom`）。雪場列表從地圖打開時，`leaveResorts` 會回到地圖。
 - 設定（`Settings.tsx`）首頁、「滑雪護照」和暫停時共用，一個選項一行，說明按 i 才出現；人潮、天色這些每趟的選擇放在 `Kit`，不要加回來。首頁的齒輪固定在右上角（`.home-gear`），和「滑雪護照」、暫停時同一個位置；還在教學或正要對戰時沒有「滑雪護照」，因為離開首頁會中斷。
 - 首頁站的是小甯，不是玩家的造型（使用者定的，`MountainRider.hosted`）；朋友在等的時候（邀請、即時對戰）才站自己。她頭上的話是 `ui/Hud.tsx` 的 `Speech`，位置和哪一句看 `Engine.speech`。
-- 按「開始滑」時 `MountainRider.setOff` 換回玩家，從鏡頭後面滑進來（`catchUp`），小甯交給 `Stage.host`（第二個 `GhostView`）從原地滑出去。路線是 `host.ts` 的 `leadRoute`，在首頁就先算好；怎麼等人是 `Company` 的 `GUIDE`。教學時一路帶到山腳，玩家換了雪道她會跟過去（`followAlong`），滑完的畫面也站在旁邊；平常只送 `SEND_OFF` 公尺。收起來一律走 `partWays`。
+- 按「開始滑」時 `MountainRider.setOff` 換回玩家，從鏡頭後面滑進來（`catchUp`），小甯交給 `Stage.host`（第二個 `GhostView`）從原地滑出去。路線是 `host.ts` 的 `leadRoute`，在首頁就先算好；怎麼等人是 `Company` 的 `GUIDE`。教學時一路帶到山腳，玩家換了雪道她會跟過去（`followAlong`），滑完的畫面也站在旁邊；平常只送 `SEND_OFF` 公尺。收起來一律走 `partWays`。跟著換雪道是重新出發一次，所以記在 `led.moved`，不再說「跟我來！」。
+- 教學時畫面上只留什麼看 `RideState.teaching`（從出發到 `Lesson.over`），`SkiHud` 照它收起其他東西。第一趟（`beginner`）的徽章先留在 `Engine.won`，有 `onward` 才一次放進 `GameState.prizes`，由 `Finish` 的 `Prizes` 排成一排，金幣加在同一個數字裡。小甯的臉是 `ui/faces/ning.webp`，從大頭照縮小的。
 - 首頁的開場（使用者選的）：`stageHome` 第一次準備好時呼叫 `ResortMode.enter`。`entrance.ts` 的 `rehearse` 先讓一個 `FreeRide` 照寫好的左右滑一次，會摔、會飛起來或鏡頭被樹擋住就換另一邊，都不行就不演這段。演的時候 `MountainRider.sim` 暫時換成 `Stunt` 的，鏡頭是 `film`；演完由 `cutToStart` 換回來，再從旁邊滑進起點（`slideIn`）。這時 `entering` 是 `true`，衣架和人身上的按鈕先不出現。有人挑戰、即時對戰和減少動態效果時不演；按「開始滑」就馬上結束。
 - 首頁的地點只有一條（`Place`），點了是 `openStarts`；板子、天色和人潮都在地圖那頁換。
 - 直拿手機時，首頁的按鈕左右一定要對齊（使用者要的）：「開始滑」下面的按鈕一樣大、排滿一整排（`.hub`）；有群組時四顆，再多一顆「換造型」時上面三顆、下面兩顆；還沒比的挑戰和「保存進度」自己一整排。日文字長，有群組時排成兩排。加按鈕時每種情況都要看過。

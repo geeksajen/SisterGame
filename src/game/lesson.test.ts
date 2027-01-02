@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FreeRide } from './freeride'
 import { dailyEvent } from './daily'
 import { EVENTS } from './gates'
+import { lineOf } from './host'
 import { courseOf, DUEL_PAGE, isDuelPage, Lesson, LESSON, type LessonStep } from './lesson'
 import { loadResort } from './resorts/local'
 import { parseSave } from './save'
@@ -69,8 +70,22 @@ describe('第一趟的教學', () => {
     expect(press(lesson, 0.1)).toBe(1)
     press(lesson, 1.5)
     expect(lesson.state).toMatchObject({ step: 'free', praised: false })
+    expect(lesson.over).toBe(false)
     press(lesson, 6)
     expect(lesson.state).toBeNull()
+    // 教完了，慶祝和儀表才可以出現
+    expect(lesson.over).toBe(true)
+  })
+
+  it('小甯招呼完才出現第一張卡片，不會兩邊一起說話', () => {
+    const lesson = new Lesson()
+    let clock = 0
+    while (!lesson.state) {
+      press(lesson, DT / 2)
+      clock += DT
+    }
+    expect(lineOf(0)).toBe('follow')
+    expect(lineOf(clock)).toBeNull()
   })
 
   it('沒照著做就一直提醒，不會自己跳過', () => {

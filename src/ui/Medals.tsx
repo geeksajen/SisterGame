@@ -71,6 +71,13 @@ export function MedalCloth({ engine, save, onClose }: { engine: Engine; save: Sa
   )
 }
 
+/** 第一趟滑完一次頒：排成一排，一枚一枚跳出來。 */
+export const Prizes = ({ prizes }: { prizes: Won[] }) => (
+  <ul className="medal-row" role="status">
+    {prizes.map(({ id, level }, i) => <li key={id} style={{ animationDelay: `${0.3 + i * 0.22}s` }}><MedalMark id={id} level={level} /><b>{say.medals.names[id]}</b></li>)}
+  </ul>
+)
+
 /** 滑到一半拿到：跳出來兩秒多，不擋按鈕，遊戲不停。 */
 export const MedalWon = ({ won: { id, level, coins } }: { won: Won }) => (
   <div className="medal-won" role="status" key={id + level}>

@@ -275,8 +275,8 @@ export class ResortMode {
     this.stage.host.begin(null)
     this.led = null
   }
-  /** 小甯要帶的路，在首頁就先準備好；guiding 是一路帶到山腳 */
-  private led: { route: Route | null; guiding: boolean; run: Run; since: number } | null = null
+  /** 小甯要帶的路，在首頁就先準備好；guiding 是一路帶到山腳，moved 是跟著玩家換過雪道，不用再招呼一次 */
+  private led: { route: Route | null; guiding: boolean; run: Run; since: number; moved?: boolean } | null = null
   /** 小甯照準備好的路滑出去；from 是她現在站的地方。 */
   private sendHost(route: Route, from: { x: number; z: number; turned: number }) {
     const { sim: { stance }, deck } = this.rider, { host } = this.stage
@@ -289,7 +289,7 @@ export class ResortMode {
     if (!led?.guiding || !friend || finished) return
     led.since = safe.run === led.run ? 0 : led.since + dt
     if (led.since < 1) return
-    Object.assign(led, { run: safe.run, since: 0 })
+    Object.assign(led, { run: safe.run, since: 0, moved: true })
     const route = leadRoute(this.resort, safe, true)
     if (route) this.sendHost(route, { x: friend.now.x, z: friend.now.z, turned: 0 })
   }
@@ -297,7 +297,7 @@ export class ResortMode {
   get spoken() {
     const { rider: { camera }, finale, stage: { host } } = this
     if (!this.led?.guiding || this.lobby) return null
-    const line = finale ? 'bye' : host.lineOf(lineOf), at = line && (finale ? finale.over(camera) : host.tag(camera))
+    const line = finale ? 'bye' : this.led.moved ? null : host.lineOf(lineOf), at = line && (finale ? finale.over(camera) : host.tag(camera))
     // 畫面小的時候頭上放不下泡泡，會蓋到標題，就只揮手
     if (finale && at && this.frame && at.y - BUBBLE < this.frame.top) return null
     return line && at ? { line, x: at.x, y: at.y } : null
@@ -691,7 +691,7 @@ export class ResortMode {
     const state = rider.snapshot()
     return {
       ...state, cut: this.cut, result: this.lastResult,
-      beginner: !!this.lesson, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
+      beginner: !!this.lesson, teaching: !!this.lesson && !this.lesson.over && !rider.sim.finished, lesson: rider.sim.finished ? null : this.lesson?.state ?? null,
       altitude: ascent ? Math.round(this.resort.base + ascent.car.y) : state.altitude,
       fork: this.fork && { ways: this.fork.ways.map(({ run }) => ({ name: run.name, level: run.level })), at: this.fork.at },
       ascent: ascent && { ...boardingOf(ascent.dock), progress: ascent.progress, cue: !ascent.near ? null : ascent.timed !== null || ascent.dock.lift.kind === 'gondola' ? 'done' : ascent.now ? 'now' : 'ready' },
