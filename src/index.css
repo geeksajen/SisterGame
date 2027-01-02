@@ -403,6 +403,8 @@ kbd {
 
 /* 第一趟邊滑邊教 */
 .lesson { top: calc(172 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; padding: 14px 28px 16px; font-size: clamp(20px, calc(30 * var(--u)), 34px); font-weight: 900; white-space: nowrap; animation: pop .25s; }
+.lesson:has(img) { top: calc(114 * var(--u)); justify-items: start; gap: 7px; padding-left: 74px; max-width: calc(100vw - 48px); margin-left: 12px; animation: rise .25s; }
+.lesson img { position: absolute; top: 50%; left: -14px; width: 74px; height: 74px; translate: 0 -50%; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 3px 0 #14284a40; }
 .lesson kbd { padding: 3px 12px; font-size: .86em; }
 .lesson i { display: flex; gap: 8px; }
 .lesson em { width: 12px; height: 12px; border-radius: 50%; background: #14284a2b; }
@@ -608,6 +610,10 @@ kbd {
 .finish .headline p span { padding: 3px 12px; border-radius: 12px; background: var(--read); color: #fff; font-size: 16px; text-shadow: none; font-variant-numeric: tabular-nums; }
 .finish .headline p .fresh { background: var(--red); }
 .finish .headline .coin { width: 12px; height: 12px; margin-right: 4px; border-width: 3px; vertical-align: -1px; }
+.medal-row { display: flex; justify-content: center; gap: 4px 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.medal-row li { display: grid; justify-items: center; align-content: start; flex: 0 1 86px; min-width: 0; animation: medal-on .42s cubic-bezier(.2, 1.4, .4, 1) both; }
+.medal-row .medal { width: 56px; }
+.medal-row b { position: relative; margin-top: -6px; padding: 2px 8px; border-radius: 10px; background: var(--gold); color: var(--ink); font-size: 13px; line-height: 1.25; text-shadow: none; }
 .finish .pit-bank { position: absolute; right: 0; bottom: 0; left: 0; padding-bottom: max(18px, calc(var(--safe-bottom) + 2px)); }
 .finish-foot { position: absolute; right: 0; bottom: calc(max(18px, var(--safe-bottom) + 2px) + var(--go) + 12px + 30px); left: 0; max-width: 560px; margin: 0 auto; padding: 0 12px; pointer-events: none; }
 .finish-foot button { pointer-events: auto; }
@@ -628,7 +634,8 @@ kbd {
 .finish .start .primary { max-width: 360px; font-size: 25px; line-height: 1.15; }
 .finish .start { justify-content: center; }
 @media (orientation: portrait) { .finish { --go: 64px; } }
-@media (max-height: 640px) and (orientation: portrait) { .tickets img { height: 62px; } }
+@media (max-height: 720px) and (orientation: portrait) { .medal-row .medal { width: 44px; } .medal-row b { font-size: 12px; } }
+@media (max-height: 640px) and (orientation: portrait) { .tickets img { height: 62px; } .medal-row:has(li:nth-child(4)) b { display: none; } }
 /* 橫的畫面：票在左邊，人站在右邊 */
 @media (orientation: landscape) {
   .finish { --hung: min(520px, 46vw); }
@@ -648,6 +655,9 @@ kbd {
   .finish-foot { bottom: calc(max(12px, var(--safe-bottom)) + var(--go) + 30px); }
   .tickets b { font-size: 16px; }
   .tickets small { font-size: 12px; }
+  .medal-row { margin-top: 4px; }
+  .medal-row .medal { width: 38px; }
+  .medal-row b { font-size: 11px; }
 }
 
 /* ---- 暫停與結算 ---- */
@@ -1032,6 +1042,10 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .touch .toast { font-size: 17px; }
 .touch .toast:is(.trick, .place) { font-size: 19px; }
 .touch .lesson { top: calc(var(--top) + 80px); padding: 10px 24px 12px; font-size: 21px; animation-name: rise; }
+/* 教學的卡片是小甯在說話，寬度跟著字，貼在路牌下面 */
+.touch .lesson:has(img) { top: calc(var(--top) + 58px); padding-left: 68px; font-size: 19px; }
+.touch .lesson img { left: -12px; width: 68px; height: 68px; }
+.touch .ride:has(.lesson img) .toasts { top: calc(var(--top) + 130px); }
 .touch .gaps { top: calc(var(--top) + 46px); padding-block: 6px 8px; }
 .touch .ride:has(.gaps) .toasts { top: calc(var(--top) + 100px); }
 /* 往下滑時人在畫面中間，提示和按鈕放在兩隻手中間 */
@@ -1103,7 +1117,10 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
   /* 雪崩山路：放在雪崩距離下面 */
   .touch .avalanche ~ .toasts { top: calc(var(--top) + 188px); }
   .touch .lesson { top: calc(var(--top) + 164px); right: 14px; left: 14px; translate: none; font-size: 20px; white-space: normal; }
+  .touch .lesson:has(img) { top: calc(var(--top) + 100px); right: auto; left: 50%; width: max-content; translate: -50% 0; font-size: 19px; line-height: 1.25; text-wrap: balance; }
   .touch .ride:has(.lesson) .toasts { top: calc(var(--top) + 258px); }
+  .touch .ride:has(.lesson img) .toasts { top: calc(var(--top) + 200px); }
+  .touch .ride:has(.lesson img) .tip.back { top: calc(var(--top) + 196px); }
   .touch .ride:has(.gaps) .toasts { top: calc(var(--top) + 222px); }
   .touch .gaps { top: calc(var(--top) + 164px); right: auto; left: 50%; translate: -50% 0; white-space: nowrap; }
   /* 放在 ← → 上面、右手按鈕的左邊，才不會擋到人 */
@@ -1149,6 +1166,7 @@ label:has(:checked) > .tree-mark .trunk, label:has(:checked) :is(.levels, .nearb
 .halo > span[data-on] { background: var(--ink); color: #fff; }
 .halo > .knob { inset: calc(34 * var(--p)); border-radius: 50%; background: #d93424d9; color: #fff; }
 .halo > .knob[data-on] { background: #8f1d11; }
+:root:not(:lang(zh)) .halo .knob b { font-size: 12px; }
 .halo[data-live] .knob > * { visibility: hidden; }
 .halo .teach { background: var(--gold); color: var(--ink); }
 .halo .teach:not(.knob) { animation: throb .5s infinite alternate; }
@@ -2110,12 +2128,12 @@ p.standings { padding: 14px 18px; font-size: 17px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ceremony .name-tag { min-width: 84px; max-width: min(118px, 30vw); padding-inline: 8px; }
 .ceremony .name-tag span { font-size: 18px; }
-.prizes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 auto 12px; }
-.prizes > :only-child { grid-column: 1 / -1; }
-.prizes div { min-width: 0; padding: 7px 12px; border-radius: 15px; background: var(--ink); color: #fff; }
-.prizes dt { color: var(--gold); font-size: 14px; font-weight: 900; }
-.prizes dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 17px; font-weight: 900; line-height: 1.3; }
-.prizes small { font-size: 14px; font-weight: 500; }
+.awarded { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 auto 12px; }
+.awarded > :only-child { grid-column: 1 / -1; }
+.awarded div { min-width: 0; padding: 7px 12px; border-radius: 15px; background: var(--ink); color: #fff; }
+.awarded dt { color: var(--gold); font-size: 14px; font-weight: 900; }
+.awarded dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 17px; font-weight: 900; line-height: 1.3; }
+.awarded small { font-size: 14px; font-weight: 500; }
 @media (orientation: portrait) and (max-height: 640px) {
   .standings { --row: 36px; margin-bottom: 22px; }
   .standings ol { max-height: calc(2.5 * var(--row)); }

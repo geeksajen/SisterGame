@@ -6,6 +6,7 @@ import { RESORTS, type ResortId } from '../game/resorts'
 import { clock } from './format'
 import { Icon } from './icons'
 import { VERDICTS } from './invite'
+import { Prizes } from './Medals'
 import { Bank } from './pit'
 import { tapped } from './taps'
 import kiroro from './tickets/kiroro.webp'
@@ -18,7 +19,7 @@ const PICTURES: Record<ResortId, string> = { naeba, nekoma, rusutsu, kiroro }
 
 /** 滑完一趟：人轉過來對著鏡頭揮手，下面掛著別座雪場的票，點一下就去那裡滑；雪堆上是再滑一次。想自己在山腳滑就收起來。 */
 export function Finish({ engine, ride: { result, beginner, onward }, stamped, promised }: { engine: Engine; ride: RideState; stamped: Stamped | null; promised: GameState['promised'] }) {
-  const root = useRef<HTMLDivElement>(null), { mate } = engine.getState(), here = engine.place!.name, rival = result?.rival
+  const root = useRef<HTMLDivElement>(null), { mate, prizes } = engine.getState(), here = engine.place!.name, rival = result?.rival
   // 手指可能還按著畫面在轉彎，剛出現的這一下先不收
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -40,6 +41,8 @@ export function Finish({ engine, ride: { result, beginner, onward }, stamped, pr
   const title = rival ? VERDICTS[outcome(result.time, rival.time)](rival.name) : mate ? say.report.together(mate) : say.ride.done
   const note = stamped ? say.ride.stampAt(stamped.name, stamped.done, stamped.total)
     : !result || mate ? null : `${clock(result.time)}${result.midway ? '' : say.common.dot + (result.isBest ? say.ride.bestTime : say.ride.best(clock(result.best)))}`
+  // 第一趟的徽章在這裡才頒，金幣也一起算
+  const coins = (result?.coins ?? 0) + prizes.reduce((sum, p) => sum + p.coins, 0)
   const keys = (n: number) => !engine.touch && <kbd>{n}</kbd>
   return (
     <div
@@ -48,7 +51,8 @@ export function Finish({ engine, ride: { result, beginner, onward }, stamped, pr
     >
       <div className="headline">
         <h2>{title}</h2>
-        {(note || result) && <p>{note && <span className={stamped ? 'fresh' : ''}>{note}</span>}{result && <span aria-label={say.common.earned(result.coins)}><i className="coin" />+{result.coins}</span>}</p>}
+        {(note || result) && <p>{note && <span className={stamped ? 'fresh' : ''}>{note}</span>}{result && <span aria-label={say.common.earned(coins)}><i className="coin" />+{coins}</span>}</p>}
+        {prizes.length > 0 && <Prizes prizes={prizes} />}
       </div>
       <div className="finish-foot">
         <div className="where-next">

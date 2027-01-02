@@ -82,6 +82,8 @@ export interface RideState {
   result: RideResult | null
   /** 這是第一趟，邊滑邊教；lesson 是現在要教的 */
   beginner: boolean
+  /** 從出發到教完為止：畫面上只留教學，其他先收起來 */
+  teaching: boolean
   lesson: LessonState | null
   /** 每次畫面跳接就加一：上車、換段、到站。從首頁直接滑出去是 0 */
   cut: number
@@ -557,7 +559,7 @@ export class MountainRider extends Rider {
     if (!sim.finished || this.rest < CHEER_TIME || sim.crash > 0 || sim.atHotel) return null
     return sim.dock ?? resort.nearestDock(sim.x, sim.z, true).dock
   }
-  snapshot(): Omit<RideState, 'ascent' | 'alighting' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'lesson'> {
+  snapshot(): Omit<RideState, 'ascent' | 'alighting' | 'lobby' | 'result' | 'cut' | 'fork' | 'beginner' | 'teaching' | 'lesson'> {
     const { sim, resort, rival, exit } = this
     this.toastsChanged = false
     const run = sim.visited.at(-1), on = run && resort.near(sim.x, sim.z).find((n) => n.run === run)

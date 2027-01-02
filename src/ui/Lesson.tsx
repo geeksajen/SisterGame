@@ -6,6 +6,7 @@ import type { RideResult } from '../game/resort-mode'
 import { RESORTS } from '../game/resorts'
 import type { SaveData } from '../game/save'
 import type { JumpMode } from '../game/skater'
+import ning from './faces/ning.webp'
 import { clock } from './format'
 import { say } from '../text'
 import { Rich } from './Rich'
@@ -21,11 +22,12 @@ const TIPS: Record<LessonStep, (jump: JumpMode, key: string) => ReactNode> = {
 /** 單手滑的說法，兩種跳法都是點一下 */
 const THUMB_TIPS: Record<LessonStep, string> = say.lesson.thumb
 
-/** 第一趟邊滑邊教的提示，下面的點是三招學會了幾招。 */
+/** 第一趟邊滑邊教的提示，是小甯在說話；下面的點是三招學會了幾招。 */
 export function LessonTip({ lesson: { step, at, praised }, jumpMode, grip }: { lesson: LessonState; jumpMode: JumpMode; grip: Engine['grip'] }) {
   const learned = at + (praised ? 1 : 0)
   return (
     <div className={`card lesson ${praised ? 'praised' : ''}`} role="status" key={`${step}${praised}`}>
+      <img src={ning} alt="" />
       <span>{praised ? say.lesson.learned : grip === 'thumb' ? THUMB_TIPS[step] : TIPS[step](jumpMode, grip === 'pads' ? say.common.jumpKey : say.common.space)}</span>
       <i>{[0, 1, 2].map((n) => <em key={n} className={n < learned ? 'done' : ''} />)}</i>
     </div>
