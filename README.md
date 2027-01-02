@@ -702,7 +702,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 - 正在滑雪、暫停或看成績時不打斷，回到首頁才更新。
 - 成績、金幣和設定都會留著。沒有網路時照樣玩現在這一版。
 
-「關於這個遊戲」（首頁最下面的「地圖資料」，或設定裡）的標題下面寫著版本，也就是打包的時間；和網站上的一樣時會寫「（最新）」。GitHub Pages 剛發布完，可能要等幾分鐘才看得到新版。
+「關於這個遊戲」（首頁最下面的「地圖資料」，或設定裡）的標題下面寫著版本，也就是打包的時間；和網站上的一樣時會寫「（最新）」。剛發布完，可能要等幾分鐘才看得到新版。
 
 ### 保存進度的 Google 登入
 
@@ -718,7 +718,7 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 要在下面的 Firebase 專案多設定三件事：
 
 1. **Authentication** → 登入方式 → 啟用「Google」。
-2. **Authentication** → 設定 → 授權網域，加入遊戲的網域（`powshi.com` 和 `geeksajen.github.io`）。
+2. **Authentication** → 設定 → 授權網域，加入遊戲的網域（`powshi.com`）。
 3. 把 [firebase/database.rules.json](firebase/database.rules.json) 重新貼到 Realtime Database 的「規則」並發布。
 
 ### 雙人對戰的 Firebase
@@ -737,20 +737,11 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 
 ### 放上網路
 
-遊戲的網址是 <https://powshi.com/>（Cloudflare）。原本的 <https://geeksajen.github.io/SisterGame/>（GitHub Pages）還留著，打開會自動到新網址。master 有新的 commit（包括合併 PR）就會兩邊一起更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本；其中一邊發布失敗，另一邊照樣更新。
+遊戲的網址是 <https://powshi.com/>（Cloudflare）。master 有新的 commit（包括合併 PR）就會自動更新，推送到其他分支不會。更新前會先跑全部測試，沒過就不發布，網站維持原本的版本。想重新發布時，到 Actions → **放上網頁版** → Run workflow。
 
-**搬到 powshi.com**：`src/site.ts` 的 `MOVED` 是開關，現在是 `true`。
-
-- `false`：兩個網址各玩各的，進度也分開；預覽圖和桌面版的連結還是用舊網址。
-- `true`：打開舊網址會自動到新網址，朋友的連結、成績、金幣、造型、影子和設定一起帶過去，兩邊都玩過就合在一起。新網址連不上時留在舊的照常玩；舊網址的進度不會刪掉。登入過 Google 的人要在新網址再登入一次。對戰的連戰比分不會帶過去。
-
-舊網址要繼續放著，以前傳出去的連結才打得開，還沒回來玩的人也才帶得到進度。
+**原本的 GitHub Pages**：2027 年 1 月以前遊戲放在 `geeksajen.github.io/SisterGame/`，現在不再發布到那裡。在 GitHub 的 Settings → Pages 取消發布以前，舊網址停在最後一版，打開會帶著成績、金幣和造型自動到新網址；取消以後，以前傳出去的舊連結打不開，還沒搬過來、也沒有登入 Google 的人帶不到進度。程式裡的搬家（`src/move.ts`）還留著，`src/site.ts` 的 `MOVED` 不要再改成 `false`，不然預覽圖和桌面版的連結會指到已經關掉的網址。
 
 Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網域。GitHub 的 Settings → Secrets and variables → Actions 要有 `CLOUDFLARE_API_TOKEN`（用「Edit Cloudflare Workers」範本，區域只選 `powshi.com`）和 `CLOUDFLARE_ACCOUNT_ID`。單一檔案不能超過 25 MiB。
-
-要讓別人用一條網址就能玩，有兩種放法。公開以後任何人都看得到，也會計入網站的流量。
-
-**GitHub Pages**：網址固定，貼到聊天軟體有預覽圖，更新也最方便。免費帳號只有公開的倉庫能用，也就是程式碼會一起公開。
 
 貼到聊天軟體時看到的標題和說明寫在 `index.html` 的 `og:title`、`og:description`，圖是 `npm run portraits -- share` 拍的 `public/share.jpg`。LINE 會記住貼過的網址；改了以後還是舊的，就到 [Page Poker](https://poker.line.naver.jp/) 貼上網址清掉，再重新貼一次。
 
@@ -758,16 +749,12 @@ Cloudflare 的設定在 `wrangler.jsonc`，第一次發布時會自己接上網�
 
 揪朋友一起滑、分享雪道、挑戰、換你接招、即時對戰各有一個網址（`together/`、`run/`、`dare/`、`beat/`、`duel/`，前面也可以加 `ja/`、`en/`），聊天室裡的小圖、標題和說明才能不同，見 [docs/share.md](docs/share.md)。
 
-1. 把網址填進 `src/site.ts` 的 `SITE`，例如 `https://帳號.github.io/倉庫名稱/`，結尾要有斜線。commit 後推送。
-2. 在 GitHub 的 Settings → Pages，把 Source 選成 **GitHub Actions**（只要做一次）。
-3. 到 Actions → **放上網頁版** → Run workflow，大約幾分鐘後就能打開。以後 master 有新的 commit 就會自動更新；想重新發布時，也可以再按一次。
-
-**itch.io**：放獨立遊戲的網站，比較容易被陌生人看到，不用公開程式碼。
+也可以另外放到 **itch.io**：放獨立遊戲的網站，比較容易被陌生人看到，不用公開程式碼。
 
 1. 執行 `npm run build:web`，把 `web/` 裡面的所有檔案壓縮成一個 zip，`index.html` 要在最外層。
 2. 在 itch.io 建立專案，種類選 HTML，上傳 zip，勾選在瀏覽器裡玩，顯示方式選 **Click to launch in fullscreen**。
 
-itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋友挑戰」只會複製一串挑戰碼，請朋友在主畫面貼上。如果同時也放了 GitHub Pages，而且填好 `src/site.ts`，在 itch.io 和桌面版傳出去的就會是那邊的連結，按一下就能比。
+itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋友挑戰」只會複製一串挑戰碼，請朋友在主畫面貼上。`src/site.ts` 有填網址時（現在是 `powshi.com`），在 itch.io 和桌面版傳出去的就會是那邊的連結，按一下就能比。
 
 公開前，請先看過最下面「地圖資料來源」的提醒。
 
@@ -775,7 +762,7 @@ itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋
 
 ```text
 electron/main.ts      桌面視窗
-.github/workflows/    把網頁版放上 powshi.com 和 GitHub Pages，master 有新的 commit 就自動執行
+.github/workflows/    把網頁版放上 powshi.com，master 有新的 commit 就自動執行
 wrangler.jsonc        放上 Cloudflare 的設定
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
