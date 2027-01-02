@@ -765,6 +765,7 @@ itch.io 把遊戲放在框裡，遊戲不知道外面的網址，所以「向朋
 electron/main.ts      桌面視窗
 .github/workflows/    把網頁版放上 powshi.com，master 有新的 commit 就自動執行
 wrangler.jsonc        放上 Cloudflare 的設定
+worker/index.ts       在 powshi.com 轉接 Firebase 的登入頁，其他網址都是靜態檔案
 tools/
 ├── build-resort.mjs  把地圖資料做成雪場檔（整平滑道、接好路口、找起點）
 ├── portraits.mjs     開遊戲幫每座雪場拍縮圖，也拍載入畫面的圖和分享預覽圖

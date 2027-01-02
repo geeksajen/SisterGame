@@ -2,8 +2,9 @@
   // 把網頁版放上 Cloudflare（https://powshi.com）。由 .github/workflows/pages.yml 執行，不用自己跑。
   "name": "powshi",
   "compatibility_date": "2026-12-31",
-  // 只有檔案，沒有伺服器的程式
-  "assets": { "directory": "./web" },
+  // 只有 /__/ 開頭的網址執行 worker/index.ts（轉接 Google 登入頁），其他都是靜態檔案
+  "main": "./worker/index.ts",
+  "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": ["/__/*"] },
   // 第一次發布時自動接上網域，DNS 和憑證都由 Cloudflare 處理
   "routes": [{ "pattern": "powshi.com", "custom_domain": true }],
   "workers_dev": false,
