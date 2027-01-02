@@ -784,9 +784,9 @@ docs/
 ├── design.md         畫面設計準則
 ├── share.md          每一種分享在什麼時候出現、傳什麼文字和圖
 ├── skiing.md、screens.md、text.md、rewards.md、online.md、share-flows.md、touch.md、resort-data.md  各個功能的開發細節，改那個功能前先讀；.claude/rules/ 會依照打開的檔案提醒 Claude 讀哪一份
-└── kuaidi/           主角「快遞」：樣子、基本資料、個性、大頭照，以及她的 3D 模型
+└── kuaidi/           主角小甯：樣子、基本資料、個性、大頭照，以及她的 3D 模型
 
-public/               網頁的圖示（主角「快遞」的臉；favicon.svg 是以前的，搬家時用來確認新網址打得開，不能刪），以及連結貼到聊天軟體時的預覽圖
+public/               網頁的圖示（主角小甯的臉；favicon.svg 是以前的，搬家時用來確認新網址打得開，不能刪），以及連結貼到聊天軟體時的預覽圖
 src/
 ├── text/             遊戲裡全部的文字，一種語言一個檔案（zh、ja、en），雪道的名稱在 places-ja、places-en；language.ts 是現在用哪一種；opening.ts 是下載遊戲時就要用到的幾句
 ├── main.ts           最先執行：放上雪場照片，同時下載文字、遊戲和雪場資料
