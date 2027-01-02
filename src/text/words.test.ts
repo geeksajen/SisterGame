@@ -13,6 +13,8 @@ import { describe, expect, it, vi } from 'vitest'
 const SRC = path.join(import.meta.dirname, '..')
 /** 裡面的中文和日文是雪道、起點的代號或名稱，不是要翻譯的句子 */
 const NAMES = ['game/daily.ts', 'game/gates.ts', 'game/lesson.ts', 'game/mountain-rider.ts', 'game/rooms.ts', 'game/tickets.ts', 'game/resorts/finds.ts', 'game/resorts/starts.ts']
+/** 只出現在 PostHog 的報表上，玩家看不到 */
+const REPORTS = ['track.ts']
 /** 地圖資料來源的名稱，照授權的寫法 */
 const SOURCES = ['国土地理院', '国土地理院 標高タイル', '地理院タイル（標高タイル）', '公共データ利用規約（PDL1.0）']
 
@@ -33,7 +35,7 @@ function shownIn(file: string) {
 describe('遊戲裡的文字', () => {
   it('都放在 src/text，不寫在別的地方', () => {
     const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
-      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot|-check)\.ts$/.test(f) && !f.startsWith('text/') && !NAMES.includes(f))
+      .filter((f) => /\.tsx?$/.test(f) && !/(\.test|-bot|-check)\.ts$/.test(f) && !f.startsWith('text/') && ![...NAMES, ...REPORTS].includes(f))
     expect(files.length).toBeGreaterThan(100)
     expect(files.flatMap((f) => shownIn(f).map((text) => `${f}：${text}`))).toEqual([])
   })

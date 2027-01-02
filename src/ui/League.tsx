@@ -26,6 +26,7 @@ import { reportCard, sidesAgainst, toFile } from './report-card'
 import { sendPicture } from './send-picture'
 import { useCard, usePit, useStage } from './use-pit'
 import { say } from '../text'
+import { share as track } from '../track'
 
 /** 朋友群組每週排名：起點的排名表、滑完名次怎麼變，以及一週結束的頒獎。大家不用同時在線上，追的是前一名的影子。 */
 
@@ -38,7 +39,9 @@ function useSend(message: string) {
     return () => clearTimeout(id)
   }, [done])
   const send = () => {
-    if (PHONE && address()) return sendToLine(message)
+    const line = PHONE && address()
+    track('league', line ? 'line' : 'copy')
+    if (line) return sendToLine(message)
     void copyText(message).then((ok) => (ok ? setDone(true) : setStuck(true)))
   }
   return { send, icon: done ? 'check' as const : 'send' as const, label: (text: string) => (done ? say.duel.ok : text), spare: stuck && <input className="to-copy" readOnly value={message} aria-label={say.league.send} autoFocus onFocus={(e) => e.target.select()} /> }

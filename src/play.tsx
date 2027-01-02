@@ -2,12 +2,14 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { abandon } from './climb'
 import { Engine } from './game/engine'
+import { startTracking } from './track'
 import { watchUpdates } from './update'
 import { say } from './text'
 
 const root = createRoot(document.getElementById('root')!)
 
 try {
+  startTracking()
   const engine = new Engine(document.getElementById('stage') as HTMLCanvasElement)
   // 開發時可在主控台操作，方便調整手感
   if (import.meta.env.DEV) Object.assign(window, { engine })

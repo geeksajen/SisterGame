@@ -5,6 +5,7 @@ import { useEscape } from './ready'
 import { say } from '../text'
 import { opening } from '../text/opening'
 import { Rich } from './Rich'
+import { isTester } from '../track'
 
 /** 外面的網頁：網頁版開新分頁，桌面版用平常的瀏覽器打開。 */
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noopener noreferrer">{children}</a>
@@ -46,6 +47,8 @@ export function About({ updater, onClose }: { updater?: Updater | null; onClose:
         {updater && <Version updater={updater} />}
         <p>{say.about.unofficial}</p>
         <p>{say.about.privacy}</p>
+        <p>{say.about.tracking}</p>
+        {isTester() && <p><b>{say.about.tester}</b></p>}
         <h3>{say.about.mapData}</h3>
         <dl>
           <div><dt>{say.about.terrain}</dt><dd><Rich text={say.about.terrainSource} with={{ gsi: <Out to={GSI}>地理院タイル（標高タイル）</Out> }} /><small><Rich text={say.about.terrainLicense} with={{ license: <Out to="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0">公共データ利用規約（PDL1.0）</Out> }} /></small></dd></div>

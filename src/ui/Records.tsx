@@ -15,6 +15,7 @@ import { address, messageFor, PHONE, sendToLine } from './invite'
 import { useSheet } from './ready'
 import { useShort } from './use-short'
 import { say } from '../text'
+import { share } from '../track'
 
 const titleOf = (event: string, today: number) => {
   const day = dayIn(event)
@@ -32,6 +33,7 @@ export function Records({ engine, races, name, onClose }: { engine: Engine; race
   // 手機要在手指放開的當下打開 LINE，前面不能等
   const send = () => {
     const { words, tail } = messageFor(run, { site, short }), message = `${words}\n${tail}`
+    share('dare', line ? 'line' : 'copy')
     if (line) sendToLine(message)
     else void copyText(message).then((done) => engine.tell(done ? 'copied' : { message }))
   }

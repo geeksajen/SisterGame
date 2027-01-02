@@ -741,6 +741,8 @@ export const en: Words = {
     title: 'About this game',
     unofficial: 'This is an unofficial, self-made game. It has no connection with the Naeba, Nekoma, Rusutsu or Kiroro ski resorts or their hotels. The width of the runs and the positions of trees and some buildings are estimates. Please do not use it to plan real skiing.',
     privacy: 'Without signing in, your times, badges, coins and outfits stay on your computer or phone. When you sign in with Google, your times, routes, badges, coins, outfits and chosen name are stored in Google Firebase, where only you can read them. Your Firebase account includes your Google name, photo address and email. The game uses only the email, to show you which account it is, and never shows it to other players. You can delete your account and online progress under "Save progress". In a live duel, your name, outfit and position are sent to your friend through Firebase. A challenge link you send contains the name you wrote, your outfit, time and route, and only people with the link can see it.',
+    tracking: 'The game uses PostHog to see how it is played, such as when a run starts or ends and when someone shares, so we know what to improve. Each record includes your device type, language, rough city, the site you came from and a random ID. It never includes your name, account or IP address. We do not record your screen or use cookies. The ID is kept in your browser and goes away when you clear browsing data. In Europe no ID is kept. Turn on "Do Not Track" in your browser and nothing is recorded.',
+    tester: 'This is a test device and is not counted as a player.',
     mapData: 'Map data',
     terrain: 'Elevation',
     terrainSource: 'Created by processing {gsi}',
