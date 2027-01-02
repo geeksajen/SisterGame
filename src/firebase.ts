@@ -7,7 +7,8 @@ export interface Project { apiKey: string; authDomain: string; databaseURL: stri
  */
 export const PROJECT: Project | null = {
   apiKey: 'AIzaSyBACsPSdyfDkYQ4i3rhqgqL4akZv1jaU-o',
-  authDomain: 'skigame-3dcf6.firebaseapp.com',
+  // Google 的登入畫面會寫這個網域；登入頁由 worker/index.ts 轉接到 skigame-3dcf6.firebaseapp.com
+  authDomain: 'powshi.com',
   databaseURL: 'https://skigame-3dcf6-default-rtdb.asia-southeast1.firebasedatabase.app',
   projectId: 'skigame-3dcf6',
   appId: '1:589803796782:web:aed51cee4335263534e2bf',

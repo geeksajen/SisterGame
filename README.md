@@ -716,11 +716,12 @@ Kiroro 官方地圖上打點、沒有壓雪的地方也鋪了鬆雪：**粉雪�
 - **朋友看不到帳號**：對戰一直是匿名的，只看得到自己取的名字。
 - 在 LINE 這類聊天軟體裡打開時，Google 不讓登入，畫面會請玩家改用瀏覽器。按「用瀏覽器打開」時，成績、金幣、造型和名字寫在網址裡一起帶過去，在首頁按「帶過來」就合進去；影子太大，不帶。桌面版不能登入。
 
-要在下面的 Firebase 專案多設定三件事：
+要在下面的 Firebase 專案多設定四件事：
 
 1. **Authentication** → 登入方式 → 啟用「Google」。
 2. **Authentication** → 設定 → 授權網域，加入遊戲的網域（`powshi.com`）。
 3. 把 [firebase/database.rules.json](firebase/database.rules.json) 重新貼到 Realtime Database 的「規則」並發布。
+4. Google Cloud 主控台 → 憑證 → OAuth 2.0 用戶端「Web client」→ 已授權的重新導向 URI，加入 `https://powshi.com/__/auth/handler`（原本 `firebaseapp.com` 的留著）。`src/firebase.ts` 的 `authDomain` 是 `powshi.com`，登入畫面才會寫這個名字；登入頁由 `worker/index.ts` 轉接。
 
 ### 雙人對戰的 Firebase
 
