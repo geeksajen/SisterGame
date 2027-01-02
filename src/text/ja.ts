@@ -87,7 +87,7 @@ export const ja: Words = {
     crowdsInFull: { empty: '貸切', normal: '人出ふつう', busy: '人出多め' },
     boards: { sl: '回転用', gs: '大回転用', dh: '滑降用', psl: 'パラレル回転用', pgs: 'パラレル大回転用', hh: 'ハンマーヘッド', all: 'オールラウンド', park: 'パーク用', pow: 'パウダー用' },
     snowboard: (name) => `スノーボード（${name}）`,
-    outfits: { courier: '赤ジャケットの配達員', fox: '狐まつり', yeti: 'ちびイエティ', space: '宇宙の配達員', mint: 'ミントミルク', sakura: '桜パウダー', aurora: 'オーロラナイト', bear: 'くまの配達員', bunny: 'ゆきうさぎ特急' },
+    outfits: { courier: '赤ジャケットの配達員', ning: 'テイラー', fox: '狐まつり', yeti: 'ちびイエティ', space: '宇宙の配達員', mint: 'ミントミルク', sakura: '桜パウダー', aurora: 'オーロラナイト', bear: 'くまの配達員', bunny: 'ゆきうさぎ特急' },
     species: { hare: 'ユキウサギ', fox: 'キツネ', serow: 'カモシカ' },
     regions: { naeba: '新潟県', nekoma: '福島県', rusutsu: '北海道', kiroro: '北海道' },
     rooms: { lobby: 'ロビー', puppy: 'わんこの部屋', bird: 'シマエナガの部屋', onsen: '露天風呂' },
@@ -130,6 +130,7 @@ export const ja: Words = {
     safe: 'すべて保存済み',
     unsaved: '新しいデータをこのあと保存します',
   },
+  ning: { invite: 'いっしょに滑ろう！', again: '今日はどこ滑る？', follow: 'ついてきて！', bye: '楽しかったね！またね！' },
   home: {
     broken: 'この挑戦は途中で切れているようです。友だちに「メッセージをコピー」を押して、もう一度送ってもらってください。',
     newer: 'このリンクは新しいバージョンのゲームで作られました。ページを再読み込みするか、ゲームを更新してから開いてください。',

@@ -18,7 +18,7 @@ export interface Toast { id: number; text: string; points?: number; badge?: stri
 export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'look'
 
 /** 所有玩家共用的舞台。 */
-export interface Stage { scene: THREE.Scene; materials: Materials; spray: SnowSpray; audio: GameAudio; ghost: GhostView }
+export interface Stage { scene: THREE.Scene; materials: Materials; spray: SnowSpray; audio: GameAudio; ghost: GhostView; /** 首頁揮手、第一趟帶路的小甯 */ host: GhostView }
 
 const TOAST_LIFE = 1.7
 /** 轉過身面對鏡頭時，板頭至少側這麼多（弧度），才看得出是哪一種板 */

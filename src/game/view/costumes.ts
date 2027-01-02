@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Outfit } from '../outfits'
 import { placed } from './models'
-import type { Slot, Vec3 } from './skier'
+import { CHILD, type Build, type Slot, type Vec3 } from './skier'
 
 /**
  * 整套造型身上多的東西。座標和 skier.ts 一樣：upper 的原點在髖部，head 在頭的正中間，arm 在肩膀，
@@ -24,8 +24,12 @@ export interface Costume {
   tail?: THREE.Group[]
   /** 滑得愈快噴得愈長 */
   flames?: THREE.Object3D
-  /** 收起原本的哪些東西：face 是整張臉，hair 是頭髮，collar 是圍巾捲起來的那圈 */
-  hides: readonly ('face' | 'hair' | 'collar')[]
+  /** 身材不一樣的造型才有 */
+  build?: Build
+  /** 每一幀讓會飄的東西動起來：wind 是多快，lean 是往左倒多少，loaded 是背著大紙箱 */
+  sway?: (time: number, wind: number, lean: number, loaded: boolean) => void
+  /** 收起原本的哪些東西：face 是整張臉，hair 是頭髮，collar 是圍巾捲起來的那圈，figure 是外套、手、雪杖和臉（雪鏡留著） */
+  hides: readonly ('face' | 'hair' | 'collar' | 'figure')[]
 }
 
 const box = (w: number, h: number, d: number, at: Vec3, turn?: Vec3) => placed(new THREE.BoxGeometry(w, h, d), { at, turn })
@@ -149,4 +153,84 @@ function space({ upper, head, arms, legs, add }: Rig): Costume {
   }
 }
 
-export const COSTUMES: Record<NonNullable<Outfit['set']>, (rig: Rig) => Costume> = { fox, yeti, space }
+/** 兩點之間的圓柱，兩頭是圓的 */
+function limb(a: Vec3, b: Vec3, r: number) {
+  const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), { x, y, z } = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()))
+  const mid = from.addScaledVector(dir, 0.5)
+  return placed(new THREE.CapsuleGeometry(r, dir.length(), 3, 10), { at: [mid.x, mid.y, mid.z], turn: [x, y, z] })
+}
+const orb = (r: number, at: Vec3, size: number | Vec3 = 1) => placed(new THREE.SphereGeometry(r, 16, 11), { at, size })
+
+/** 小甯：頭大手腳短的小女生，黑頭髮、低馬尾，桃紅配薄荷綠的外套，螢光黃的短雪板。樣子是使用者和女兒定的，見 docs/kuaidi/README.md。 */
+function ning({ upper, head, arms, legs, add }: Rig): Costume {
+  const puff = (y: number, z: number, r: number, h: number) => orb(r, [0, y, z], [1, h, 0.9])
+  // 小背包：放低一點，才看得到馬尾
+  const back = new THREE.Group()
+  back.position.set(0, 0.16, 0.36)
+  back.rotation.x = -0.06
+  back.scale.setScalar(0.6)
+  upper.add(back)
+  add(back, 'accent', [box(0.38, 0.54, 0.2, [0, 0, 0]), box(0.28, 0.24, 0.08, [0, -0.1, 0.13])])
+  add(back, 'dark', [box(0.39, 0.05, 0.21, [0, 0.13, 0])])
+  add(back, 'box', [box(0.34, 0.17, 0.19, [0, 0.355, 0])])
+  add(back, 'tape', [box(0.05, 0.175, 0.195, [0, 0.355, 0])])
+
+  // 馬尾一節接一節，前一節動了後面才跟著動
+  const root = new THREE.Group(), links: THREE.Group[] = []
+  root.position.set(0, -0.06, 0.3)
+  head.add(root)
+  let end = root
+  const link = (drop: number) => {
+    const g = new THREE.Group()
+    g.position.y = drop
+    end.add(g)
+    links.push(g)
+    end = g
+    return g
+  }
+  const tie = add(root, 'accent', [ring(0.062, 0.03, [0, -0.01, 0], [Math.PI / 2, 0, 0], 12)])
+  const locks = [0.085, 0.115, 0.125, 0.115, 0.085].map((r, i) => add(link(i ? -0.1 : -0.02), 'hair', [placed(new THREE.IcosahedronGeometry(r, 1), { at: [0, -0.06, 0], turn: [0, i * 0.7, 0], size: [1, 1.15, 0.8] })]))
+  locks.push(add(link(-0.1), 'hair', [cone(0.07, 0.15, [0, -0.1, 0], [Math.PI, 0, 0], 6, [1, 1, 0.8])]))
+
+  return {
+    back, build: CHILD, hides: ['hair', 'collar', 'figure'],
+    sway(time, wind, lean, loaded) {
+      const t = time * (4 + wind * 6), turn = Math.max(-1.2, Math.min(1.2, lean * 2.8))
+      // 背著大紙箱時往上翹，才不會穿過去
+      root.rotation.set(-0.8 - wind * 0.12 - (loaded ? 0.75 : 0) + Math.sin(t) * 0.09, 0, turn * 0.22)
+      links.forEach((g, i) => g.rotation.set(i ? 0.17 * (1.25 - wind * 0.8) + Math.sin(t - i * 0.8) * 0.07 * (0.4 + wind) : 0, 0, turn * -0.03 + Math.sin(t * 0.6 - i * 0.7) * 0.05 * (0.3 + wind)))
+    },
+    parts: [
+      tie, ...locks,
+      add(upper, 'pants', [puff(-0.02, 0.03, 0.33, 0.42), puff(0.12, 0.01, 0.345, 0.36)]),
+      add(upper, 'mint', [puff(0.215, -0.005, 0.352, 0.2)]),
+      add(upper, 'jacket', [puff(0.31, -0.03, 0.345, 0.38), puff(0.43, -0.06, 0.295, 0.42)]),
+      add(upper, 'accent', [ring(0.175, 0.075, [0, 0.55, -0.085], [Math.PI / 2 - 0.1, 0, 0])]),
+      add(head, 'skin', [orb(0.272, [0, -0.01, 0], [1.04, 0.97, 1]), orb(0.036, [0, -0.075, -0.275])]),
+      add(head, 'blush', BOTH.map((s) => orb(0.05, [s * 0.165, -0.1, -0.2], [1, 0.7, 0.5]))),
+      // 大笑的嘴，上面是整齊的一排牙齒，中間沒有縫
+      add(head, 'mouth', [placed(new THREE.SphereGeometry(0.078, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), { at: [0, -0.118, -0.222], size: [1, 0.95, 0.5], turn: [0.3, 0, 0] })]),
+      add(head, 'paper', [placed(new THREE.SphereGeometry(0.0805, 16, 3, Math.PI * 1.5 - 1.1, 2.2, Math.PI / 2 + 0.04, 0.36), { at: [0, -0.118, -0.222], size: [1, 0.95, 0.5], turn: [0.3, 0, 0] })]),
+      // 後腦杓、耳邊兩撮和瀏海
+      add(head, 'hair', [
+        orb(0.285, [0, 0.02, 0.06], [1.07, 1, 0.9]), ...BOTH.map((s) => cone(0.075, 0.3, [s * 0.268, -0.09, -0.05], [Math.PI - 0.1, 0, s * 0.02], 6, [0.62, 1, 1.35])),
+        ...([[-0.19, -0.5, 0.085], [-0.11, -0.75, 0.095], [-0.02, -0.95, 0.085], [0.1, 0.75, 0.085], [0.185, 0.45, 0.085]] as Vec3[])
+          .map(([x, t, r]) => placed(new THREE.IcosahedronGeometry(r, 1), { at: [x, 0.125, -0.25 + x * x * 1.9], size: [0.72, 1.02, 0.42], turn: [-0.1, -x * 1.6, t] })),
+      ]),
+      ...arms.flatMap((arm, i) => {
+        const s = BOTH[i]
+        return [
+          add(arm, 'jacket', [limb([0, 0, 0], [s * 0.17, -0.05, 0], 0.115), limb([s * 0.17, -0.05, 0], [s * 0.31, -0.08, -0.05], 0.105)]),
+          add(arm, 'mint', [ring(0.082, 0.032, [s * 0.365, -0.085, -0.065], [0, Math.PI / 2 + s * 0.3, 0], 12)]),
+          add(arm, 'dark', [ball(0.112, [s * 0.45, -0.095, -0.085], [1.1, 0.95, 0.9]), ball(0.045, [s * 0.42, -0.02, -0.15])]),
+        ]
+      }),
+      ...legs.flatMap(({ ski }) => [
+        add(ski, 'glow', [box(0.18, 0.06, 1.91, [0, 0.052, -0.1]), box(0.18, 0.06, 0.35, [0, 0.121, -1.18], [0.5, 0, 0])]),
+        add(ski, 'dark', [box(0.13, 0.06, 0.66, [0, 0.085, 0.02])]),
+      ]),
+    ],
+  }
+}
+
+export const COSTUMES: Record<NonNullable<Outfit['set']>, (rig: Rig) => Costume> = { ning, fox, yeti, space }

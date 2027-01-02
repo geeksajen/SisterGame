@@ -13,6 +13,10 @@ import { mountOf } from './snowboard'
 const APART = 0.95
 /** 一定要放進畫面的範圍（公尺）：左右各多寬、從多低到多高 */
 const PAIR = { half: 2.2, low: -0.3, high: 3.1 }
+/** 說話的泡泡在多高的地方 */
+const OVERHEAD = 2.55
+/** 旁邊的人會說話時，頭上要多留一點 */
+const CHATTY = { ...PAIR, high: 3.7 }
 const ALONE = { ...PAIR, half: 1.35 }
 
 /** 其中一個人：side 是站在鏡頭看過去的哪一邊，揮外側的那隻手 */
@@ -26,9 +30,11 @@ export class FinaleView {
   private readonly spot: PodiumSpot
   private readonly people: Friend[]
   private readonly at = new THREE.Vector3()
+  private readonly chatty: boolean
   private clock = 0
 
-  constructor(scene: THREE.Scene, materials: Materials, resort: Resort, spot: PodiumSpot, me: Gear, mate: Gear | null) {
+  constructor(scene: THREE.Scene, materials: Materials, resort: Resort, spot: PodiumSpot, me: Gear, mate: Gear | null, chatty = false) {
+    this.chatty = chatty
     this.scene = scene
     this.materials = materials
     this.resort = resort
@@ -61,8 +67,16 @@ export class FinaleView {
     })
   }
 
+  /** 旁邊那個人的頭頂在畫面上哪裡（像素）；自己一個人就是 null。 */
+  over(camera: THREE.PerspectiveCamera) {
+    if (this.people.length < 2) return null
+    const p = this.people[0].view.root.position.clone()
+    p.setY(p.y + OVERHEAD).project(camera)
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }
+  }
+
   /** 站的那塊雪地，附近要畫得最仔細。 */
   get focus() { return { x: this.spot.x, y: this.resort.heightAt(this.spot.x, this.spot.z), z: this.spot.z } }
 
-  film(camera: THREE.PerspectiveCamera, frame: Frame) { aimStage(camera, this.resort, this.spot, frame, this.people.length > 1 ? PAIR : ALONE) }
+  film(camera: THREE.PerspectiveCamera, frame: Frame) { aimStage(camera, this.resort, this.spot, frame, this.people.length > 1 ? (this.chatty ? CHATTY : PAIR) : ALONE) }
 }

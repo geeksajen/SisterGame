@@ -23,6 +23,27 @@ export function Toasts({ toasts }: { toasts: Toast[] }) {
   )
 }
 
+/** 小甯頭上的泡泡，每一幀跟著她移動；太靠近邊緣時泡泡往裡面讓，尖角還是對著她。 */
+export function Speech({ engine }: { engine: Engine }) {
+  const bubble = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    let id = 0, line: string | null = null
+    const place = () => {
+      id = requestAnimationFrame(place)
+      const el = bubble.current!, at = engine.speech
+      el.hidden = !at
+      if (!at) return
+      if (line !== at.line) el.textContent = say.ning[line = at.line]
+      const half = el.offsetWidth / 2, x = Math.max(half + 12, Math.min(innerWidth - half - 12, at.x))
+      el.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${(at.y - 12).toFixed(1)}px)`
+      el.style.setProperty('--tip', `${Math.max(16 - half, Math.min(half - 16, at.x - x)).toFixed(1)}px`)
+    }
+    place()
+    return () => cancelAnimationFrame(id)
+  }, [engine])
+  return <p className="speech" ref={bubble} hidden />
+}
+
 /** 影子頭上的名牌，每一幀跟著影子移動。 */
 export function GhostTag({ engine }: { engine: Engine }) {
   const tag = useRef<HTMLDivElement>(null)

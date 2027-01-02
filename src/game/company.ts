@@ -29,6 +29,9 @@ const ASIDE = 2.6
 const WIDER = 0.28
 const WIDEST = 6.5
 const NEARBY = 24
+/** 小甯帶路時要黏得緊一點，差一點點就配合玩家 */
+const GUIDE = { ahead: 9, easy: 1, tied: 3, swap: 5, aside: 2.2, wider: 0.1 }
+const FRIEND = { ahead: AHEAD, easy: EASY, tied: TIED, swap: 1, aside: ASIDE, wider: WIDER }
 /** 在半路結束的，快到最後一點時每秒減多少速度；剩不到 HOME 公尺就是到了 */
 const BRAKE = 7
 const HOME = 1.5
@@ -44,7 +47,7 @@ export class Company {
   /** 朋友現在的樣子，位置已經包含讓開的距離 */
   readonly now: Trace
   /** 在玩家前面幾公尺，照路線算；負的是在後面 */
-  lead = AHEAD
+  lead: number
   /** 玩家去滑別的地方了 */
   apart = false
   /** 停下來等，會轉過來看玩家 */
@@ -63,9 +66,15 @@ export class Company {
   private along = 0
   /** 路線在半路就結束：要停在最後一點，不能照原本的速度衝過頭，不然會進到樹裡 */
   private readonly halts: boolean
+  /** 怎麼陪著玩家；swap 是玩家靠過來多少公尺才換到另一邊 */
+  private readonly grip: typeof GUIDE
 
-  constructor(route: Route, halts = false) {
+  /** guides 是小甯在帶路，會一直待在玩家左前方幾公尺 */
+  constructor(route: Route, halts = false, guides = false) {
     this.route = route
+    this.grip = guides ? GUIDE : FRIEND
+    this.lead = this.grip.ahead
+    if (guides) this.side = -1
     this.halts = halts
     this.ghost = new Ghost(route)
     for (let i = 1; i < route.x.length; i++) {
@@ -74,7 +83,7 @@ export class Company {
       this.reach.push(this.reach[i - 1] + (step > LEAP * route.gap ? 0 : step))
     }
     // 一開始就站在玩家前面一點，才看得到
-    const at = this.reach.findIndex((r) => r >= AHEAD)
+    const at = this.reach.findIndex((r) => r >= this.grip.ahead)
     this.clock = Math.max(0, at) * route.gap
     this.now = { ...this.ghost.seek(this.clock) }
   }
@@ -116,7 +125,7 @@ export class Company {
     this.lead = this.far - this.along
     let rate = 1
     if (!this.apart) {
-      const off = this.lead - AHEAD - (this.halts ? EARLY * clamp(1.5 - (1.5 * this.left) / LAST, 0, 1) : 0), wish = Math.max(0, me.speed - off * PULL), part = clamp((Math.abs(off) - EASY) / TIED, 0, 1)
+      const off = this.lead - this.grip.ahead - (this.halts ? EARLY * clamp(1.5 - (1.5 * this.left) / LAST, 0, 1) : 0), wish = Math.max(0, me.speed - off * PULL), part = clamp((Math.abs(off) - this.grip.easy) / this.grip.tied, 0, 1)
       rate = lerp(1, clamp(wish / Math.max(own, 0.5), 0, own < SLOW ? SKIP : HASTE), part)
     }
     this.rate = damp(this.rate, rate, 4, dt)
@@ -129,9 +138,9 @@ export class Company {
     const { x, z, heading, speed, bite, lift, still } = ghost.seek(this.clock), cos = Math.cos(heading), sin = Math.sin(heading)
     // 留在玩家旁邊；玩家靠過來就往外讓，穿到另一邊去了才換邊
     const along = (me.x - x) * sin - (me.z - z) * cos, across = (me.x - x) * cos + (me.z - z) * sin
-    if (across * this.side > 1) this.side = -this.side
+    if (across * this.side > this.grip.swap) this.side = -this.side
     const close = clamp(1.5 - Math.abs(along) / NEARBY, 0, 1) * clamp(1 - (Math.abs(across) - WIDEST) / 4, 0, 1)
-    const wide = this.side * Math.min(WIDEST, ASIDE + Math.max(0, -along) * WIDER) * close
+    const wide = this.side * Math.min(WIDEST, this.grip.aside + Math.max(0, -along) * this.grip.wider) * close
     // 站不下就靠近一點，再不行就留在路線上
     const want = lift > 0.25 ? this.aside : [wide, wide / 2, 0].find((w) => !w || free(x + cos * w, z + sin * w)) ?? 0
     // 一開始就站在旁邊，不是從玩家背後冒出來

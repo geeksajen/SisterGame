@@ -11,6 +11,7 @@ import { AccountPanel } from './Account'
 import { About, Credits, Sources } from './About'
 import { number, stopwatch } from './format'
 import { DuelInvitation, NameField } from './Duel'
+import { Speech } from './Hud'
 import { Icon } from './icons'
 import { manner, placeOf } from './invite'
 import { portraitOf } from './portraits'
@@ -150,6 +151,7 @@ export function Home({ engine, save, account, scenic, stranded, trouble, invite,
       {!scenic && <img className="cover" src={portraitOf(engine.home)} alt="" decoding="sync" />}
       <button className="round home-gear" ref={gear} aria-label={say.common.settings} title={say.common.settings} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="gear" /></button>
       <button className="round home-sound" aria-label={say.settings.sound} title={say.settings.sound} aria-pressed={!save.muted} onClick={engine.toggleMute}><Icon name={save.muted ? 'muted' : 'sound'} /></button>
+      {scenic && <Speech engine={engine} />}
       {taught && !duel && scenic && <Change engine={engine} fresh={unseen(save).length > 0} />}
       <section className="intro">
         <h1>{opening.mark.map((line) => <span key={line}>{line}</span>)}</h1>

@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/ui/{Home,Closet,Profile,Settings,Road,Finish,Edges,ResortHud}.tsx"
-  - "src/game/{resort-mode,mountain-rider,alight,ascent,terminal,finale,tickets,passport,lobby,rooms}.ts"
+  - "src/game/{resort-mode,mountain-rider,alight,ascent,terminal,finale,tickets,passport,lobby,rooms,host}.ts"
   - "src/game/view/{closet,rack,finale,lobby,rooms,furniture,stations}.ts"
   - "src/{climb,climbing}.ts"
 ---

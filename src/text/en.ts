@@ -90,7 +90,7 @@ export const en: Words = {
     crowdsInFull: { empty: 'Empty slopes', normal: 'Some skiers', busy: 'Busy slopes' },
     boards: { sl: 'Slalom', gs: 'Giant slalom', dh: 'Downhill', psl: 'Parallel slalom', pgs: 'Parallel GS', hh: 'Hammerhead', all: 'All-mountain', park: 'Park', pow: 'Powder' },
     snowboard: (name) => `Snowboard (${name})`,
-    outfits: { courier: 'Red Courier', fox: 'Fox Festival', yeti: 'Little Yeti', space: 'Space Courier', mint: 'Mint Milk', sakura: 'Sakura Powder', aurora: 'Aurora Night', bear: 'Bear Delivery', bunny: 'Bunny Express' },
+    outfits: { courier: 'Red Courier', ning: 'Taylor', fox: 'Fox Festival', yeti: 'Little Yeti', space: 'Space Courier', mint: 'Mint Milk', sakura: 'Sakura Powder', aurora: 'Aurora Night', bear: 'Bear Delivery', bunny: 'Bunny Express' },
     species: { hare: 'snow hare', fox: 'fox', serow: 'serow' },
     regions: { naeba: 'Niigata', nekoma: 'Fukushima', rusutsu: 'Hokkaido', kiroro: 'Hokkaido' },
     rooms: { lobby: 'Lobby', puppy: 'Puppy Room', bird: 'Snow Bird Room', onsen: 'Open-Air Hot Spring' },
@@ -133,6 +133,7 @@ export const en: Words = {
     safe: 'All saved',
     unsaved: 'New progress will be saved shortly',
   },
+  ning: { invite: 'Come ski with me!', again: 'Where to today?', follow: 'Follow me!', bye: 'Fun, right? See you!' },
   home: {
     broken: 'This challenge is incomplete. It may have been cut off. Ask your friend to tap "Copy message" and send it again.',
     newer: 'This link was made with a newer version of the game. Reload the page or update the game, then open it again.',

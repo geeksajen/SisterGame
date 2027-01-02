@@ -9,7 +9,7 @@ import { Credits } from './About'
 import { LEVEL_NAMES, number } from './format'
 import { Altitude, Angle, Dial, Watch } from './Dial'
 import { Finish } from './Finish'
-import { Bar, GhostTag, Toasts } from './Hud'
+import { Bar, GhostTag, Speech, Toasts } from './Hud'
 import { Ahead, Gauge, Slope, Speed, Tape } from './Instruments'
 import { LessonTip, Welcome } from './Lesson'
 import { Minimap } from './Minimap'
@@ -163,6 +163,7 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
     <>
       <Streak engine={engine} />
       <GhostTag engine={engine} />
+      <Speech engine={engine} />
       <Sign engine={engine} ride={ride} next={ride.ahead.junctions[0]} />
       <Timer ride={ride} compare={pro && !engine.getState().mate} />
       {touch ? <Speed speed={ride.speed} /> : <Gauge ride={ride} pro={pro} />}
@@ -200,7 +201,7 @@ function SkiHud({ engine, ride, pro, jumpMode }: { engine: Engine; ride: RideSta
 /** waiting 是朋友傳來、還沒比完的挑戰；arriving 是剛從朋友分享的連結滑進來。 */
 export function ResortHud({ engine, ride, style, jumpMode, waiting, stamped, promised, arriving }: { arriving: GameState['arriving']; engine: Engine; ride: RideState; style: HudStyle; jumpMode: JumpMode; waiting: Challenge | null; stamped: Stamped | null; promised: GameState['promised'] }) {
   const { ascent, lobby } = ride
-  if (ride.onward && !ride.folded && !ride.hotel) return <div className="hud ride">{ride.cut > 0 && <div className="flash" key={ride.cut} />}<Sign engine={engine} ride={ride} /><Finish engine={engine} ride={ride} stamped={stamped} promised={promised} /></div>
+  if (ride.onward && !ride.folded && !ride.hotel) return <div className="hud ride">{ride.cut > 0 && <div className="flash" key={ride.cut} />}<Sign engine={engine} ride={ride} /><Finish engine={engine} ride={ride} stamped={stamped} promised={promised} />{ride.beginner && <Speech engine={engine} />}</div>
   return (
     <div className="hud ride">
       {/* 畫面跳到別的地方時閃一下白，看起來像剪接而不是當掉；從首頁滑出去沒有跳接 */}

@@ -95,7 +95,7 @@ export const zh = {
     boards: { sl: '迴轉板', gs: '大迴轉板', dh: '滑降板', psl: '平行迴轉板', pgs: '平行大迴轉板', hh: '錘頭板', all: '全能板', park: '公園板', pow: '粉雪板' },
     /** 光看名字認不出是單板的時候 */
     snowboard: (name: string) => `單板（${name}）`,
-    outfits: { courier: '紅外套快遞員', fox: '狐狸祭典', yeti: '小雪怪', space: '星際快遞員', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
+    outfits: { courier: '紅外套快遞員', ning: '小甯', fox: '狐狸祭典', yeti: '小雪怪', space: '星際快遞員', mint: '薄荷牛奶', sakura: '櫻花粉雪', aurora: '極光夜行', bear: '小熊送貨員', bunny: '雪兔特快' },
     species: { hare: '雪兔', fox: '狐狸', serow: '髭羚' },
     regions: { naeba: '新潟縣', nekoma: '福島縣', rusutsu: '北海道', kiroro: '北海道' },
     rooms: { lobby: '大廳', puppy: '大耳狗的房間', bird: '長尾山雀的房間', onsen: '露天溫泉' },
@@ -139,6 +139,8 @@ export const zh = {
     safe: '都存好了',
     unsaved: '有新的進度，等一下會存',
   },
+  /** 小甯說的話，一句要很短 */
+  ning: { invite: '跟我一起滑吧！', again: '今天滑哪裡？', follow: '跟我來！', bye: '好玩吧！下次見！' },
   home: {
     broken: '這個挑戰不完整，可能是傳送時被截斷了。請朋友按「複製訊息」再傳一次。',
     newer: '這個連結是用比較新的遊戲做的。請重新整理網頁，或更新遊戲以後再打開。',

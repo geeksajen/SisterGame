@@ -15,8 +15,10 @@ export interface Outfit {
   /** 雪板、圍巾、雪鏡框 */
   accent: string
   lens: string
+  /** 頭髮；沒寫就是紅棕色 */
+  hair?: string
   /** 整套的造型：身上和雪板上多的東西，形狀在 view/costumes.ts；這時不背小背包、不圍圍巾 */
-  set?: 'fox' | 'yeti' | 'space'
+  set?: 'ning' | 'fox' | 'yeti' | 'space'
   /** 身上會發亮的地方，例如冰晶和噴射背包的火；沒寫就和 accent 一樣 */
   glow?: string
   /** 滑過的地方留下什麼：狐火、碎冰、星星 */
@@ -25,8 +27,12 @@ export interface Outfit {
   fresh?: true
 }
 
+/** 小甯：首頁揮手、第一趟帶路的也是她 */
+export const NING = 'ning'
+
 export const OUTFITS: Outfit[] = [
   { id: 'courier', get name() { return say.names.outfits.courier }, price: 0, hatShape: 'beanie', jacket: '#e8402f', pants: '#1d355f', hat: '#1d355f', trim: '#fff1d6', accent: '#ffc531', lens: '#39c0e8' },
+  { id: NING, get name() { return say.names.outfits.ning }, price: 1000, hatShape: 'beanie', jacket: '#e5195f', pants: '#232c5c', hat: '#1d355f', trim: '#fff1d6', accent: '#ffc531', lens: '#39c0e8', hair: '#2b2329', set: 'ning', glow: '#c9e01f', fresh: true },
   { id: 'fox', get name() { return say.names.outfits.fox }, price: 1500, hatShape: 'fox', jacket: '#2b3a78', pants: '#f4ead6', hat: '#f08a2c', trim: '#d93424', accent: '#ffc531', lens: '#ff9a3c', set: 'fox', sparks: 'fire', fresh: true },
   { id: 'yeti', get name() { return say.names.outfits.yeti }, price: 1500, hatShape: 'none', jacket: '#6ecaf0', pants: '#3f97cb', hat: '#4aaede', trim: '#2c6fa3', accent: '#9ff0ff', lens: '#ffd257', set: 'yeti', glow: '#8deaff', sparks: 'ice', fresh: true },
   { id: 'space', get name() { return say.names.outfits.space }, price: 2000, hatShape: 'none', jacket: '#6a4bd8', pants: '#4a33a8', hat: '#ffffff', trim: '#ffffff', accent: '#ff7d3c', lens: '#ffb52e', set: 'space', glow: '#39d8ff', sparks: 'star', fresh: true },
