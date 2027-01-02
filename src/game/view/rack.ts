@@ -11,9 +11,9 @@ const CAP = 2.12
 /** 整個衣架多寬、多高，下面那根橫桿多高，給介面放按鈕用；「換造型」掛在下面的橫桿上 */
 export const RACK = { half: 1.14, high: 2.42, low: 0.56 }
 /** 衣服自己亮多少：白天、晚上；晚上的雪山很暗，不亮一點看不出顏色 */
-const GLOW = { day: 0.06, night: 0.42 }
+export const GLOW = { day: 0.06, night: 0.42 }
 /** 出發時縮回雪裡要幾秒 */
-const TUCK = 0.3
+export const TUCK = 0.3
 const WOOD = '#9a6238', SNOW = '#f6f9ff'
 
 const drum = (top: number, bottom: number, h: number, sides: number, place: Place) => placed(new THREE.CylinderGeometry(top, bottom, h, sides), place)

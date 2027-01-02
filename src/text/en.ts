@@ -133,7 +133,9 @@ export const en: Words = {
     safe: 'All saved',
     unsaved: 'New progress will be saved shortly',
   },
-  ning: { invite: 'Come ski with me!', again: 'Where to today?', follow: 'Follow me!', bye: 'Fun, right? See you!' },
+  ning: { invite: 'Come ski with me!', again: 'Where to today?', follow: 'Follow me!', bye: 'Fun, right? See you!',
+    /** 在首頁換了天色、人潮或板子時說的 */
+    dawn: 'Good morning!', ice: 'Sunny afternoon!', dusk: 'Pretty sunset!', night: "It's night now!", empty: 'All ours today!', normal: 'Some company!', busy: 'So busy today!', ski: "Let's ski!", board: "Let's snowboard!" },
   home: {
     broken: 'This challenge is incomplete. It may have been cut off. Ask your friend to tap "Copy message" and send it again.',
     newer: 'This link was made with a newer version of the game. Reload the page or update the game, then open it again.',
@@ -164,7 +166,14 @@ export const en: Words = {
     fresh: 'New course today',
     noDare: 'Not now',
     skipLesson: 'Skip lesson',
+    /** 換雪場的按鈕，前面就是雪場的名字，所以日文和英文可以短 */
     elsewhere: 'Change',
+    /** 衣架上的按鈕，旁邊就是衣服，所以可以短 */
+    rack: 'Outfits',
+    /** 插在雪地上的板子，點了就換上 */
+    swap: { ski: 'Ski', board: 'Snowboard' },
+    /** 只有圖示的按鈕現在是哪一種 */
+    now: (what, now) => `${what}: ${now}`,
     sources: '{gsi} (adapted) · {osm} · {esa}',
     dareFrom: (name) => `${name}'s challenge`,
     notYet: 'Not raced yet',

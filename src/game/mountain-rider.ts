@@ -15,6 +15,7 @@ import { AHEAD_STEP, TREE_CELL } from './resort'
 import { HOLD, LIE_TIME, type Tumble } from './knock'
 import { billow, GROVE_SOFT, SUNKEN, swellAt } from './view/deep-snow'
 import { RackView } from './view/rack'
+import { StandView } from './view/stand'
 import { PowderTrail, SOFT_GROOVE } from './view/effects'
 import { Loose } from './view/loose'
 import { discard } from './view/discard'
@@ -23,6 +24,7 @@ import type { Door, Ease, RoomId } from './rooms'
 import { findOutfit, NING, type Outfit } from './outfits'
 import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
+import type { BoardId } from './carve'
 import { nightOf, type Look } from './themes'
 import { SPECIES } from './wildlife'
 import { say } from '../text'
@@ -175,6 +177,8 @@ const VISTAS: Record<string, { x: number; z: number; wide: Frame; tall: Frame }>
 
 /** 首頁的衣架放在人的右邊、往前幾公尺，稍微轉向人；room 是人的右邊要留幾公尺，整個衣架才在畫面裡；斜坡上最多比人低 drop 公尺 */
 const STALL = { right: 2.05, ahead: 0.2, turn: 0.12, room: 3.4, drop: 0.25 }
+/** 另一種板子插在人的左邊幾公尺。直的畫面人站正中間，板子離畫面邊緣 edge 公尺，才會和右邊的衣架一樣靠邊 */
+const PLANTED = { left: 1.75, most: 2.4, edge: 1 }
 
 /** 站在左右哪一邊的人，各自往中間轉一點面對鏡頭（幾個 π） */
 const towards = (side: number) => (side < 0 ? 0.9 : 1.08)
@@ -244,6 +248,9 @@ export class MountainRider extends Rider {
   private snap = false
   /** 首頁人旁邊的衣架；第一次站上首頁才做。beside 是這一趟有擺 */
   private rack: RackView | null = null
+  /** 插在人另一邊的板子，還沒換上的那一種；planted 是哪一塊 */
+  private standing: StandView | null = null
+  private planted: BoardId = 'all'
   private beside = false
   private small = false
   private goods: readonly Outfit[] = []
@@ -302,6 +309,7 @@ export class MountainRider extends Rider {
     super.dispose()
     this.body.dispose()
     this.rack?.dispose()
+    this.standing?.dispose()
     discard(this.trench.mesh, this.stage.materials)
   }
 
@@ -314,6 +322,7 @@ export class MountainRider extends Rider {
     this.side = 0
     this.lined = this.beside = false
     this.rack?.stow()
+    this.standing?.stow()
     this.facedBy = 0.82
     this.loose.clear()
     this.trench.clear()
@@ -366,7 +375,9 @@ export class MountainRider extends Rider {
     if (beside && !this.rack) {
       this.rack = new RackView(this.stage.scene, this.stage.materials)
       this.rack.show(this.goods)
+      this.standing = new StandView(this.stage.scene, this.stage.materials)
     }
+    if (beside) this.plant(this.planted)
     this.vista = VISTAS[this.sim.start.id] ?? null
     this.posing = this.turnAround = 1
     this.pace = this.sim.speed
@@ -419,14 +430,23 @@ export class MountainRider extends Rider {
     this.goods = goods
     this.rack?.show(goods)
   }
-  /** 擺出衣架，或縮回雪裡。small 是面板佔掉半個畫面的小視窗，鏡頭退遠一點，人才不會被蓋住。 */
-  hang(out: boolean, small: boolean) {
+  /** 人旁邊的雪地上插哪一塊板，顏色和站在那裡的人一樣。 */
+  plant(board: BoardId) {
+    this.planted = board
+    const outfit = this.hosted ? findOutfit(NING) : this.outfit
+    if (outfit) this.standing?.show(board, outfit)
+  }
+  /** 擺出衣架，或縮回雪裡。small 是面板佔掉半個畫面的小視窗，鏡頭退遠一點，人才不會被蓋住；swap 是另一邊也插上可以換的板子。 */
+  hang(out: boolean, small: boolean, swap: boolean) {
     if (this.rack) this.rack.out = out && this.beside && !this.entrance
+    if (this.standing) this.standing.out = swap && this.rack!.out
     // 出發時不動，鏡頭才不會跳一下
     if (out) this.small = small
   }
   /** 衣架在哪裡；沒有擺出來是 null。 */
   get stall() { return this.rack?.out ? this.rack.root : null }
+  /** 插在雪地上的板子在哪裡；沒有是 null。 */
+  get spare() { return this.standing?.out ? this.standing.root : null }
   /** 兩個人一起站在起點：左邊滑雙板、右邊滑單板，等玩家選。 */
   line(stance: Stance) {
     const { sim } = this, view = new SkierView()
@@ -783,6 +803,7 @@ export class MountainRider extends Rider {
       this.snap = false
     }
     this.rack?.update(dt, nightOf(look))
+    this.standing?.update(dt, nightOf(look))
   }
 
   /** 雪板朝 ski 時，身體要轉幾個 π 才面對鏡頭。 */
@@ -984,9 +1005,11 @@ export class MountainRider extends Rider {
     const facing = (1 - Math.cos(this.orbit)) / 2, wide = camera.aspect >= 1, pose = this.posing
     // 首頁的面板在左邊，角色移到右邊
     const { vista } = this, frame = (this.lined ? LINED : vista)?.[wide ? 'wide' : 'tall']
-    const away = (frame?.away ?? (wide ? 5.8 : 7.6)) * (this.beside && this.small ? 1.28 : 1), fov = frame?.fov ?? (wide ? 52 : 74), usual = (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
-    // 旁邊有衣架時往左讓，右邊才放得下
-    const shift = pose * (this.beside ? Math.min(usual, Math.tan((fov * Math.PI) / 360) * camera.aspect * away - STALL.room) : usual)
+    const fov = frame?.fov ?? (wide ? 52 : 74), lens = Math.tan((fov * Math.PI) / 360) * camera.aspect, center = this.beside && !wide
+    // 直的畫面人站正中間，左邊是板子、右邊是衣架（使用者要的）；細長的手機退遠一點才放得下
+    const away = Math.max((frame?.away ?? (wide ? 5.8 : 7.6)) * (this.beside && this.small ? 1.28 : 1), center ? STALL.room / lens : 0), usual = (frame?.aside ?? (wide ? 1.5 : 0)) * (wide ? Math.min(1.5, camera.aspect / 1.6) : 1)
+    // 橫的畫面旁邊有衣架時往左讓，右邊才放得下
+    const shift = pose * (center ? 0 : this.beside ? Math.min(usual, lens * away - STALL.room) : usual)
     const gaze = vista && frame ? wrap(Math.atan2(vista.x - sim.x, sim.z - vista.z) + frame.turn - this.aim) * pose : 0
     const yaw = this.aim + this.orbit + gaze
     const dx = Math.sin(yaw), dz = -Math.cos(yaw), rx = -dz, rz = dx
@@ -1035,6 +1058,8 @@ export class MountainRider extends Rider {
     if (this.waiting && this.beside) {
       const x = sim.x + rx * STALL.right + dx * STALL.ahead, z = sim.z + rz * STALL.right + dz * STALL.ahead
       this.rack!.place(x, resort.heightAt(x, z), z, Math.atan2(this.eye.x - x, this.eye.z - z) - STALL.turn, ground - STALL.drop)
+      const left = center ? clamp(lens * away - PLANTED.edge, PLANTED.left, PLANTED.most) : PLANTED.left, sx = sim.x - rx * left, sz = sim.z - rz * left
+      this.standing!.place(sx, resort.heightAt(sx, sz), sz, Math.atan2(this.eye.x - sx, this.eye.z - sz))
     }
     this.setFov(damp(camera.fov, lerp(wide ? 60 : 74, fov, pose) + Math.max(rush * 10, body.wider) + (sim.boosting ? 7 : 0) + this.chase * 6 + (sim.grove?.grove.relief ? clamp((sim.speed - 8) / 4.5, 0, 1) * HEFT_FOV : 0), 5, dt))
   }
