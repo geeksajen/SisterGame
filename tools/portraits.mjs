@@ -163,6 +163,7 @@ const pose = async (width, call) => {
   const { ride } = race(track, 'pgs', REGULAR, { path: curved(track, lane), lane, watch: (_, input) => inputs.push(input) })
   const { route } = ride.log.recorder, aside = (list, by) => list.map((v) => v + by * ASIDE)
   engine.launch()
+  rider.wear((await import('/src/game/outfits.ts')).findOutfit('ning'))
   ghost.begin({ name: '', route: { ...route, x: aside(route.x, rx), z: aside(route.z, rz) }, outfit: 'mint', board: 'gs', stance: null })
   ghost.clock = -LATE
   for (let i = 0; rider.sim.next <= GATE; i++) {

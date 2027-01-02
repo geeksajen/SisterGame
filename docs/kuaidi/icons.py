@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = Path(__file__).parent
 PUBLIC = HERE.parent.parent / 'public'
 # 只留臉和雪鏡，縮到 16 像素才認得出來
-FACE = (430, 330, 1680, 1580)
+FACE = (370, 330, 1670, 1630)
 face = Image.open(HERE / '快遞大頭照.png').convert('RGB').crop(FACE)
 
 

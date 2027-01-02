@@ -134,9 +134,7 @@ export const SCENES = {
   together: async ({ off, toResort, spot, person, puff, film }) => {
     await toResort('naeba', 'ice')
     const o = spot('第 2 雪道', 260), { heading } = o, back = off(o, heading, -2.2, 1.75)
-    const guide = person({ ...off(o, heading, 2.6, -1.5), heading, outfit: 'courier', turn: -0.35, speed: 9, pose: { crouch: 0.12, lean: 0.05 } })
-    guide.arms[0].rotation.set(0.2, 0, -1.75)
-    guide.arms[1].rotation.set(0.2, 0.2, 0.1)
+    person({ ...off(o, heading, 2.6, -1.5), heading, outfit: 'ning', turn: -0.35, speed: 9, pose: { crouch: 0.12, lean: 0.05, wave: 1 } })
     const friend = person({ ...back, heading: heading - 0.25, outfit: 'mint', stance: 'regular', speed: 16, pose: { crouch: 0.45, lean: 0.3 } })
     friend.arms[1].rotation.set(0.2, 0, 1.1)
     puff(back, 50, 3.5, heading + Math.PI)
@@ -146,18 +144,16 @@ export const SCENES = {
   run: async ({ off, toResort, spot, person, puff, film }) => {
     await toResort('naeba', 'dawn')
     const o = spot('男子大迴轉', 120), { heading } = o, at = off(o, heading, 4, 0.3)
-    person({ ...at, heading, outfit: 'sakura', stance: 'regular', lift: 1.1, turn: 0.25, speed: 22, pose: { crouch: 0.5, air: 1, lean: 0.25, pitch: 0.1 } })
+    person({ ...at, heading, outfit: 'ning', stance: 'regular', lift: 1.1, turn: 0.25, speed: 22, pose: { crouch: 0.5, air: 1, lean: 0.25, pitch: 0.1 } })
     puff(off(at, heading, -1.5, 0), 70, 5, heading)
     return film({ ...off(o, heading, 9.9, 0.9), up: 0.7 }, { ...at, up: 3.05 }, 42, at)
   },
-  /** 快遞站在旗門旁邊招手，自己的影子正在過彎 */
+  /** 小甯站在旗門旁邊招手，自己的影子正在過彎 */
   dare: async ({ off, toGates, person, film }) => {
     await toGates('dusk')
     const { inner, heading, side } = window.engine.track.gates[2], at = off(inner, heading, 2.4, -side * 2.3)
-    const courier = person({ ...at, heading, outfit: 'courier', turn: -0.15, speed: 5, pose: { crouch: 0.1 } })
-    courier.arms[0].rotation.set(1.25, 0, -0.35)
-    courier.arms[1].rotation.set(0.2, 0, 0.15)
-    person({ ...off(inner, heading, 0.2, -side * 4.5), heading, outfit: 'courier', ghost: 0.5, turn: 0.3, speed: 22, race: { tuck: 0.4, tilt: -0.5, lean: -0.45 }, pose: { crouch: 0.55 } })
+    person({ ...at, heading, outfit: 'ning', turn: -0.15, speed: 5, pose: { crouch: 0.1, wave: -1 } })
+    person({ ...off(inner, heading, 0.2, -side * 4.5), heading, outfit: 'ning', ghost: 0.5, turn: 0.3, speed: 22, race: { tuck: 0.4, tilt: -0.5, lean: -0.45 }, pose: { crouch: 0.55 } })
     return film({ ...off(inner, heading, 9.8, -side * 2.7), up: 0.9 }, { ...off(inner, heading, 1, -side * 2.85), up: 3.62 }, 42, at)
   },
   /** 頒獎台：贏的人跳起來，輸的人倒插在雪裡 */
@@ -165,7 +161,7 @@ export const SCENES = {
     await toGates('ice')
     const { engine } = window, { scene, materials, spray } = engine.stage
     const [{ PodiumView }, { podiumOf, beside }] = await Promise.all([import('/src/game/view/podium.ts'), import('/src/game/podium.ts')]), at = podiumOf(engine.track)
-    const podium = new PodiumView(scene, materials, engine.place, spray, at, { outfit: 'courier', board: 'all', stance: null }, { outfit: 'bear', board: 'gs', stance: null }, 'dive')
+    const podium = new PodiumView(scene, materials, engine.place, spray, at, { outfit: 'ning', board: 'all', stance: null }, { outfit: 'bear', board: 'gs', stance: null }, 'dive')
     for (let i = 0; i < 40; i++) podium.update(1 / 30, 0)
     podium.strike(0)
     return film({ ...beside(at, 9.6, -0.05), up: 1.1 }, { x: at.x, z: at.z, up: 3.75 }, 43, at)
@@ -175,7 +171,7 @@ export const SCENES = {
     await toGates('dawn')
     const { engine } = window, { scene, materials, spray } = engine.stage
     const [{ PodiumView }, { podiumOf, beside }] = await Promise.all([import('/src/game/view/podium.ts'), import('/src/game/podium.ts')]), at = podiumOf(engine.track), gear = (outfit, stance = null) => ({ outfit, board: stance ? 'all' : 'gs', stance })
-    const podium = new PodiumView(scene, materials, engine.place, spray, at, gear('courier'), null, null, [gear('bear'), gear('sakura')])
+    const podium = new PodiumView(scene, materials, engine.place, spray, at, gear('ning'), null, null, [gear('bear'), gear('sakura')])
     for (let i = 0; i < 40; i++) podium.update(1 / 30, 0)
     podium.strike(0)
     return film({ ...beside(at, 11.6, 0), up: 1.1 }, { x: at.x, z: at.z, up: 3.7 }, 43, at)
@@ -184,7 +180,7 @@ export const SCENES = {
   duel: async ({ off, toGates, person, film }) => {
     await toGates('ice')
     const { start, gates: [{ heading }] } = window.engine.track
-    person({ ...off(start, heading, 0, 1.75), heading, outfit: 'courier', turn: 0.95, speed: 6, pose: { crouch: 0.45 } })
+    person({ ...off(start, heading, 0, 1.75), heading, outfit: 'ning', turn: 0.95, speed: 6, pose: { crouch: 0.45 } })
     person({ ...off(start, heading, 0, -1.75), heading, outfit: 'aurora', turn: -0.95, speed: 6, pose: { crouch: 0.45 } })
     return film({ ...off(start, heading, 9, 0), up: 1.1 }, { x: start.x, z: start.z, up: 2.75 }, 36, start, 0.13)
   },
