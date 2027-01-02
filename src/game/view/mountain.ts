@@ -13,6 +13,7 @@ import { BridgeView } from './bridge'
 import type { Materials } from './atmosphere'
 import { cafeGeometry } from './cafe'
 import { LampsView } from './lamps'
+import { LanternsView } from './lanterns'
 import { discard } from './discard'
 import { FROST_KINDS, frostTree } from './frost'
 import { PINE_KINDS, pineTree } from './pine'
@@ -121,6 +122,8 @@ export class MountainView {
   private rods: { mesh: THREE.InstancedMesh; all: number; plain: number } | null = null
   /** 夜間照明；沒有開燈的雪道就沒有 */
   private readonly lamps: LampsView | null
+  /** 黃昏的橘燈 */
+  private readonly lanterns: LanternsView
   private readonly animals: AnimalsView
   private lastTime = 0
   private thin = false
@@ -141,7 +144,8 @@ export class MountainView {
     this.animals = new AnimalsView(this.root, resort)
     this.parks = new ParkView(materials, resort)
     this.lamps = resort.lamps.length ? new LampsView(materials, resort) : null
-    this.root.add(this.routes, this.parks.root, ...(this.lamps ? [this.lamps.root] : []))
+    this.lanterns = new LanternsView(materials, resort)
+    this.root.add(this.routes, this.parks.root, this.lanterns.root, ...(this.lamps ? [this.lamps.root] : []))
     this.root.visible = false
     scene.add(this.root)
   }
@@ -160,6 +164,7 @@ export class MountainView {
     for (const grove of resort.groves) this.drifts(grove)
     if (resort.cafe) add(1, () => this.root.add(this.cafe(resort.cafe!)))
     if (this.lamps) add(1, ...this.lamps.steps())
+    add(1, ...this.lanterns.steps())
     add(1, () => this.addLifts(), () => this.addLiftRoutes())
     const total = corners.length * BLOCK_COST + rest.reduce((sum, { cost }) => sum + cost, 0)
     let spent = 0
@@ -231,16 +236,17 @@ export class MountainView {
   }
 
   /**
-   * 移動纜車、調整窗光，並畫出玩家附近的人和動物。
+   * 移動纜車、調整窗光和燈（lanterns 是橘燈），並畫出玩家附近的人和動物。
    * ride 是玩家正在搭的纜車，整條線配合玩家的位置移動；crowd 為 null 時雪場裡沒有別人。
    */
   update(
-    time: number, lamps: number, night: number, eye: { x: number; y: number; z: number },
+    time: number, { lamps, lanterns }: { lamps: number; lanterns: number }, night: number, eye: { x: number; y: number; z: number },
     { crowd, wildlife }: { crowd: Crowd | null; wildlife: Wildlife | null }, ride?: { lift: Lift; along: number } | null,
   ) {
     const dt = clamp(time - this.lastTime, 0, 0.1)
     this.lastTime = time
-    this.lamps?.update(lamps)
+    this.lamps?.update(lamps, lanterns)
+    this.lanterns.update(this.routes.visible ? 0 : lanterns)
     for (const wall of this.walls) wall.emissiveIntensity = lamps * 0.9
     this.arrows.forEach((a, i) => {
       a.position.y = a.userData.y + Math.sin(time * 2.6 + i) * 0.55

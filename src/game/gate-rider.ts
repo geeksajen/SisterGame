@@ -9,7 +9,7 @@ import type { Pose } from './view/skier'
 import { Rider, type Stage, type Toast } from './rider'
 import type { SimEvent, Stance } from './skater'
 import { clamp, damp, lerp } from './terrain'
-import { nightOf, type Look } from './themes'
+import { lanternsOf, nightOf, type Look } from './themes'
 import type { GatesView } from './view/gates'
 import { fitPit, roughPit, type Pit } from './view/pit'
 import { say } from '../text'
@@ -249,6 +249,7 @@ export class GateRider extends Rider {
       visible: !this.offstage && (sim.finished || !(sim.invulnerable > 0 && !sim.struck && Math.floor(time * 12) % 2 === 0)),
       race: w ? w.race : style.pose(sim), board: this.stand(ski - sim.heading, this.turnAround, id),
     }
+    this.skier.warm = lanternsOf(look) && this.track.resort.lanternLight(pose.position.x, pose.position.z)
     this.skier.update(pose, time, dt, nightOf(look))
     this.pose = pose
     if (this.passed) this.keep(pose, time, this.passed)

@@ -3,7 +3,7 @@ paths:
   - "src/game/resort.ts"
   - "src/game/resorts/*"
   - "src/game/{moguls,powder,rhythm,weave,drift,relief,park,bridge}.ts"
-  - "src/game/view/{mountain,park,bridge,lamps,cafe,prince,frost,deep-snow}.ts"
+  - "src/game/view/{mountain,park,bridge,lamps,lanterns,cafe,prince,frost,deep-snow}.ts"
   - "tools/build-resort.mjs"
   - "tools/resorts/*.mjs"
 ---

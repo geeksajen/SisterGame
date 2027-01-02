@@ -110,11 +110,11 @@ export class LampsView {
     this.root.add(new THREE.Mesh(g, this.pool))
   }
 
-  /** lamps 是天色有多需要燈 0..1：白天關著，黃昏開始亮。 */
-  update(lamps: number) {
+  /** lamps 是天色有多需要燈 0..1：白天關著，黃昏開始亮。lanterns 是橘燈有多亮：天還沒全黑，雪上的白光淡一點，橘光才明顯。 */
+  update(lamps: number, lanterns: number) {
     const shine = smoothstep(0.3, 1, lamps)
     this.bulbs.color.lerpColors(this.off, this.on, clamp(shine * 3, 0, 1))
     this.halo.opacity = shine * 0.9
-    this.pool.opacity = shine
+    this.pool.opacity = shine * (1 - 0.4 * lanterns)
   }
 }

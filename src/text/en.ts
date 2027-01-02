@@ -81,8 +81,8 @@ export const en: Words = {
     levels: { easy: 'Easy', intermediate: 'Medium', advanced: 'Hard' },
     shortLevels: { easy: 'E', intermediate: 'M', advanced: 'H' },
     disciplines: { sl: 'Slalom', gs: 'Giant slalom', sg: 'Super-G' },
-    skies: { dawn: 'Morning', ice: 'Afternoon', dusk: 'Sunset', night: 'Night' },
-    themes: { dawn: 'Morning Pines', ice: 'Afternoon Glacier', dusk: 'Sunset Village', night: 'Aurora Night' },
+    skies: { dawn: 'Morning', ice: 'Afternoon', dusk: 'Dusk', night: 'Night' },
+    themes: { dawn: 'Morning Pines', ice: 'Afternoon Glacier', dusk: 'Dusk Village', night: 'Aurora Night' },
     sports: { ski: 'Ski', board: 'Snowboard' },
     shortSports: { ski: 'Ski', board: 'Board' },
     stances: { regular: 'Left foot first', goofy: 'Right foot first' },
@@ -135,7 +135,7 @@ export const en: Words = {
   },
   ning: { invite: 'Come ski with me!', again: 'Where to today?', follow: 'Follow me!', bye: 'Fun, right? See you!',
     /** 在首頁換了天色、人潮或板子時說的 */
-    dawn: 'Good morning!', ice: 'Sunny afternoon!', dusk: 'Pretty sunset!', night: "It's night now!", empty: 'All ours today!', normal: 'Some company!', busy: 'So busy today!', ski: "Let's ski!", board: "Let's snowboard!" },
+    dawn: 'Good morning!', ice: 'Sunny afternoon!', dusk: 'Lights are on!', night: "It's night now!", empty: 'All ours today!', normal: 'Some company!', busy: 'So busy today!', ski: "Let's ski!", board: "Let's snowboard!" },
   home: {
     broken: 'This challenge is incomplete. It may have been cut off. Ask your friend to tap "Copy message" and send it again.',
     newer: 'This link was made with a newer version of the game. Reload the page or update the game, then open it again.',

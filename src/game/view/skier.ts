@@ -80,6 +80,8 @@ const THIGH = 0.155, SHIN = 0.165
 /** 趴在雪上時，身體往前倒多少（弧度） */
 const FLAT = 1.42
 const UP = new THREE.Vector3(0, 1, 0)
+/** 橘燈照在人身上的顏色 */
+const LANTERN = new THREE.Color().setRGB(1, 0.62, 0.25), tint = new THREE.Color()
 /** 腳踝比靴底高多少 */
 const ANKLE = 0.255
 
@@ -181,6 +183,9 @@ export class SkierView {
   private packScale = 1
   /** 自己多亮一點，影子才看得清楚 */
   private glow = 0
+  /** 被旁邊的橘燈照得多亮 0..1 */
+  warm = 0
+  private wasWarm = 0
   /** 影子才有：只記深度的材質 */
   private depth: THREE.Material | null = null
   private cast = false
@@ -475,7 +480,9 @@ export class SkierView {
   packPosition(target: THREE.Vector3) { return this.pack.getWorldPosition(target) }
 
   update(p: Pose, time: number, dt: number, night: number) {
-    for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + this.glow + night * 0.26
+    if (this.warm || this.wasWarm) for (const m of Object.values(this.materials)) m.emissive.copy(m.color).multiply(tint.setRGB(1, 1, 1).lerp(LANTERN, this.warm))
+    this.wasWarm = this.warm
+    for (const m of Object.values(this.materials)) m.emissiveIntensity = 0.06 + this.glow + night * 0.26 + this.warm * 0.4
     this.materials.glow.emissiveIntensity += 0.4
     this.root.visible = p.visible
     this.root.position.copy(p.position)

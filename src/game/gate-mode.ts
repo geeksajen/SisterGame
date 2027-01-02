@@ -12,7 +12,7 @@ import { podiumOf } from './podium'
 import type { Story } from './report'
 import type { RaceRecord } from './save'
 import type { JumpMode, Stance } from './skater'
-import { lookOf, nightOf } from './themes'
+import { lanternsOf, lookOf, nightOf } from './themes'
 import { gateCoins } from './wages'
 import type { Atmosphere } from './view/atmosphere'
 import type { Snowfall } from './view/effects'
@@ -180,6 +180,7 @@ export class GateMode {
     rider.animate(dt, time, lookOf(place.sky))
     // 影子和自己同時出發，自己到終點以後也繼續滑完
     const night = nightOf(lookOf(place.sky))
+    this.stage.ghost.lanterns = lanternsOf(lookOf(place.sky))
     if (!sim.waiting && !sim.countdown) this.stage.ghost.update(dt, time, place.resort, sim, night)
     else if (rival) {
       // 要挑戰的朋友站在旁邊等
