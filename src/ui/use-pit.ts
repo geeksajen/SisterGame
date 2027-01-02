@@ -24,7 +24,9 @@ export function usePit(engine: Engine, layout: string) {
       const box = (name: string) => root.current?.querySelector(name)?.getBoundingClientRect()
       const back = box('.pit-top'), foot = box('.pit-foot'), bank = box('.pit-bank'), rack = box('.pit-foot > :is(.rack, .brief, .passes, .standings, .founding)'), paired = !!box('.waiting-friend')
       if (!root.current || !back || !foot || !bank) return
-      const upright = innerWidth < innerHeight, room = innerWidth - 2 * (back.width + 14)
+      const upright = innerWidth < innerHeight
+      // 直拿的高螢幕，名牌會放到最寬，兩側和按鈕留一點空隙
+      const room = innerWidth - 2 * (back.right + 10)
       const arch = engine.framePit({
         top: upright ? Math.max(4, back.top - 6) : 4, bottom: upright ? foot.top - 14 : bank.top - 8,
         // 橫的小視窗，人站在雪板架的右邊；旁邊還站著朋友的話，大視窗也要讓開
