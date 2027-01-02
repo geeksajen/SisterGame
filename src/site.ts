@@ -1,9 +1,9 @@
-/** 遊戲的新網址和原本在 GitHub Pages 的網址，結尾都要有斜線。兩邊發布的內容一樣。 */
+/** 遊戲的新網址和原本在 GitHub Pages 的網址，結尾都要有斜線。舊網址已經不再發布新版。 */
 export const HOME: string = 'https://powshi.com/'
 export const OLD_HOME: string = 'https://geeksajen.github.io/SisterGame/'
 
 /**
- * 搬家了沒。true 時打開舊網址就帶著進度到新網址（move.ts）；新網址出了大問題要先退回舊的，才改成 false，兩個網址各玩各的。
+ * 搬家了沒。true 時打開舊網址就帶著進度到新網址（move.ts）。舊網址不再發布了，不要改回 false。
  */
 export const MOVED: boolean = true
 
