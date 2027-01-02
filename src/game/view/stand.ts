@@ -41,8 +41,8 @@ export class StandView {
   private get glow() { return GLOW.day + (GLOW.night - GLOW.day) * this.night }
 
   /** 插上哪一塊板，顏色照站在旁邊那個人的造型。 */
-  show(board: BoardId, { accent, trim }: Outfit) {
-    const key = [board, accent, trim].join()
+  show(board: BoardId, { accent, trim, glow = accent }: Outfit) {
+    const key = [board, accent, trim, glow].join()
     if (key === this.shown) return
     this.shown = key
     discard(this.gear, this.shared)
@@ -58,7 +58,7 @@ export class StandView {
       this.gear.rotation.z = 0.1
     } else for (const s of [-1, 1]) {
       const ski = new THREE.Group()
-      this.add(ski, accent, merged([
+      this.add(ski, glow, merged([
         placed(new THREE.BoxGeometry(0.17, 2.1, 0.05), { at: [0, 0.72, 0] }),
         placed(new THREE.BoxGeometry(0.17, 0.34, 0.05), { at: [0, 1.9, 0.07], turn: [0.45, 0, 0] }),
       ]))
